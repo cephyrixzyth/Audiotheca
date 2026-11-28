@@ -9,7 +9,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 ### Unraid and fixes
 
 - **File ownership** — the container now drops to `PUID`/`PGID` (default 99:100, nobody:users) with `UMASK` (default 000), so files Audiotheca writes or moves stay editable over SMB. Set `PUID=0` to keep running as root.
-- **Library explorer** — the explorer windows scroll again instead of clipping long folder lists.
+- **Scrolling** — the library explorer windows, review tables in short windows, the Help guide list and the recovery dialog scroll properly again; long archive paths wrap instead of forcing sideways scrolling.
 
 ### Duplicate identification
 

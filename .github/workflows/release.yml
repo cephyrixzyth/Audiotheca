@@ -126,7 +126,7 @@ jobs:
             - Plugin Ledger, license vault, DAW project dependency scan, scheduled scans, notifications
             - Reflink dedupe, startup recovery, naming templates, import pipeline, sample finder, shared catalog
             - Security fixes from the Nov 28 review; Unraid container runs as PUID/PGID (default 99:100) with UMASK
-            - Library explorer scrolling fix
+            - Scrolling fixes in the library explorer, review tables, Help and the recovery dialog
 
             See docs/CHANGELOG.md for the full list.
           releaseDraft: false
