@@ -4,7 +4,12 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
-## Unreleased
+## v1.1.0 (2026-11-28)
+
+### Unraid and fixes
+
+- **File ownership** — the container now drops to `PUID`/`PGID` (default 99:100, nobody:users) with `UMASK` (default 000), so files Audiotheca writes or moves stay editable over SMB. Set `PUID=0` to keep running as root.
+- **Scrolling** — the library explorer windows, review tables in short windows, the Help guide list and the recovery dialog scroll properly again; long archive paths wrap instead of forcing sideways scrolling.
 
 ### Duplicate identification
 
