@@ -386,3 +386,69 @@ def test_full_run_reports_each_problem_once(tmp_path, monkeypatch):
 
     zips = [g for g in engine.duplicate_groups if {i["original_name"] for i in g["items"]} == {"SomePack.zip", "SomePack-backup.zip"}]
     assert len(zips) == 1
+
+
+class TestRepackedArchives:
+    def _zip(self, folder: Path, archive: Path, *, compression: int, root: str = "Pack") -> None:
+        with zipfile.ZipFile(archive, "w", compression=compression) as handle:
+            for file in sorted(folder.iterdir()):
+                handle.write(file, f"{root}/{file.name}")
+
+    def test_same_pack_different_compression_grouped(self, engine, tmp_path):
+        src = _pack(tmp_path / "src", 8, 11)
+        section = tmp_path / "lib" / "s"
+        section.mkdir(parents=True)
+        stored = section / "Pack (stored).zip"
+        deflated = section / "Pack.zip"
+        self._zip(src, stored, compression=zipfile.ZIP_STORED)
+        # Highly compressible padding file so deflate changes the archive size.
+        (src / "pad.txt").write_bytes(b"a" * 300_000)
+        self._zip(src, deflated, compression=zipfile.ZIP_DEFLATED, root="Other Root")
+        with zipfile.ZipFile(stored, "a", compression=zipfile.ZIP_STORED) as handle:
+            handle.write(src / "pad.txt", "Pack/pad.txt")
+        items = _scan(engine, [stored, deflated])
+        assert items[0]["size"] != items[1]["size"]
+        groups = engine.find_repacked_archive_groups(items)
+        assert len(groups) == 1
+        group = groups[0]
+        assert group["group_kind"] == "REPACKED_ARCHIVE"
+        assert group["content_check"] == "LISTING_MATCH"  # never MATCH: no auto staging
+        assert "same 9 files" in group["evidence"]
+
+    def test_different_contents_not_grouped(self, engine, tmp_path):
+        section = tmp_path / "lib" / "s"
+        section.mkdir(parents=True)
+        self._zip(_pack(tmp_path / "a", 8, 1), section / "A.zip", compression=zipfile.ZIP_STORED)
+        self._zip(_pack(tmp_path / "b", 8, 2, drop=1), section / "B.zip", compression=zipfile.ZIP_STORED)
+        items = _scan(engine, [section / "A.zip", section / "B.zip"])
+        assert engine.find_repacked_archive_groups(items) == []
+
+    def test_byte_copies_left_to_size_block(self, engine, tmp_path):
+        section = tmp_path / "lib" / "s"
+        section.mkdir(parents=True)
+        self._zip(_pack(tmp_path / "a", 8, 1), section / "A.zip", compression=zipfile.ZIP_STORED)
+        (section / "A copy.zip").write_bytes((section / "A.zip").read_bytes())
+        items = _scan(engine, [section / "A.zip", section / "A copy.zip"])
+        assert engine.find_repacked_archive_groups(items) == []
+
+
+def test_same_size_files_with_matching_samples_not_reported(tmp_path, monkeypatch):
+    """The old renamed pass hashed three 4 KB samples; files that agree there
+    but differ elsewhere were reported HIGH/MATCH. Now only a full hash counts."""
+    import builtins
+
+    lib = tmp_path / "lib"
+    s = lib / "s"
+    s.mkdir(parents=True)
+    size = 3_000_000
+    base = bytearray(random.Random(5).randbytes(size))
+    other = bytearray(base)
+    other[size // 4] ^= 0xFF  # outside head / middle / tail samples
+    (s / "Alpha Pack.rar").write_bytes(bytes(base))
+    (s / "Omega Bundle.rar").write_bytes(bytes(other))
+
+    monkeypatch.setattr(builtins, "input", lambda *_a: "")
+    engine = DeduplicationEngine(lib, dry_run=True, max_workers=1)
+    assert engine.sparse_hash(s / "Alpha Pack.rar") == engine.sparse_hash(s / "Omega Bundle.rar")
+    engine.run()
+    assert engine.duplicate_groups == []

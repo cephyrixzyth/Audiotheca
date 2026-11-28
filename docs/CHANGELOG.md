@@ -14,6 +14,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **One report per pair** — the same pair found by several checks (e.g. renamed-archive and size-block hashes) is merged, with an **Evidence** column explaining each match
 - **Fixes** — size blocking no longer tries to hash folders or files with unique sizes; an unverified LOW archive pair no longer hides the vendor/name group for the same paths
 - Scan cache schema bumped to 9.8.0 so folders are re-walked once to record their file manifests
+- **Re-packed archives** — the same pack saved as zip and rar, or re-compressed, is grouped by its listing (`REPACKED_ARCHIVE`, review only)
+- **No sample-only byte matches** — the renamed-archive pass that compared three 4 KB samples is retired from the scan; byte-identical files are only reported after a full hash
 
 ### New features
 

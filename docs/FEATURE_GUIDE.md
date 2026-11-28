@@ -126,6 +126,7 @@ Same vendor + fingerprint + name similarity ≥ 82%. HIGH groups get sparse hash
 | --- | --- | --- |
 | `IDENTICAL_CONTENT` | Same files under a different folder name, any or unknown vendor; split by a hash of the 3 largest files | HIGH (bytes match) |
 | `PARTIAL_COPY` / `NEAR_DUPLICATE` | ≥ 95% of the smaller folder's files inside the larger, or ≥ 90% shared | MEDIUM, review only |
+| `REPACKED_ARCHIVE` | Two or more archives of different sizes with the same listing (zip vs rar, re-compressed) | HIGH on listing, never auto-staged |
 | `ARCHIVE_EXTRACTED` | Archive listing (zip natively, rar/7z via 7-Zip) compared with the folder; also matches a renamed archive whose listing equals a folder | HIGH on listing match, dropped on mismatch |
 
 Vendor + name groups are checked against the manifests too: a half-copied pack that shares its name is demoted to MEDIUM / `SUBSET`, and a copy that is only *mostly* the same gets `NEAR_MATCH`, so auto mode never stages a copy holding files the keeper lacks. The same pair found by several checks is reported once, with the other checks listed in the group's **Evidence** (new last column of `Duplicate_Review_*.csv`, shown on each card in the Duplicates screen).

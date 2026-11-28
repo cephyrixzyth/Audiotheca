@@ -404,6 +404,65 @@ class DedupeMixin:
                 )
         return out
 
+    def find_repacked_archive_groups(self, all_items: list[dict]) -> list[dict]:
+        """Archives with different bytes but the same contents — the same pack
+        saved as .zip and .rar, or re-compressed. Exact byte copies are left to
+        the size-block pass; these can't be byte-verified without extracting,
+        so they are HIGH on the listing but never MATCH (no auto staging)."""
+        archives = [
+            item for item in all_items
+            if not item["is_dir"]
+            and item["path"].suffix.lower() in ARCHIVE_EXTS
+            and item["size"] >= 1024 * 1024
+            and not self._MULTIPART_TAIL_RE.search(item["original_name"])
+        ]
+        if len(archives) < 2:
+            return []
+        by_sig: dict[str, list[dict]] = defaultdict(list)
+        for archive in sorted(archives, key=lambda entry: entry["size"], reverse=True)[: self.ARCHIVE_CONTENT_SCAN_CAP]:
+            manifest = self._archive_manifest(archive)
+            if manifest.get("loose_sig") and int(manifest.get("total_bytes") or 0) >= 1024 * 1024:
+                by_sig[manifest["loose_sig"]].append(archive)
+
+        groups: list[dict] = []
+        for sig, members in by_sig.items():
+            if len(members) < 2:
+                continue
+            # Same size members are most likely byte copies: let size-block
+            # verify those. Only report when at least two sizes differ.
+            if len({item["size"] for item in members}) < 2:
+                continue
+            manifest = self._archive_manifest(members[0])
+            formats = sorted({item["path"].suffix.lower().lstrip(".") for item in members})
+            sizes = sorted(item["size"] for item in members)
+            keep = max(
+                members,
+                key=lambda entry: (entry.get("version_key") or "", len(entry["original_name"]), -entry["size"]),
+            )
+            names = [_archive_stem(item["original_name"]) for item in members]
+            groups.append(
+                {
+                    "dedup_key": f"repack|{sig[:12]}",
+                    "confidence": "HIGH",
+                    "group_kind": "REPACKED_ARCHIVE",
+                    "name_similarity": min(
+                        (self._name_similarity(names[i], names[j]) for i in range(len(names)) for j in range(i + 1, len(names))),
+                        default=100,
+                    ),
+                    "size_ratio": round(sizes[0] / sizes[-1], 2) if sizes[-1] else 1.0,
+                    "same_version": len({item["version_key"] for item in members}) == 1,
+                    "content_check": "LISTING_MATCH",
+                    "evidence": (
+                        f"archive listings match: same {manifest.get('file_count', 0)} files "
+                        f"({' vs '.join(formats)}, different compression)"
+                    ),
+                    "recommended_keep": keep,
+                    "items": sorted(members, key=lambda entry: entry["size"]),
+                    "action": "REVIEW — same pack archived more than once",
+                }
+            )
+        return groups
+
     def _archive_manifest(self, archive: dict) -> dict:
         """Listing manifest for an archive, cached in the scan cache by size+mtime."""
         path = Path(archive["path"])
@@ -661,6 +720,7 @@ class DedupeMixin:
             "reference_extra": 0,
             "ARCHIVE_EXTRACTED": 1,
             "IDENTICAL_CONTENT": 1,
+            "REPACKED_ARCHIVE": 1,
             "SIZE_BLOCKED": 2,
             "RENAMED_COPY": 3,
         }
