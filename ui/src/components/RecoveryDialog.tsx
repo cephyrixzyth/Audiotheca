@@ -63,7 +63,9 @@ export function RecoveryDialog() {
       description="Audiotheca stopped while these moves were in progress. Each item was checked on disk; choose what to do with it."
     >
       {error && <p className="error">{error}</p>}
-      <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
+      {/* Sized to fit inside the dialog with its title and footer, so the list is
+          the dialog's only scroller and "Decide later" stays visible. */}
+      <div style={{ maxHeight: "min(60vh, calc(100dvh - 20rem))", minHeight: "6rem", overflowY: "auto" }}>
         {items.map((item) => (
           <div key={item.id} className="work-disclosure" style={{ marginBottom: "0.75rem" }}>
             <div>
