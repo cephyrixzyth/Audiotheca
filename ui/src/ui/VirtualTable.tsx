@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type Ref } from "react";
+import { useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
 export interface VirtualRowAttrs {
@@ -18,6 +18,11 @@ export interface VirtualTableProps<T> {
   overscan?: number;
   /** Only virtualize when the row count exceeds this (keeps small lists simple). */
   threshold?: number;
+  /**
+   * Upper bound for the scroll box. Exposed to CSS as `--table-max-height`, so a
+   * layout that gives the table a fixed-height slot (for example the explorer
+   * panel) can let it fill that slot instead of nesting a second scroller.
+   */
   maxHeight?: number | string;
   tableClassName?: string;
   emptyMessage?: ReactNode;
@@ -64,7 +69,12 @@ export function VirtualTable<T>({
     <div
       ref={scrollRef}
       className="table-wrap"
-      style={{ maxHeight, overflow: "auto" }}
+      style={
+        {
+          "--table-max-height":
+            typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight,
+        } as CSSProperties
+      }
       data-virtualized={enabled ? "true" : "false"}
     >
       <table className={tableClassName}>
