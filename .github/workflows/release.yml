@@ -120,13 +120,15 @@ jobs:
             - macOS: `.dmg` (Intel and Apple Silicon matrix builds)
             - Linux: `.AppImage` and `.deb`
 
-            Engine version 10.0.0 · UI/API 1.0.12
+            Engine version 10.0.0 · UI/API 1.1.0
 
-            - API domain routers, short-lived access tickets, feedback path-key hardening
-            - Vitest + Playwright smoke tests; Tauri startup hardening
-            - 94-code architecture spec catalog (waves A–R)
-            - Windows NSIS upgrade hooks (fixes locked sidecar on reinstall)
-            - macOS Application Support data path and ad-hoc signing (1.0.12+)
+            - Duplicate identification: folder content manifests, renamed packs, partial copies, archive vs extracted verification
+            - Plugin Ledger, license vault, DAW project dependency scan, scheduled scans, notifications
+            - Reflink dedupe, startup recovery, naming templates, import pipeline, sample finder, shared catalog
+            - Security fixes from the Nov 28 review; Unraid container runs as PUID/PGID (default 99:100) with UMASK
+            - Scrolling fixes in the library explorer, review tables, Help and the recovery dialog
+
+            See docs/CHANGELOG.md for the full list.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
