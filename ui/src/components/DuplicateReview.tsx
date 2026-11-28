@@ -70,6 +70,7 @@ const GROUP_KIND_LABELS: Record<string, string> = {
   ARCHIVE_EXTRACTED: "archive + extracted",
   SIZE_BLOCKED: "identical file",
   RENAMED_COPY: "identical file, renamed",
+  REPACKED_ARCHIVE: "same pack, re-archived",
   reference_extra: "extra copy of reference",
 };
 

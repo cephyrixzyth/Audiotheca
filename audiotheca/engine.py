@@ -49,7 +49,7 @@ from vendor_db import VENDOR_DATABASE
 from audiotheca.config import *  # noqa: F403
 from audiotheca.coverage import discover_coverage_gaps
 from audiotheca.session_log import log_step
-from audiotheca.deep_identify import find_renamed_archive_dupes, needs_deep_identify, run_deep_identify
+from audiotheca.deep_identify import needs_deep_identify, run_deep_identify
 from audiotheca.helpers import _archive_stem, _limit_walk, _squash, _walk_depth
 from audiotheca.incremental_scan import (
     cached_section_items,
@@ -829,12 +829,16 @@ class DeduplicationEngine(
         dupe_candidates = [items for items in dedup_groups.values() if len(items) >= 2]
 
         if not self.scan_options.skip("duplicates"):
-            renamed_groups = find_renamed_archive_dupes(all_items, self.sparse_hash)
+            # Byte-identical files: exact size + full content hash. (The older
+            # renamed-archive pass compared only three 4 KB samples and could
+            # report same-size files with different bytes as HIGH/MATCH; the
+            # size-block pass finds every pair it did, verified.)
             size_blocked_groups = self.find_size_bucket_groups(all_items)
             content_groups = self.find_content_twin_groups(all_items)
             twin_paths = {str(item["path"]) for group in content_groups for item in group["items"]}
             near_groups = self.find_near_duplicate_folders(all_items, exclude_paths=twin_paths)
-            for group in renamed_groups + size_blocked_groups + content_groups + near_groups:
+            repacked_groups = self.find_repacked_archive_groups(all_items)
+            for group in size_blocked_groups + content_groups + near_groups + repacked_groups:
                 pair_paths = [str(item["path"]) for item in group["items"]]
                 if frozenset(item["path"] for item in group["items"]) in archive_pair_path_sets:
                     continue
