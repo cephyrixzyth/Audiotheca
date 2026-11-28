@@ -832,7 +832,7 @@ function ExplorerPane({
             <VirtualTable
               items={filteredEntries}
               colCount={4}
-              estimateSize={40}
+              estimateSize={42}
               tableClassName="data-table file-explorer-table"
               emptyMessage={
                 pathQuery || kindFilter !== "all"
@@ -1169,6 +1169,19 @@ export function FileExplorerPanel({
       active = false;
     };
   }, [stamp]);
+
+  // A modal or pop-out explorer covers the workspace, so the page behind it
+  // must not scroll while it is open. A pinned panel sits beside the page,
+  // which stays scrollable.
+  useEffect(() => {
+    if (fullPage || pinned) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [fullPage, pinned]);
 
   useEffect(() => {
     if (fullPage) return;

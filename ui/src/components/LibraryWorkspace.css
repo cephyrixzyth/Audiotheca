@@ -565,3 +565,115 @@
     font-size: 0.62rem;
   }
 }
+
+/* --- Scrolling ---------------------------------------------------------
+   The explorer used to stack three scrollers (file table inside the pane
+   inside the page). Wheel input over the table either moved the table or
+   dragged its header and toolbar out of view, and in panel mode it also
+   scrolled the page behind the backdrop. Each layout below gives the file
+   table a fixed-height slot so it is the one long scroller, and keeps the
+   short side columns scrolling on their own. */
+
+/* Panel windows: modal, pinned and pop-out. */
+.file-explorer-shell:not(.route-explorer) {
+  overflow: hidden;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-single,
+.file-explorer-shell:not(.route-explorer) .file-explorer-dual {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-single {
+  display: flex;
+  flex-direction: column;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-dual {
+  grid-template-rows: minmax(0, 1fr);
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.file-explorer-shell.dual-pane:not(.route-explorer) .file-explorer-body {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.file-explorer-shell:not(.route-explorer) .library-asset-inspector {
+  max-height: min(13rem, 26vh);
+  overflow: auto;
+}
+/* The pop-out window is wide enough for the inspector to sit beside the
+   table, as on the Library page, instead of taking height from it. */
+@media (min-width: 1000px) {
+  .file-explorer-shell.popout:not(.dual-pane) .file-explorer-body {
+    grid-template-columns: minmax(8rem, 0.65fr) minmax(14rem, 2.1fr) minmax(10rem, 0.92fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .file-explorer-shell.popout:not(.dual-pane) .library-asset-inspector {
+    grid-column: auto;
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* Full-page library: on wide screens the explorer fits the viewport, so the
+   table's last rows are reachable without first scrolling the page. */
+@media (min-width: 1171px) {
+  .library-workspace .route-explorer:not(.dual-pane) .file-explorer-body {
+    flex: none;
+    height: clamp(26rem, calc(100dvh - 8rem), 64rem);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .library-workspace .route-explorer:not(.dual-pane) .library-asset-inspector {
+    overflow: auto;
+  }
+}
+
+/* Shared by both layouts once the table has a slot to fill. */
+.file-explorer-shell:not(.route-explorer) .library-location-rail,
+.library-workspace .route-explorer:not(.dual-pane) .library-location-rail {
+  min-height: 0;
+  overflow: auto;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-main,
+.library-workspace .route-explorer:not(.dual-pane) .file-explorer-main {
+  min-height: 0;
+}
+.file-explorer-shell:not(.route-explorer) .file-explorer-main > .table-wrap {
+  flex: 1 1 0;
+  min-height: 10rem;
+  max-height: none;
+}
+@media (min-width: 1171px) {
+  .library-workspace .route-explorer:not(.dual-pane) .file-explorer-main > .table-wrap {
+    flex: 1 1 0;
+    min-height: 12rem;
+    max-height: none;
+  }
+}
+
+/* Panels float over the page: reaching the end of a list must not scroll
+   the workspace underneath. */
+.file-explorer-shell:not(.route-explorer) :is(
+    .table-wrap,
+    .library-location-rail,
+    .explorer-tree,
+    .library-asset-inspector,
+    .archive-entry-list
+  ) {
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 720px) {
+  .file-explorer-shell:not(.route-explorer) .file-explorer-body {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .file-explorer-shell:not(.route-explorer) .library-location-rail {
+    max-height: 9rem;
+  }
+}
