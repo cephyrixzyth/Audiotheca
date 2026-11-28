@@ -849,6 +849,9 @@
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
+  /* Keep scrolled rows (row icons and buttons create their own layers) from
+     painting over the sticky header. */
+  z-index: 2;
   background: var(--bg);
 }
 
@@ -1629,6 +1632,13 @@ tr.inv-vendor-set {
 
 .table-wrap {
   overflow-x: auto;
+}
+
+/* VirtualTable scroll box. Layouts override --table-max-height (or max-height)
+   when the table should fill a fixed-height slot. */
+.table-wrap[data-virtualized] {
+  max-height: var(--table-max-height, 560px);
+  overflow: auto;
 }
 
 .muted-row {

@@ -164,3 +164,56 @@ test("the Tauri webview drop event opens the dropped folder", async ({
     workspace.getByRole("button", { name: "Open " + modalFolder, exact: true }),
   ).toHaveCount(0);
 });
+
+test("explorer panels scroll their file list without moving the page or header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const root = await openLibrary(page);
+  const folder = await mkdtemp(join(root, "explorer-scroll-"));
+  await Promise.all(
+    Array.from({ length: 160 }, (_, index) =>
+      writeFile(join(folder, `take-${String(index).padStart(3, "0")}.txt`), "x"),
+    ),
+  );
+  await page
+    .getByRole("textbox", { name: "Library path to inspect" })
+    .fill(folder);
+  await page.getByRole("button", { name: "Inspect path" }).click();
+  await expect(page.getByText(/160 of 160 items/)).toBeVisible();
+
+  // Full page: the explorer fits the viewport, so the table is the one scroller.
+  const workspace = page.getByRole("region", { name: "Library explorer" });
+  const pageTable = workspace.locator(".table-wrap");
+  const pageBody = await workspace.locator(".file-explorer-body").boundingBox();
+  expect(pageBody!.height).toBeLessThanOrEqual(720);
+
+  await workspace.getByRole("button", { name: "Open as panel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Library explorer" });
+  for (const mode of ["panel", "pop-out"]) {
+    if (mode === "pop-out") {
+      await dialog.getByRole("button", { name: "Pop out" }).click();
+    }
+    const table = dialog.locator(".table-wrap");
+    await expect(table).toBeVisible();
+    const shell = (await dialog.boundingBox())!;
+    const box = (await table.boundingBox())!;
+    // The whole list window sits inside the panel instead of below its fold.
+    expect(box.y + box.height).toBeLessThanOrEqual(shell.y + shell.height + 1);
+    const pageScroll = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let step = 0; step < 30; step += 1) await page.mouse.wheel(0, 600);
+    await expect
+      .poll(() =>
+        table.evaluate((node) => node.scrollTop + node.clientHeight >= node.scrollHeight - 2),
+      )
+      .toBe(true);
+    // Reaching the end must not scroll the panel chrome or the page behind it.
+    await expect(dialog.getByRole("navigation", { name: "Current path" })).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+    const header = (await table.locator("thead th").first().boundingBox())!;
+    expect(Math.abs(header.y - box.y)).toBeLessThan(2);
+  }
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(pageTable).toBeVisible();
+});
