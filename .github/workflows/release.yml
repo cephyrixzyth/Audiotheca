@@ -51,7 +51,10 @@ jobs:
           if [ "${{ matrix.sidecar_arch }}" = "x86_64" ]; then
             # Apple Silicon runners: install x86_64 wheels so PyInstaller can link them.
             arch -x86_64 python -m pip install --upgrade pip
-            arch -x86_64 pip install --no-cache-dir -r requirements.txt pyinstaller
+            # cryptography 49+ ships no macOS x86_64 or universal2 wheel; building it from
+            # source here uses the arm64 Rust toolchain and yields an arm64-only module.
+            # Require a prebuilt wheel so pip falls back to the newest one that has it (48.x universal2).
+            arch -x86_64 pip install --no-cache-dir --only-binary=cryptography -r requirements.txt pyinstaller
           else
             python -m pip install --upgrade pip
             pip install -r requirements.txt pyinstaller
