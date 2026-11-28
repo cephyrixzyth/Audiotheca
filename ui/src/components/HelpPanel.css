@@ -21,11 +21,15 @@
   border-radius: var(--radius, 0.65rem);
   background: var(--panel, var(--bg));
 }
+/* The guide list follows the reader down the page. It does not contain
+   overscroll: once the list reaches its end, the wheel moves on to the page,
+   so the bottom of a long guide is never out of reach. */
 .manual-index {
-  max-height: min(70vh, 50rem);
+  position: sticky;
+  top: 1rem;
+  max-height: min(calc(100dvh - 2rem), 50rem);
   overflow: auto;
   padding: 1rem;
-  overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 .manual-index > label {
@@ -177,6 +181,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .manual-index {
+    position: static;
     max-height: 14rem;
   }
   .manual-reader h3 {
