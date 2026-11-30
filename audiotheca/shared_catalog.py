@@ -10,7 +10,8 @@ Design rules:
   you pick the entries to apply. Refreshing a subscription only fetches and
   shows what changed.
 * **Signed.** Exports are signed with an Ed25519 key kept beside the store
-  (``.catalog_signing.key``, mode 0600). A subscription pins the publisher key
+  (``.catalog_signing.key``, mode 0600 on POSIX, inherited directory ACL on Windows).
+  A subscription pins the publisher key
   from its first fetch; a later file signed by another key is refused. A file
   whose signature does not verify is refused outright.
 * **No personal data.** A catalog only carries vendor names, keywords,

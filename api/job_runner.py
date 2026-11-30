@@ -55,6 +55,7 @@ class JobState:
     user_stopped: bool = False
     schedule_id: str | None = None
     schedule_name: str = ""
+    schedule_notify: bool = True
     _queues: list[asyncio.Queue] = field(default_factory=list, repr=False)
     _run_id: str | None = field(default=None, repr=False)
     _control_path: Path | None = field(default=None, repr=False)
@@ -238,6 +239,7 @@ class JobManager:
         auth_token: str = "",
         schedule_id: str | None = None,
         schedule_name: str = "",
+        schedule_notify: bool = True,
     ) -> JobState:
         if self.running_job():
             raise RuntimeError("A scan is already running")
@@ -305,6 +307,7 @@ class JobManager:
             scan_options=options.to_dict(),
             schedule_id=schedule_id,
             schedule_name=schedule_name,
+            schedule_notify=schedule_notify,
             _run_id=run_id,
             _control_path=control_file,
             _progress_path=progress_file,
@@ -548,6 +551,9 @@ class JobManager:
 
     def _notify_finished(self, job: JobState) -> None:
         """Send the run digest to notification targets without blocking the event loop."""
+
+        if job.schedule_id is not None and not job.schedule_notify:
+            return
 
         def deliver() -> None:
             try:

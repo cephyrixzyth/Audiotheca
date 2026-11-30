@@ -181,6 +181,22 @@ class TestContentTwins:
         assert items[0]["manifest"]["loose_sig"] == items[1]["manifest"]["loose_sig"]
         assert engine.find_content_twin_groups(items) == []
 
+    def test_same_size_edit_outside_sample_is_not_reported_as_identical(self, engine, tmp_path):
+        section = tmp_path / "lib" / "s"
+        first = _pack(section / "Pack A", 8, 7)
+        second = _pack(section / "Pack B", 8, 7)
+        edited = second / "hit_00.wav"
+        payload = edited.read_bytes()
+        edited.write_bytes(bytes([payload[0] ^ 1]) + payload[1:])
+        items = _scan(engine, [first, second])
+
+        assert engine._content_check(items) == "SAMPLED_MATCH"
+        groups = engine.find_content_twin_groups(items)
+        assert len(groups) == 1
+        assert groups[0]["group_kind"] == "NEAR_DUPLICATE"
+        assert groups[0]["confidence"] == "MEDIUM"
+        assert groups[0]["content_check"] == "SAMPLED_MATCH"
+
     def test_wrapper_layout_difference_still_matches(self, engine, tmp_path):
         section = tmp_path / "lib" / "s"
         a = _pack(section / "Pack A", 6, 4)

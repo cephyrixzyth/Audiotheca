@@ -43,6 +43,33 @@ def test_detect_riff_container(tmp_path):
     assert meta["container"] == "RIFF"
 
 
+def test_rf64_metadata_reads_only_bounded_headers(tmp_path, monkeypatch):
+    import io
+
+    class HeaderStream(io.BytesIO):
+        def read(self, size=-1):
+            assert 0 <= size <= 32
+            return super().read(size)
+
+    path = tmp_path / "large.wav"
+    path.touch()
+    data_size = 5 * 1024**3
+    ds64 = struct.pack("<QQQI", data_size + 72, data_size, data_size // 2, 0)
+    fmt = struct.pack("<HHIIHH", 1, 1, 8000, 16000, 2, 16)
+    stream = HeaderStream(
+        struct.pack("<4sI4s", b"RF64", 0xFFFFFFFF, b"WAVE")
+        + struct.pack("<4sI", b"ds64", len(ds64)) + ds64
+        + struct.pack("<4sI", b"fmt ", len(fmt)) + fmt
+        + struct.pack("<4sI", b"data", 0xFFFFFFFF)
+    )
+    monkeypatch.setattr(Path, "open", lambda *_args, **_kwargs: stream)
+
+    result = detect_wav_container(path)
+    assert result["ok"] is True
+    assert result["ds64"]["data_size"] == data_size
+    assert result["fmt"]["sample_rate"] == 8000
+
+
 def test_bwf_reports_container(tmp_path):
     wav = tmp_path / "a.wav"
     _write_tone(wav)
