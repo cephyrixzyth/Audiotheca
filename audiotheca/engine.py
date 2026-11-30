@@ -932,7 +932,7 @@ class DeduplicationEngine(
                             if content == "MATCH":
                                 assessment["confidence"] = "HIGH"
                     elif relation == "NEAR_IDENTICAL":
-                        if assessment.get("content_check") == "MATCH":
+                        if assessment.get("content_check") in {"MATCH", "SAMPLED_MATCH"}:
                             # Interactive review only: never auto-stage a copy
                             # that may hold files the keeper lacks.
                             assessment["content_check"] = "NEAR_MATCH"
@@ -940,6 +940,13 @@ class DeduplicationEngine(
                         if assessment["confidence"] == "HIGH":
                             assessment["confidence"] = "MEDIUM"
                         assessment["content_check"] = "SUBSET" if relation == "SUBSET" else "DIFFERS"
+
+                if assessment.get("content_check") == "SAMPLED_MATCH":
+                    if mcheck and mcheck["relation"] == "IDENTICAL" and self._whole_content_matches(assessment["items"]):
+                        assessment["content_check"] = "MATCH"
+                        assessment["confidence"] = "HIGH"
+                    else:
+                        assessment["confidence"] = "MEDIUM"
 
                 if self.dry_run:
                     action = "REVIEW ONLY (no files removed in DRY_RUN)"
