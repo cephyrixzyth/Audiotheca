@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
 import wave
 import zipfile
@@ -257,7 +258,13 @@ def test_catalog_export_is_signed_and_has_no_paths(stores):
     assert shared_catalog.verify(tampered)["state"] == "invalid"
     with pytest.raises(shared_catalog.CatalogError):
         shared_catalog.apply(tampered)
-    assert (stores / ".catalog_signing.key").stat().st_mode & 0o077 == 0
+    key_path = stores / ".catalog_signing.key"
+    assert key_path.is_file()
+    assert shared_catalog.verify(shared_catalog.export_bundle("Second export"))["fingerprint"] == (
+        shared_catalog.verify(bundle)["fingerprint"]
+    )
+    if os.name != "nt":
+        assert key_path.stat().st_mode & 0o077 == 0
 
 
 def _bundle(rules, feeds=()):

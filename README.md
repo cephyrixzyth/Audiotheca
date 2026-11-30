@@ -90,7 +90,7 @@ Set `AUDIOTHECA_LIBRARY_ROOT` to **your** library path before scanning — never
 
 **Local installation from source.** Install the Python requirements and the locked UI dependencies using the source setup below. The desktop packaging scripts build platform-specific installers. Check for an asset matching your system before choosing the [release channel](https://github.com/cephyrixzyth/Audiotheca/releases).
 
-**Portable:** extract `Audiotheca-Portable-1.1.0-win64.zip` and run `Run Audiotheca.bat`.
+**Portable Windows build:** see the [portable ZIP build and launch steps](docs/INSTALL.md#windows-portable-zip).
 
 **Developer / CLI path:**
 

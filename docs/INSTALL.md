@@ -52,15 +52,20 @@ Installers built from 1.0.5+ include NSIS hooks that terminate these processes a
 
 ### Windows portable zip
 
-1. Extract `Audiotheca-Portable-1.0.12-win64.zip` to any writable folder.
-2. Double-click **`Run Audiotheca.bat`** (no terminal window).
-3. Reports and cache go in `data/` (`portable.json` documents `AUDIOTHECA_HOME` relative to the exe).
+The v1.1.0 GitHub release provides Windows MSI and NSIS installers. To use a portable ZIP, build it from source after setting up the Windows desktop build prerequisites.
+
+1. In PowerShell, run `.\scripts\build-portable.ps1` from the repository root.
+2. Extract `dist/installers/windows/Audiotheca-Portable-<version>-win64.zip` to a writable folder.
+3. Double-click **`Run Audiotheca.bat`**. Reports and cache are saved in `data/` beside the executable.
+
 
 ### macOS (Apple Silicon M1–M4 and Intel)
 
-1. Download the correct `.dmg` from [GitHub Releases](https://github.com/chrisjrovira/Audiotheca/releases/latest):
-   - **Apple Silicon (M1–M4):** `*_aarch64.dmg` or `*_arm64.dmg`
-   - **Intel Mac:** `*_x64.dmg` or `*_x86_64.dmg`
+The v1.1.0 release includes an Apple Silicon DMG. Its Intel build failed, and the build fix is on `main`.
+
+1. Choose a DMG for your Mac from [GitHub Releases](https://github.com/cephyrixzyth/Audiotheca/releases):
+   - **Apple Silicon:** `*_aarch64.dmg` or `*_arm64.dmg`
+   - **Intel Mac:** `*_x64.dmg` or `*_x86_64.dmg` when available
 2. Open the DMG and drag **Audiotheca** into **Applications**.
 3. **First launch:** right-click **Audiotheca** in Applications → **Open** → confirm **Open** (unsigned download from GitHub).
 4. If **nothing happens** when double-clicking (no window, no dialog):

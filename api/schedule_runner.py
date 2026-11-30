@@ -34,6 +34,7 @@ async def run_schedule(schedule: dict, *, started: datetime | None = None) -> di
             auth_token=security.get_api_token(),
             schedule_id=schedule["id"],
             schedule_name=schedule.get("name", ""),
+            schedule_notify=schedule.get("notify", True),
         )
     except RuntimeError as exc:
         # Most often "A scan is already running" — skip this slot rather than queueing.
