@@ -220,6 +220,36 @@ def test_scheduled_run_skips_when_busy(stores, monkeypatch):
 # ── Notifications ───────────────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize("notify_setting", [None, True, False])
+def test_scheduled_run_respects_notification_setting(stores, monkeypatch, notify_setting):
+    import asyncio
+
+    from api import schedule_runner
+    from api.job_runner import JobState, job_manager
+
+    delivered = []
+    jobs = []
+    monkeypatch.setattr(notify, "notify_run_finished", lambda **kwargs: delivered.append(kwargs))
+
+    async def start(**kwargs):
+        job = JobState(job_id="test", status="done", started_at=0, **kwargs)
+        jobs.append(job)
+        return job
+
+    monkeypatch.setattr(job_manager, "start", start)
+    schedule = scheduler.create_schedule({"cron": "@nightly"})
+    if notify_setting is None:
+        schedule.pop("notify")
+    else:
+        schedule["notify"] = notify_setting
+    assert asyncio.run(schedule_runner.run_schedule(schedule))["outcome"] == "started"
+
+    job_manager._notify_finished(jobs[0])
+    assert bool(delivered) is (notify_setting is not False)
+    if delivered:
+        assert delivered[0]["scheduled"] is True
+
+
 def test_notify_url_validation_and_masking():
     assert notify.validate_url("ntfys://ntfy.sh/topic")
     with pytest.raises(ValueError):

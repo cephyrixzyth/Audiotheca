@@ -37,6 +37,7 @@ from vendor_db import VENDOR_DATABASE
 
 from audiotheca.config import *  # noqa: F403
 from audiotheca.content_hash import content_hash, full_hash, sparse_hash as _sparse_hash_impl
+from audiotheca.file_integrity import content_identity
 from audiotheca.content_signature import compare_manifests, describe_relation, manifest_for_archive
 from audiotheca.dedupe_blocking import find_size_blocked_pairs
 from audiotheca.helpers import _archive_stem, _limit_walk, _squash, _walk_depth
@@ -230,7 +231,7 @@ class DedupeMixin:
 
     def find_size_bucket_groups(self, all_items: list[dict]) -> list[dict]:
         """Size-bucket blocking pass (dedupe.io style) before name-based grouping."""
-        return find_size_blocked_pairs(all_items, hash_fn=content_hash)
+        return find_size_blocked_pairs(all_items, hash_fn=full_hash)
 
     def _top_file_refs(self, item: dict, *, limit: int = 3) -> list[tuple[int, Path]]:
         """Up to `limit` largest top-level files for multi-sample content checks."""
@@ -247,7 +248,9 @@ class DedupeMixin:
         return refs[0] if refs else None
 
     def _content_check(self, items: list[dict]) -> str:
-        """Compare up to 3 largest top-level files per copy — full hash when under 200 MB."""
+        """Compare whole files or sample up to three files per folder."""
+        whole_files = all(not item["is_dir"] for item in items)
+        hash_file = full_hash if whole_files else content_hash
         per_item = [self._top_file_refs(item, limit=3) for item in items]
         if any(not refs for refs in per_item):
             return "SKIPPED"
@@ -258,13 +261,22 @@ class DedupeMixin:
             sizes = {refs[slot][0] for refs in per_item}
             if len(sizes) > 1:
                 return "DIFFERS"
-            hashes = {content_hash(refs[slot][1], prefer_full=True) for refs in per_item}
+            hashes = {hash_file(refs[slot][1]) for refs in per_item}
             if None in hashes:
                 continue
             if len(hashes) > 1:
                 return "DIFFERS"
             matched_slots += 1
-        return "MATCH" if matched_slots > 0 else "SKIPPED"
+        if not matched_slots:
+            return "SKIPPED"
+        return "MATCH" if whole_files else "SAMPLED_MATCH"
+
+    @staticmethod
+    def _whole_content_matches(items: list[dict]) -> bool:
+        try:
+            return len({content_identity(Path(item["path"])) for item in items}) == 1
+        except (OSError, ValueError):
+            return False
 
     def find_cross_item_archive_pairs(self, all_items: list[dict]) -> list[dict]:
         """
@@ -580,9 +592,7 @@ class DedupeMixin:
             ]
             if len(members) < 2:
                 continue
-            # Same names and sizes is strong but not proof (re-encoded or
-            # re-rendered packs keep both). Split by a hash of the largest files
-            # so only byte-verified copies are grouped together.
+            # Use sampled files to narrow candidates before verifying whole trees.
             by_bytes: dict[tuple, list[dict]] = defaultdict(list)
             for item in members:
                 by_bytes[self._content_key(item)].append(item)
@@ -603,13 +613,19 @@ class DedupeMixin:
 
     def _content_twin_group(self, sig: str, members: list[dict], *, hashed: bool) -> dict:
         same_tree = len({item["manifest"].get("tree_sig") for item in members}) == 1
-        content = "MATCH" if hashed else "SKIPPED"
-        confidence = "HIGH" if hashed else "MEDIUM"
+        verified = hashed and same_tree and self._whole_content_matches(members)
+        content = "MATCH" if verified else "SAMPLED_MATCH" if hashed else "SKIPPED"
+        confidence = "HIGH" if verified else "MEDIUM"
+        verification = {
+            "MATCH": "complete directory contents verified",
+            "SAMPLED_MATCH": "sampled file hashes match",
+            "SKIPPED": "file hashes unavailable",
+        }[content]
         manifest = members[0]["manifest"]
         evidence = (
             f"same {manifest['file_count']} files "
             f"({'same layout' if same_tree else 'different folder layout'}); "
-            f"largest files hash {content.lower()}"
+            f"{verification}"
         )
         if any(item["manifest"].get("truncated") for item in members):
             evidence += "; deep folders not fully walked"
@@ -622,7 +638,7 @@ class DedupeMixin:
         return {
             "dedup_key": f"content|{sig[:12]}|{key_suffix}",
             "confidence": confidence,
-            "group_kind": "IDENTICAL_CONTENT",
+            "group_kind": "IDENTICAL_CONTENT" if verified else "NEAR_DUPLICATE",
             "name_similarity": similarity,
             "size_ratio": 1.0,
             "same_version": len({item["version_key"] for item in members}) == 1,
@@ -630,7 +646,7 @@ class DedupeMixin:
             "evidence": evidence,
             "recommended_keep": self._descriptive_keep(members),
             "items": sorted(members, key=lambda entry: entry["original_name"].lower()),
-            "action": "REVIEW — same files under a different folder name",
+            "action": "REVIEW — possible copy under a different folder name",
         }
 
     def find_near_duplicate_folders(

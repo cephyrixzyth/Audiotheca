@@ -76,6 +76,7 @@ const GROUP_KIND_LABELS: Record<string, string> = {
 
 const CONTENT_CHECK_LABELS: Record<string, string> = {
   MATCH: "bytes match",
+  SAMPLED_MATCH: "sampled files match",
   LISTING_MATCH: "archive listing matches",
   NEAR_MATCH: "mostly the same",
   SUBSET: "one copy is incomplete",

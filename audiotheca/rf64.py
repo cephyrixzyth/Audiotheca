@@ -55,9 +55,18 @@ def detect_wav_container(path: Path) -> dict[str, Any]:
                     break
                 chunk_id, size = item
                 label = chunk_id.decode("ascii", "replace").strip("\x00")
-                payload = handle.read(size)
-                if size % 2:
-                    handle.read(1)
+                if label == "data":
+                    if container == "RIFF" or (ds64 and fmt):
+                        break
+                    if size == 0xFFFFFFFF:
+                        if not ds64:
+                            break
+                        size = ds64["data_size"]
+                header_size = {"ds64": 32, "fmt ": 16}.get(label, 0)
+                payload = handle.read(min(size, header_size)) if header_size else b""
+                if header_size and len(payload) < min(size, header_size):
+                    break
+                handle.seek(size - len(payload) + size % 2, 1)
                 if label == "ds64":
                     ds64 = parse_ds64(payload)
                 elif label == "fmt " and len(payload) >= 16:
@@ -70,8 +79,6 @@ def detect_wav_container(path: Path) -> dict[str, Any]:
                         "sample_rate": rate,
                         "bits_per_sample": bits,
                     }
-                if label == "data" and container == "RIFF":
-                    break
             return {
                 "ok": True,
                 "path": str(target),
