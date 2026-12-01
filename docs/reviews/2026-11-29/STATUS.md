@@ -42,13 +42,12 @@ d1af54ad249bab0009f08279ab9dfacbc593bd3e7eca0812e1a62922d12821ee  Audiotheca_1.1
 b67b0dcf58431842dc29299148856a895e674061d369d38aa78d2fb0c73ab45a  Audiotheca-1.1.0-1.x86_64.rpm
 ```
 
-These were built as version 1.1.0 (the app version was not bumped); a real release needs a new version and tag.
+These candidate assets were built as version 1.1.0. The owner approved release on 2026-12-01; the release is v1.1.1, built and published by the Release workflow from the merged commit (its SHA256SUMS.txt is on the release page).
 
 ## Open release gates
 
 | Gate | Why it is open |
 |---|---|
-| Version bump and tag | Rename the CHANGELOG `Unreleased` section and bump `ui/src-tauri/tauri.conf.json`, `ui/package.json` and the API version, then tag. Publishing is irreversible and waits for the owner |
 | Windows MSI / NSIS install | Not installed on the owner's machine to avoid replacing the working install; the portable build was smoke-tested |
 | macOS (Apple Silicon, Intel) and Linux packages | Built and sidecar-smoked in CI only; no hands-on install |
 | Unraid test install (direct and VPN modes) | Needs an authorized test install and VPN account |
