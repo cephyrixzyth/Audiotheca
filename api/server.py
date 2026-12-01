@@ -32,6 +32,7 @@ from api.routers import (
     jobs,
     runs,
     security_routes,
+    studio,
     system,
     tools,
     vendors,
@@ -175,6 +176,7 @@ app.include_router(plugin_ledger.router)
 app.include_router(automation.router)
 app.include_router(library_ops.router)
 app.include_router(discovery.router)
+app.include_router(studio.router)
 
 
 def main() -> None:

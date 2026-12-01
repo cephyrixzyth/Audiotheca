@@ -3,9 +3,12 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
+import { compRange, promoteTake, removeTake, usedRanges } from "../../studio/comp";
+import { newMidiClip } from "../../studio/midi";
 import type { AudioBank } from "../../studio/engine";
 import {
   AUTOMATION_MODES,
+  MASTER,
   barSeconds,
   beatSeconds,
   clamp,
@@ -14,15 +17,21 @@ import {
   editTrack,
   formatBars,
   formatClock,
+  isMidi,
+  mapStripAutomation,
   mapTrack,
   sessionLength,
   snap,
+  sourceOf,
+  stripOf,
 } from "../../studio/model";
-import type { AutomationMode, Clip, Session, Track } from "../../studio/model";
+import type { AutomationMode, Clip, Session, StripView, Take, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
 
 export const ROW = 76;
 export const LANE_ROW = 64;
+export const TAKE_ROW = 46;
+export const VIDEO_ROW = 34;
 export const HEADER = 196;
 
 export type TimelineApi = {
@@ -41,6 +50,8 @@ export type TimelineApi = {
   commit: () => void;
   change: (next: Session, label: string) => void;
   zoomBy: (factor: number, anchor?: number) => void;
+  /** Opens a MIDI clip in the piano roll. */
+  openClip: (clipId: string) => void;
 };
 
 /* ---------- Waveform peaks, cached per decoded buffer ---------- */
@@ -96,6 +107,31 @@ function ClipWave({ clip, buffer, color, width }: { clip: Clip; buffer?: AudioBu
     }
   }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, color, width]);
   return <canvas ref={ref} className="daw-clip-wave" aria-hidden="true" />;
+}
+
+/** Mini piano-roll drawing for a MIDI clip on the timeline. */
+function ClipNotes({ clip, width }: { clip: Clip; width: number }) {
+  const notes = (clip.notes ?? []).filter((n) => n.time + n.length > clip.offset && n.time < clip.offset + clip.length);
+  if (!notes.length) return <span className="daw-clip-empty">Empty · double-click to edit</span>;
+  const lo = Math.min(...notes.map((n) => n.pitch)),
+    hi = Math.max(...notes.map((n) => n.pitch));
+  const span = Math.max(12, hi - lo + 1);
+  const mid = (lo + hi) / 2;
+  const top = mid + span / 2;
+  const scale = width / clip.length;
+  return (
+    <svg className="daw-clip-notes" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden="true">
+      {notes.map((n, i) => (
+        <rect
+          key={i}
+          x={(n.time - clip.offset) * scale}
+          y={10 + ((top - n.pitch - 1) / span) * 80}
+          width={Math.max(1.5, n.length * scale)}
+          height={Math.max(2, 80 / span)}
+        />
+      ))}
+    </svg>
+  );
 }
 
 function fadePath(c: Clip, w: number, h: number) {
@@ -284,21 +320,28 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
     if (drag.current) api.commit();
     drag.current = null;
   };
-  const path = fadePath(clip, width, 100);
+  const midi = isMidi(clip);
+  const path = midi ? "" : fadePath(clip, width, 100);
   return (
     <div
-      className={"daw-clip" + (selected ? " is-selected" : "") + (clip.mute ? " is-muted" : "")}
+      className={"daw-clip" + (selected ? " is-selected" : "") + (clip.mute ? " is-muted" : "") + (midi ? " is-midi" : "")}
+      onDoubleClick={(e) => {
+        if (midi) {
+          e.stopPropagation();
+          api.openClip(clip.id);
+        }
+      }}
       style={{ left: clip.start * pps, width, "--clip-color": track.color } as CSSProperties}
       role="button"
       tabIndex={-1}
-      aria-label={`Clip ${clip.name}, ${formatClock(clip.start)} to ${formatClock(clipEnd(clip))}`}
+      aria-label={`${midi ? "MIDI clip" : "Clip"} ${clip.name}, ${formatClock(clip.start)} to ${formatClock(clipEnd(clip))}`}
       aria-pressed={selected}
       onPointerDown={(e) => begin(e, "move")}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
     >
-      <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} />
+      {midi ? <ClipNotes clip={clip} width={width} /> : <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} />}
       {path && (
         <svg className="daw-clip-fades" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} />
@@ -312,6 +355,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
         <>
           <i className="daw-handle daw-trim-l" title="Trim start" onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} />
           <i className="daw-handle daw-trim-r" title="Trim end" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} />
+          {!midi && (
+          <>
           <i
             className="daw-handle daw-fade-l"
             style={{ left: Math.min(width - 8, (clip.fadeIn / clip.length) * width) }}
@@ -328,6 +373,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
             onPointerMove={move}
             onPointerUp={end}
           />
+          </>
+          )}
           <i className="daw-handle daw-gain" title="Drag up or down for clip gain" onPointerDown={(e) => begin(e, "gain")} onPointerMove={move} onPointerUp={end} />
         </>
       )}
@@ -337,7 +384,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
 
 /* ---------- Automation lanes ---------- */
 
-function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: Track; info: ParamInfo; width: number }) {
+function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: StripView; info: ParamInfo; width: number }) {
+  const track = strip;
   const { session: s, pps } = api;
   const l = findLane(track, info.param);
   const points = l?.points ?? [];
@@ -346,7 +394,7 @@ function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: T
   const v = (py: number) => clamp(info.min + (1 - (py - 4) / h) * (info.max - info.min), info.min, info.max);
   const drag = useRef<{ index: number; origin: Session } | null>(null);
   const write = (base: Session, pts: { time: number; value: number }[], label: string, gesture: boolean) => {
-    const next = mapTrack(base, track.id, (t) => ({
+    const next = mapStripAutomation(base, strip.id, (t) => ({
       ...t,
       automation: setPoints(t.automation, info.param, pts, randomId(), info.min, info.max),
     }));
@@ -376,7 +424,7 @@ function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: T
           value={info.param}
           onChange={(e) =>
             api.change(
-              mapTrack(s, track.id, (t) => {
+              mapStripAutomation(s, strip.id, (t) => {
                 const exists = t.automation.some((x) => x.param === e.target.value);
                 const auto = t.automation.map((x) => ({ ...x, show: x.param === e.target.value }));
                 return {
@@ -388,7 +436,7 @@ function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: T
             )
           }
         >
-          {automatableParams(track, s).map((p) => (
+          {automatableParams(strip, s, strip.master).map((p) => (
             <option key={p.param} value={p.param}>
               {p.label}
               {findLane(track, p.param)?.points.length ? " •" : ""}
@@ -399,7 +447,7 @@ function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: T
           <select
             aria-label={"Automation mode for " + track.name}
             value={track.automationMode}
-            onChange={(e) => api.change(editTrack(s, track.id, { automationMode: e.target.value as AutomationMode }), "Automation mode")}
+            onChange={(e) => api.change(mapStripAutomation(s, strip.id, (t) => ({ ...t, automationMode: e.target.value as AutomationMode })), "Automation mode")}
           >
             {AUTOMATION_MODES.map((m) => (
               <option key={m} value={m}>
@@ -457,7 +505,8 @@ function AutomationRow({ api, track, info, width }: { api: TimelineApi; track: T
               const { time, py } = local(e);
               const t = api.snapStep && !e.altKey ? snap(time, api.snapStep) : time;
               const value = info.step ? (v(py) >= (info.min + info.max) / 2 ? info.max : info.min) : v(py);
-              const base = findLane(d.origin.tracks.find((x) => x.id === track.id)!, info.param)?.points ?? [];
+              const origin = stripOf(d.origin, strip.id);
+              const base = (origin && findLane(origin, info.param)?.points) ?? [];
               write(d.origin, base.map((q, j) => (j === d.index ? { time: t, value } : q)), "Move automation point", true);
             }}
             onPointerUp={() => {
@@ -502,14 +551,14 @@ function TrackHeader({ api, track }: { api: TimelineApi; track: Track }) {
         <button
           type="button"
           className="daw-track-name"
-          aria-label={`${track.name} · ${track.kind === "bus" ? "bus" : track.clips.length + " clips"} · ${Math.round(track.volume * 100)}%`}
+          aria-label={`${track.name} · ${track.kind === "bus" ? "bus" : track.clips.length + (track.kind === "midi" ? " MIDI clips" : " clips")} · ${Math.round(track.volume * 100)}%`}
           aria-pressed={api.track === track.id}
           onClick={() => api.select(track.id, track.clips[0] ? [track.clips[0].id] : [])}
           onDoubleClick={() => setRenaming(true)}
           title="Click to select, double-click to rename"
         >
           <b>{track.name}</b>
-          <small>{track.kind === "bus" ? "Bus" : track.mute ? "Muted" : track.solo ? "Solo" : Math.round(track.volume * 100) + "%"}</small>
+          <small>{track.kind === "bus" ? "Bus" : track.mute ? "Muted" : track.solo ? "Solo" : (track.kind === "midi" ? (track.instrument?.preset || "MIDI") + " · " : "") + Math.round(track.volume * 100) + "%"}</small>
         </button>
       )}
       <div className="daw-track-buttons">
@@ -519,9 +568,21 @@ function TrackHeader({ api, track }: { api: TimelineApi; track: Track }) {
         <button type="button" className={"daw-mini" + (track.solo ? " is-on is-solo" : "")} aria-pressed={track.solo} aria-label={"Solo " + track.name} onClick={() => set({ solo: !track.solo }, "Solo")}>
           S
         </button>
-        {track.kind === "audio" && (
+        {track.kind !== "bus" && (
           <button type="button" className={"daw-mini" + (track.armed ? " is-on is-arm" : "")} aria-pressed={track.armed} aria-label={"Record-arm " + track.name} onClick={() => set({ armed: !track.armed }, "Record arm")}>
             R
+          </button>
+        )}
+        {!!track.takes?.length && (
+          <button
+            type="button"
+            className={"daw-mini" + (track.showTakes ? " is-on" : "")}
+            aria-pressed={!!track.showTakes}
+            aria-label={"Show takes for " + track.name}
+            title={track.takes.length + " takes. Swipe across a take to comp it."}
+            onClick={() => set({ showTakes: !track.showTakes }, track.showTakes ? "Hide takes" : "Show takes")}
+          >
+            T
           </button>
         )}
         <button
@@ -549,6 +610,190 @@ function TrackHeader({ api, track }: { api: TimelineApi; track: Track }) {
           A
         </button>
       </div>
+    </div>
+  );
+}
+
+/* ---------- Take lanes (comping) ---------- */
+
+function TakeRow({ api, track, take, index, width }: { api: TimelineApi; track: Track; take: Take; index: number; width: number }) {
+  const { session: s, pps } = api;
+  const [swipe, setSwipe] = useState<{ from: number; to: number } | null>(null);
+  const drag = useRef<{ x: number; from: number } | null>(null);
+  const timeAt = (e: ReactPointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const t = Math.max(0, (e.clientX - r.left) / pps);
+    return api.snapStep && !e.altKey ? snap(t, api.snapStep) : t;
+  };
+  const apply = (from: number, to: number) => api.change(compRange(s, track.id, take.id, from, to, randomId), "Comp take");
+  return (
+    <div className="daw-take-row" style={{ height: TAKE_ROW }}>
+      <div className="daw-take-head">
+        <b title={take.name}>{take.name}</b>
+        <span>
+          <button type="button" className="daw-mini" title="Use this whole take in the comp" aria-label={"Use " + take.name} onClick={() => api.change(promoteTake(s, track.id, take.id, randomId), "Use take")}>
+            Use
+          </button>
+          <button type="button" className="daw-mini" title="Delete this take" aria-label={"Delete " + take.name} onClick={() => api.change(removeTake(s, track.id, take.id), "Delete take")}>
+            ×
+          </button>
+        </span>
+      </div>
+      <div
+        className="daw-take-lane"
+        style={{ width }}
+        role="group"
+        aria-label={`${take.name} on ${track.name}. Drag across it to use that range in the comp.`}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          const t = timeAt(e);
+          drag.current = { x: e.clientX, from: t };
+          setSwipe({ from: t, to: t });
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          setSwipe({ from: drag.current.from, to: timeAt(e) });
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          setSwipe(null);
+          if (!d) return;
+          if (Math.abs(e.clientX - d.x) < 4) {
+            // A click uses the take clip under the pointer.
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            const at = (e.clientX - r.left) / pps;
+            const hit = take.clips.find((c) => c.start <= at && clipEnd(c) > at);
+            if (hit) apply(hit.start, clipEnd(hit));
+            return;
+          }
+          apply(d.from, timeAt(e));
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          setSwipe(null);
+        }}
+      >
+        {take.clips.map((c) => (
+          <div key={c.id} className="daw-take-clip" style={{ left: c.start * pps, width: Math.max(2, c.length * pps), "--clip-color": track.color } as CSSProperties}>
+            <ClipWave clip={c} buffer={api.bank.get(c.sourceId)} color={track.color} width={Math.max(2, c.length * pps)} />
+            {usedRanges(track, c).map(([a, b], i) => (
+              <i key={i} className="daw-take-used" style={{ left: (a - c.start) * pps, width: (b - a) * pps }} />
+            ))}
+            <span className="daw-clip-name">{index + 1}</span>
+          </div>
+        ))}
+        {swipe && <i className="daw-take-swipe" style={{ left: Math.min(swipe.from, swipe.to) * pps, width: Math.abs(swipe.to - swipe.from) * pps }} />}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Video ---------- */
+
+function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
+  const { session: s, pps } = api;
+  const v = s.video;
+  const src = v && sourceOf(s, v.sourceId);
+  const drag = useRef<{ x: number; start: number; origin: Session } | null>(null);
+  if (!v || !src) return null;
+  return (
+    <div className="daw-row daw-video-row" style={{ height: VIDEO_ROW }}>
+      <div className="daw-track-head daw-video-head">
+        <b>Video</b>
+        <small title={src.name}>{src.name}</small>
+      </div>
+      <div className="daw-lane-area is-video" style={{ width }}>
+        <div
+          className="daw-video-clip"
+          role="slider"
+          tabIndex={0}
+          aria-label={"Video " + src.name + " start"}
+          aria-valuemin={0}
+          aria-valuemax={3600}
+          aria-valuenow={Math.round(v.start * 1000) / 1000}
+          aria-valuetext={formatClock(v.start)}
+          title="Drag to line the video up with the audio"
+          style={{ left: v.start * pps, width: Math.max(4, src.duration * pps) }}
+          onKeyDown={(e) => {
+            const step = api.snapStep || 0.1;
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            e.stopPropagation();
+            api.change({ ...s, video: { ...v, start: Math.max(0, v.start + (e.key === "ArrowLeft" ? -step : step)) } }, "Move video");
+          }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            drag.current = { x: e.clientX, start: v.start, origin: s };
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            const raw = d.start + (e.clientX - d.x) / pps;
+            const start = Math.max(0, api.snapStep && !e.altKey ? snap(raw, api.snapStep) : raw);
+            api.preview({ ...d.origin, video: { ...v, start } }, "Move video");
+          }}
+          onPointerUp={() => {
+            if (drag.current) api.commit();
+            drag.current = null;
+          }}
+        >
+          <span>🎞 {src.name}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Master automation ---------- */
+
+function MasterRow({ api, width }: { api: TimelineApi; width: number }) {
+  const s = api.session;
+  const strip = stripOf(s, MASTER)!;
+  const shown = s.master.automation.find((l) => l.show);
+  const info = shown && automatableParams(strip, s, true).find((p) => p.param === shown.param);
+  return (
+    <div className="daw-row-group daw-master-group" data-track={MASTER}>
+      <div className="daw-row" style={{ height: 40 }}>
+        <div className="daw-track-head is-master">
+          <span className="daw-track-name">
+            <b>Master</b>
+            <small>{s.master.automation.some((l) => l.points.length) ? "Automated" : "Mix bus"}</small>
+          </span>
+          <div className="daw-track-buttons">
+            <button
+              type="button"
+              className={"daw-mini" + (shown ? " is-on" : "")}
+              aria-pressed={!!shown}
+              aria-label="Show automation for Master"
+              title="Master automation lane"
+              onClick={() =>
+                api.change(
+                  mapStripAutomation(s, MASTER, (m) =>
+                    shown
+                      ? { ...m, automation: m.automation.map((l) => ({ ...l, show: false })) }
+                      : {
+                          ...m,
+                          automation: m.automation.length
+                            ? m.automation.map((l, i) => ({ ...l, show: i === Math.max(0, m.automation.findIndex((x) => x.points.length)) }))
+                            : [{ id: randomId(), param: "volume", points: [], show: true }],
+                        },
+                  ),
+                  shown ? "Hide automation" : "Show automation",
+                )
+              }
+            >
+              A
+            </button>
+          </div>
+        </div>
+        <div className="daw-lane-area is-bus" style={{ width }}>
+          <span className="daw-bus-note">Master · everything you hear</span>
+        </div>
+      </div>
+      {info && <AutomationRow api={api} strip={strip} info={info} width={width} />}
     </div>
   );
 }
@@ -596,16 +841,29 @@ export function Timeline({ api }: { api: TimelineApi }) {
           </div>
           <Ruler api={api} width={width} />
         </div>
+        <VideoRow api={api} width={width} />
         {s.tracks.map((t) => {
           const shown = t.automation.find((l) => l.show);
           const info = shown && automatableParams(t, s).find((p) => p.param === shown.param);
+          const strip = stripOf(s, t.id)!;
           return (
             <div key={t.id} className="daw-row-group" data-track={t.id}>
               <div className="daw-row" style={{ height: ROW }}>
                 <TrackHeader api={api} track={t} />
                 <div
-                  className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : "")}
+                  className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : t.kind === "midi" ? " is-midi" : "")}
                   style={{ width }}
+                  onDoubleClick={(e) => {
+                    if (t.kind !== "midi" || e.target !== e.currentTarget) return;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const raw = (e.clientX - r.left) / pps;
+                    const bar = barSeconds(s);
+                    const start = Math.floor(raw / bar) * bar;
+                    const clip = newMidiClip(randomId(), start, bar, "MIDI clip");
+                    api.change(mapTrack(s, t.id, (x) => ({ ...x, clips: [...x.clips, clip].sort((a, b) => a.start - b.start) })), "New MIDI clip");
+                    api.select(t.id, [clip.id]);
+                    api.openClip(clip.id);
+                  }}
                   onPointerDown={(e) => {
                     if (e.button !== 0 || e.target !== e.currentTarget) return;
                     const r = e.currentTarget.getBoundingClientRect();
@@ -615,15 +873,18 @@ export function Timeline({ api }: { api: TimelineApi }) {
                   }}
                 >
                   {t.kind === "bus" && <span className="daw-bus-note">Bus · fed by sends and track outputs</span>}
+                  {t.kind === "midi" && !t.clips.length && <span className="daw-bus-note">MIDI · double-click to add a clip</span>}
                   {t.clips.map((c) => (
                     <ClipView key={c.id} api={api} track={t} clip={c} drag={drag} />
                   ))}
                 </div>
               </div>
-              {info && <AutomationRow api={api} track={t} info={info} width={width} />}
+              {t.showTakes && t.takes?.map((k, i) => <TakeRow key={k.id} api={api} track={t} take={k} index={i} width={width} />)}
+              {info && <AutomationRow api={api} strip={strip} info={info} width={width} />}
             </div>
           );
         })}
+        {s.tracks.length > 0 && <MasterRow api={api} width={width} />}
         <i className="daw-playhead" style={{ left: HEADER + api.cursor * pps }} aria-hidden="true" />
         {s.loop.enabled && (
           <>

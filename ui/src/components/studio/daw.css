@@ -901,3 +901,346 @@
 .daw .studio-tracklist {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ---------- MIDI clips on the timeline ---------- */
+.daw-lane-area.is-midi {
+  background-color: color-mix(in srgb, var(--accent-soft) 25%, transparent);
+}
+.daw-clip.is-midi {
+  border-style: solid;
+  background: color-mix(in srgb, var(--clip-color) 22%, var(--bg-panel));
+}
+.daw-clip-notes {
+  position: absolute;
+  inset: 14px 0 2px 0;
+  width: 100%;
+  height: calc(100% - 16px);
+  pointer-events: none;
+}
+.daw-clip-notes rect {
+  fill: var(--clip-color);
+}
+.daw-clip-empty {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* ---------- Take lanes ---------- */
+.daw-take-row {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 50%, var(--bg));
+}
+.daw-take-head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: 0 0 var(--header);
+  width: var(--header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0 0.5rem 0 1.4rem;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  font-size: 0.74rem;
+}
+.daw-take-head b {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-take-head span {
+  display: flex;
+  gap: 0.2rem;
+}
+.daw-take-lane {
+  position: relative;
+  flex: 0 0 auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.daw-take-clip {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 4px;
+  border: 1px dashed color-mix(in srgb, var(--clip-color) 70%, transparent);
+  background: color-mix(in srgb, var(--clip-color) 8%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.75;
+}
+.daw-take-clip .daw-clip-wave {
+  inset: 0;
+  height: 100%;
+}
+.daw-take-used {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--clip-color) 32%, transparent);
+  border-left: 1px solid var(--clip-color);
+  border-right: 1px solid var(--clip-color);
+}
+.daw-take-swipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: 1px solid var(--accent);
+  pointer-events: none;
+}
+
+/* ---------- Video and master rows ---------- */
+.daw-video-row .daw-track-head,
+.daw-track-head.is-master {
+  box-shadow: inset 4px 0 0 var(--border-bright);
+}
+.daw-video-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+.daw-video-head small {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-video-clip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, var(--bg-elevated) 0 18px, var(--bg-hover) 18px 20px);
+  border: 1px solid var(--border-bright);
+  font-size: 0.68rem;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+}
+.daw-video-clip:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.daw-master-group {
+  border-top: 2px solid var(--border-bright);
+}
+.daw-track-head.is-master .daw-track-name {
+  cursor: default;
+}
+
+/* ---------- Piano roll ---------- */
+.daw-piano-roll {
+  margin-top: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.daw-roll-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  box-shadow: inset 4px 0 0 var(--clip-color);
+}
+.daw-roll-bar b {
+  font-size: 0.85rem;
+}
+.daw-roll-bar small {
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+}
+.daw-roll-bar .daw-edit-buttons {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+}
+.daw-roll-velocity input {
+  width: 90px;
+}
+.daw-roll-scroll {
+  position: relative;
+  height: 300px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.daw-roll-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.daw-roll-body {
+  position: relative;
+}
+.daw-roll-keys {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+.daw-roll-key {
+  flex: 0 0 auto;
+  display: block;
+  width: 100%;
+  padding: 0 3px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: #f4f4f6;
+  color: #333;
+  font: inherit;
+  font-size: 8px;
+  line-height: 1;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.daw-roll-key.is-black {
+  background: #2a2c33;
+  color: #ddd;
+}
+.daw-roll-key.is-c {
+  border-bottom-color: var(--border-bright);
+}
+.daw-roll-key:active {
+  background: var(--accent);
+}
+.daw-roll-grid {
+  position: absolute;
+  top: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+.daw-roll-black {
+  fill: color-mix(in srgb, var(--bg-panel) 70%, transparent);
+}
+.daw-roll-beat {
+  stroke: color-mix(in srgb, var(--border) 60%, transparent);
+  stroke-width: 1;
+}
+.daw-roll-bar-line {
+  stroke: var(--border-bright);
+  stroke-width: 1;
+}
+.daw-roll-outside {
+  fill: color-mix(in srgb, var(--bg) 60%, transparent);
+  pointer-events: none;
+}
+.daw-roll-note {
+  fill: var(--clip-color);
+  stroke: color-mix(in srgb, var(--clip-color) 60%, #000);
+  stroke-width: 1;
+  cursor: grab;
+}
+.daw-roll-note.is-selected {
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 1 !important;
+}
+.daw-roll-playhead {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.daw-roll-velocity-lane {
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.daw-roll-velocity-lane svg {
+  display: block;
+}
+.daw-roll-vel {
+  fill: var(--clip-color);
+  cursor: ns-resize;
+}
+.daw-roll-vel.is-selected {
+  fill: var(--accent);
+}
+.daw-piano-roll > .daw-hint {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+}
+
+/* ---------- Inspector additions ---------- */
+.daw-instrument,
+.daw-timepitch,
+.daw-video {
+  margin-top: 0.8rem;
+}
+.daw-timepitch summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.daw-video-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.daw-video-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.daw-video-frame.is-outside video {
+  opacity: 0.25;
+}
+.daw-video-frame span {
+  position: absolute;
+  inset: auto 0 0.5rem 0;
+  text-align: center;
+  color: #fff;
+  font-size: 0.75rem;
+}
+.daw-midi-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.daw-export-library {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.daw-export-library .daw-field {
+  flex: 1 1 220px;
+}
+.daw-export-library input {
+  width: 100%;
+}
+.daw-track-head.is-master {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}

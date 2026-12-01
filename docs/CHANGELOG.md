@@ -15,6 +15,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Automation** — lanes for volume, pan, mute, sends and effect parameters; draw points, or record them in Touch, Latch or Write mode from the faders.
 - **Recording** — record from a microphone or interface onto an armed track, with count-in, metronome and input monitoring (HTTPS or localhost).
 - **Bounce** — mix or per-track stems (zipped) as WAV 16/24-bit or 32-bit float or FLAC, at 44.1, 48 or 96 kHz, with dither, peak or LUFS normalisation and a loudness and true-peak report.
+- **MIDI** — MIDI tracks with a piano roll (draw, move, resize, velocity, quantize, transpose), a built-in synth with presets and a synthesized drum kit, `.mid` import and export, and MIDI keyboards over Web MIDI for playing and recording.
+- **Comping** — loop recording keeps every pass as a take, recording over audio keeps the old audio as a take, and swiping across take lanes builds the comp with click-free edges.
+- **Time and pitch** — change a clip's speed without changing pitch, or its pitch without changing speed, with a tempo match; the original audio is kept.
+- **Video** — import a film to score against; the picture follows the playhead and its soundtrack lands on an audio track.
+- **Master automation** — a master row on the timeline with its own automation lane.
+- **Save to library** — bounces can be written into the library (`Studio Bounces` by default) without ever replacing an existing file.
 - **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
 
 ## v1.1.1 (2026-12-01)

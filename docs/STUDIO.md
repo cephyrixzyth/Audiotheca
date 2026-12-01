@@ -6,16 +6,31 @@ Studio is Audiotheca's built-in digital audio workstation. It runs in the browse
 
 | View | What it is for |
 | --- | --- |
-| **Arrange** (1) | The timeline: tracks, clips, the ruler, markers, loop range and automation lanes, with the track and clip inspector on the right |
+| **Arrange** (1) | The timeline: tracks, clips, the ruler, markers, loop range, take lanes, automation lanes (including the master's) and the video, with the piano roll under it and the track and clip inspector on the right |
 | **Mix** (2) | Channel strips for every track and bus plus the master: inserts, sends, output, pan, fader, meters, mute, solo, phase and automation mode |
 | **Room** (3) | The 3D listening room. Tracks set to 3D panning are speakers you can place, on desktop or in a WebXR headset |
 
 ## Tracks, clips and sources
 
-A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds clips; a **bus** has no clips and is fed by sends and by other tracks' outputs.
+A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds audio clips; a **MIDI track** holds MIDI clips and plays them on its built-in instrument; a **bus** has no clips and is fed by sends and by other tracks' outputs.
 
-- **Import audio**, drop files onto a track, or add from the library search. New files land at the playhead.
-- **Add track** and **Add bus** create empty tracks. Double-click a track name to rename it.
+- **Import audio**, drop files onto a track, or add from the library search. New files land at the playhead. MIDI files (`.mid`) dropped or imported the same way become MIDI tracks, one per part.
+- **Add track**, **Add MIDI track** and **Add bus** create new tracks. Double-click a track name to rename it.
+
+## MIDI and instruments
+
+**Add MIDI track** creates an instrument track with an empty four-bar clip and opens it in the **piano roll** under the timeline. Double-click an empty part of a MIDI track to add a one-bar clip; double-click a MIDI clip to edit it. MIDI clips move, trim, split, copy and duplicate exactly like audio clips.
+
+In the piano roll:
+
+- Click the grid to add a note one grid step long and drag to set its length. Drag a note to move it in time and pitch, drag its right edge to resize it, Alt-click or double-click to delete it. Shift-click adds to the selection.
+- ↑ ↓ transpose the selection (Shift for an octave), ← → nudge it by a grid step, **Q** quantizes, Delete removes, Ctrl+A selects all. The buttons do the same with the mouse.
+- Drag a bar in the velocity lane, or use the **Velocity** slider, to set how hard notes play.
+- Click a key on the left to hear its note. **Export .mid** saves the clip as a Standard MIDI File.
+
+Each MIDI track plays one built-in instrument, set in the inspector: a two-oscillator synth (wave, detune, ADSR, resonant low-pass filter with its own envelope) with presets such as Soft keys, Warm pad, Sub bass, Saw bass, Pluck, Square lead and Organ, or a synthesized **drum kit** on the General MIDI drum notes (36 kick, 38 snare, 39 clap, 42/46 hats, toms, crash, ride). The instrument feeds the track's channel strip, so inserts, sends and automation work as on audio tracks.
+
+**MIDI keyboards:** press **Connect MIDI keyboard** in the Recording panel (Chrome, Edge, Firefox and the desktop app; Safari has no Web MIDI). Notes play on the armed MIDI track, or the selected one. Record onto an armed MIDI track with **● Record**; notes recorded while looping are merged into one clip.
 
 ## Editing
 
@@ -34,6 +49,20 @@ A **source** is a piece of audio (an imported file, a library file, a recording,
 **Edit modes:** *Grid* snaps moves and trims to the grid size; *Slip* moves freely; *Shuffle* closes the gap when you delete and pushes later clips along when you paste.
 
 **Undo** keeps 200 steps. A drag, a fader move or a slider gesture is one step.
+
+### Time and pitch
+
+Open **Time and pitch** in the clip inspector to change a clip's **Speed** (25% to 400%) without changing its pitch, or its **Pitch** (±12 semitones) without changing its length. Type the source's tempo and press **Match** to fit it to the session tempo. **Apply** renders a new copy of the audio (WSOLA time-stretching, then resampling for pitch); the original is kept, so **Reset** or another setting always starts again from the original rather than stretching a stretch.
+
+### Comping
+
+Recording over audio that is already on a track keeps the earlier audio as a take. Recording with the loop on keeps every pass through the loop as its own take; the last full pass becomes the comp. Press **T** on the track header to show the take lanes, then:
+
+- Drag across a take to use that range in the comp. Short fades are added where pieces meet so edits do not click.
+- Click a take's audio to use that whole region, or press **Use** to use the whole take.
+- The parts of each take that the comp plays are highlighted. **×** deletes a take.
+
+The comp is ordinary clips on the track, so you can keep editing it with every other tool.
 
 ## Time
 
@@ -76,10 +105,11 @@ Press **A** on a track header to show its automation lane and pick the parameter
 - Click the lane to add a point, drag a point to move it, Alt-click or double-click to delete it, **Clear** empties the lane.
 - **Off** ignores automation, **Read** plays it. With a lane playing, moving that control while stopped edits the point at the playhead.
 - **Touch** records while you hold a control during playback, then returns to the lane. **Latch** keeps writing the last value until playback stops. **Write** records volume and pan for the whole pass.
+- The **Master** row at the bottom of the timeline has its own **A** button for the master volume and master effect parameters, and follows the master strip's automation mode in the mixer.
 
 ## Recording
 
-Arm a track with **R** in its header (or select an audio track) and press **● Record** (or **R**). Choose the input, a one-bar count-in and input monitoring in the **Recording** panel. The take lands at the playhead on the first armed track, shifted back by the output latency the browser reports. Use headphones when monitoring.
+Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, a one-bar count-in and input monitoring in the **Recording** panel. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
 
 Browsers only allow microphones on HTTPS or `localhost`. When Studio is opened over plain HTTP on a LAN address (for example a NAS), recording is unavailable; everything else works.
 
@@ -93,7 +123,13 @@ Browsers only allow microphones on HTTPS or `localhost`. When Studio is opened o
 - TPDF dither for 16-bit files
 - **Stems**: one file per audio track, each with the busses it feeds, zipped
 
-Each bounce reports integrated loudness (ITU-R BS.1770), sample peak and true peak. Bounces render offline with the same engine you hear, so they match playback; 3D tracks are rendered with equal-power panning.
+Each bounce reports integrated loudness (ITU-R BS.1770), sample peak and true peak. Bounces render offline with the same engine you hear, so they match playback; 3D tracks are rendered with equal-power panning. The tail is extended automatically so MIDI notes finish their release.
+
+After a bounce, **Save to library** writes the file into your library (by default the **Studio Bounces** folder in the first library root; type another library folder to change it). It never replaces a file: a taken name gets " (2)", " (3)" and so on. This uses `POST /api/studio/bounces`.
+
+## Video
+
+**Import video** (MP4, MOV, WebM and whatever else your browser plays) adds a video row at the top of the timeline and a picture in the inspector that follows the playhead. Its soundtrack, when the browser can decode it, lands on a new audio track so it goes through the mixer. Drag the video bar (or focus it and use ← →) to line it up; **Remove video** takes it out again. The video is saved with the session and inside project files.
 
 ## Keyboard shortcuts
 
@@ -104,6 +140,7 @@ Each bounce reports integrated loudness (ITU-R BS.1770), sample peak and true pe
 | R | Record |
 | L / K | Loop / metronome |
 | S / F / M | Split / crossfade / marker |
+| Piano roll: ↑ ↓, ← →, Q, Delete | Transpose, nudge, quantize, delete notes |
 | Delete | Delete selected clips |
 | Ctrl+C, X, V, D | Copy, cut, paste, duplicate |
 | Ctrl+Z, Shift+Ctrl+Z | Undo, redo |
@@ -114,7 +151,7 @@ Each bounce reports integrated loudness (ITU-R BS.1770), sample peak and true pe
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.
-- `.audiotheca` files now hold version 2 sessions: the JSON session followed by each source's audio bytes. Every value is checked and clamped when a file is opened.
+- `.audiotheca` files now hold version 2 sessions: the JSON session followed by each source's audio bytes (including take audio, stretched renders and the video). MIDI notes and instrument settings are in the JSON. Every value is checked and clamped when a file is opened.
 
 ## How it is built
 
@@ -129,6 +166,9 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `engine.ts` | The Web Audio mix graph, used for both realtime playback (`Transport`) and offline bounces (`renderSession`) |
 | `dsp.ts`, `effects.ts` | Effect implementations and their parameter catalog and presets |
 | `recorder.ts` | Input capture to uncompressed PCM |
+| `midi.ts`, `midiInput.ts`, `instrument.ts` | MIDI clips, `.mid` reading and writing, Web MIDI keyboards, and the built-in synth and drum kit |
+| `comp.ts` | Take lanes, loop-pass takes and swipe comping |
+| `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 
@@ -136,4 +176,4 @@ The layering (document, engine and commands independent of the UI), the session 
 
 ### Not yet included
 
-MIDI tracks and instruments, third-party plugins (VST3, CLAP, AU), time-stretching, comping lanes and video. Third-party plugins would need a native engine in the desktop app.
+Third-party plugins (VST3, CLAP, AU). Browsers cannot load them, so they would need a native audio engine in the desktop app; the web UI on Docker and Unraid could not use them. MIDI tracks play the built-in instruments only, and there is no tempo map (one tempo and meter per session).

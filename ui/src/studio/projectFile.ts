@@ -1,5 +1,5 @@
 import { DEMO_DURATION } from "./session";
-import { migrateLegacy } from "./model";
+import { migrateLegacy, usedSources } from "./model";
 import type { Session } from "./model";
 import { parseSession, remapSources } from "./validate";
 import { randomId } from "../utils/randomId";
@@ -15,7 +15,7 @@ function invalid(reason: string): never {
 export function packProject(session: Session, assets: Map<string, Blob>) {
   const sizes: number[] = [],
     data: Blob[] = [];
-  const used = new Set(session.tracks.flatMap((t) => t.clips.map((c) => c.sourceId)));
+  const used = usedSources(session);
   const sources = session.sources.filter((x) => used.has(x.id));
   for (const source of sources) {
     const asset = assets.get(source.id);

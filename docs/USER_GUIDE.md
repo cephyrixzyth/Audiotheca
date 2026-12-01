@@ -107,7 +107,7 @@ Primary nav: **Dashboard** · **Scan** · **Review** ▾ · **Library** · **Sys
 | **Dashboard** | Works before first scan — host metrics, environment health, quick links; pick run for route-ready gauges and compare runs |
 | **Scan** | Start dry-run; **Processing flow** presets; live WebSocket progress; **AI lookup** panel |
 | **Library** | Shared explorer — browse roots, **Pop out**, dual-pane compare, folder filter / library search, type·BPM·key facets, **audio preview**, **DropZone** |
-| **Studio** | Multitrack DAW: record, arrange, edit, mix with effects and busses, automate and bounce. See [STUDIO.md](STUDIO.md) |
+| **Studio** | Multitrack DAW: record audio and MIDI, arrange, edit, comp, time-stretch, mix with effects and busses, automate, score to video and bounce. See [STUDIO.md](STUDIO.md) |
 | **Help** | Built-in guides with screenshots and GIFs |
 
 ### Review sub-tabs
