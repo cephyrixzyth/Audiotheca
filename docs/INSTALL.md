@@ -30,7 +30,9 @@ Artifacts land in `dist/releases/<tag>/` (see `dist/releases/README.md`).
 | **Windows** | `.\scripts\build-installers.ps1` or `.\scripts\package-local-release.ps1` | `dist/installers/windows/` and `dist/releases/<tag>/` | `.msi`, NSIS `-setup.exe` |
 | **Windows portable** | `.\scripts\build-portable.ps1` | `dist/installers/windows/` | `Audiotheca-Portable-<version>-win64.zip` |
 | **macOS** | `./scripts/build-installers.sh` | `dist/installers/mac/` | `.dmg` |
-| **Linux** | `./scripts/build-installers.sh` | `dist/installers/linux/` | `.AppImage`, `.deb` |
+| **Linux** | `./scripts/build-installers.sh` | `dist/installers/linux/` | `.AppImage`, `.deb`, `.rpm` |
+
+Each GitHub release is published only after every platform above builds from the tagged commit: Windows `.msi`, NSIS `-setup.exe` and portable ZIP; macOS Apple Silicon and Intel `.dmg`; Linux `.AppImage`, `.deb` and `.rpm`. The release also carries `SHA256SUMS.txt`; check a download with `Get-FileHash <file> -Algorithm SHA256` (Windows) or `shasum -a 256 <file>` (macOS/Linux). Maintainers can run the **Release** workflow manually to build and verify a candidate without publishing it.
 
 ### Windows installer
 
@@ -52,10 +54,10 @@ Installers built from 1.0.5+ include NSIS hooks that terminate these processes a
 
 ### Windows portable zip
 
-The v1.1.0 GitHub release provides Windows MSI and NSIS installers. To use a portable ZIP, build it from source after setting up the Windows desktop build prerequisites.
+Releases after v1.1.0 include `Audiotheca-Portable-<version>-win64.zip` beside the MSI and NSIS installers. The v1.1.0 release has no portable ZIP; build that one from source after setting up the Windows desktop build prerequisites.
 
-1. In PowerShell, run `.\scripts\build-portable.ps1` from the repository root.
-2. Extract `dist/installers/windows/Audiotheca-Portable-<version>-win64.zip` to a writable folder.
+1. Download the ZIP from the release, or in PowerShell run `.\scripts\build-portable.ps1` from the repository root (output: `dist/installers/windows/Audiotheca-Portable-<version>-win64.zip`).
+2. Extract the ZIP to a writable folder.
 3. Double-click **`Run Audiotheca.bat`**. Reports and cache are saved in `data/` beside the executable.
 
 

@@ -4,6 +4,33 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
+## Unreleased
+
+Rename this heading to the next version (for example `## v1.1.1 (date)`) before tagging; the release workflow publishes these notes and refuses a tag without a matching section.
+
+### File safety
+
+- **Interrupted cross-volume moves** — when a crash left the original only in its private holding folder, recovery offered "Close (original untouched)" and stranded it. Recovery now offers **Put back**, verifies the restored file, and keeps both versions if something new occupies the path.
+- **UCS tag undo** — undo restores only files that still hold exactly what the batch wrote. Files edited, moved or deleted since keep their backups and are reported; retries skip files already restored, and undo follows files the same batch renamed.
+- **Reflink dedupe** — a save that lands while a duplicate is being replaced is kept; the original is claimed and re-checked before the clone is published, and interruptions show up on the recovery screen.
+- **Windows folder moves across drives** — copying a folder to another volume no longer fails on every file (read-only attributes are preserved).
+- **One scan at a time** — the scan engine is reserved before the drive cooldown, so two starts (two API processes, or a manual and a scheduled start) cannot both launch.
+- **Admin policy** — with `AUDIOTHECA_REQUIRE_ADMIN=1`, enabling and running import auto-apply, startup recovery actions, UCS apply and UCS tag undo need the admin token.
+
+### Review, Studio and Sample Finder
+
+- **Duplicates** — two exact copies are reported as a verified group even when a third pack matches only by sample.
+- **Studio on LAN HTTP** — importing audio, adding library audio and opening portable projects work when the app is opened as `http://nas:port`.
+- **Archive review** — Previous/Next pages through runs with more than 200 archive rows.
+- **Sample Finder** — identical samples are found when the index holds only one sound or only identical sounds.
+- **Library root picker** — the Scan page's library, staging, extra and reference root fields and the first-run wizard have **Browse…**, which opens a folder picker (the native folder dialog in the desktop app).
+
+### Deployment and releases
+
+- **Compose modes** — direct mode is unchanged; VPN mode (`docker-compose.vpn.yml`) and all-in-one mode (`docker-compose.single.yml`) each run exactly one API against the appdata folder. `check_compose_modes.py` checks all three.
+- **All-in-one container** — exits (so the restart policy recovers it) when the API fails to start or either the API or nginx stops.
+- **Desktop releases** — published only after every platform's required assets build from the tagged commit, with `SHA256SUMS.txt` and a Windows portable ZIP.
+
 ## v1.1.0 (2026-11-28)
 
 ### Unraid and fixes
