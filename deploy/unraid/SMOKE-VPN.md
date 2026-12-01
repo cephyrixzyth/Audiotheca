@@ -1,6 +1,6 @@
 # Gluetun VPN smoke test (DKR-TUN)
 
-Optional smoke steps for the **vpn** Compose profile. No live VPN credentials belong in the repo — use your own `.env` on the host.
+Optional smoke steps for **VPN mode** (`docker-compose.vpn.yml` layered on the direct stack). No live VPN credentials belong in the repo — use your own `.env` on the host.
 
 ## Prerequisites
 
@@ -23,46 +23,50 @@ FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12,192.168.0.0/16
 
 ## Smoke without a real VPN (compose wiring only)
 
-Verifies services parse and Gluetun container starts (will exit if creds missing — that is expected):
+Verifies the mode renders and Gluetun starts (it exits if credentials are missing — that is expected):
 
 ```bash
 cd deploy/unraid
-docker compose --profile vpn config --quiet
-docker compose --profile vpn up -d gluetun
-docker compose ps gluetun
-docker compose logs gluetun --tail 30
-docker compose --profile vpn down
+python check_compose_modes.py
+VPN="-f docker-compose.yml -f docker-compose.vpn.yml"
+docker compose $VPN config --quiet
+docker compose $VPN up -d gluetun
+docker compose $VPN ps gluetun
+docker compose $VPN logs gluetun --tail 30
+docker compose $VPN down
 ```
 
 Pass criteria for wiring-only smoke:
 
-- `docker compose config` succeeds (no YAML errors)
-- `gluetun` service appears in `docker compose ps` before credential failure
-- Logs mention VPN provider env vars (not "compose file missing")
-- `api-vpn` / `searxng-vpn` create without `port exposing and the container type network mode`
+- `check_compose_modes.py` prints `[OK] vpn` (one API on the appdata folder, one owner per host port, full API environment with `SEARXNG_URL=http://127.0.0.1:8080`)
+- `gluetun` appears in `docker compose ps` before the credential failure
+- Logs mention the VPN provider settings (not "compose file missing")
 
-## Smoke with VPN (API + SearXNG through tunnel)
+## Smoke with VPN (API + SearXNG through the tunnel)
 
-When credentials are valid:
+Run this only against an authorized test install with your own VPN account in `.env`. Stop direct mode first so the same API is recreated inside Gluetun's network:
 
 ```bash
 cd deploy/unraid
-AUDIOTHECA_API_UPSTREAM=gluetun:8787 docker compose --profile vpn up -d --build
-docker compose stop api searxng
+docker compose down
+docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.vpn.yml ps
 ```
 
-Keep `AUDIOTHECA_API_UPSTREAM=gluetun:8787` on subsequent Compose commands that recreate `ui`; the UI proxy then reaches the API through Gluetun. The VPN API reaches SearXNG at `127.0.0.1:8080` inside the shared Gluetun network namespace. The default stack continues to use `api:8787` and `searxng:8080`.
+`ps` should list one `api`, one `searxng`, `gluetun`, `ui` and `valkey`. The UI proxy reaches the API at `gluetun:8787`; the API reaches SearXNG at `127.0.0.1:8080` inside the shared network namespace. Appdata, the library mount and the API token are the same as in direct mode.
 
 Check:
 
-1. `curl -sf http://127.0.0.1:${API_PORT:-4211}/api/health` — API via Gluetun port map
-2. UI at `http://<host>:${UI_PORT:-4210}` loads (UI container is **not** on VPN; only `api-vpn` / `searxng-vpn` share Gluetun network)
-3. Environment tab → orchestration → **NET-SAFE** or spec invoke **DKR-TUN** shows compose probe with `has_gluetun: true`
+1. UI at `http://<host>:${UI_PORT:-4210}` loads and `/api/health` answers through it (the UI container is **not** on the VPN; only `api` and `searxng` share Gluetun's network)
+2. `docker compose -f docker-compose.yml -f docker-compose.vpn.yml exec api curl -s https://ifconfig.io` shows the VPN exit address
+3. Environment tab → orchestration → **NET-SAFE** or spec invoke **DKR-TUN** shows the compose probe with `has_gluetun: true`
+4. SearXNG reaches its Valkey cache from inside Gluetun's network (Gluetun's DNS must resolve `valkey`; check the SearXNG logs)
 
-Teardown:
+Teardown and return to direct mode:
 
 ```bash
-docker compose --profile vpn down
+docker compose -f docker-compose.yml -f docker-compose.vpn.yml down
+docker compose up -d
 ```
 
 ## Related

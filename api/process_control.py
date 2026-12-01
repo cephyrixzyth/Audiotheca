@@ -159,7 +159,7 @@ def hard_shutdown(
     """Force-stop rogue engines/API listeners without rebooting."""
     killed: list[int] = []
     lock = engine_lock.read_lock()
-    keep_engine_pid = int(lock["pid"]) if lock and not kill_orphan_engines else None
+    keep_engine_pid = int(lock.get("pid") or 0) or None if lock and not kill_orphan_engines else None
     if kill_orphan_engines:
         killed.extend(engine_lock.terminate_orphan_engines())
     if kill_orphan_engines and not keep_engine_pid:

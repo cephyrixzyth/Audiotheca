@@ -199,6 +199,15 @@ def put_import_settings(body: dict = Body(...)) -> dict[str, object]:
     threshold = body.get("auto_apply_threshold", "unset")
     if threshold not in ("unset", None):
         security.require_live_confirmation(body, dry_run=False, action="auto-apply import")
+    enabling = threshold not in ("unset", None)
+    turning_off = "auto_apply_threshold" in body and threshold is None
+    redirecting = (not turning_off and import_pipeline.load_config().get("auto_apply_threshold") is not None
+                   and any(body.get(key) is not None for key in ("incoming", "library_root", "default_bin")))
+    if enabling or redirecting:
+        # Turning auto-apply on, or changing where it files items while on, authorizes future live moves.
+        from api.deps import require_ctx_permission
+
+        require_ctx_permission("live_execute")
     try:
         result = import_pipeline.save_settings(
             incoming=incoming if incoming is not None else None,
@@ -245,6 +254,9 @@ def apply_import(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/import/auto")
 async def run_import_auto() -> dict[str, object]:
+    from api.deps import require_ctx_permission
+
+    require_ctx_permission("live_execute")
     root = _import_root()
     result = await asyncio.to_thread(import_pipeline.auto_apply, library_root=root)
     if result.get("applied"):

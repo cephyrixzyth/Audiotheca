@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from audiotheca import transaction_ledger as ledger
-from audiotheca.cross_volume import interrupted_outcome, object_id
+from audiotheca.cross_volume import HeldOriginalConflict, interrupted_outcome, object_id
 from audiotheca.file_integrity import content_identity
 from audiotheca.local_storage import locked
 
@@ -40,13 +40,27 @@ def classify(row: dict[str, Any]) -> dict[str, Any]:
     identity = row.get("identity")
     state, detail, actions = "manual", "", ["resolved"]
     try:
-        if row.get("status") == "reversing":
+        if row.get("op") == "reflink_replace":
+            from audiotheca import reflink
+
+            state, detail, actions = reflink.interrupted_state(row)
+        elif row.get("status") == "reversing":
             state = "undo_interrupted"
             detail = "An undo stopped part way. Resume it to finish putting the item back."
             actions = ["resume", "resolved"]
         elif row.get("forward_transfer"):
-            outcome = interrupted_outcome(row["forward_transfer"], identity or "", apply=False)
-            if outcome == "source":
+            try:
+                outcome = interrupted_outcome(row["forward_transfer"], identity or "", apply=False)
+            except HeldOriginalConflict as exc:
+                outcome = "conflict"
+                state, detail, actions = "held_conflict", str(exc), ["restore", "resolved"]
+            if outcome == "conflict":
+                pass
+            elif outcome == "held":
+                state = "held_original"
+                detail = "The move stopped after setting the original aside. Restore puts it back where it was."
+                actions = ["restore", "resolved"]
+            elif outcome == "source":
                 state, detail, actions = "not_moved", "The copy never completed. The original is untouched.", \
                     ["dismiss", "resolved"]
             else:
@@ -105,12 +119,34 @@ def resolve(entry_id: str, action: str) -> dict[str, Any]:
     batch_id = row["batch_id"]
     lock = ledger.LEDGER_PATH.with_suffix(".lock")
 
+    if row.get("op") == "reflink_replace" and action != "resolved":
+        from audiotheca import reflink
+
+        with locked(lock):
+            current = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
+            if current is None:
+                raise KeyError(entry_id)
+            reflink.resolve_interrupted(current, action)
+        return {"ok": True, "id": entry_id, "action": action}
+
     if action in {"dismiss", "resolved"}:
         with locked(lock):
             ledger.fail_move(entry_id, batch_id=batch_id,
                              error="Closed from the recovery screen" + (" (resolved by hand)" if action == "resolved"
                                                                         else " (original untouched)"))
         return {"ok": True, "id": entry_id, "action": action}
+
+    if item["state"] in {"held_original", "held_conflict"}:
+        # Re-read the receipt under the lock so a concurrent recovery cannot act on stale state.
+        with locked(lock):
+            current = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
+            if current is None or not current.get("forward_transfer"):
+                raise KeyError(entry_id)
+            outcome = interrupted_outcome(current["forward_transfer"], current.get("identity") or "", apply=True)
+            if outcome not in {"restored", "source"}:
+                raise ValueError("The original could not be restored. Inspect both paths.")
+            ledger.mark_reversed(entry_id, batch_id=batch_id, note="Original restored from the recovery screen")
+        return {"ok": True, "id": entry_id, "action": action, "restored": row["src"]}
 
     if action in {"finish", "restore"}:
         with locked(lock):

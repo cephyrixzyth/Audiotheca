@@ -1,0 +1,57 @@
+# All-in-one mode: one container runs the API and the nginx UI (same image as the
+# Unraid template), with SearXNG beside it.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.single.yml up -d
+#
+# The separate `api` and `ui` services move to the unused "split" profile, so only
+# the all-in-one container writes the appdata folder and owns UI_PORT. Appdata and
+# the library mount are the same as direct mode, so switching keeps reports and the
+# token. Stop the other mode before switching (see README "Switching modes").
+
+services:
+  api:
+    profiles: ["split"]
+
+  ui:
+    profiles: ["split"]
+
+  audiotheca:
+    build:
+      context: ../..
+      dockerfile: deploy/unraid/Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
+        AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.1}"
+        ENGINE_VERSION: "10.0.0"
+        VITE_DEFAULT_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
+    container_name: audiotheca
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${UI_PORT:-4210}:80"
+    # The API stays on the container network only (nginx proxies /api/).
+    environment:
+      AUDIOTHECA_HOME: /data
+      AUDIOTHECA_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
+      AUDIOTHECA_LIBRARY_ROOTS: ${LIBRARY_CONTAINER_PATH:-/library}
+      PUID: "${PUID:-99}"
+      PGID: "${PGID:-100}"
+      UMASK: "${UMASK:-000}"
+      AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP: "${AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP:-1}"
+      AUDIOTHECA_API_TOKEN: "${AUDIOTHECA_API_TOKEN:?Set AUDIOTHECA_API_TOKEN in .env}"
+      AUDIOTHECA_PROXY_SECRET: "${AUDIOTHECA_PROXY_SECRET:?Set AUDIOTHECA_PROXY_SECRET in .env}"
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+    volumes:
+      - ${APPDATA_PATH:-./appdata}:/data
+      - type: bind
+        source: ${LIBRARY_HOST_PATH}
+        target: ${LIBRARY_CONTAINER_PATH:-/library}
+        read_only: true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s

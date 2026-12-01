@@ -318,7 +318,7 @@ def write_clone_scripts(ps1: Path, sh: Path, rows: list[dict], *, execute: bool,
             ]
             sh_lines.append(
                 f"python3 -m audiotheca.reflink --keeper {sh_quote(keep)} --duplicate {sh_quote(dup)} "
-                f"--sha256 {sh_quote(digest)} || [ $? -eq 3 ] || failed=1"
+                f"--sha256 {sh_quote(digest)} || {{ rc=$?; [ $rc -eq 3 ] || [ $rc -eq 4 ] || failed=1; }}"
             )
         else:
             ps_lines.append(f"Write-Output ('[PREVIEW] clone ' + {ps_quote(keep)} + ' over ' + {ps_quote(dup)})")

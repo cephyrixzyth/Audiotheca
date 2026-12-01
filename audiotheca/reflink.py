@@ -180,14 +180,52 @@ def _sha256(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
-    """Replace ``duplicate`` with a reflink clone of ``keeper``.
+def _rename_exclusive(src: Path, dst: Path) -> None:
+    from audiotheca.cross_volume import rename_exclusive
 
-    Both files must still hash to ``expected``. The clone is built beside the
-    duplicate, verified, then swapped in with an atomic rename, so a failure at
-    any point leaves the duplicate untouched. The duplicate's permission bits
-    and timestamps are carried over.
+    rename_exclusive(src, dst)
+
+
+def _can_retire(path: Path) -> bool:
+    from audiotheca.cross_volume import _can_retire as can_retire
+
+    return can_retire(path)
+
+
+def _discard(path: Path) -> None:
+    Path(path).unlink(missing_ok=True)
+
+
+def _identity(path: Path) -> tuple[list[int], str]:
+    from audiotheca.cross_volume import object_id
+    from audiotheca.file_integrity import content_identity
+
+    return object_id(path), content_identity(path)
+
+
+def _same(path: Path, object_id: list[int] | None, identity: str) -> bool:
+    try:
+        return bool(object_id) and os.path.lexists(path) and _identity(path) == (object_id, identity)
+    except (OSError, ValueError):
+        return False
+
+
+OP = "reflink_replace"
+
+
+def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
+    """Replace ``duplicate`` with a reflink clone of ``keeper`` without losing a concurrent save.
+
+    Both files must still hash to ``expected``. The clone is built and verified beside the
+    duplicate. The ledger records the original, its private claim path and the clone before
+    anything is renamed. The original is then claimed with an exclusive rename and checked
+    again (inode and bytes), the clone is published only into the vacant path, and the
+    original is retired only after the published clone verifies. Any conflict keeps a
+    recoverable original; a crash at any point is reconciled from the recovery screen.
     """
+    from audiotheca import transaction_ledger as ledger
+    from audiotheca.local_storage import locked
+
     keeper, duplicate = Path(keeper), Path(duplicate)
     if keeper.is_symlink() or duplicate.is_symlink():
         raise ValueError("A symlink requires review")
@@ -197,11 +235,17 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
         raise ValueError("Keeper and duplicate are the same file (already hardlinked)")
     if _sha256(keeper) != expected:
         raise ValueError("Keeper changed since the plan")
+    before = duplicate.stat()
+    original_id, original_identity = _identity(duplicate)
     if _sha256(duplicate) != expected:
         raise ValueError("Duplicate changed since the plan")
-    before = duplicate.stat()
-    temp = duplicate.with_name(f".{duplicate.name}.reflink-{os.getpid()}")
+    token = f"{os.getpid()}-{os.urandom(4).hex()}"
+    temp = duplicate.with_name(f".{duplicate.name}.reflink-{token}")
+    claim = duplicate.with_name(f".{duplicate.name}.reflink-original-{token}")
     clone_file(keeper, temp)
+    entry = batch = None
+    claimed = published = False
+    retained = ""
     try:
         if _sha256(temp) != expected:
             raise OSError("Clone does not match the keeper")
@@ -215,11 +259,98 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
                 os.chown(temp, before.st_uid, before.st_gid)
             except OSError:
                 pass
-        os.replace(temp, duplicate)
-    except BaseException:
-        temp.unlink(missing_ok=True)
+        clone_id, clone_identity = _identity(temp)
+        if clone_identity != original_identity:
+            raise OSError("Clone does not match the duplicate")
+        with locked(ledger.LEDGER_PATH.with_suffix(".lock")):
+            batch = ledger.new_batch_id()
+            entry = ledger.log_move(batch_id=batch, src=duplicate, dst=claim, op=OP, meta={
+                "identity": original_identity, "object_id": original_id, "clone_temp": str(temp),
+                "clone_id": clone_id, "keeper": str(keeper)})
+            _rename_exclusive(duplicate, claim)
+            claimed = True
+            if not _same(claim, original_id, original_identity):
+                raise ValueError("Duplicate changed while the clone was prepared; the newer file was kept")
+            _rename_exclusive(temp, duplicate)
+            published = True
+            if not _same(duplicate, clone_id, original_identity):
+                raise ValueError("Published clone changed during publication; the original was kept")
+            ledger.commit_move(entry, batch_id=batch, object_id=clone_id)
+        # The clone is published and recorded. Checking for open handles (lsof can take
+        # seconds) happens outside the ledger lock so other moves are not held up.
+        try:
+            can_discard = _can_retire(claim) and _same(claim, original_id, original_identity)
+            if can_discard:
+                _discard(claim)
+        except OSError:
+            can_discard = False
+        if not can_discard:
+            ledger._append({"id": entry, "batch_id": batch, "status": "committed",
+                            "cleanup_error": f"Original retained for an open file: {claim}"})
+            retained = str(claim)
+    except (OSError, ValueError) as exc:
+        if claimed and not published and not os.path.lexists(duplicate):
+            # Put the claimed object back, whatever it now holds.
+            _rename_exclusive(claim, duplicate)
+            claimed = False
+        if entry and not claimed:
+            ledger.fail_move(entry, batch_id=batch, error=str(exc))
+        # A claimed original that cannot go back stays pending for the recovery screen.
         raise
-    return {"keeper": str(keeper), "duplicate": str(duplicate), "method": "reflink", "bytes": before.st_size}
+    finally:
+        if not published and os.path.lexists(temp):
+            _discard(temp)
+    # bytes: space freed. A retained original (open in another program) frees nothing yet.
+    return {"keeper": str(keeper), "duplicate": str(duplicate), "method": "reflink",
+            "bytes": 0 if retained else before.st_size, "original_retained": retained}
+
+
+def interrupted_state(row: dict[str, Any]) -> tuple[str, str, list[str]]:
+    """Classify an interrupted reflink replacement from its ledger receipt."""
+    duplicate, claim = Path(row["src"]), Path(row["dst"])
+    identity, original_id = row.get("identity") or "", row.get("object_id")
+    held = _same(claim, original_id, identity)
+    if not held and not os.path.lexists(claim) and _same(duplicate, original_id, identity):
+        return "not_moved", "The clone was never published. The duplicate is untouched.", ["dismiss", "resolved"]
+    if held and not os.path.lexists(duplicate):
+        return "held_original", ("The clone stopped after setting the duplicate aside. "
+                                 "Restore puts it back."), ["restore", "resolved"]
+    if held and _same(duplicate, row.get("clone_id"), identity):
+        return "clone_published", ("The verified clone is in place. Finish removes the set-aside original "
+                                   "when no program has it open."), ["finish", "resolved"]
+    if held:
+        return "held_conflict", (f"The original is preserved at {claim}, but {duplicate} now holds another "
+                                 "item. Move that item aside, then restore."), ["restore", "resolved"]
+    return "manual", "The duplicate changed during the clone. Inspect both paths, then mark it resolved.", \
+        ["resolved"]
+
+
+def resolve_interrupted(row: dict[str, Any], action: str) -> None:
+    """Restore or finish an interrupted replacement. Caller holds the ledger lock and re-read the row."""
+    from audiotheca import transaction_ledger as ledger
+
+    state, _detail, actions = interrupted_state(row)
+    if action not in actions:
+        raise ValueError(f"'{action}' is not available for this item ({state})")
+    duplicate, claim = Path(row["src"]), Path(row["dst"])
+    temp = Path(row["clone_temp"]) if row.get("clone_temp") else None
+    if action == "dismiss":
+        ledger.fail_move(row["id"], batch_id=row["batch_id"], error="Closed from the recovery screen (duplicate untouched)")
+    elif action == "restore":
+        try:
+            _rename_exclusive(claim, duplicate)
+        except FileExistsError as exc:
+            raise ValueError(f"{duplicate} is occupied; the original stays at {claim}") from exc
+        if not _same(duplicate, row.get("object_id"), row.get("identity") or ""):
+            raise ValueError(f"Restored file at {duplicate} does not verify. Inspect it.")
+        ledger.mark_reversed(row["id"], batch_id=row["batch_id"], note="Original restored from the recovery screen")
+    elif action == "finish":
+        if not _can_retire(claim):
+            raise ValueError(f"The original at {claim} is still open in another program. Close it and retry.")
+        _discard(claim)
+        ledger.commit_move(row["id"], batch_id=row["batch_id"], object_id=row.get("clone_id"))
+    if temp and temp != duplicate and os.path.lexists(temp) and state != "clone_published":
+        _discard(temp)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -236,13 +367,17 @@ def main(argv: list[str] | None = None) -> int:
     if not (args.keeper and args.duplicate and args.sha256):
         parser.error("--keeper, --duplicate and --sha256 are required")
     try:
-        apply(args.keeper, args.duplicate, args.sha256)
+        result = apply(args.keeper, args.duplicate, args.sha256)
     except ReflinkUnsupported as exc:
         print(f"[SKIP] {args.duplicate}: {exc.strerror or exc}", file=sys.stderr)
         return 3
     except (OSError, ValueError) as exc:
         print(f"[FAIL] {args.duplicate}: {exc}", file=sys.stderr)
         return 1
+    if result["original_retained"]:
+        print(f"[CLONED, original retained at {result['original_retained']}] {args.duplicate} -> {args.keeper}"
+              " (a program has it open; delete it after closing that program to free the space)")
+        return 4
     print(f"[CLONED] {args.duplicate} -> {args.keeper}")
     return 0
 

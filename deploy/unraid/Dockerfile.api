@@ -1,13 +1,13 @@
 # Audiotheca API + engine — Unraid / Docker Compose
-# Web UI / API 1.1.0 · Engine 10.0.0
+# Web UI / API 1.1.1 · Engine 10.0.0
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.13
-ARG AUDIOTHECA_VERSION=1.1.0
+ARG AUDIOTHECA_VERSION=1.1.1
 ARG ENGINE_VERSION=10.0.0
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
-ARG AUDIOTHECA_VERSION=1.1.0
+ARG AUDIOTHECA_VERSION=1.1.1
 ARG ENGINE_VERSION=10.0.0
 
 RUN apt-get update \
@@ -41,7 +41,7 @@ ENV PYTHONUNBUFFERED=1 \
     PGID=100 \
     UMASK=000
 
-# Do not EXPOSE 8787 — api-vpn shares Gluetun's network namespace, and Docker
+# Do not EXPOSE 8787 — in VPN mode the api service shares Gluetun's network namespace, and Docker
 # rejects "port exposing" with network_mode: service:gluetun.
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \

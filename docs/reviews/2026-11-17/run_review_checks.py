@@ -92,7 +92,8 @@ def client():
     from fastapi.testclient import TestClient
     from api.server import app
 
-    connection = TestClient(app)
+    # The API rejects unknown Host headers (DNS-rebinding guard); call it as a loopback client.
+    connection = TestClient(app, base_url="http://127.0.0.1")
     connection.headers["Authorization"] = "Bearer " + os.environ["AUDIOTHECA_API_TOKEN"]
     yield connection
     connection.close()
@@ -373,7 +374,7 @@ with patch('audiotheca.engine.datetime', FixedClock, create=True):
 import json, os
 from fastapi.testclient import TestClient
 from api.server import app
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 client.headers["Authorization"] = "Bearer " + os.environ["AUDIOTHECA_API_TOKEN"]
 result = client.get("/api/runs")
 result.raise_for_status()

@@ -1,6 +1,6 @@
 import { useReviewDecision, WorkScope, WorkIssue } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   confirmArchiveDelete,
   executeArchiveStaging,
@@ -46,6 +46,8 @@ interface Props {
   stamp: string;
 }
 
+const PAGE_SIZE = 200;
+
 export function ArchivePeek({ stamp }: Props) {
   const { ask, dialog } = useReviewDecision();
   const [loadError, setLoadError] = useState("");
@@ -58,6 +60,7 @@ export function ArchivePeek({ stamp }: Props) {
   const [deleteFiles, setDeleteFiles] = useState(0);
   const [deleteMb, setDeleteMb] = useState(0);
   const [verdict, setVerdict] = useState("");
+  const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [rejected, setRejected] = useState<Record<string, string>>({});
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
@@ -70,20 +73,27 @@ export function ArchivePeek({ stamp }: Props) {
     null,
   );
 
+  // Approvals belong to one run: a response for a run the user has left is ignored.
+  const feedbackStamp = useRef(stamp);
+  feedbackStamp.current = stamp;
   async function refreshFeedback() {
-    const state = await fetchArchiveFeedback(stamp);
+    const forStamp = stamp;
+    const state = await fetchArchiveFeedback(forStamp);
+    if (feedbackStamp.current !== forStamp) return;
     setRejected(state.rejected_archives ?? {});
     setConfirmed(state.confirmed_deletes ?? {});
     setKeepers(state.keeper_choice ?? {});
   }
 
   useEffect(() => {
-    refreshFeedback().catch(() => {
-      setRejected({});
-      setConfirmed({});
-      setKeepers({});
-    });
+    setRejected({});
+    setConfirmed({});
+    setKeepers({});
+    refreshFeedback().catch(() => undefined);
   }, [stamp]);
+
+  // A new run, verdict or search starts at the first page.
+  useEffect(() => setOffset(0), [stamp, verdict, query]);
 
   useEffect(() => {
     let current = true;
@@ -92,10 +102,16 @@ export function ArchivePeek({ stamp }: Props) {
       fetchArchivePeek(stamp, {
         verdict: verdict || undefined,
         q: query || undefined,
-        limit: 200,
+        limit: PAGE_SIZE,
+        offset,
       })
         .then((res) => {
           if (!current) return;
+          if (offset > 0 && offset >= res.total) {
+            // The result shrank under this page: step back to the last page that has rows.
+            setOffset(Math.max(0, Math.floor((res.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+            return;
+          }
           setItems(res.items);
           setTotal(res.total);
           setVerdictCounts(res.verdict_counts);
@@ -106,7 +122,7 @@ export function ArchivePeek({ stamp }: Props) {
         .finally(() => { if (current) setLoading(false); });
     }, query ? 250 : 0);
     return () => { current = false; clearTimeout(timer); };
-  }, [stamp, verdict, query, revision]);
+  }, [stamp, verdict, query, revision, offset]);
 
   async function handleReject(row: ArchivePeekItem) {
     try {
@@ -277,6 +293,19 @@ export function ArchivePeek({ stamp }: Props) {
           {loading ? <LoadingStatus /> : `${total} archive rows`}
         </span>
       </div>
+      {total > PAGE_SIZE && (
+        <nav className="toolbar" aria-label="Archive row pages">
+          <Button variant="secondary" disabled={!offset || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+            Previous
+          </Button>
+          <span>
+            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total} rows
+          </span>
+          <Button variant="secondary" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>
+            Next
+          </Button>
+        </nav>
+      )}
 
       {items.length === 0 && !loading && !loadError && (
         <div className="empty">No archive peek rows for this filter.</div>

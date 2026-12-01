@@ -216,6 +216,44 @@ def test_similarity_groups_by_sound(stores, tmp_path):
     assert [r["name"] for r in sample_similarity.search_names("hats hat1")] == ["hat1.wav"]
 
 
+def test_similarity_matches_identical_audio_in_two_file_index(stores, tmp_path):
+    t = np.arange(int(44100 * 0.5)) / 44100
+    kick = np.sin(2 * np.pi * 50 * t * (1 + 3 * np.exp(-t * 40))) * np.exp(-t * 8)
+    lib = tmp_path / "lib"
+    first = _wav(lib / "a" / "kick.wav", kick)
+    second = _wav(lib / "b" / "kick copy.wav", kick)
+    assert sample_similarity.index_samples([str(lib)])["count"] == 2
+    # Every feature has zero variance across this index; the copy must still be found.
+    found = sample_similarity.similar_to(str(first))["results"]
+    assert [r["path"] for r in found] == [str(second)]
+    assert np.isfinite(found[0]["score"]) and found[0]["score"] > 0.99
+    # Self-exclusion and the folder filter still apply.
+    assert sample_similarity.similar_to(str(first), exclude_same_folder=True)["results"][0]["path"] == str(second)
+    assert sample_similarity.similar_to(str(second))["results"][0]["path"] == str(first)
+    # An unrelated query (a hi-hat) stays below the threshold.
+    n = int(44100 * 0.15)
+    hat = np.diff(np.random.default_rng(3).normal(0, 1, n), prepend=0) * np.exp(-np.arange(n) / 44100 * 30)
+    probe = _wav(tmp_path / "hat.wav", hat * 0.3)
+    assert sample_similarity.similar_to(str(probe))["results"] == []
+    scores = sample_similarity.similar_to(str(probe), min_score=-1.0)["results"]
+    assert all(np.isfinite(r["score"]) and r["score"] < sample_similarity.MIN_SCORE for r in scores)
+    # Silence cannot be analysed and is reported as such rather than matching anything.
+    silent = _wav(tmp_path / "silence.wav", np.zeros(44100))
+    with pytest.raises(sample_similarity.DecodeError):
+        sample_similarity.similar_to(str(silent))
+
+
+def test_similarity_single_file_index_matches_identical_query(stores, tmp_path):
+    t = np.arange(int(44100 * 0.5)) / 44100
+    kick = np.sin(2 * np.pi * 50 * t * (1 + 3 * np.exp(-t * 40))) * np.exp(-t * 8)
+    only = _wav(tmp_path / "lib" / "kick.wav", kick)
+    sample_similarity.index_samples([str(tmp_path / "lib")])
+    assert sample_similarity.similar_to(str(only))["results"] == []  # itself is excluded
+    outside = _wav(tmp_path / "elsewhere" / "same kick.wav", kick)
+    found = sample_similarity.similar_to(str(outside))["results"]
+    assert [r["path"] for r in found] == [str(only)] and found[0]["score"] > 0.99
+
+
 def test_similarity_max_files_and_removed_files(stores, tmp_path):
     lib = tmp_path / "lib"
     _library(lib)
@@ -360,3 +398,16 @@ def test_api_similarity_and_catalog(stores, client, tmp_path, monkeypatch):
     assert client.post("/api/catalog/import", json={"bundle": other}).json()["vendor_rules"] == 1
     assert client.post("/api/catalog/subscriptions", json={"url": "http://x.example/c.json"}).status_code == 400
     assert client.get("/api/catalog").json()["local"]["vendor_rules"] == 2
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACL check")
+def test_catalog_signing_key_is_private_on_windows(stores):
+    import subprocess
+
+    shared_catalog.export_bundle("Studio rules", publisher_name="Chris")
+    acl = subprocess.run(["icacls", str(shared_catalog.KEY_PATH)], capture_output=True, text=True).stdout
+    # Custom appdata folders often grant BUILTIN\Users read access by inheritance.
+    for group in ("BUILTIN\\Users", "Authenticated Users", "Everyone"):
+        assert group not in acl, acl
+    assert os.environ["USERNAME"].lower() in acl.lower()
+    assert "(I)" not in acl  # no inherited entries

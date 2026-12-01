@@ -122,6 +122,132 @@ def test_reflink_apply_refuses_changed_files_and_hardlinks(tmp_path, monkeypatch
         reflink.apply(keeper, linked, digest)
 
 
+def _reflink_pair(folder: Path, payload: bytes = b"same-bytes" * 100) -> tuple[Path, Path, str]:
+    folder.mkdir(parents=True, exist_ok=True)
+    keeper, dup = folder / "keep.wav", folder / "dup.wav"
+    keeper.write_bytes(payload)
+    dup.write_bytes(payload)
+    return keeper, dup, hashlib.sha256(payload).hexdigest()
+
+
+def _reflink_renames(monkeypatch, before=None, after=None):
+    """Wrap reflink's exclusive renames. Call 1 claims the duplicate, call 2 publishes the clone."""
+    real = reflink._rename_exclusive
+    calls = {"n": 0}
+
+    def rename(src, dst):
+        calls["n"] += 1
+        if before:
+            before(calls["n"], src, dst)
+        real(src, dst)
+        if after:
+            after(calls["n"], src, dst)
+
+    monkeypatch.setattr(reflink, "_rename_exclusive", rename)
+
+
+def test_reflink_preserves_edit_during_clone(stores, tmp_path, monkeypatch):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: True)
+
+    # Unchanged pair: cloned, no private files left, ledger closed.
+    keeper, dup, digest = _reflink_pair(tmp_path / "ok")
+    reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == keeper.read_bytes() and not os.path.samefile(keeper, dup)
+    assert not list((tmp_path / "ok").glob(".*"))
+    assert ledger_recovery.scan()["count"] == 0
+
+    # A save after the clone was verified, in place or by atomic replace, survives.
+    for mode in ("in-place", "replace"):
+        keeper, dup, digest = _reflink_pair(tmp_path / mode)
+
+        def late_save(n, _src, _dst, dup=dup, mode=mode):
+            if n == 1:
+                if mode == "in-place":
+                    with dup.open("r+b") as handle:
+                        handle.write(b"EDITED")
+                else:
+                    fresh = dup.with_name("saved.tmp")
+                    fresh.write_bytes(b"EDITED" + b"same-bytes" * 99)
+                    os.replace(fresh, dup)
+
+        with monkeypatch.context() as m:
+            _reflink_renames(m, before=late_save)
+            with pytest.raises(ValueError, match="changed"):
+                reflink.apply(keeper, dup, digest)
+        assert dup.read_bytes().startswith(b"EDITED")
+        assert not list((tmp_path / mode).glob(".*"))
+        assert ledger_recovery.scan()["count"] == 0
+
+    # Something saved at the duplicate's path while it was claimed: keep both versions.
+    keeper, dup, digest = _reflink_pair(tmp_path / "collision")
+
+    def collide(n, _src, _dst, dup=dup):
+        if n == 1:
+            dup.write_bytes(b"new file saved here")
+
+    with monkeypatch.context() as m:
+        _reflink_renames(m, after=collide)
+        with pytest.raises(OSError):
+            reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == b"new file saved here"
+    held = [p for p in (tmp_path / "collision").glob(".dup.wav.reflink-original-*")]
+    assert [p.read_bytes() for p in held] == [b"same-bytes" * 100]
+    item = ledger_recovery.scan()["items"][0]
+    assert item["state"] == "held_conflict"
+    dup.rename(tmp_path / "collision" / "new.wav")
+    assert ledger_recovery.resolve(item["id"], "restore")["ok"]
+    assert dup.read_bytes() == b"same-bytes" * 100 and ledger_recovery.scan()["count"] == 0
+
+    # Publication fails: the original goes back.
+    keeper, dup, digest = _reflink_pair(tmp_path / "publish-fails")
+
+    def fail_publish(n, _src, _dst):
+        if n == 2:
+            raise OSError("publish failed")
+
+    with monkeypatch.context() as m:
+        _reflink_renames(m, before=fail_publish)
+        with pytest.raises(OSError, match="publish failed"):
+            reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == b"same-bytes" * 100
+    assert not list((tmp_path / "publish-fails").glob(".*"))
+    assert ledger_recovery.scan()["count"] == 0
+
+
+def test_reflink_interruptions_remain_recoverable(stores, tmp_path, monkeypatch):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: True)
+
+    class Crash(BaseException):
+        pass
+
+    for point in (1, 2):  # after claiming the original, after publishing the clone
+        folder = tmp_path / f"crash-{point}"
+        keeper, dup, digest = _reflink_pair(folder)
+
+        def crash(n, _src, _dst, point=point):
+            if n == point:
+                raise Crash()
+
+        with monkeypatch.context() as m:
+            _reflink_renames(m, after=crash)
+            m.setattr(reflink, "_discard", lambda _path: None)  # a crash cleans nothing up
+            with pytest.raises(Crash):
+                reflink.apply(keeper, dup, digest)
+        item = ledger_recovery.scan()["items"][0]
+        if point == 1:
+            assert not dup.exists()
+            assert item["state"] == "held_original" and "restore" in item["actions"]
+            assert ledger_recovery.resolve(item["id"], "restore")["ok"]
+        else:
+            assert item["state"] == "clone_published" and "finish" in item["actions"]
+            assert ledger_recovery.resolve(item["id"], "finish")["ok"]
+        assert dup.read_bytes() == b"same-bytes" * 100
+        assert ledger_recovery.scan()["count"] == 0
+        assert not list(folder.glob(".dup.wav.reflink-original-*"))
+
+
 def test_reflink_probe_reports_unsupported_filesystem(tmp_path, monkeypatch):
     def unsupported(_src, _dst):
         raise reflink.ReflinkUnsupported(95, "Operation not supported")
@@ -490,6 +616,113 @@ def test_recovery_finishes_or_restores_completed_move(stores, tmp_path):
     assert ledger_recovery.scan()["count"] == 0
 
 
+class _Crash(BaseException):
+    """Stands in for power loss: no except clause in the move code catches it."""
+
+
+def _crash_cross_volume_move(monkeypatch, src: Path, dst: Path, *, after: str) -> str:
+    """Run a cross-volume guarded move that dies after claiming the original or after publishing."""
+    import errno as _errno
+
+    from audiotheca import cross_volume
+
+    def no_same_volume(_src, _dst):
+        raise OSError(_errno.EXDEV, "cross-device")
+
+    real_rename = cross_volume.rename_exclusive
+    calls = {"n": 0}
+
+    def rename(source, target):
+        calls["n"] += 1
+        if after == "claim" and calls["n"] == 2:  # 1: src -> held, 2: temp -> dst
+            raise _Crash()
+        real_rename(source, target)
+        if after == "publish" and calls["n"] == 2:
+            raise _Crash()
+
+    with monkeypatch.context() as m:
+        m.setattr(transaction_ledger, "_rename_exclusive", no_same_volume)
+        m.setattr(cross_volume, "rename_exclusive", rename)
+        m.setattr(cross_volume, "_remove_empty", lambda _path: None)  # a crash cleans nothing up
+        with pytest.raises(_Crash):
+            transaction_ledger.guarded_move(src, dst, batch_id="b1")
+    return next(r["id"] for r in transaction_ledger._load_entries() if r.get("status") == "pending")
+
+
+def test_recovery_restores_held_source_before_closing(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+
+    # Untouched source: the move never claimed it, so it can simply be dismissed.
+    untouched = lib / "untouched.wav"
+    untouched.write_bytes(b"untouched")
+    _pending(untouched, lib / "dest" / "untouched.wav")
+    assert ledger_recovery.scan()["items"][0]["state"] == "not_moved"
+    ledger_recovery.resolve(ledger_recovery.scan()["items"][0]["id"], "dismiss")
+
+    # Held original: neither public endpoint exists. Dismissing would strand the only copy.
+    src, dst = lib / "held.wav", tmp_path / "other" / "held.wav"
+    src.write_bytes(b"held original")
+    entry = _crash_cross_volume_move(monkeypatch, src, dst, after="claim")
+    assert not src.exists() and not dst.exists()
+    item = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry)
+    assert item["state"] == "held_original"
+    assert "restore" in item["actions"] and "dismiss" not in item["actions"]
+    with pytest.raises(ValueError):
+        ledger_recovery.resolve(entry, "dismiss")
+    result = ledger_recovery.resolve(entry, "restore")
+    assert result["ok"], result
+    assert src.read_bytes() == b"held original" and not dst.exists()
+    assert ledger_recovery.scan()["count"] == 0
+    # A second attempt finds nothing to do and leaves the recovered file alone.
+    with pytest.raises(KeyError):
+        ledger_recovery.resolve(entry, "restore")
+    assert src.read_bytes() == b"held original"
+    assert not list(lib.glob(".audiotheca-move-*/original"))
+
+    # Published destination: the move finished copying, so it can be finished.
+    src2, dst2 = lib / "published.wav", tmp_path / "other" / "published.wav"
+    src2.write_bytes(b"published")
+    entry2 = _crash_cross_volume_move(monkeypatch, src2, dst2, after="publish")
+    item2 = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry2)
+    assert item2["state"] == "moved"
+    assert ledger_recovery.resolve(entry2, "finish")["ok"]
+    assert dst2.read_bytes() == b"published"
+
+    # Conflicting replacement at the source: keep both versions and leave the recovery actionable.
+    src3, dst3 = lib / "conflict.wav", tmp_path / "other" / "conflict.wav"
+    src3.write_bytes(b"original take")
+    entry3 = _crash_cross_volume_move(monkeypatch, src3, dst3, after="claim")
+    src3.write_bytes(b"new file someone saved here")
+    item3 = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry3)
+    assert item3["state"] == "held_conflict" and "restore" in item3["actions"]
+    with pytest.raises(ValueError, match="occupied"):
+        ledger_recovery.resolve(entry3, "restore")
+    held = [p.read_bytes() for p in lib.glob(".audiotheca-move-*/original")]
+    assert b"original take" in held  # the published move's interrupted cleanup may also retain one
+    assert src3.read_bytes() == b"new file someone saved here"
+    assert any(i["id"] == entry3 for i in ledger_recovery.scan()["items"])
+    # Once the person moves the new file aside, restore succeeds.
+    src3.rename(lib / "conflict-new.wav")
+    assert ledger_recovery.resolve(entry3, "restore")["ok"]
+    assert src3.read_bytes() == b"original take"
+    assert ledger_recovery.scan()["count"] == 0
+
+
+def test_rollback_restores_held_original_from_interrupted_move(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    src, dst = lib / "r.wav", tmp_path / "other" / "r.wav"
+    src.write_bytes(b"rollback me")
+    _crash_cross_volume_move(monkeypatch, src, dst, after="claim")
+    preview = transaction_ledger.rollback_batch("b1", dry_run=True)
+    assert preview["ok"] and not src.exists()
+    result = transaction_ledger.rollback_batch("b1")
+    assert result["ok"], result
+    assert src.read_bytes() == b"rollback me"
+    assert ledger_recovery.scan()["count"] == 0
+
+
 def test_recovery_api_requires_confirmation(client, stores, tmp_path):
     src = tmp_path / "c.wav"
     src.write_bytes(b"c")
@@ -737,9 +970,108 @@ def test_ucs_ixml_write_preserves_audio_and_undoes(stores, tmp_path):
     ucs_writeback.apply_metadata([str(wav)], cat_id="IMPTMetal", creator_id="JD", source_id="Lib")
     assert wav.read_bytes().count(b"iXML") == 1
     batches = ucs_writeback.list_metadata_batches()
-    oldest = batches[-1]["batch"]
+    newest, oldest = batches[0]["batch"], batches[-1]["batch"]
+    # Undo newest first: the older batch's undo would otherwise overwrite the newer write.
+    assert ucs_writeback.undo_metadata(oldest)["conflicts"]
+    assert ucs_writeback.undo_metadata(newest)["restored"] == 1
     assert ucs_writeback.undo_metadata(oldest)["restored"] == 1
     assert wav.read_bytes() == original
+
+
+def _ixml_args():
+    return {"cat_id": "IMPTMetal", "creator_id": "JD", "source_id": "Lib"}
+
+
+def test_ucs_undo_preserves_newer_audio_and_reports_conflict(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    unchanged, edited, missing = lib / "unchanged.wav", lib / "edited.wav", lib / "missing.wav"
+    failing, renamed = lib / "failing.wav", lib / "rename me.wav"
+    for path in (unchanged, edited, missing, failing, renamed):
+        make_wav(path)
+    originals = {p: p.read_bytes() for p in (unchanged, edited, missing, failing, renamed)}
+
+    real_write = ucs_writeback.write_ixml
+
+    def write(path, payload):
+        if path == failing:
+            raise OSError("disk full")
+        real_write(path, payload)
+
+    monkeypatch.setattr(ucs_writeback, "write_ixml", write)
+    paths = [str(p) for p in (unchanged, edited, missing, failing, renamed)]
+    result = ucs_writeback.apply_metadata(paths, **_ixml_args())
+    assert result["written"] == 4 and result["failed"] == 1
+    batch = result["batch"]
+    # Metadata combined with rename: the batch follows the file to its UCS name.
+    planned = ucs_writeback.plan([str(renamed)], **_ixml_args())
+    renames = ucs_writeback.apply_renames(planned)
+    ucs_writeback.record_renames(batch, renames)
+    renamed_target = Path(renames["results"][0]["target"])
+    assert renamed_target.exists() and not renamed.exists()
+
+    # A later audio edit and a deleted file after the write.
+    make_wav(edited, frames=bytes([9, 8]) * 120)
+    later_edit = edited.read_bytes()
+    missing.unlink()
+
+    undo = ucs_writeback.undo_metadata(batch)
+    assert undo["restored"] == 2  # unchanged + renamed
+    assert unchanged.read_bytes() == originals[unchanged]
+    assert renamed_target.read_bytes() == originals[renamed]
+    assert edited.read_bytes() == later_edit  # the newer edit survives
+    assert failing.read_bytes() == originals[failing]  # the failed write never changed it
+    reasons = {Path(c["path"]).name: c["reason"] for c in undo["conflicts"]}
+    assert reasons == {"edited.wav": "changed", "missing.wav": "missing"}
+    status = next(b for b in ucs_writeback.list_metadata_batches() if b["batch"] == batch)
+    assert not status["restored"] and status["conflicts"] == 2
+    # Backups stay for conflicted rows.
+    assert len(list((ucs_writeback.BACKUP_ROOT / batch).glob("*_edited.wav"))) == 1
+
+    # Retry does not replay completed restores: change a restored file and retry.
+    make_wav(unchanged, frames=bytes([5]) * 40)
+    after_restore_edit = unchanged.read_bytes()
+    retry = ucs_writeback.undo_metadata(batch)
+    assert retry["restored"] == 0 and unchanged.read_bytes() == after_restore_edit
+    assert len(retry["conflicts"]) == 2
+
+    # Once the conflicts are gone (file restored by the person), the batch completes.
+    edited.write_bytes(originals[edited])
+    missing.write_bytes(originals[missing])
+    final = ucs_writeback.undo_metadata(batch)
+    assert not final["conflicts"]
+    assert next(b for b in ucs_writeback.list_metadata_batches() if b["batch"] == batch)["restored"]
+
+
+def test_ucs_api_undo_follows_combined_rename(client, stores, tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    wav = tmp_path / "glass smash.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    res = client.post("/api/ucs/apply", json={"paths": [str(wav)], **_ixml_args(), "rename": True,
+                                               "metadata": True, "confirm_live": True})
+    assert res.status_code == 200, res.text
+    batch = res.json()["metadata"]["batch"]
+    target = Path(res.json()["rename"]["results"][0]["target"])
+    assert target.exists() and not wav.exists()
+    undo = client.post(f"/api/ucs/metadata-batches/{batch}/undo", json={"confirm_live": True})
+    assert undo.status_code == 200 and undo.json()["restored"] == 1 and undo.json()["complete"]
+    assert target.read_bytes() == original
+
+
+def test_ucs_undo_refuses_unverified_legacy_manifest(stores, tmp_path):
+    wav = tmp_path / "legacy.wav"
+    make_wav(wav)
+    folder = ucs_writeback.BACKUP_ROOT / "20260101_000000_abcdef"
+    folder.mkdir(parents=True)
+    backup = folder / "00000_legacy.wav"
+    backup.write_bytes(b"old backup bytes")
+    (folder / "manifest.json").write_text(json.dumps({"created": "2026-01-01T00:00:00+00:00",
+                                                     "files": [{"path": str(wav), "backup": str(backup)}]}))
+    current = wav.read_bytes()
+    undo = ucs_writeback.undo_metadata("20260101_000000_abcdef")
+    assert undo["restored"] == 0 and undo["conflicts"][0]["reason"] == "unverified"
+    assert wav.read_bytes() == current and backup.exists()
 
 
 # ── Extensions ──────────────────────────────────────────────────────────────
@@ -770,3 +1102,92 @@ def test_extensions_are_opt_in(tmp_path, monkeypatch):
     assert any(vendor == "Acme Audio" for vendor, _pattern, _strong in compile_user_routes())
     assert extensions.run_notifiers("hello", "body")[0]["ok"]
     assert extensions.run_export("studio_rules", STAMP)[0] == "acme.txt"
+
+
+# ── Final review fixes ──────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("first", ["tags", "rename"])
+def test_ucs_tag_and_rename_undo_in_either_order(client, stores, tmp_path, monkeypatch, first):
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    wav = tmp_path / "door slam.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    res = client.post("/api/ucs/apply", json={"paths": [str(wav)], **_ixml_args(), "rename": True,
+                                               "metadata": True, "confirm_live": True}).json()
+    batch, rename_batch = res["metadata"]["batch"], res["rename"]["batch_id"]
+
+    def undo_tags():
+        result = ucs_writeback.undo_metadata(batch)
+        assert result["complete"], result
+
+    def undo_rename():
+        result = transaction_ledger.rollback_batch(rename_batch)
+        assert result["ok"], result
+
+    steps = [undo_tags, undo_rename] if first == "tags" else [undo_rename, undo_tags]
+    for step in steps:
+        step()
+    assert wav.read_bytes() == original
+
+
+def test_reflink_reports_a_retained_original(stores, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: False)
+    keeper, dup, digest = _reflink_pair(tmp_path / "busy")
+    result = reflink.apply(keeper, dup, digest)
+    assert result["original_retained"] and Path(result["original_retained"]).exists()
+    code = reflink.main(["--keeper", str(keeper), "--duplicate", str(_reflink_pair(tmp_path / "cli")[1]),
+                         "--sha256", digest])
+    assert code == 4 and "original retained" in capsys.readouterr().out
+
+
+def test_can_retire_ignores_lsof_warnings(tmp_path, monkeypatch):
+    import subprocess as sp
+
+    from audiotheca import cross_volume
+
+    if os.name == "nt":
+        pytest.skip("lsof is POSIX only")
+    held = tmp_path / "held"
+    held.write_bytes(b"x")
+    monkeypatch.setattr(cross_volume.shutil, "which", lambda _name: "/usr/bin/lsof")
+    monkeypatch.setattr(cross_volume.subprocess, "run", lambda *a, **k: sp.CompletedProcess(
+        a, 1, stdout=b"", stderr=b"lsof: WARNING: can't stat() fuse.gvfsd-fuse file system /run/user/1000/gvfs\n"))
+    assert cross_volume._can_retire(held) is True
+
+
+def test_ucs_undo_resumes_after_a_crash_mid_restore(stores, tmp_path, monkeypatch):
+    wav = tmp_path / "crash.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    batch = ucs_writeback.apply_metadata([str(wav)], **_ixml_args())["batch"]
+
+    class Crash(BaseException):
+        pass
+
+    def crash_after_claim(*_args, **_kwargs):
+        raise Crash()
+
+    with monkeypatch.context() as m:
+        m.setattr(ucs_writeback.shutil, "copy2", crash_after_claim)
+        m.setattr(ucs_writeback, "_identity", ucs_writeback._identity)
+        from audiotheca import cross_volume
+
+        real = cross_volume.rename_exclusive
+        calls = {"n": 0}
+
+        def rename(src, dst):
+            calls["n"] += 1
+            real(src, dst)
+            if calls["n"] == 1:
+                raise Crash()  # power lost right after claiming the file
+
+        m.setattr(cross_volume, "rename_exclusive", rename)
+        with pytest.raises(Crash):
+            ucs_writeback.undo_metadata(batch)
+    assert not wav.exists()  # only the hidden claim remains
+    result = ucs_writeback.undo_metadata(batch)
+    assert result["restored"] == 1 and result["complete"], result
+    assert wav.read_bytes() == original
+    assert not list(tmp_path.glob(".crash.wav.*"))

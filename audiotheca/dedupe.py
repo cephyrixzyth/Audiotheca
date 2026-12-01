@@ -596,11 +596,51 @@ class DedupeMixin:
             by_bytes: dict[tuple, list[dict]] = defaultdict(list)
             for item in members:
                 by_bytes[self._content_key(item)].append(item)
-            for content_key, verified in by_bytes.items():
-                if len(verified) < 2:
+            for content_key, candidates in by_bytes.items():
+                if len(candidates) < 2:
                     continue
-                groups.append(self._content_twin_group(sig, verified, hashed=content_key is not None))
+                if content_key is None:
+                    groups.append(self._content_twin_group(sig, candidates, hashed=False))
+                    continue
+                groups.extend(self._partition_sampled_twins(sig, candidates))
         return groups
+
+    def _partition_sampled_twins(self, sig: str, candidates: list[dict]) -> list[dict]:
+        """Split a sampled match into exact subgroups before calling anything verified.
+
+        Sampling three files cannot tell two exact copies from a third pack edited
+        elsewhere. Folders whose complete trees hash the same form verified groups;
+        the rest stay a review group, and each verified group names them as near misses.
+        """
+        by_tree: dict[object, list[dict]] = defaultdict(list)
+        for item in candidates:
+            by_tree[item["manifest"].get("tree_sig")].append(item)
+        exact: dict[str, list[dict]] = defaultdict(list)
+        unresolved: list[dict] = []
+        for same_tree in by_tree.values():
+            if len(same_tree) < 2:
+                unresolved.extend(same_tree)
+                continue
+            for item in same_tree:
+                try:
+                    exact[content_identity(Path(item["path"]))].append(item)
+                except (OSError, ValueError):
+                    unresolved.append(item)
+        verified_sets = [members for members in exact.values() if len(members) >= 2]
+        for members in exact.values():
+            if len(members) < 2:
+                unresolved.extend(members)
+        out = []
+        for members in verified_sets:
+            group = self._content_twin_group(sig, members, hashed=True, verified=True)
+            near = [item for item in candidates if not any(item is member for member in members)]
+            if near:
+                names = ", ".join(sorted(item["display_name"] for item in near)[:5])
+                group["evidence"] += f"; sampled files also match {names}, whose full contents differ"
+            out.append(group)
+        if len(unresolved) >= 2:
+            out.append(self._content_twin_group(sig, unresolved, hashed=True, verified=False))
+        return out
 
     def _content_key(self, item: dict) -> tuple | None:
         refs = self._top_file_refs(item, limit=3)
@@ -611,9 +651,11 @@ class DedupeMixin:
             return None
         return tuple((size, digest) for (size, _path), digest in zip(refs, digests))
 
-    def _content_twin_group(self, sig: str, members: list[dict], *, hashed: bool) -> dict:
+    def _content_twin_group(self, sig: str, members: list[dict], *, hashed: bool,
+                            verified: bool | None = None) -> dict:
         same_tree = len({item["manifest"].get("tree_sig") for item in members}) == 1
-        verified = hashed and same_tree and self._whole_content_matches(members)
+        if verified is None:
+            verified = hashed and same_tree and self._whole_content_matches(members)
         content = "MATCH" if verified else "SAMPLED_MATCH" if hashed else "SKIPPED"
         confidence = "HIGH" if verified else "MEDIUM"
         verification = {
