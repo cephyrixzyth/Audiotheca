@@ -3960,3 +3960,56 @@ tr.inv-vendor-set {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Path inputs with a folder picker beside them. */
+.path-field-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.path-field-row > .field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.folder-picker-location {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.folder-picker-path {
+  overflow-wrap: anywhere;
+}
+.folder-picker-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: min(50vh, 22rem);
+  overflow: auto;
+  border: 1px solid var(--ui-line-strong, rgba(255, 255, 255, 0.15));
+  border-radius: 6px;
+}
+.folder-picker-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.folder-picker-row:hover,
+.folder-picker-row:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+}
+.folder-picker-list > li.count-muted {
+  padding: 0.5rem 0.6rem;
+}
+.folder-picker-actions {
+  justify-content: flex-end;
+}
+/* The picker can open from the first-run wizard, which sits above ordinary dialogs. */
+.folder-picker-layer.folder-picker-layer {
+  z-index: 90;
+}

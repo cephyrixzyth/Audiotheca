@@ -6,8 +6,10 @@ import {
   installEnvironmentDependencies,
   saveLibraryRoots,
 } from "../api/client";
+import { isTauri } from "../platform";
 import type { TabId } from "../types";
 import { Button } from "../ui";
+import { FolderPicker } from "./FolderPicker";
 
 const STORAGE_KEY = "audiotheca.firstRunComplete";
 
@@ -19,6 +21,7 @@ interface Props {
 export function FirstRunWizard({ onNavigate, onComplete }: Props) {
   const [step, setStep] = useState(0);
   const [libraryRoot, setLibraryRoot] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [installLog, setInstallLog] = useState<string[]>([]);
@@ -47,6 +50,21 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
       /* private mode */
     }
     onComplete();
+  }
+
+  async function browseRoot() {
+    if (!isTauri()) {
+      setPickerOpen(true);
+      return;
+    }
+    // The desktop app runs the API on this computer, so the native dialog's path is the server path.
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const picked = await open({ directory: true, multiple: false, title: "Choose library folder", defaultPath: libraryRoot.trim() || undefined });
+      if (typeof picked === "string" && picked.trim()) setLibraryRoot(picked);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open the folder dialog");
+    }
   }
 
   async function saveRoot() {
@@ -111,14 +129,26 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
           <section>
             <h3>Library folder</h3>
             <p className="count-muted">Where is your audio/plugin library? Scans and live moves stay under this path.</p>
-            <input
-              className="field-input"
-              type="text"
-              value={libraryRoot}
-              onChange={(e) => setLibraryRoot(e.target.value)}
-              placeholder="/Volumes/Audio Library"
-              aria-label="Library root"
-              spellCheck={false}
+            <div className="path-field-row">
+              <input
+                className="field-input"
+                type="text"
+                value={libraryRoot}
+                onChange={(e) => setLibraryRoot(e.target.value)}
+                placeholder="/Volumes/Audio Library"
+                aria-label="Library root"
+                spellCheck={false}
+              />
+              <Button variant="secondary" aria-label="Choose library folder" onClick={() => void browseRoot()}>
+                Browse…
+              </Button>
+            </div>
+            <FolderPicker
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+              title="Choose library folder"
+              initialPath={libraryRoot}
+              onSelect={setLibraryRoot}
             />
             <div className="env-actions" style={{ marginTop: "0.75rem" }}>
               <Button variant="primary" disabled={busy} onClick={() => void saveRoot()}>

@@ -11,6 +11,8 @@ export interface DialogProps {
   footer?: ReactNode;
   /** Trigger element (optional — dialog can also be controlled purely via `open`). */
   trigger?: ReactNode;
+  /** Extra class for the overlay and content, e.g. to stack above another modal. */
+  layerClassName?: string;
 }
 
 export function Dialog({
@@ -21,13 +23,14 @@ export function Dialog({
   children,
   footer,
   trigger,
+  layerClassName,
 }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger> : null}
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className={styles.overlay} />
-        <RadixDialog.Content className={styles.content}>
+        <RadixDialog.Overlay className={layerClassName ? `${styles.overlay} ${layerClassName}` : styles.overlay} />
+        <RadixDialog.Content className={layerClassName ? `${styles.content} ${layerClassName}` : styles.content}>
           <div className={styles.header}>
             <div>
               <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>
