@@ -1,7 +1,7 @@
 /** Clip editing operations. Each takes a session and returns a new one (pure). */
 import { shiftAutomation } from "./automation";
 import type { Clip, Session, Track } from "./model";
-import { MIN_CLIP, clamp, clipEnd, normalizeClip, sourceOf } from "./model";
+import { MAX_TIME, MIN_CLIP, clamp, clipEnd, holdsClips, isMidi, normalizeClip, sourceOf, usedSources } from "./model";
 
 export type IdFactory = () => string;
 
@@ -81,12 +81,14 @@ export function moveClips(s: Session, ids: string[], delta: number, trackShift =
   if (!moving.length) return s;
   const earliest = Math.min(...moving.map((c) => c.start));
   const d = Math.max(delta, -earliest);
-  const audio = s.tracks.filter((t) => t.kind === "audio");
-  const lanes = audio.map((t) => t.id);
+  // Clips move between tracks of their own kind: audio to audio, MIDI to MIDI.
+  const midi = moving.every(isMidi);
+  const mixed = !midi && moving.some(isMidi);
+  const lanes = s.tracks.filter((t) => t.kind === (midi ? "midi" : "audio")).map((t) => t.id);
   const indexes = s.tracks
     .filter((t) => t.clips.some((c) => ids.includes(c.id)))
     .map((t) => lanes.indexOf(t.id));
-  const shift = clamp(trackShift, -Math.min(...indexes), lanes.length - 1 - Math.max(...indexes));
+  const shift = mixed || indexes.includes(-1) ? 0 : clamp(trackShift, -Math.min(...indexes), lanes.length - 1 - Math.max(...indexes));
   const destination = new Map<string, Clip[]>();
   const tracks = s.tracks.map((t) => {
     const keep: Clip[] = [];
@@ -129,7 +131,7 @@ export function trimEnd(s: Session, id: string, newEnd: number): Session {
   return mapClips(s, (c) => {
     if (c.id !== id) return c;
     const src = sourceOf(s, c.sourceId);
-    const max = (src?.duration ?? c.offset + c.length) - c.offset;
+    const max = isMidi(c) ? MAX_TIME - c.start : (src?.duration ?? c.offset + c.length) - c.offset;
     const length = clamp(newEnd - c.start, MIN_CLIP, max);
     return normalizeClip({ ...c, length, fadeOut: Math.min(c.fadeOut, length) }, src);
   });
@@ -160,7 +162,7 @@ export function duplicateClips(s: Session, ids: string[], newId: IdFactory) {
 export type Clipboard = { items: { lane: number; clip: Clip }[]; span: number };
 
 export function copyClips(s: Session, ids: string[]): Clipboard | null {
-  const audio = s.tracks.filter((t) => t.kind === "audio");
+  const audio = s.tracks.filter(holdsClips);
   const items = audio.flatMap((t, lane) => t.clips.filter((c) => ids.includes(c.id)).map((clip) => ({ lane, clip })));
   if (!items.length) return null;
   const first = Math.min(...items.map((x) => x.clip.start));
@@ -180,13 +182,16 @@ export function pasteClips(
   newId: IdFactory,
   shuffle = false,
 ) {
-  const audio = s.tracks.filter((t) => t.kind === "audio").map((t) => t.id);
-  const base = Math.max(0, audio.indexOf(trackId));
+  const lanes = s.tracks.filter(holdsClips);
+  const base = Math.max(0, lanes.findIndex((t) => t.id === trackId));
   const created: string[] = [];
   const byTrack = new Map<string, Clip[]>();
   for (const { lane, clip } of board.items) {
-    const target = audio[base + lane];
-    if (!target || !sourceOf(s, clip.sourceId)) continue;
+    const track = lanes[base + lane];
+    // MIDI clips only land on MIDI tracks and audio clips on audio tracks.
+    if (!track || track.kind !== (isMidi(clip) ? "midi" : "audio")) continue;
+    if (!isMidi(clip) && !sourceOf(s, clip.sourceId)) continue;
+    const target = track.id;
     const c = { ...clip, id: newId(), start: time + clip.start };
     created.push(c.id);
     byTrack.set(target, [...(byTrack.get(target) ?? []), c]);
@@ -224,6 +229,7 @@ export function crossfade(s: Session, ids: string[], length: number): Session {
         const a = clips[i],
           b = clips[i + 1];
         if (!ids.includes(a.id) && !ids.includes(b.id)) continue;
+        if (isMidi(a) || isMidi(b)) continue;
         let overlap = clipEnd(a) - b.start;
         if (overlap < -1e-6) continue;
         if (overlap < MIN_CLIP) {
@@ -247,10 +253,10 @@ export function crossfade(s: Session, ids: string[], length: number): Session {
   };
 }
 
-/** Removes sources that no clip uses any more. */
+/** Removes sources that nothing uses any more (clips, takes, the video or a stretch's original). */
 export function pruneSources(s: Session): Session {
-  const used = new Set(s.tracks.flatMap((t) => t.clips.map((c) => c.sourceId)));
-  return used.size === s.sources.length ? s : { ...s, sources: s.sources.filter((x) => used.has(x.id)) };
+  const used = usedSources(s);
+  return s.sources.every((x) => used.has(x.id)) ? s : { ...s, sources: s.sources.filter((x) => used.has(x.id)) };
 }
 
 /** Gain of a clip's fade envelope at a time inside the clip (0..1). */

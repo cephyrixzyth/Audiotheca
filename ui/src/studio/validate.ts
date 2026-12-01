@@ -13,7 +13,11 @@ import type {
   Track,
 } from "./model";
 import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, clamp, emptySession, normalizeClip } from "./model";
+import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
+import { clampInstrument } from "./instrument";
+import type { Instrument } from "./instrument";
+import { MIN_SPEED, MAX_SPEED } from "./stretch";
 
 const fail = (why: string): never => {
   throw new Error("Cannot open this project. " + why);
@@ -70,45 +74,92 @@ export function parseSession(raw: unknown): Session {
     const s = obj(x);
     const voice = s.voice;
     if (voice !== undefined && !["bass", "keys", "percussion"].includes(voice as string)) fail("Unknown demo voice.");
+    const origin = s.origin ? obj(s.origin) : null;
     return {
       id: str(s.id, 80),
       name: str(s.name, 300),
       duration: voice ? DEMO_DURATION : num(s.duration, 0.0001, MAX_TIME),
       ...(voice ? { voice: voice as Source["voice"] } : {}),
+      ...(s.kind === "video" && !voice ? { kind: "video" as const } : {}),
+      ...(origin
+        ? { origin: { from: str(origin.from, 80), speed: num(origin.speed, MIN_SPEED, MAX_SPEED), semitones: num(origin.semitones, -24, 24) } }
+        : {}),
     };
   });
   const sourceIds = new Set(sources.map((s) => s.id));
   if (sourceIds.size !== sources.length) fail("Duplicate source.");
+  for (const x of sources) if (x.origin && (!sourceIds.has(x.origin.from) || x.origin.from === x.id)) delete x.origin;
+  const audioSource = (id: string) => {
+    const source = sources.find((x) => x.id === id) ?? fail("Clip without audio.");
+    if (source.kind === "video") fail("A clip points at a video.");
+    return source;
+  };
+  const audioClip = (y: unknown): Clip => {
+    const c = obj(y);
+    const sourceId = str(c.sourceId, 80);
+    return normalizeClip(
+      {
+        id: str(c.id, 80),
+        sourceId,
+        name: str(c.name, 300),
+        start: num(c.start, 0, MAX_TIME),
+        offset: num(c.offset, 0, MAX_TIME),
+        length: num(c.length, 0, MAX_TIME),
+        gain: num(c.gain, 0, 4),
+        fadeIn: num(c.fadeIn ?? 0, 0, MAX_TIME),
+        fadeOut: num(c.fadeOut ?? 0, 0, MAX_TIME),
+        fadeInShape: fade(c.fadeInShape),
+        fadeOutShape: fade(c.fadeOutShape),
+        ...(c.mute === true ? { mute: true } : {}),
+      },
+      audioSource(sourceId),
+    );
+  };
+  const midiClip = (y: unknown): Clip => {
+    const c = obj(y);
+    const notes: Note[] = list(c.notes, 100000).map((z) => {
+      const n = obj(z);
+      return {
+        pitch: Math.round(num(n.pitch, 0, 127)),
+        velocity: num(n.velocity, 0, 1),
+        time: num(n.time, 0, MAX_TIME),
+        length: num(n.length, 0.001, MAX_TIME),
+      };
+    });
+    notes.sort((a, b) => a.time - b.time || a.pitch - b.pitch);
+    return normalizeClip({
+      id: str(c.id, 80),
+      sourceId: "",
+      name: str(c.name, 300),
+      start: num(c.start, 0, MAX_TIME),
+      offset: num(c.offset, 0, MAX_TIME),
+      length: num(c.length, 0.001, MAX_TIME),
+      gain: num(c.gain ?? 1, 0, 4),
+      fadeIn: 0,
+      fadeOut: 0,
+      fadeInShape: "equalPower",
+      fadeOutShape: "equalPower",
+      notes,
+      ...(c.mute === true ? { mute: true } : {}),
+    });
+  };
   const ids = new Set<string>();
   const tracks: Track[] = list(d.tracks, 256).map((x) => {
     const t = obj(x);
     const id = str(t.id, 80);
     if (ids.has(id) || id === MASTER) fail("Duplicate track.");
     ids.add(id);
-    const kind = t.kind === "bus" ? "bus" : "audio";
+    const kind = t.kind === "bus" ? "bus" : t.kind === "midi" ? "midi" : "audio";
     const pos = list(t.position, 3);
-    const clips: Clip[] = kind === "bus" ? [] : list(t.clips).map((y) => {
-      const c = obj(y);
-      const sourceId = str(c.sourceId, 80);
-      const source = sources.find((s) => s.id === sourceId) ?? fail("Clip without audio.");
-      return normalizeClip(
-        {
-          id: str(c.id, 80),
-          sourceId,
-          name: str(c.name, 300),
-          start: num(c.start, 0, MAX_TIME),
-          offset: num(c.offset, 0, MAX_TIME),
-          length: num(c.length, 0, MAX_TIME),
-          gain: num(c.gain, 0, 4),
-          fadeIn: num(c.fadeIn ?? 0, 0, MAX_TIME),
-          fadeOut: num(c.fadeOut ?? 0, 0, MAX_TIME),
-          fadeInShape: fade(c.fadeInShape),
-          fadeOutShape: fade(c.fadeOutShape),
-          ...(c.mute === true ? { mute: true } : {}),
-        },
-        source,
-      );
-    });
+    const clips: Clip[] = kind === "bus" ? [] : list(t.clips).map(kind === "midi" ? midiClip : audioClip);
+    const takes: Take[] =
+      kind === "audio"
+        ? list(t.takes ?? [], 200).map((y) => {
+            const k = obj(y);
+            return { id: str(k.id, 80), name: typeof k.name === "string" ? k.name.slice(0, 100) : "Take", clips: list(k.clips, 1000).map(audioClip) };
+          })
+        : [];
+    const instrument: Instrument | undefined = kind === "midi" ? clampInstrument(t.instrument ? (obj(t.instrument) as Partial<Instrument>) : undefined) : undefined;
     const sends: Send[] = list(t.sends ?? [], 32).map((y) => {
       const s = obj(y);
       return { id: str(s.id, 80), target: str(s.target, 80), level: num(s.level, 0, MAX_VOLUME), pre: bool(s.pre), mute: bool(s.mute) };
@@ -132,6 +183,8 @@ export function parseSession(raw: unknown): Session {
       sends,
       automation: lanes(t.automation),
       automationMode: mode(t.automationMode),
+      ...(instrument ? { instrument } : {}),
+      ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
     };
   });
   // Routing must point at busses that exist; anything else goes to the master.
@@ -149,6 +202,13 @@ export function parseSession(raw: unknown): Session {
   const meter = Array.isArray(d.meter) ? d.meter : [4, 4];
   const lower = [2, 4, 8, 16].includes(meter[1] as number) ? (meter[1] as number) : 4;
   const start = num(loop.start ?? 0, 0, MAX_TIME);
+  let video: VideoTrack | undefined;
+  if (d.video) {
+    const v = obj(d.video);
+    const id = str(v.sourceId, 80);
+    if (sources.find((x) => x.id === id)?.kind !== "video") fail("The video track has no video.");
+    video = { sourceId: id, start: num(v.start ?? 0, 0, MAX_TIME) };
+  }
   return {
     version: 2,
     name: typeof d.name === "string" ? d.name.slice(0, 100).trim() || undefined : undefined,
@@ -164,6 +224,7 @@ export function parseSession(raw: unknown): Session {
     },
     markers,
     loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
+    ...(video ? { video } : {}),
   };
 }
 
@@ -171,12 +232,18 @@ export function parseSession(raw: unknown): Session {
 export function remapSources(s: Session, fresh: () => string): { session: Session; map: Map<string, string> } {
   const map = new Map<string, string>();
   for (const src of s.sources) map.set(src.id, src.voice ? src.id : fresh());
+  const clip = (c: Clip) => (c.notes ? c : { ...c, sourceId: map.get(c.sourceId)! });
   return {
     map,
     session: {
       ...s,
-      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)! })),
-      tracks: s.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, sourceId: map.get(c.sourceId)! })) })),
+      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}) })),
+      tracks: s.tracks.map((t) => ({
+        ...t,
+        clips: t.clips.map(clip),
+        ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
+      })),
+      ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
     },
   };
 }
