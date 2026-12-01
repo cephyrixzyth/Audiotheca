@@ -245,6 +245,7 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
     clone_file(keeper, temp)
     entry = batch = None
     claimed = published = False
+    retained = ""
     try:
         if _sha256(temp) != expected:
             raise OSError("Clone does not match the keeper")
@@ -281,6 +282,7 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
                 ledger.commit_move(entry, batch_id=batch, object_id=clone_id)
                 ledger._append({"id": entry, "batch_id": batch, "status": "committed",
                                 "cleanup_error": f"Original retained for an open file: {claim}"})
+                retained = str(claim)
     except (OSError, ValueError) as exc:
         if claimed and not published and not os.path.lexists(duplicate):
             # Put the claimed object back, whatever it now holds.
@@ -293,7 +295,9 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
     finally:
         if not published and os.path.lexists(temp):
             _discard(temp)
-    return {"keeper": str(keeper), "duplicate": str(duplicate), "method": "reflink", "bytes": before.st_size}
+    # bytes: space freed. A retained original (open in another program) frees nothing yet.
+    return {"keeper": str(keeper), "duplicate": str(duplicate), "method": "reflink",
+            "bytes": 0 if retained else before.st_size, "original_retained": retained}
 
 
 def interrupted_state(row: dict[str, Any]) -> tuple[str, str, list[str]]:
@@ -358,13 +362,17 @@ def main(argv: list[str] | None = None) -> int:
     if not (args.keeper and args.duplicate and args.sha256):
         parser.error("--keeper, --duplicate and --sha256 are required")
     try:
-        apply(args.keeper, args.duplicate, args.sha256)
+        result = apply(args.keeper, args.duplicate, args.sha256)
     except ReflinkUnsupported as exc:
         print(f"[SKIP] {args.duplicate}: {exc.strerror or exc}", file=sys.stderr)
         return 3
     except (OSError, ValueError) as exc:
         print(f"[FAIL] {args.duplicate}: {exc}", file=sys.stderr)
         return 1
+    if result["original_retained"]:
+        print(f"[CLONED, original retained at {result['original_retained']}] {args.duplicate} -> {args.keeper}"
+              " (a program has it open; delete it after closing that program to free the space)")
+        return 4
     print(f"[CLONED] {args.duplicate} -> {args.keeper}")
     return 0
 

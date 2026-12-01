@@ -78,6 +78,17 @@ class JobState:
         }
 
 
+def _stop_process(proc) -> None:
+    try:
+        proc.terminate()
+        proc.wait(timeout=10)
+    except Exception:  # noqa: BLE001 - already gone, or kill below
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, JobState] = {}
@@ -319,9 +330,22 @@ class JobManager:
             stderr=stderr_handle,
             shell=False,
         )
-        if not engine_lock.register(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run):
-            # The reservation was cleared (for example by a forced shutdown); keep tracking the child.
-            engine_lock.write_lock(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run)
+        try:
+            if not engine_lock.register(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run):
+                holder = engine_lock.active_engine()
+                if holder and str(holder.get("job_id")) != job_id:
+                    raise RuntimeError(
+                        f"The engine reservation was lost to another job ({holder.get('job_id')}); "
+                        "the new engine was stopped")
+                # Our reservation was cleared (for example by a forced shutdown) and nobody else
+                # holds the engine: keep tracking the child.
+                engine_lock.write_lock(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run)
+        except BaseException:
+            # Never leave an engine running that no lock or job tracks.
+            _stop_process(proc)
+            for handle in (stdout_handle, stderr_handle):
+                handle.close()
+            raise
 
         job = JobState(
             job_id=job_id,

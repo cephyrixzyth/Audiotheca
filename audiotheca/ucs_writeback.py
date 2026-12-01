@@ -314,6 +314,9 @@ def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
     original, written = row.get("original_identity"), row.get("written_identity")
     if not original:
         return "conflict", "unverified"
+    if not os.path.lexists(target) and row.get("effective_path") and os.path.lexists(row["path"]):
+        # The batch's rename was undone first: the tagged file is back at its old name.
+        target = Path(row["path"])
     if not os.path.lexists(target):
         return "conflict", "missing"
     try:
@@ -348,7 +351,21 @@ def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
             rename_exclusive(claim, target)
         raise
     claim.unlink()
+    _follow_rename_receipt(target)
     return "restored", ""
+
+
+def _follow_rename_receipt(target: Path) -> None:
+    """Point a committed UCS rename at the restored file so the rename can still be undone."""
+    from audiotheca import transaction_ledger as ledger
+    from audiotheca.cross_volume import object_id
+
+    for row in ledger._load_entries():
+        if (row.get("op") == "ucs_rename" and row.get("status") == "committed"
+                and Path(row.get("dst", "")) == target):
+            ledger._append({"id": row["id"], "batch_id": row["batch_id"], "status": "committed",
+                            "ts": _now_iso(), "identity": _identity(target), "object_id": object_id(target),
+                            "note": "UCS tags undone; receipt follows the restored file"})
 
 
 def undo_metadata(batch: str) -> dict[str, Any]:
