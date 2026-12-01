@@ -128,6 +128,9 @@ def main() -> int:
             run(args.image, name, port, appdata, library, "-e", "AUDIOTHECA_API_PORT=not-a-port")
             status = wait_for(lambda: state(name) if state(name)[0] == "exited" else None, 120, "startup failure")
             record("API startup failure exits non-zero", bool(status) and status[1] != 0, str(status))
+            logs = docker("logs", name, check=False)
+            record("startup failure is explained in the log",
+                   "exited during startup" in logs.stdout + logs.stderr)
 
             # 6. Restart policy recovers an unexpected API failure.
             run(args.image, name, port, appdata, library, "--restart", "unless-stopped")

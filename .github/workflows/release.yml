@@ -4,6 +4,7 @@ name: Release
 #
 # - Tag push v*: build all platforms; publish only if every required asset of every
 #   platform was built from the tagged commit and passed its checks.
+# - Pull requests touching the release path: a candidate build, never published.
 # - Manual run (workflow_dispatch): a candidate build. Nothing is published unless
 #   `publish` is true and the run is on a v* tag.
 #
@@ -13,6 +14,14 @@ on:
   push:
     tags:
       - "v*"
+  # Candidate builds (never published) for changes to the release path itself.
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release_assets.py"
+      - "scripts/build-portable.ps1"
+      - "scripts/build_sidecars.py"
+      - "scripts/smoke_sidecar.py"
   workflow_dispatch:
     inputs:
       publish:
@@ -149,11 +158,11 @@ jobs:
         shell: bash
         run: chmod +x ui/src-tauri/binaries/*-apple-darwin
 
-      - name: Smoke the API sidecar
+      - name: Smoke the API sidecar (start it and wait for /api/health)
         shell: bash
         run: |
           sidecar=$(ls ui/src-tauri/binaries/api-server-${{ matrix.sidecar_target }}* | head -1)
-          test -x "$sidecar" || { echo "::error::API sidecar missing for ${{ matrix.sidecar_target }}"; exit 1; }
+          python scripts/smoke_sidecar.py "$sidecar" --timeout 120
 
       # Build only. Publication happens once, in the publish job, from verified artifacts.
       - uses: tauri-apps/tauri-action@v0

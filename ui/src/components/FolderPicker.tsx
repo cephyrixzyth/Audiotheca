@@ -29,7 +29,7 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
 
-  const load = useCallback(async (next: string, after = "") => {
+  const load = useCallback(async (next: string, after = "", initial = false) => {
     const id = ++request.current;
     setLoading(true);
     setError(null);
@@ -42,7 +42,7 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
       setCursor(page.next_cursor ?? null);
     } catch (err) {
       if (id !== request.current) return;
-      if (next && !after) {
+      if (initial && next) {
         // The typed path may be missing or outside the roots: start at the roots instead.
         void load("");
         return;
@@ -54,7 +54,7 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
   }, []);
 
   useEffect(() => {
-    if (open) void load(initialPath.trim());
+    if (open) void load(initialPath.trim(), "", true);
     else request.current++;
   }, [open, initialPath, load]);
 

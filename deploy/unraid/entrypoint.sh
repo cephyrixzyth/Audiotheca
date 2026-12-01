@@ -57,10 +57,10 @@ API_PID=$!
 
 READY_TIMEOUT="${AUDIOTHECA_READY_TIMEOUT_S:-90}"
 i=0
-until curl -sf "http://127.0.0.1:${AUDIOTHECA_API_PORT}/api/health" >/dev/null 2>&1; do
+until curl -sf --max-time 5 "http://127.0.0.1:${AUDIOTHECA_API_PORT}/api/health" >/dev/null 2>&1; do
     if ! kill -0 "$API_PID" 2>/dev/null; then
-        wait "$API_PID" 2>/dev/null
-        status=$?
+        status=0
+        wait "$API_PID" 2>/dev/null || status=$?
         echo "Audiotheca API exited during startup (status ${status})" >&2
         exit "$([ "$status" -ne 0 ] && echo "$status" || echo 1)"
     fi

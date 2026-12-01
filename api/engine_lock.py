@@ -6,8 +6,10 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,35 @@ LOCK_NAME = ".engine_active.json"
 
 def lock_path() -> Path:
     return report_dir() / LOCK_NAME
+
+
+_THREAD_LOCK = threading.RLock()
+_HOLD = threading.local()
+
+
+@contextmanager
+def _serialized():
+    """Serialize lock-file changes across threads and API processes sharing this appdata.
+
+    Reentrant within a thread, so reserve() can reconcile and clear under the same hold.
+    """
+    with _THREAD_LOCK:
+        depth = getattr(_HOLD, "depth", 0)
+        if depth:
+            _HOLD.depth = depth + 1
+            try:
+                yield
+            finally:
+                _HOLD.depth = depth
+            return
+        from audiotheca.local_storage import locked
+
+        with locked(lock_path().with_name(LOCK_NAME + ".mutex")):
+            _HOLD.depth = 1
+            try:
+                yield
+            finally:
+                _HOLD.depth = 0
 
 
 def is_pid_alive(pid: int) -> bool:
@@ -137,7 +168,7 @@ def _clear_unreadable_lock() -> None:
         pass
 
 
-def reserve(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
+def _reserve_unlocked(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
     """Atomically claim the engine for ``job_id`` before any slow start-up work.
 
     Returns False when another reservation or engine holds it. Shared by every API process
@@ -158,7 +189,7 @@ def reserve(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
     return _write_atomic(payload, exclusive=True)
 
 
-def register(*, job_id: str, pid: int, root: str, dry_run: bool) -> bool:
+def _register_unlocked(*, job_id: str, pid: int, root: str, dry_run: bool) -> bool:
     """Record the launched engine on the reservation ``job_id`` owns. False if it is not ours."""
     data = read_lock()
     if not data or str(data.get("job_id")) != job_id:
@@ -182,7 +213,7 @@ def write_lock(*, job_id: str, pid: int, root: str, dry_run: bool, reserved: dic
     _write_atomic(payload, exclusive=False)
 
 
-def clear_lock(*, job_id: str | None = None, expected: dict[str, Any] | None = None) -> bool:
+def _clear_lock_unlocked(*, job_id: str | None = None, expected: dict[str, Any] | None = None) -> bool:
     path = lock_path()
     if not path.is_file():
         return False
@@ -200,7 +231,7 @@ def clear_lock(*, job_id: str | None = None, expected: dict[str, Any] | None = N
         return False
 
 
-def reconcile_lock() -> str | None:
+def _reconcile_lock_unlocked() -> str | None:
     """Drop a stale lock: a reservation whose API process is gone, or an engine whose process is gone."""
     data = read_lock()
     if not data:
@@ -307,6 +338,11 @@ def startup_reconcile(*, kill_orphans: bool = True) -> dict[str, Any]:
     stale_job = reconcile_lock()
     stopped: list[int] = []
     orphans = find_orphan_engines()
+    held = read_lock()
+    if held and held.get("state") == "reserved" and lock_is_live(held):
+        # Another API process holds a live reservation: an engine without a registered PID
+        # may be the one it is launching right now, not an orphan.
+        kill_orphans = False
     if kill_orphans and orphans:
         stopped = terminate_orphan_engines()
         orphans = find_orphan_engines()
@@ -317,3 +353,23 @@ def startup_reconcile(*, kill_orphans: bool = True) -> dict[str, Any]:
         "orphans_terminated": stopped,
         "active_engine": active,
     }
+
+
+def reserve(**kwargs) -> bool:
+    with _serialized():
+        return _reserve_unlocked(**kwargs)
+
+
+def register(**kwargs) -> bool:
+    with _serialized():
+        return _register_unlocked(**kwargs)
+
+
+def clear_lock(**kwargs) -> bool:
+    with _serialized():
+        return _clear_lock_unlocked(**kwargs)
+
+
+def reconcile_lock() -> str | None:
+    with _serialized():
+        return _reconcile_lock_unlocked()

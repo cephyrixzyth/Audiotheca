@@ -90,7 +90,7 @@ The API reads `AUDIOTHECA_LIBRARY_ROOTS=/library` inside the container. The UI p
 
 ## Modes
 
-Pick one mode. Each runs exactly one API against the appdata folder and gives each host port one owner.
+Pick one mode. Each runs exactly one API against the appdata folder and gives each host port one owner. The mode files need Docker Compose v2.24 or newer (`docker compose version`); Unraid's Compose Manager plugin and current Docker Desktop include it.
 
 | Mode | Command | What runs |
 |------|---------|-----------|

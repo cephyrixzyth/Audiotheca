@@ -57,8 +57,9 @@ def classify(row: dict[str, Any]) -> dict[str, Any]:
             if outcome == "conflict":
                 pass
             elif outcome == "held":
-                state, detail, actions = "held_original", (
-                    "The move stopped after setting the original aside. Restore puts it back where it was."),                     ["restore", "resolved"]
+                state = "held_original"
+                detail = "The move stopped after setting the original aside. Restore puts it back where it was."
+                actions = ["restore", "resolved"]
             elif outcome == "source":
                 state, detail, actions = "not_moved", "The copy never completed. The original is untouched.", \
                     ["dismiss", "resolved"]

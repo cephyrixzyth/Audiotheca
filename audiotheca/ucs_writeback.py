@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import tempfile
 from datetime import datetime, timezone
@@ -317,6 +318,12 @@ def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
     if not os.path.lexists(target) and row.get("effective_path") and os.path.lexists(row["path"]):
         # The batch's rename was undone first: the tagged file is back at its old name.
         target = Path(row["path"])
+    claim = target.with_name(f".{target.name}.ucs-undo")
+    staged = target.with_name(f".{target.name}.ucs-restore")
+    if not os.path.lexists(target) and os.path.lexists(claim):
+        # An earlier undo stopped after claiming the file. Put the claimed file back first.
+        staged.unlink(missing_ok=True)
+        rename_exclusive(claim, target)
     if not os.path.lexists(target):
         return "conflict", "missing"
     try:
@@ -330,8 +337,6 @@ def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
     if not backup.is_file() or _identity(backup) != original:
         return "conflict", "backup"
     # Claim the target so a save that lands now cannot be overwritten, then re-check it.
-    claim = target.with_name(f".{target.name}.ucs-undo")
-    staged = target.with_name(f".{target.name}.ucs-restore")
     if os.path.lexists(claim) or os.path.lexists(staged):
         return "conflict", "busy"
     rename_exclusive(target, claim)
@@ -350,7 +355,12 @@ def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
         if not os.path.lexists(target):
             rename_exclusive(claim, target)
         raise
-    claim.unlink()
+    try:
+        claim.unlink()
+    except PermissionError:
+        # Windows refuses to delete a read-only file; the claim holds only what the batch wrote.
+        os.chmod(claim, stat.S_IWRITE | stat.S_IREAD)
+        claim.unlink()
     _follow_rename_receipt(target)
     return "restored", ""
 
@@ -375,7 +385,15 @@ def undo_metadata(batch: str) -> dict[str, Any]:
     moved or deleted since, and legacy rows without identities, are reported as conflicts
     and their backups kept. Rows already restored are not replayed on retry.
     """
+    from audiotheca.local_storage import locked
+
     manifest_path = _manifest_path(batch)
+    # One undo per batch at a time, so two requests cannot overwrite each other's row status.
+    with locked(manifest_path.with_suffix(".lock")):
+        return _undo_locked(batch, manifest_path)
+
+
+def _undo_locked(batch: str, manifest_path: Path) -> dict[str, Any]:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     restored, conflicts, errors = 0, [], []
     for row in data.get("files", []):
