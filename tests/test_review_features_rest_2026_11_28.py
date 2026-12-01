@@ -398,3 +398,16 @@ def test_api_similarity_and_catalog(stores, client, tmp_path, monkeypatch):
     assert client.post("/api/catalog/import", json={"bundle": other}).json()["vendor_rules"] == 1
     assert client.post("/api/catalog/subscriptions", json={"url": "http://x.example/c.json"}).status_code == 400
     assert client.get("/api/catalog").json()["local"]["vendor_rules"] == 2
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACL check")
+def test_catalog_signing_key_is_private_on_windows(stores):
+    import subprocess
+
+    shared_catalog.export_bundle("Studio rules", publisher_name="Chris")
+    acl = subprocess.run(["icacls", str(shared_catalog.KEY_PATH)], capture_output=True, text=True).stdout
+    # Custom appdata folders often grant BUILTIN\Users read access by inheritance.
+    for group in ("BUILTIN\\Users", "Authenticated Users", "Everyone"):
+        assert group not in acl, acl
+    assert os.environ["USERNAME"].lower() in acl.lower()
+    assert "(I)" not in acl  # no inherited entries
