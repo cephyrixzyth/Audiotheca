@@ -820,6 +820,24 @@ function UcsView() {
     }
   }
 
+  async function undoTags(batch: string) {
+    setError(null);
+    try {
+      const r = await undoUcsBatch(batch);
+      const kept = r.conflicts ?? [];
+      setMsg(
+        `Restored ${r.restored} file${r.restored === 1 ? "" : "s"}.` +
+          (kept.length
+            ? ` Kept ${kept.length} that changed, moved or could not be verified since tagging; their backups stay in the batch folder: ` +
+              kept.map((c) => `${c.path} (${c.reason})`).join("; ")
+            : ""),
+      );
+    } catch (err) {
+      setError(errorText(err));
+    }
+    reloadBatches();
+  }
+
   return (
     <section>
       <WorkScope
@@ -867,12 +885,15 @@ function UcsView() {
           <h3>Tagging batches</h3>
           {batches.map((b) => (
             <div className="toolbar" key={b.batch}>
-              <span>{when(b.created)} · {b.files} files</span>
+              <span>
+                {when(b.created)} · {b.files} files
+                {b.conflicts ? ` · ${b.conflicts} kept (changed since tagging)` : ""}
+              </span>
               {b.restored ? (
                 <span className="count-muted">restored</span>
               ) : (
-                <Button size="sm" variant="ghost" onClick={() => void undoUcsBatch(b.batch).then(reloadBatches)}>
-                  Undo tags
+                <Button size="sm" variant="ghost" onClick={() => void undoTags(b.batch)}>
+                  {b.conflicts ? "Retry undo" : "Undo tags"}
                 </Button>
               )}
             </div>

@@ -202,36 +202,88 @@ def write_ixml(path: Path, payload: bytes) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _identity(path: Path) -> str:
+    from audiotheca.file_integrity import content_identity
+
+    return content_identity(path)
+
+
 def apply_metadata(paths: list[str], *, cat_id: str, creator_id: str, source_id: str, user_data: str = "",
                    fx_names: dict[str, str] | None = None) -> dict[str, Any]:
+    """Write iXML to each WAV after backing it up.
+
+    The manifest records, per file, the backup and the identities before and after the
+    write, so undo can tell a file it may restore from one somebody edited afterwards.
+    """
     batch = datetime.now().strftime("%Y%m%d_%H%M%S_") + hashlib.sha1(os.urandom(8)).hexdigest()[:6]
     backup_dir = BACKUP_ROOT / batch
-    manifest: list[dict[str, str]] = []
+    manifest: list[dict[str, Any]] = []
     results = []
     for raw in paths:
         path = Path(raw)
         if path.suffix.lower() not in _WAV_EXTS:
             results.append({"path": raw, "ok": False, "error": "Only WAV/BWF files take iXML metadata"})
             continue
+        row: dict[str, Any] | None = None
         try:
             backup_dir.mkdir(parents=True, exist_ok=True)
             backup = backup_dir / f"{len(manifest):05d}_{path.name}"
+            original = _identity(path)
             shutil.copy2(path, backup)
-            manifest.append({"path": str(path), "backup": str(backup)})
-            _write_manifest(backup_dir, manifest)
+            if _identity(backup) != original:
+                raise OSError("Backup does not match the file; nothing was written")
+            row = {"path": str(path), "backup": str(backup), "original_identity": original,
+                   "write_status": "pending"}
+            manifest.append(row)
+            _write_manifest(backup_dir, {"files": manifest})
             fx = (fx_names or {}).get(raw) or fx_name_from(path.stem)
             write_ixml(path, ixml_payload(cat_id=cat_id, fx_name=fx, creator_id=creator_id, source_id=source_id,
                                           user_data=user_data))
+            row.update(write_status="written", written_identity=_identity(path))
+            _write_manifest(backup_dir, {"files": manifest})
             results.append({"path": raw, "ok": True})
         except (OSError, ValueError) as exc:
+            if row is not None:
+                row.update(write_status="failed", write_error=str(exc))
+                _write_manifest(backup_dir, {"files": manifest})
             results.append({"path": raw, "ok": False, "error": str(exc)})
     return {"batch": batch if manifest else None, "written": sum(1 for r in results if r["ok"]),
             "failed": sum(1 for r in results if not r["ok"]), "results": results}
 
 
-def _write_manifest(folder: Path, rows: list[dict[str, str]]) -> None:
-    (folder / "manifest.json").write_text(json.dumps({"created": _now_iso(), "files": rows}, indent=2),
-                                          encoding="utf-8")
+def _manifest_path(batch: str) -> Path:
+    if not re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{6}", batch or ""):
+        raise ValueError("Unknown metadata batch")
+    return BACKUP_ROOT / batch / "manifest.json"
+
+
+def _write_manifest(folder: Path, data: dict[str, Any]) -> None:
+    """Replace the manifest atomically so a crash leaves the old or the new version."""
+    data.setdefault("created", _now_iso())
+    path = folder / "manifest.json"
+    fd, temp_name = tempfile.mkstemp(prefix=".manifest.", suffix=".json", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, path)
+    finally:
+        Path(temp_name).unlink(missing_ok=True)
+
+
+def record_renames(batch: str | None, renames: dict[str, Any]) -> None:
+    """Point metadata rows at the files' post-rename paths so undo checks the real target."""
+    if not batch:
+        return
+    manifest = _manifest_path(batch)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    moved = {str(Path(r["path"])): r["target"] for r in renames.get("results", []) if r.get("ok")}
+    for row in data.get("files", []):
+        target = moved.get(str(Path(row.get("effective_path") or row["path"])))
+        if target:
+            row["effective_path"] = target
+    _write_manifest(manifest.parent, data)
 
 
 def list_metadata_batches() -> list[dict[str, Any]]:
@@ -245,28 +297,93 @@ def list_metadata_batches() -> list[dict[str, Any]]:
                 data = json.loads(manifest.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            out.append({"batch": folder.name, "created": data.get("created"), "files": len(data.get("files", [])),
-                        "restored": bool(data.get("restored"))})
+            files = data.get("files", [])
+            out.append({"batch": folder.name, "created": data.get("created"), "files": len(files),
+                        "restored": bool(data.get("restored")),
+                        "conflicts": sum(1 for row in files if row.get("restore_status") == "conflict")})
     out.sort(key=lambda row: row.get("created") or "", reverse=True)
     return out[:50]
 
 
+def _restore_row(row: dict[str, Any]) -> tuple[str, str]:
+    """Restore one file. Return (status, reason): restored, unchanged or conflict."""
+    from audiotheca.cross_volume import rename_exclusive
+
+    target = Path(row.get("effective_path") or row["path"])
+    backup = Path(row["backup"])
+    original, written = row.get("original_identity"), row.get("written_identity")
+    if not original:
+        return "conflict", "unverified"
+    if not os.path.lexists(target):
+        return "conflict", "missing"
+    try:
+        current = _identity(target)
+    except (OSError, ValueError):
+        return "conflict", "changed"
+    if current == original:
+        return "unchanged", ""
+    if row.get("write_status") != "written" or current != written:
+        return "conflict", "changed"
+    if not backup.is_file() or _identity(backup) != original:
+        return "conflict", "backup"
+    # Claim the target so a save that lands now cannot be overwritten, then re-check it.
+    claim = target.with_name(f".{target.name}.ucs-undo")
+    staged = target.with_name(f".{target.name}.ucs-restore")
+    if os.path.lexists(claim) or os.path.lexists(staged):
+        return "conflict", "busy"
+    rename_exclusive(target, claim)
+    try:
+        if _identity(claim) != written:
+            rename_exclusive(claim, target)
+            return "conflict", "changed"
+        shutil.copy2(backup, staged)
+        with staged.open("r+b") as handle:
+            os.fsync(handle.fileno())
+        if _identity(staged) != original:
+            raise OSError("Restored copy did not verify")
+        rename_exclusive(staged, target)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        if not os.path.lexists(target):
+            rename_exclusive(claim, target)
+        raise
+    claim.unlink()
+    return "restored", ""
+
+
 def undo_metadata(batch: str) -> dict[str, Any]:
-    if not re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{6}", batch or ""):
-        raise ValueError("Unknown metadata batch")
-    folder = BACKUP_ROOT / batch
-    manifest_path = folder / "manifest.json"
+    """Restore files the batch wrote, file by file.
+
+    Only a file that still holds exactly what the batch wrote is restored. Files edited,
+    moved or deleted since, and legacy rows without identities, are reported as conflicts
+    and their backups kept. Rows already restored are not replayed on retry.
+    """
+    manifest_path = _manifest_path(batch)
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    restored, errors = 0, []
+    restored, conflicts, errors = 0, [], []
     for row in data.get("files", []):
+        if row.get("restore_status") in {"restored", "unchanged"}:
+            continue
         try:
-            target = Path(row["path"])
-            temp = target.with_name(f".{target.name}.restore")
-            shutil.copy2(row["backup"], temp)
-            os.replace(temp, target)
-            restored += 1
-        except OSError as exc:
+            status, reason = _restore_row(row)
+        except (OSError, ValueError) as exc:
+            status, reason = "conflict", "failed"
             errors.append({"path": row.get("path"), "error": str(exc)})
-    data["restored"] = _now_iso()
-    manifest_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    return {"batch": batch, "restored": restored, "errors": errors}
+        row["restore_status"] = status
+        row["restore_reason"] = reason
+        row["restore_checked"] = _now_iso()
+        if status == "restored":
+            restored += 1
+        elif status == "conflict":
+            conflicts.append({"path": row.get("effective_path") or row.get("path"), "reason": reason,
+                              "backup": row.get("backup")})
+        _write_manifest(manifest_path.parent, data)
+    if conflicts:
+        data.pop("restored", None)
+        data["partial"] = _now_iso()
+    else:
+        data["restored"] = _now_iso()
+        data.pop("partial", None)
+    _write_manifest(manifest_path.parent, data)
+    return {"batch": batch, "restored": restored, "conflicts": conflicts, "errors": errors,
+            "complete": not conflicts}

@@ -844,9 +844,108 @@ def test_ucs_ixml_write_preserves_audio_and_undoes(stores, tmp_path):
     ucs_writeback.apply_metadata([str(wav)], cat_id="IMPTMetal", creator_id="JD", source_id="Lib")
     assert wav.read_bytes().count(b"iXML") == 1
     batches = ucs_writeback.list_metadata_batches()
-    oldest = batches[-1]["batch"]
+    newest, oldest = batches[0]["batch"], batches[-1]["batch"]
+    # Undo newest first: the older batch's undo would otherwise overwrite the newer write.
+    assert ucs_writeback.undo_metadata(oldest)["conflicts"]
+    assert ucs_writeback.undo_metadata(newest)["restored"] == 1
     assert ucs_writeback.undo_metadata(oldest)["restored"] == 1
     assert wav.read_bytes() == original
+
+
+def _ixml_args():
+    return {"cat_id": "IMPTMetal", "creator_id": "JD", "source_id": "Lib"}
+
+
+def test_ucs_undo_preserves_newer_audio_and_reports_conflict(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    unchanged, edited, missing = lib / "unchanged.wav", lib / "edited.wav", lib / "missing.wav"
+    failing, renamed = lib / "failing.wav", lib / "rename me.wav"
+    for path in (unchanged, edited, missing, failing, renamed):
+        make_wav(path)
+    originals = {p: p.read_bytes() for p in (unchanged, edited, missing, failing, renamed)}
+
+    real_write = ucs_writeback.write_ixml
+
+    def write(path, payload):
+        if path == failing:
+            raise OSError("disk full")
+        real_write(path, payload)
+
+    monkeypatch.setattr(ucs_writeback, "write_ixml", write)
+    paths = [str(p) for p in (unchanged, edited, missing, failing, renamed)]
+    result = ucs_writeback.apply_metadata(paths, **_ixml_args())
+    assert result["written"] == 4 and result["failed"] == 1
+    batch = result["batch"]
+    # Metadata combined with rename: the batch follows the file to its UCS name.
+    planned = ucs_writeback.plan([str(renamed)], **_ixml_args())
+    renames = ucs_writeback.apply_renames(planned)
+    ucs_writeback.record_renames(batch, renames)
+    renamed_target = Path(renames["results"][0]["target"])
+    assert renamed_target.exists() and not renamed.exists()
+
+    # A later audio edit and a deleted file after the write.
+    make_wav(edited, frames=bytes([9, 8]) * 120)
+    later_edit = edited.read_bytes()
+    missing.unlink()
+
+    undo = ucs_writeback.undo_metadata(batch)
+    assert undo["restored"] == 2  # unchanged + renamed
+    assert unchanged.read_bytes() == originals[unchanged]
+    assert renamed_target.read_bytes() == originals[renamed]
+    assert edited.read_bytes() == later_edit  # the newer edit survives
+    assert failing.read_bytes() == originals[failing]  # the failed write never changed it
+    reasons = {Path(c["path"]).name: c["reason"] for c in undo["conflicts"]}
+    assert reasons == {"edited.wav": "changed", "missing.wav": "missing"}
+    status = next(b for b in ucs_writeback.list_metadata_batches() if b["batch"] == batch)
+    assert not status["restored"] and status["conflicts"] == 2
+    # Backups stay for conflicted rows.
+    assert len(list((ucs_writeback.BACKUP_ROOT / batch).glob("*_edited.wav"))) == 1
+
+    # Retry does not replay completed restores: change a restored file and retry.
+    make_wav(unchanged, frames=bytes([5]) * 40)
+    after_restore_edit = unchanged.read_bytes()
+    retry = ucs_writeback.undo_metadata(batch)
+    assert retry["restored"] == 0 and unchanged.read_bytes() == after_restore_edit
+    assert len(retry["conflicts"]) == 2
+
+    # Once the conflicts are gone (file restored by the person), the batch completes.
+    edited.write_bytes(originals[edited])
+    missing.write_bytes(originals[missing])
+    final = ucs_writeback.undo_metadata(batch)
+    assert not final["conflicts"]
+    assert next(b for b in ucs_writeback.list_metadata_batches() if b["batch"] == batch)["restored"]
+
+
+def test_ucs_api_undo_follows_combined_rename(client, stores, tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    wav = tmp_path / "glass smash.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    res = client.post("/api/ucs/apply", json={"paths": [str(wav)], **_ixml_args(), "rename": True,
+                                               "metadata": True, "confirm_live": True})
+    assert res.status_code == 200, res.text
+    batch = res.json()["metadata"]["batch"]
+    target = Path(res.json()["rename"]["results"][0]["target"])
+    assert target.exists() and not wav.exists()
+    undo = client.post(f"/api/ucs/metadata-batches/{batch}/undo", json={"confirm_live": True})
+    assert undo.status_code == 200 and undo.json()["restored"] == 1 and undo.json()["complete"]
+    assert target.read_bytes() == original
+
+
+def test_ucs_undo_refuses_unverified_legacy_manifest(stores, tmp_path):
+    wav = tmp_path / "legacy.wav"
+    make_wav(wav)
+    folder = ucs_writeback.BACKUP_ROOT / "20260101_000000_abcdef"
+    folder.mkdir(parents=True)
+    backup = folder / "00000_legacy.wav"
+    backup.write_bytes(b"old backup bytes")
+    (folder / "manifest.json").write_text(json.dumps({"created": "2026-01-01T00:00:00+00:00",
+                                                     "files": [{"path": str(wav), "backup": str(backup)}]}))
+    current = wav.read_bytes()
+    undo = ucs_writeback.undo_metadata("20260101_000000_abcdef")
+    assert undo["restored"] == 0 and undo["conflicts"][0]["reason"] == "unverified"
+    assert wav.read_bytes() == current and backup.exists()
 
 
 # ── Extensions ──────────────────────────────────────────────────────────────
