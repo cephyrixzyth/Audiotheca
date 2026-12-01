@@ -16,7 +16,7 @@ Canonical status for `docs/superpowers/plans/2026-11-29-audiotheca-full-review-r
 
 | Check | Command | Result |
 |---|---|---|
-| Python suite (Windows 11, Python 3.14) | `python -m pytest tests/ -q` | 829 passed, 6 skipped (baseline at `bbfb714`: 780 passed, 5 skipped; the added skip is a POSIX-only lsof test) |
+| Python suite (Windows 11, Python 3.14) | `python -m pytest tests/ -q` | 830 passed, 6 skipped (baseline at `bbfb714`: 780 passed, 5 skipped; the added skip is a POSIX-only lsof test) |
 | UI unit / build / browser (Windows) | `npm test`, `npm run build`, `npm run test:e2e` | 64 passed, build OK, 35 passed |
 | Linux CI | `.github/workflows/ci.yml` | Green on `a00c70e` |
 | Portable acceptance | `python docs/reviews/2026-11-17/run_review_checks.py --repo .` | 17 passed (at `3a9a0d3`, source digest `a4d6c074…4f31`) |
