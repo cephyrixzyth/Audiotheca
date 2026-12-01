@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,32 @@ def is_pid_alive(pid: int) -> bool:
     return True
 
 
+def process_started_at(pid: int) -> float | None:
+    """Creation time of ``pid`` (durable identity across PID reuse), or None when unknown."""
+    try:
+        import psutil  # type: ignore[import-untyped]
+
+        return float(psutil.Process(pid).create_time())
+    except Exception:  # noqa: BLE001 - psutil missing, access denied or process gone
+        return None
+
+
+def _same_process(pid: int, started: float | None) -> bool:
+    if not is_pid_alive(pid):
+        return False
+    if started is None:
+        return True
+    actual = process_started_at(pid)
+    return actual is None or abs(actual - float(started)) < 1.0
+
+
+def lock_is_live(data: dict[str, Any]) -> bool:
+    """A reservation lives while the API process that made it lives; an engine while its PID does."""
+    if data.get("state") == "reserved":
+        return _same_process(int(data.get("owner_pid") or 0), data.get("owner_started"))
+    return _same_process(int(data.get("pid") or 0), data.get("pid_started"))
+
+
 def read_lock() -> dict[str, Any] | None:
     path = lock_path()
     if not path.is_file():
@@ -48,32 +75,90 @@ def read_lock() -> dict[str, Any] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if not isinstance(data, dict) or "pid" not in data:
+    if not isinstance(data, dict) or ("pid" not in data and data.get("state") != "reserved"):
         return None
     return data
 
 
-def write_lock(*, job_id: str, pid: int, root: str, dry_run: bool) -> None:
+def _write_atomic(payload: dict[str, Any], *, exclusive: bool) -> bool:
+    path = lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f"{LOCK_NAME}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    temp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    try:
+        if not exclusive:
+            os.replace(temp, path)
+            return True
+        try:
+            os.link(temp, path)  # fails if another process holds the lock
+        except FileExistsError:
+            return False
+        except OSError:
+            # Filesystems without hard links: create exclusively, then fill in.
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                return False
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(temp.read_text(encoding="utf-8"))
+        return True
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def reserve(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
+    """Atomically claim the engine for ``job_id`` before any slow start-up work.
+
+    Returns False when another reservation or engine holds it. Shared by every API process
+    that uses this appdata folder.
+    """
+    reconcile_lock()
     payload = {
         "job_id": job_id,
+        "state": "reserved",
+        "owner_pid": os.getpid(),
+        "owner_started": process_started_at(os.getpid()),
+        "root": root,
+        "dry_run": dry_run,
+        "reserved_at": time.time(),
+        "workspace": str(workspace_root()),
+    }
+    return _write_atomic(payload, exclusive=True)
+
+
+def register(*, job_id: str, pid: int, root: str, dry_run: bool) -> bool:
+    """Record the launched engine on the reservation ``job_id`` owns. False if it is not ours."""
+    data = read_lock()
+    if not data or str(data.get("job_id")) != job_id:
+        return False
+    write_lock(job_id=job_id, pid=pid, root=root, dry_run=dry_run, reserved=data)
+    return True
+
+
+def write_lock(*, job_id: str, pid: int, root: str, dry_run: bool, reserved: dict[str, Any] | None = None) -> None:
+    payload = {
+        "job_id": job_id,
+        "state": "running",
         "pid": pid,
+        "pid_started": process_started_at(pid),
+        "owner_pid": (reserved or {}).get("owner_pid", os.getpid()),
         "root": root,
         "dry_run": dry_run,
         "started_at": time.time(),
         "workspace": str(workspace_root()),
     }
-    path = lock_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    _write_atomic(payload, exclusive=False)
 
 
-def clear_lock(*, job_id: str | None = None) -> bool:
+def clear_lock(*, job_id: str | None = None, expected: dict[str, Any] | None = None) -> bool:
     path = lock_path()
     if not path.is_file():
         return False
-    if job_id:
+    if job_id or expected is not None:
         data = read_lock()
-        if data and str(data.get("job_id")) != job_id:
+        if job_id and (not data or str(data.get("job_id")) != job_id):
+            return False
+        if expected is not None and data != expected:
             return False
     try:
         path.unlink()
@@ -84,14 +169,13 @@ def clear_lock(*, job_id: str | None = None) -> bool:
 
 
 def reconcile_lock() -> str | None:
-    """Drop stale lock files when the recorded PID is gone."""
+    """Drop a stale lock: a reservation whose API process is gone, or an engine whose process is gone."""
     data = read_lock()
     if not data:
         return None
-    pid = int(data.get("pid", 0))
-    if is_pid_alive(pid):
+    if lock_is_live(data):
         return None
-    clear_lock()
+    clear_lock(expected=data)
     return str(data.get("job_id", ""))
 
 
@@ -103,7 +187,7 @@ def find_orphan_engines() -> list[dict[str, Any]]:
     """Return engine processes for this workspace not tracked by the lock file."""
     marker = _main_py_marker()
     lock = read_lock()
-    lock_pid = int(lock["pid"]) if lock else None
+    lock_pid = int(lock.get("pid") or 0) or None if lock else None
     orphans: list[dict[str, Any]] = []
 
     try:
@@ -151,16 +235,15 @@ def terminate_orphan_engines() -> list[int]:
 
 
 def active_engine() -> dict[str, Any] | None:
-    """Return lock metadata when a live engine is registered."""
+    """Return lock metadata while a reservation or a live engine holds the engine."""
     reconcile_lock()
     data = read_lock()
     if not data:
         return None
-    pid = int(data.get("pid", 0))
-    if not is_pid_alive(pid):
-        clear_lock()
+    if not lock_is_live(data):
+        clear_lock(expected=data)
         return None
-    data["pid"] = pid
+    data["pid"] = int(data.get("pid") or 0)
     return data
 
 
@@ -169,9 +252,10 @@ def assert_engine_available() -> None:
     reconcile_lock()
     active = active_engine()
     if active:
+        what = "starting" if active.get("state") == "reserved" else f"pid={active.get('pid')}"
         raise RuntimeError(
             "A scan engine is already running "
-            f"(job={active.get('job_id')}, pid={active.get('pid')}). "
+            f"(job={active.get('job_id')}, {what}). "
             "Stop it before starting another scan."
         )
 
