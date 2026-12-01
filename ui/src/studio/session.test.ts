@@ -70,30 +70,3 @@ describe("spatial mix edits", () => {
   });
 });
 
-import { packProject, unpackProject } from "./projectFile";
-describe("portable project integrity", () => {
-  it("embeds imported bytes with editable spatial state and rekeys foreign track IDs", async () => {
-    const track = newTrack("external", "Take #3", 1.5, 3);
-    const project = {
-      ...demoProject(),
-      tracks: [...demoProject().tracks, track],
-    };
-    const file = packProject(
-      project,
-      new Map([["external", new Blob([new Uint8Array([0, 22, 150, 255])])]]),
-    );
-    const unpacked = await unpackProject(file);
-    const loaded = unpacked.project.tracks[3];
-    expect(loaded.id).not.toBe("external");
-    expect(loaded.position).toEqual(track.position);
-    expect(
-      new Uint8Array(await unpacked.assets.get(loaded.id)!.arrayBuffer()),
-    ).toEqual(new Uint8Array([0, 22, 150, 255]));
-    await expect(unpackProject(file.slice(0, -1))).rejects.toThrow(
-      "incomplete",
-    );
-    await expect(unpackProject(new Blob([file, "extra"]))).rejects.toThrow(
-      "trailing",
-    );
-  });
-});

@@ -1,6 +1,9 @@
 import { DEMO_DURATION } from "./session";
+import { migrateLegacy } from "./model";
+import type { Session } from "./model";
+import { parseSession, remapSources } from "./validate";
 import { randomId } from "../utils/randomId";
-import type { Project, Track } from "./session";
+import type { Track } from "./session";
 
 const signature = new TextEncoder().encode("Audiotheca spatial project\n");
 export const PROJECT_EXTENSION = ".audiotheca";
@@ -8,24 +11,19 @@ function invalid(reason: string): never {
   throw new Error("Cannot open this project. " + reason);
 }
 
-export function packProject(project: Project, assets: Map<string, Blob>) {
+/** Portable project: signature, manifest length, JSON manifest, then each source's audio bytes. */
+export function packProject(session: Session, assets: Map<string, Blob>) {
   const sizes: number[] = [],
     data: Blob[] = [];
-  for (const track of project.tracks) {
-    const asset = assets.get(track.id);
-    if (!track.voice && !asset)
-      throw new Error("Missing audio for " + track.name);
-    sizes.push(track.voice ? 0 : asset!.size);
-    if (!track.voice) data.push(asset!);
+  const used = new Set(session.tracks.flatMap((t) => t.clips.map((c) => c.sourceId)));
+  const sources = session.sources.filter((x) => used.has(x.id));
+  for (const source of sources) {
+    const asset = assets.get(source.id);
+    if (!source.voice && !asset) throw new Error("Missing audio for " + source.name);
+    sizes.push(source.voice ? 0 : asset!.size);
+    if (!source.voice) data.push(asset!);
   }
-  const manifest = new TextEncoder().encode(
-    JSON.stringify({
-      version: 1,
-      name: project.name,
-      tracks: project.tracks,
-      sizes,
-    }),
-  );
+  const manifest = new TextEncoder().encode(JSON.stringify({ ...session, sources, sizes }));
   const size = new DataView(new ArrayBuffer(4));
   size.setUint32(0, manifest.byteLength, true);
   return new Blob([signature, size, manifest, ...data], {
@@ -68,7 +66,7 @@ function validTrack(value: unknown): value is Track {
 
 export async function unpackProject(
   file: Blob,
-): Promise<{ project: Project; assets: Map<string, Blob> }> {
+): Promise<{ session: Session; assets: Map<string, Blob> }> {
   const prefix = new Uint8Array(
     await file.slice(0, signature.length + 4).arrayBuffer(),
   );
@@ -81,12 +79,34 @@ export async function unpackProject(
   let offset = prefix.length + size;
   if (offset > file.size || size > 16 * 1024 * 1024)
     invalid("Invalid manifest length.");
-  const data = JSON.parse(await file.slice(prefix.length, offset).text()) as {
+  let data: {
     name?: unknown;
     version?: number;
     tracks?: unknown[];
+    sources?: unknown[];
     sizes?: number[];
   };
+  try {
+    data = JSON.parse(await file.slice(prefix.length, offset).text());
+  } catch {
+    invalid("Unreadable manifest.");
+  }
+  if (data && data.version === 2) {
+    const parsed = parseSession(data);
+    if (!Array.isArray(data.sizes) || data.sizes.length !== parsed.sources.length)
+      invalid("Audio data is incomplete.");
+    const { session, map } = remapSources(parsed, randomId);
+    const assets = new Map<string, Blob>();
+    parsed.sources.forEach((source, i) => {
+      const length = data.sizes![i];
+      if (!Number.isSafeInteger(length) || length < 0 || offset + length > file.size || !!source.voice !== (length === 0))
+        invalid("Audio data is incomplete.");
+      if (!source.voice) assets.set(map.get(source.id)!, file.slice(offset, offset + length));
+      offset += length;
+    });
+    if (offset !== file.size) invalid("Unexpected trailing audio data.");
+    return { session, assets };
+  }
   if (
     !data ||
     data.version !== 1 ||
@@ -117,14 +137,14 @@ export async function unpackProject(
   }
   if (offset !== file.size) invalid("Unexpected trailing audio data.");
   return {
-    project: {
+    session: migrateLegacy({
       version: 1,
       name:
         typeof data.name === "string"
           ? data.name.slice(0, 100).trim()
           : undefined,
       tracks,
-    },
+    }),
     assets,
   };
 }
