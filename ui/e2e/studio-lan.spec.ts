@@ -112,7 +112,7 @@ test("studio imports, opens library audio and reopens projects on a LAN HTTP ori
       const clean = await other.newPage();
       await clean.goto("/#/studio");
       await clean.getByLabel("Open portable project").setInputFiles((await portable.path())!);
-      await clean.getByRole("button", { name: /Piano take.wav/ }).click();
+      await clean.getByRole("button", { name: /^Piano take.wav ·/ }).click();
       await expect(clean.getByRole("button", { name: "Solo", exact: true })).toHaveAttribute("aria-pressed", "true");
       const [exported] = await Promise.all([
         clean.waitForEvent("download"),

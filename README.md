@@ -184,7 +184,7 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 | **Dashboard** | Open the library or studio, revisit scans and review queues, or choose Run analysis for gauges, comparison and configurable panels |
 | **Scan** | Start jobs, processing flow editor, skippable phases, live WebSocket log, **AI lookup** analyzer |
 | **Library** | Browse or compare folders, search across pages, audition an asset and carry its selected source range into a mix |
-| **Studio** | Arrange clips on a timeline, edit source trims, place speakers, mix in a 3D room on desktop or in WebXR, save editable projects and export stereo WAV |
+| **Studio** | A multitrack DAW: record and arrange clips on a bar/beat timeline, edit with split, fades and crossfades, mix with busses, sends and nine built-in effects, draw or record automation, place sources in a 3D room (desktop or WebXR), and bounce the mix or stems to WAV or FLAC with a loudness report. See [Studio](docs/STUDIO.md) |
 | **Help** | Searchable offline task guides with screenshots and seekable walkthroughs |
 
 ### Review (sub-tabs)
@@ -439,7 +439,7 @@ Each animated preview links to the corresponding higher-resolution video.
 
 [Download full video](docs/assets/videos/security-and-space-recovery.mp4)
 
-### Spatial studio
+### Studio
 
 ![Selected take in the listening room](docs/assets/screenshots/spatial-studio.png)
 
@@ -464,6 +464,7 @@ For an offline, read-only project landing page with roadmap, quality, and docs s
 | **[Main README](README.md)** | Overview, quick start, UI tour (this file) |
 | **[Testing](docs/TESTING.md)** | External testers — setup, checklist, smoke tests |
 | **[User guide](docs/USER_GUIDE.md)** | Daily workflow, tabs, staged rollout |
+| **[Studio](docs/STUDIO.md)** | The built-in DAW: timeline, editing, mixer, effects, automation, recording, bounce |
 | **[Install](docs/INSTALL.md)** | Requirements, 7-Zip, performance tuning |
 | **[Configuration](docs/CONFIGURATION.md)** | Environment variables, paths, scan options |
 | **[Feature guide](docs/FEATURE_GUIDE.md)** | Phases, archive peek, reports, API |
