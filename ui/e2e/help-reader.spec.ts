@@ -21,14 +21,14 @@ test("the offline reader supports keyboard navigation and user-controlled media"
   ).toBeVisible();
   expect(requested).toEqual([]);
   const search = manual.getByRole("searchbox", { name: "Find a guide" });
-  await search.fill("spatial audio");
+  await search.fill("mix in Studio");
   const topic = manual.getByRole("button", {
-    name: "Edit and mix in spatial audio",
+    name: "Record, edit and mix in Studio",
   });
   await topic.focus();
   await page.keyboard.press("Enter");
   const title = manual.getByRole("heading", {
-    name: "Edit and mix in spatial audio",
+    name: "Record, edit and mix in Studio",
   });
   await expect(title).toBeFocused();
   await expect(page).toHaveURL(/topic=studio/);
