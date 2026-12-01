@@ -32,6 +32,7 @@ import { projectName, projectFilename } from "../studio/session";
 import { waveformPeaks } from "../studio/waveform";
 import type { StudioRoom } from "../studio/room";
 import "./SpatialStudio.css";
+import { randomId } from "../utils/randomId";
 
 const audioName = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a)$/i;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -360,7 +361,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
               await blob.arrayBuffer(),
             );
           if (transport.current !== player || !mounted.current) return;
-          const id = crypto.randomUUID(),
+          const id = randomId(),
             p = current.current;
           const t = newTrack(id, item.name, buffer.duration, p.tracks.length);
           if (item.trim) {

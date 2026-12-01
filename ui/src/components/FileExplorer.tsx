@@ -35,6 +35,7 @@ import { FileExplorerTree } from "./FileExplorerTree";
 import { ArchiveDiffWizard } from "./ArchiveDiffWizard";
 import { DropZoneOverlay } from "./DropZoneOverlay";
 import { SimilarSounds } from "./SampleFinder";
+import { randomId } from "../utils/randomId";
 
 const ARCHIVE_EXT = /\.(zip|rar|7z|iso|tar(\.(gz|bz2|xz))?|gz|001)$/i;
 const LAST_PATH_KEY = "audiotheca.explorer.lastPath";
@@ -917,7 +918,7 @@ function ExplorerPane({
                           { pathname: "/studio", search: params.toString() },
                           {
                             state: {
-                              studioImport: crypto.randomUUID(),
+                              studioImport: randomId(),
                               sourceTrim:
                                 auditionTrim.current.path === selectedEntry.path
                                   ? [
