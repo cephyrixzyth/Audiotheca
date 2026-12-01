@@ -1,4 +1,8 @@
-import { FADE_SHAPES, clipEnd, editClip, editTrack, formatClock, fromDb, sourceOf, toDb } from "../../studio/model";
+import { FADE_SHAPES, clipEnd, editClip, editTrack, formatClock, fromDb, isMidi, sourceOf, toDb } from "../../studio/model";
+import { INSTRUMENT_PARAMS, INSTRUMENT_PRESETS, instrumentFromPreset } from "../../studio/instrument";
+import type { Instrument } from "../../studio/instrument";
+import { MAX_SPEED, MIN_SPEED } from "../../studio/stretch";
+import { useState } from "react";
 import type { Clip, FadeShape, Point, Session, Track } from "../../studio/model";
 import { trimEnd, trimStart } from "../../studio/edit";
 import type { AudioBank } from "../../studio/engine";
@@ -16,7 +20,126 @@ export type InspectorApi = {
   commit: () => void;
   change: (next: Session, label: string) => void;
   command: (name: "split" | "duplicate" | "delete" | "removeTrack") => void;
+  /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
+  stretch: (speed: number, semitones: number) => void;
+  busy: boolean;
 };
+
+/** Built-in instrument for a MIDI track. */
+function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
+  const s = api.session;
+  const inst = track.instrument ?? instrumentFromPreset("Soft keys");
+  const set = (next: Instrument, label: string, gesture = false) => {
+    const session = editTrack(s, track.id, { instrument: next });
+    if (gesture) api.preview(session, label);
+    else api.change(session, label);
+  };
+  return (
+    <section className="daw-instrument" aria-label="Instrument">
+      <div className="studio-current-clip">
+        <i style={{ background: track.color }} />
+        Instrument
+      </div>
+      <label className="daw-field">
+        <span>Preset</span>
+        <select aria-label="Instrument preset" value={INSTRUMENT_PRESETS.some((p) => p.name === inst.preset) ? inst.preset : ""} onChange={(e) => e.target.value && set(instrumentFromPreset(e.target.value), "Instrument preset")}>
+          <option value="">Custom</option>
+          {INSTRUMENT_PRESETS.map((p) => (
+            <option key={p.name} value={p.name}>
+              {p.name}
+              {p.type === "drums" ? " (drums)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="studio-sliders">
+        {INSTRUMENT_PARAMS[inst.type].map((spec) => {
+          const v = inst.params[spec.key] ?? spec.value;
+          const toSlider = (x: number) => (spec.log ? Math.log(x / spec.min) / Math.log(spec.max / spec.min) : x);
+          const fromSlider = (x: number) => (spec.log ? spec.min * (spec.max / spec.min) ** x : x);
+          const display = spec.options
+            ? spec.options[Math.round(v)]
+            : spec.unit === "%"
+              ? Math.round(v * 100) + "%"
+              : (v >= 100 ? Math.round(v) : v < 0.1 ? v.toFixed(3) : v.toFixed(2)) + " " + spec.unit;
+          return (
+            <Slider
+              key={spec.key}
+              label={spec.label}
+              value={toSlider(v)}
+              min={spec.log ? 0 : spec.min}
+              max={spec.log ? 1 : spec.max}
+              step={spec.log ? 0.001 : spec.step}
+              unit={spec.unit}
+              display={display}
+              set={(x) => set({ ...inst, preset: "", params: { ...inst.params, [spec.key]: fromSlider(x) } }, "Instrument " + spec.label.toLowerCase(), true)}
+              done={api.commit}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Speed and pitch for an audio clip, rendered offline into a new source. */
+function TimePitch({ api, clip }: { api: InspectorApi; clip: Clip }) {
+  const source = sourceOf(api.session, clip.sourceId);
+  const current = source?.origin ?? { speed: 1, semitones: 0 };
+  const [speed, setSpeed] = useState(current.speed);
+  const [semitones, setSemitones] = useState(current.semitones);
+  const [bpm, setBpm] = useState("");
+  const key = clip.id + ":" + clip.sourceId;
+  const [shown, setShown] = useState(key);
+  if (shown !== key) {
+    setShown(key);
+    setSpeed(current.speed);
+    setSemitones(current.semitones);
+  }
+  const changed = Math.abs(speed - current.speed) > 1e-4 || Math.abs(semitones - current.semitones) > 1e-4;
+  return (
+    <details className="daw-timepitch">
+      <summary>Time and pitch</summary>
+      <div className="studio-sliders">
+        <Slider
+          label="Speed"
+          value={Math.log2(speed)}
+          min={Math.log2(MIN_SPEED)}
+          max={Math.log2(MAX_SPEED)}
+          step={0.001}
+          unit=""
+          display={Math.round(speed * 1000) / 10 + "%"}
+          set={(x) => setSpeed(Math.round(2 ** x * 1000) / 1000)}
+        />
+        <Slider label="Pitch" value={semitones} min={-12} max={12} step={0.1} unit="st" display={(semitones > 0 ? "+" : "") + semitones.toFixed(1) + " st"} set={setSemitones} />
+      </div>
+      <label className="daw-field">
+        <span>Source tempo</span>
+        <input
+          type="number"
+          aria-label="Source tempo in BPM"
+          placeholder="BPM"
+          min={20}
+          max={300}
+          value={bpm}
+          onChange={(e) => setBpm(e.target.value)}
+        />
+      </label>
+      <div className="studio-switches">
+        <Button size="sm" disabled={!(Number(bpm) >= 20)} onClick={() => setSpeed(Math.min(MAX_SPEED, Math.max(MIN_SPEED, api.session.tempo / Number(bpm))))} title="Set the speed so the clip plays at the session tempo">
+          Match {api.session.tempo} BPM
+        </Button>
+        <Button size="sm" variant="primary" disabled={!changed || api.busy} onClick={() => api.stretch(speed, semitones)}>
+          Apply
+        </Button>
+        <Button size="sm" variant="ghost" disabled={(current.speed === 1 && current.semitones === 0) || api.busy} onClick={() => api.stretch(1, 0)}>
+          Reset
+        </Button>
+      </div>
+      <p className="daw-hint">Changes the clip's speed without changing pitch, or pitch without changing speed. The original audio is kept, so you can reset or try again at any time.</p>
+    </details>
+  );
+}
 
 export function Slider({
   label,
@@ -101,7 +224,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
     <>
       <div className="studio-current-clip">
         <i style={{ background: t.color }} />
-        {t.kind === "bus" ? "Bus" : "Track"} inspector
+        {t.kind === "bus" ? "Bus" : t.kind === "midi" ? "MIDI track" : "Track"} inspector
       </div>
       <header>
         <h3>{t.name}</h3>
@@ -163,6 +286,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
         </details>
       )}
+      {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
         <section className="daw-clip-inspector" aria-label="Clip editor">
           <div className="studio-current-clip">
@@ -183,7 +307,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             />
           </label>
-          <SourceWave clip={c} buffer={api.bank.get(c.sourceId)} color={t.color} />
+          {!isMidi(c) && <SourceWave clip={c} buffer={api.bank.get(c.sourceId)} color={t.color} />}
           <p className="daw-hint">
             {formatClock(c.start)} – {formatClock(clipEnd(c))} on the timeline
           </p>
@@ -204,7 +328,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
           <div className="studio-sliders">
             <Slider
-              label="Clip gain"
+              label={isMidi(c) ? "Clip velocity" : "Clip gain"}
               value={Math.max(-36, toDb(c.gain))}
               min={-36}
               max={12}
@@ -239,15 +363,16 @@ export function Inspector({ api }: { api: InspectorApi }) {
               label="Trim out"
               value={c.offset + c.length}
               min={c.offset + 0.01}
-              max={source?.duration ?? c.offset + c.length}
+              max={isMidi(c) ? Math.max(c.offset + c.length * 2, c.offset + c.length + 8) : (source?.duration ?? c.offset + c.length)}
               unit="s"
               set={(end) => api.preview(trimEnd(s, c.id, c.start + (end - c.offset)), "Trim clip end")}
               done={api.commit}
             />
-            <Slider label="Fade in" value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />
-            <Slider label="Fade out" value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />
+            {!isMidi(c) && <Slider label="Fade in" value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />}
+            {!isMidi(c) && <Slider label="Fade out" value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />}
           </div>
-          <div className="daw-fade-shapes">
+          {!isMidi(c) && <TimePitch api={api} clip={c} />}
+          {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">
                 <span>{key === "fadeInShape" ? "Fade-in shape" : "Fade-out shape"}</span>
@@ -260,7 +385,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
                 </select>
               </label>
             ))}
-          </div>
+          </div>}
         </section>
       )}
     </>
