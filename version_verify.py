@@ -125,7 +125,7 @@ def architecture_warning(install_path: str | Path) -> dict[str, Any]:
                 warnings.append(f"{pe_arch} binary on ARM64 Windows — may use emulation layer")
             elif host_arch in {"arm64", "aarch64"} and machine == 0x014C:
                 warnings.append(f"32-bit {pe_arch} binary on {host_arch} host — legacy risk")
-        except (ImportError, OSError, AttributeError):
+        except Exception:  # noqa: BLE001 - missing pefile, unreadable or truncated executable
             if is_arm_windows:
                 warnings.append("Could not read PE headers — verify ARM compatibility manually")
 
