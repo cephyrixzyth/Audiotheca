@@ -4,9 +4,7 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
-## Unreleased
-
-Rename this heading to the next version (for example `## v1.1.1 (date)`) before tagging; the release workflow publishes these notes and refuses a tag without a matching section.
+## v1.1.1 (2026-12-01)
 
 ### File safety
 
@@ -15,6 +13,8 @@ Rename this heading to the next version (for example `## v1.1.1 (date)`) before 
 - **Reflink dedupe** — a save that lands while a duplicate is being replaced is kept; the original is claimed and re-checked before the clone is published, and interruptions show up on the recovery screen.
 - **Windows folder moves across drives** — copying a folder to another volume no longer fails on every file (read-only attributes are preserved).
 - **One scan at a time** — the scan engine is reserved before the drive cooldown, so two starts (two API processes, or a manual and a scheduled start) cannot both launch.
+- **Pooled volumes** — moves to and from StableBit DrivePool (and other volumes that give a file a new ID when it is renamed), and their undo, now complete; files are matched by full content there.
+- **Catalog signing key** — on Windows the key file grants only your account, SYSTEM and Administrators, even in a custom or portable data folder.
 - **Admin policy** — with `AUDIOTHECA_REQUIRE_ADMIN=1`, enabling and running import auto-apply, startup recovery actions, UCS apply and UCS tag undo need the admin token.
 
 ### Review, Studio and Sample Finder
