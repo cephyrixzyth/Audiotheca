@@ -459,7 +459,7 @@ def _matrix(data: dict[str, Any]):
     use_embedding = bool(data.get("embedder")) and paths and all("embedding" in data["entries"][p] for p in paths)
     if not paths:
         _CACHE.update({"key": key, "paths": [], "matrix": np.zeros((0, 1)), "mean": None, "std": None,
-                       "embedding": False})
+                       "embedding": False, "degenerate": False, "raw": None})
         return _CACHE
     if use_embedding:
         raw = np.array([data["entries"][p]["embedding"] for p in paths], dtype=np.float32)
@@ -471,11 +471,35 @@ def _matrix(data: dict[str, Any]):
         mean = raw.mean(axis=0)
         std = raw.std(axis=0) + 1e-6
         weights = np.array(_WEIGHTS, dtype=np.float32)
+    # Standardizing needs spread. With one file, or only identical files, every centred
+    # vector is zero and nothing could match; score those indexes by feature distance.
+    degenerate = not use_embedding and bool(np.all(raw.std(axis=0) < _MIN_SPREAD))
     norm = (raw - mean) / std * weights
     norm /= np.linalg.norm(norm, axis=1, keepdims=True) + 1e-9
     _CACHE.update({"key": key, "paths": paths, "matrix": norm, "mean": mean, "std": std, "weights": weights,
-                   "embedding": use_embedding, "index": {p: i for i, p in enumerate(paths)}})
+                   "embedding": use_embedding, "index": {p: i for i, p in enumerate(paths)},
+                   "degenerate": degenerate, "raw": raw if degenerate else None})
     return _CACHE
+
+
+_MIN_SPREAD = 1e-4
+# Weighted RMS feature distance at which the fallback score falls to 1/e. Sounds of one
+# family sit within about 1.0 of each other; different families are 3 or more apart.
+_DISTANCE_SCALE = 1.0
+
+
+def _scores(cache: dict[str, Any], vector):
+    """Similarity of ``vector`` to every indexed sample, in [-1, 1], finite."""
+    import numpy as np
+
+    if cache.get("degenerate"):
+        weights = cache["weights"]
+        diff = (cache["raw"] - vector) * weights
+        distance = np.sqrt((diff ** 2).sum(axis=1) / float((weights ** 2).sum()))
+        return np.exp(-((distance / _DISTANCE_SCALE) ** 2))
+    query = (vector - cache["mean"]) / cache["std"] * cache["weights"]
+    query /= np.linalg.norm(query) + 1e-9
+    return cache["matrix"] @ query
 
 
 MIN_SCORE = 0.15  # below this a "match" is noise; showing it only confuses
@@ -496,9 +520,7 @@ def similar_to(path: str, *, limit: int = 25, exclude_same_folder: bool = False,
         embedders = _embedders() if cache["embedding"] else []
         entry = analyse_file(target, embedder=embedders[0] if embedders else None)
     vector = np.array(entry["embedding"] if cache["embedding"] else entry["features"], dtype=np.float32)
-    query = (vector - cache["mean"]) / cache["std"] * cache["weights"]
-    query /= np.linalg.norm(query) + 1e-9
-    scores = cache["matrix"] @ query
+    scores = _scores(cache, vector)
     order = np.argsort(-scores)
     results = []
     folder = str(target.parent)
