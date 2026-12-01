@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import shutil
+import stat
 import sys
 import subprocess
 import tempfile
@@ -71,22 +72,52 @@ def _copy(src: Path, target: Path) -> None:
             for name in files:
                 path = Path(directory) / name
                 if not path.is_symlink():
-                    with path.open("rb") as stream:
-                        os.fsync(stream.fileno())
+                    _flush_file(path)
             _sync_directory(Path(directory))
     else:
-        # Windows rejects fsync on a read-only handle (EBADF). Flush through a
-        # writable handle so the copied payload is durable on Windows and POSIX.
-        with target.open("r+b") as stream:
+        _flush_file(target)
+
+
+def _flush_file(path: Path) -> None:
+    """Make a copied file durable.
+
+    Windows rejects fsync on a read-only handle (EBADF) and refuses a writable handle on a
+    file with the read-only attribute. Flush through a writable handle, clearing that
+    attribute for the flush and putting it back afterwards.
+    """
+    if os.name != "nt":
+        with path.open("rb") as stream:
+            os.fsync(stream.fileno())
+        return
+    mode = path.stat().st_mode
+    read_only = not mode & stat.S_IWRITE
+    if read_only:
+        os.chmod(path, mode | stat.S_IWRITE)
+    try:
+        with path.open("r+b") as stream:
             stream.flush()
             os.fsync(stream.fileno())
+    finally:
+        if read_only:
+            os.chmod(path, mode)
 
 
 def _remove_copy(path: Path) -> None:
+    def writable_retry(function, name, _exc):
+        # Windows will not delete a read-only file; private copies may carry that attribute.
+        os.chmod(name, stat.S_IWRITE | stat.S_IREAD)
+        function(name)
+
     if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
+        shutil.rmtree(path, onexc=writable_retry)
     else:
-        path.unlink()
+        try:
+            path.unlink()
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            path.unlink()
 
 
 def _remove_empty(workdir: Path) -> None:

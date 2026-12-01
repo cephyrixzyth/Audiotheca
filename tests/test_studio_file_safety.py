@@ -250,6 +250,60 @@ def test_cross_volume_refuses_late_source_edit_or_destination_collision(tmp_path
             assert not dst.exists()
 
 
+def test_cross_volume_copy_flushes_nested_windows_files(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    import pytest
+
+    from audiotheca import cross_volume
+    from audiotheca.file_integrity import content_identity
+
+    def make_tree(base: Path) -> Path:
+        pack = base / "pack"
+        (pack / "Samples" / "Kicks").mkdir(parents=True)
+        (pack / "Samples" / "Kicks" / "kick.wav").write_bytes(b"kick")
+        locked = pack / "Samples" / "readme.txt"
+        locked.write_text("read only")
+        os.chmod(locked, stat.S_IREAD)
+        return pack
+
+    library, staging = tmp_path / "library", tmp_path / "staging"
+    library.mkdir()
+    staging.mkdir()
+    src = make_tree(library)
+    identity = content_identity(src)
+    dst = staging / "pack"
+    receipts = []
+    cross_volume.transfer(src, dst, identity, cross_volume.object_id(src), receipts.append)
+    assert not src.exists() and content_identity(dst) == identity
+    copied = dst / "Samples" / "readme.txt"
+    assert not os.access(copied, os.W_OK), "read-only attribute carried over after flushing"
+    assert (dst / "Samples" / "Kicks" / "kick.wav").read_bytes() == b"kick"
+
+    # A durability failure before publication keeps the original and reports the failure.
+    src2 = make_tree(tmp_path / "library2")
+    identity2 = content_identity(src2)
+    dst2 = staging / "pack2"
+    real_fsync = os.fsync
+    calls = {"n": 0}
+
+    def failing_fsync(fd):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(5, "I/O error")
+        return real_fsync(fd)
+
+    monkeypatch.setattr(cross_volume.os, "fsync", failing_fsync)
+    with pytest.raises(OSError, match="I/O error"):
+        cross_volume.transfer(src2, dst2, identity2, cross_volume.object_id(src2), lambda r: None)
+    monkeypatch.setattr(cross_volume.os, "fsync", real_fsync)
+    assert content_identity(src2) == identity2 and not dst2.exists()
+    assert not list(staging.glob(".audiotheca-copy-*"))
+    for path in (src2 / "Samples" / "readme.txt", copied):
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+
+
 def test_legacy_archive_confirmation_and_wrong_case_cannot_stage(tmp_path, monkeypatch):
     import json
     from archive_feedback import confirmed_paths_for_stamp
