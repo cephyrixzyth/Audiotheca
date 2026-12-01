@@ -17,7 +17,9 @@ GLUETUN_ENV_VARS = (
 )
 
 COMPOSE_PROFILE = "vpn"
-_COMPOSE_REL = Path("deploy/unraid/docker-compose.yml")
+# VPN mode is an override file layered on the direct stack (see deploy/unraid/README.md).
+_COMPOSE_REL = Path("deploy/unraid/docker-compose.vpn.yml")
+START_COMMAND = "docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d"
 
 
 def _compose_path() -> Path:
@@ -44,7 +46,7 @@ def gluetun_config() -> dict[str, Any]:
         "compose_present": deployed,
         "enabled_in_compose": enabled_in_compose,
         "enabled_env": os.environ.get("AUDIOTHECA_VPN_ENABLED", "").strip().lower() in {"1", "true", "yes"},
-        "start_hint": f"docker compose --profile {COMPOSE_PROFILE} up -d gluetun",
+        "start_hint": START_COMMAND,
     }
 
 
