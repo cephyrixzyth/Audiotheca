@@ -41,7 +41,7 @@ ENV PYTHONUNBUFFERED=1 \
     PGID=100 \
     UMASK=000
 
-# Do not EXPOSE 8787 — api-vpn shares Gluetun's network namespace, and Docker
+# Do not EXPOSE 8787 — in VPN mode the api service shares Gluetun's network namespace, and Docker
 # rejects "port exposing" with network_mode: service:gluetun.
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \

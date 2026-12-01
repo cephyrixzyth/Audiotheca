@@ -1,5 +1,11 @@
-# Audiotheca on Unraid — Docker Compose stack
-# API + nginx UI + SearXNG (vendor research). Optional: clamav, vpn, space-recovery, single.
+# Audiotheca on Unraid — Docker Compose stack (direct mode)
+# API + nginx UI + SearXNG (vendor research). Optional profiles: clamav, space-recovery.
+#
+# Modes (pick one; each runs exactly one API against the appdata folder):
+#   direct  docker compose up -d
+#   vpn     docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d
+#   single  docker compose -f docker-compose.yml -f docker-compose.single.yml up -d
+# Check all three with: python check_compose_modes.py
 
 name: audiotheca-unraid
 
@@ -22,7 +28,9 @@ x-api-core: &api-core
       AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.0}"
       ENGINE_VERSION: "10.0.0"
   restart: unless-stopped
-  env_file: .env
+  env_file:
+    - path: .env
+      required: false
   environment:
     AUDIOTHECA_HOME: /data
     AUDIOTHECA_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
@@ -138,7 +146,9 @@ services:
         AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.0}"
         ENGINE_VERSION: "10.0.0"
     container_name: audiotheca-space-recovery
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       AUDIOTHECA_HOME: /data
       AUDIOTHECA_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
@@ -151,100 +161,6 @@ services:
       - --root
       - ${LIBRARY_CONTAINER_PATH:-/library}
     restart: "no"
-
-  # Gluetun VPN sidecar (DKR-TUN). Route API + SearXNG through VPN:
-  #   AUDIOTHECA_API_UPSTREAM=gluetun:8787 docker compose --profile vpn up -d
-  # Then stop the default api/searxng so only the *-vpn sidecars share Gluetun:
-  #   docker compose stop api searxng
-  gluetun:
-    profiles: ["vpn"]
-    image: qmcgaw/gluetun:latest
-    container_name: audiotheca-gluetun
-    restart: unless-stopped
-    cap_add:
-      - NET_ADMIN
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    environment:
-      VPN_SERVICE_PROVIDER: ${VPN_SERVICE_PROVIDER:-}
-      VPN_TYPE: ${VPN_TYPE:-openvpn}
-      OPENVPN_USER: ${OPENVPN_USER:-}
-      OPENVPN_PASSWORD: ${OPENVPN_PASSWORD:-}
-      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
-      FIREWALL_OUTBOUND_SUBNETS: ${FIREWALL_OUTBOUND_SUBNETS:-172.16.0.0/12,192.168.0.0/16}
-      FIREWALL_INPUT_PORTS: "${FIREWALL_INPUT_PORTS:-8787}"
-    ports:
-      - "${API_PORT:-4211}:8787"
-      - "127.0.0.1:${SEARXNG_PORT:-8081}:8080"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  api-vpn:
-    <<: *api-core
-    profiles: ["vpn"]
-    container_name: audiotheca-api-vpn
-    network_mode: "service:gluetun"
-    # Image/compose EXPOSE and published ports are illegal with this network mode.
-    expose: !reset []
-    ports: !reset []
-    environment:
-      SEARXNG_URL: http://127.0.0.1:8080
-    depends_on:
-      gluetun:
-        condition: service_started
-      searxng-vpn:
-        condition: service_healthy
-
-  searxng-vpn:
-    <<: *searxng-core
-    profiles: ["vpn"]
-    container_name: audiotheca-searxng-vpn
-    network_mode: "service:gluetun"
-    expose: !reset []
-    ports: !reset []
-    depends_on:
-      valkey:
-        condition: service_started
-      gluetun:
-        condition: service_started
-
-  audiotheca:
-    profiles: ["single"]
-    build:
-      context: ../..
-      dockerfile: deploy/unraid/Dockerfile
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
-        AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.0}"
-        ENGINE_VERSION: "10.0.0"
-        VITE_DEFAULT_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
-    container_name: audiotheca
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - "${UI_PORT:-4210}:80"
-    # API stays on the container network only (nginx proxies /api/). Publish
-    # 8787 only for debugging: ports: ["${API_PORT:-4211}:8787"]
-    environment:
-      AUDIOTHECA_HOME: /data
-      AUDIOTHECA_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
-      AUDIOTHECA_LIBRARY_ROOTS: ${LIBRARY_CONTAINER_PATH:-/library}
-      AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP: "${AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP:-1}"
-      AUDIOTHECA_API_TOKEN: "${AUDIOTHECA_API_TOKEN:?Set AUDIOTHECA_API_TOKEN in .env}"
-      AUDIOTHECA_PROXY_SECRET: "${AUDIOTHECA_PROXY_SECRET:?Set AUDIOTHECA_PROXY_SECRET in .env}"
-      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
-    volumes:
-      - ${APPDATA_PATH:-./appdata}:/data
-      - *library-volume
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 45s
 
 volumes:
   searxng-valkey:
