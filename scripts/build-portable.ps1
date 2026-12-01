@@ -3,7 +3,11 @@
 # Requires: same toolchain as build-installers.ps1
 
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Release folder holding audiotheca.exe and its sidecars (CI builds per target triple).
+    [string]$ReleaseDir = "",
+    # Where the ZIP is written. CI passes an empty folder so stale ZIPs cannot be picked up.
+    [string]$OutDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,9 +24,9 @@ if (-not (Test-RustInstalled)) {
 }
 
 $UiDir = Join-Path $Root "ui"
-$ReleaseDir = Join-Path $UiDir "src-tauri\target\release"
+if (-not $ReleaseDir) { $ReleaseDir = Join-Path $UiDir "src-tauri\target\release" }
 $PortableRoot = Join-Path $Root "dist\portable\Audiotheca-Portable"
-$OutDir = Join-Path $Root "dist\installers\windows"
+if (-not $OutDir) { $OutDir = Join-Path $Root "dist\installers\windows" }
 $ZipPath = Join-Path $OutDir "Audiotheca-Portable-$UiVersion-win64.zip"
 
 Write-Host "Building Audiotheca portable bundle..." -ForegroundColor Cyan
