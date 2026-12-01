@@ -162,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("expected")
     p.add_argument("--version", required=True)
     args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # release notes contain non-ASCII text
     try:
         if args.command == "collect":
             staging = args.out.parent / f".collect-{args.platform}"
