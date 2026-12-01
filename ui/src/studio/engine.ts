@@ -1,0 +1,641 @@
+/**
+ * The mix engine. One graph builder serves realtime playback and offline
+ * bounces, so what you hear is what you export. Signal order per strip, after
+ * SoundCraft's mix engine: clips (clip gain, fades) → input → phase → inserts →
+ * pre-fader sends → fader → mute → pan → post-fader sends → output (bus or master).
+ */
+import { laneActive, lane, valueAt } from "./automation";
+import { createEffect } from "./dsp";
+import type { FxNode, Target } from "./dsp";
+import { fadeCurve } from "./edit";
+import type { Effect } from "./effects";
+import { EFFECTS } from "./effects";
+import { MASTER, audibleTracks, beatSeconds, clamp, clipEnd, sessionLength } from "./model";
+import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
+
+export type AudioBank = Map<string, AudioBuffer>;
+
+type Strip = {
+  id: string;
+  input: GainNode;
+  phase: GainNode;
+  fx: FxNode[];
+  fader: GainNode;
+  open: GainNode;
+  autoMute: GainNode;
+  pan: StereoPannerNode | PannerNode | null;
+  out: GainNode;
+  sends: Map<string, GainNode>;
+  meters: [AnalyserNode, AnalyserNode];
+  splitter: ChannelSplitterNode;
+};
+
+export type GraphOptions = {
+  panningModel?: PanningModelType;
+  /** Render only these tracks (and the busses their sends feed), for stems. */
+  only?: Set<string>;
+  /** Skip master inserts and fader (dry stems). */
+  bypassMaster?: boolean;
+  /** Automation params held at their static value (a live Touch or Latch pass). */
+  touched?: Set<string>;
+  meters?: boolean;
+};
+
+const touchKey = (stripId: string, param: string) => stripId + "\n" + param;
+
+/** Parts of a session that need a rebuilt graph when they change. */
+export function structureKey(s: Session) {
+  const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type).join(",");
+  return JSON.stringify([
+    s.tracks.map((t) => [
+      t.id,
+      t.kind,
+      t.output,
+      t.panMode,
+      fx(t.inserts),
+      t.sends.map((x) => [x.id, x.target, x.pre]),
+    ]),
+    fx(s.master.inserts),
+  ]);
+}
+/** Parts that need clips rescheduled. */
+export function clipKey(s: Session) {
+  return JSON.stringify([s.tracks.map((t) => t.clips), s.sources.map((x) => x.id)]);
+}
+/** Parts that need automation rescheduled. */
+export function automationKey(s: Session) {
+  return JSON.stringify([
+    s.tracks.map((t) => [t.automationMode, t.automation]),
+    s.master.automationMode,
+    s.master.automation,
+    s.tempo,
+  ]);
+}
+
+type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
+  Partial<Pick<Track, "pan" | "mute">>;
+
+export class MixGraph {
+  readonly strips = new Map<string, Strip>();
+  readonly master: Strip;
+  private voices: AudioBufferSourceNode[] = [];
+  private extra: AudioScheduledSourceNode[] = [];
+  private readonly buf = new Float32Array(512);
+  readonly key: string;
+  session: Session;
+
+  constructor(
+    readonly ctx: BaseAudioContext,
+    session: Session,
+    readonly bank: AudioBank,
+    readonly options: GraphOptions = {},
+    destination: AudioNode = ctx.destination,
+  ) {
+    this.session = session;
+    this.key = structureKey(session);
+    this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
+    this.master.out.connect(destination);
+    for (const t of session.tracks)
+      this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, session.tempo));
+    for (const t of session.tracks) {
+      const s = this.strips.get(t.id)!;
+      const target = this.strips.get(t.output) ?? this.master;
+      s.out.connect(target.input);
+      for (const send of t.sends) {
+        const bus = this.strips.get(send.target);
+        if (!bus) continue;
+        const g = ctx.createGain();
+        (send.pre ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out).connect(g).connect(bus.input);
+        s.sends.set(send.id, g);
+      }
+    }
+    this.update(session);
+  }
+
+  private strip(id: string, inserts: Effect[], panMode: Track["panMode"] | "none", tempo: number): Strip {
+    const ctx = this.ctx;
+    const input = ctx.createGain(),
+      phase = ctx.createGain(),
+      fader = ctx.createGain(),
+      open = ctx.createGain(),
+      autoMute = ctx.createGain(),
+      out = ctx.createGain();
+    input.connect(phase);
+    let tail: AudioNode = phase;
+    const fx = inserts.map((e) => {
+      const node = createEffect(ctx, e, tempo);
+      tail.connect(node.input);
+      tail = node.output;
+      return node;
+    });
+    tail.connect(fader).connect(open).connect(autoMute);
+    let pan: Strip["pan"] = null;
+    if (panMode === "stereo") pan = new StereoPannerNode(ctx);
+    else if (panMode === "3d")
+      pan = new PannerNode(ctx, {
+        panningModel: this.options.panningModel ?? "HRTF",
+        distanceModel: "inverse",
+        refDistance: 1,
+        rolloffFactor: 0.35,
+      });
+    (pan ? autoMute.connect(pan) : autoMute).connect(out);
+    const splitter = ctx.createChannelSplitter(2);
+    const meters: [AnalyserNode, AnalyserNode] = [ctx.createAnalyser(), ctx.createAnalyser()];
+    if (this.options.meters !== false) {
+      out.connect(splitter);
+      meters.forEach((m, i) => {
+        m.fftSize = this.buf.length;
+        splitter.connect(m, i);
+      });
+    }
+    return { id, input, phase, fx, fader, open, autoMute, pan, out, sends: new Map(), meters, splitter };
+  }
+
+  /** Applies static (non-automated) control values. Cheap; call on every edit. */
+  update(session: Session) {
+    this.session = session;
+    const audible = audibleTracks(session);
+    const only = this.options.only;
+    const feeds = only ? stemOpen(session, only) : null;
+    const now = this.ctx.currentTime;
+    const set = (p: AudioParam, v: number) => {
+      if (this.ctx instanceof OfflineAudioContext) p.value = v;
+      else p.setTargetAtTime(v, now, 0.01);
+    };
+    for (const t of session.tracks) {
+      const s = this.strips.get(t.id);
+      if (!s) continue;
+      const on = audible.has(t.id) && (!feeds || feeds.has(t.id));
+      s.phase.gain.value = t.phase ? -1 : 1;
+      set(s.open.gain, on ? 1 : 0);
+      if (s.pan instanceof PannerNode) {
+        s.pan.positionX.value = t.position[0];
+        s.pan.positionY.value = t.position[1];
+        s.pan.positionZ.value = t.position[2];
+      }
+      this.applyStatic(s, t, set);
+      for (const send of t.sends) {
+        const g = s.sends.get(send.id);
+        if (!g) continue;
+        if (!this.follows(t, "send:" + send.id, t.id)) set(g.gain, send.mute ? 0 : send.level * (on ? 1 : 0));
+        else if (!on || send.mute) set(g.gain, 0);
+      }
+    }
+    const m = session.master;
+    this.applyStatic(this.master, { ...m, sends: [] }, set);
+    if (this.options.bypassMaster) {
+      this.master.fader.gain.value = 1;
+      this.master.fx.forEach((f) => f.setBypass(true));
+    }
+  }
+
+  private follows(strip: Pick<Track, "automation" | "automationMode">, param: string, id: string) {
+    return laneActive(strip.automationMode, lane(strip, param)) && !this.options.touched?.has(touchKey(id, param));
+  }
+
+  private applyStatic(s: Strip, t: Strippable, set: (p: AudioParam, v: number) => void) {
+    const id = s.id;
+    if (!this.follows(t, "volume", id)) set(s.fader.gain, t.volume);
+    if (!this.follows(t, "mute", id)) set(s.autoMute.gain, 1);
+    if (s.pan instanceof StereoPannerNode && !this.follows(t, "pan", id)) set(s.pan.pan, t.pan ?? 0);
+    t.inserts.forEach((e, i) => {
+      const node = s.fx[i];
+      if (!node || node.id !== e.id) return;
+      node.apply(e, this.session.tempo, (key) => this.follows(t, `fx:${e.id}:${key}`, id));
+    });
+  }
+
+  /** AudioParams an automation lane drives on a strip. */
+  private laneTargets(s: Strip, t: Strippable, param: string, value: number): Target[] {
+    if (param === "volume") return [{ param: s.fader.gain, value }];
+    if (param === "mute") return [{ param: s.autoMute.gain, value: value >= 0.5 ? 0 : 1 }];
+    if (param === "pan") return s.pan instanceof StereoPannerNode ? [{ param: s.pan.pan, value }] : [];
+    if (param.startsWith("send:")) {
+      const g = s.sends.get(param.slice(5));
+      const open = this.session.tracks.find((x) => x.id === s.id);
+      const on = !open || audibleTracks(this.session).has(s.id);
+      return g ? [{ param: g.gain, value: on ? value : 0 }] : [];
+    }
+    if (param.startsWith("fx:")) {
+      const [, fxId, key] = param.split(":");
+      const i = t.inserts.findIndex((f) => f.id === fxId);
+      return i >= 0 && s.fx[i] ? s.fx[i].targets(key, value) : [];
+    }
+    return [];
+  }
+
+  /**
+   * Schedules automation for the timeline span [from, to) starting at context
+   * time `when`. Points become linear ramps; mute steps.
+   */
+  scheduleAutomation(from: number, to: number, when: number) {
+    const strips: [Strip, Strippable][] = this.options.bypassMaster
+      ? []
+      : [[this.master, { ...this.session.master, sends: [] }]];
+    for (const t of this.session.tracks) {
+      const s = this.strips.get(t.id);
+      if (s) strips.push([s, t]);
+    }
+    for (const [s, t] of strips) {
+      for (const l of t.automation) {
+        if (!this.follows(t, l.param, s.id)) continue;
+        this.rampLane(s, t, l, from, to, when, l.param === "mute");
+      }
+    }
+  }
+
+  private rampLane(
+    s: Strip,
+    t: Strippable,
+    l: AutomationLane,
+    from: number,
+    to: number,
+    when: number,
+    step: boolean,
+  ) {
+    const startValue = valueAt(l.points, from, step);
+    for (const target of this.laneTargets(s, t, l.param, startValue))
+      target.param.setValueAtTime(target.value, when);
+    for (const p of l.points) {
+      if (p.time <= from || p.time > to) continue;
+      const at = when + (p.time - from);
+      for (const target of this.laneTargets(s, t, l.param, p.value)) {
+        if (step) target.param.setValueAtTime(target.value, at);
+        else target.param.linearRampToValueAtTime(target.value, at);
+      }
+    }
+    // Hold the value at the end of a span so a loop restart does not ramp back.
+    const endValue = valueAt(l.points, to, step);
+    for (const target of this.laneTargets(s, t, l.param, endValue))
+      if (!step) target.param.linearRampToValueAtTime(target.value, when + (to - from));
+  }
+
+  /** Drops queued automation on every strip from a context time on. */
+  cancelAutomation(when: number) {
+    const params: AudioParam[] = [];
+    for (const s of [this.master, ...this.strips.values()]) {
+      params.push(s.fader.gain, s.autoMute.gain);
+      if (s.pan instanceof StereoPannerNode) params.push(s.pan.pan);
+      for (const g of s.sends.values()) params.push(g.gain);
+      const inserts = s.id === MASTER ? this.session.master.inserts : this.session.tracks.find((t) => t.id === s.id)?.inserts ?? [];
+      inserts.forEach((e, i) => {
+        if (s.fx[i]?.id !== e.id) return;
+        for (const spec of EFFECTS[e.type].params)
+          for (const x of s.fx[i].targets(spec.key, e.params[spec.key] ?? spec.value)) params.push(x.param);
+      });
+    }
+    for (const p of params) p.cancelScheduledValues(when);
+  }
+
+  /** Plays the clips that overlap [from, to) starting at context time `when`. */
+  scheduleClips(from: number, to: number, when: number) {
+    for (const t of this.session.tracks) {
+      const s = this.strips.get(t.id);
+      if (!s || t.kind !== "audio") continue;
+      for (const c of t.clips) {
+        if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
+        const buffer = this.bank.get(c.sourceId);
+        if (buffer) this.voice(c, buffer, s.input, from, to, when);
+      }
+    }
+  }
+
+  private voice(c: Clip, buffer: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
+    const begin = Math.max(c.start, from);
+    const end = Math.min(clipEnd(c), to);
+    if (end - begin <= 0.0005) return;
+    const src = new AudioBufferSourceNode(this.ctx, { buffer });
+    const g = this.ctx.createGain();
+    src.connect(g).connect(dest);
+    const at = when + (begin - from);
+    const inClip = begin - c.start;
+    const offset = c.offset + inClip;
+    if (offset >= buffer.duration) return;
+    // Clip gain and fades.
+    const fadeInEnd = c.fadeIn,
+      fadeOutStart = c.length - c.fadeOut;
+    const fadeInSpan = c.fadeIn > 0 && inClip < fadeInEnd ? Math.min(fadeInEnd, end - c.start) - inClip : 0;
+    if (fadeInSpan > 0.0005)
+      g.gain.setValueCurveAtTime(
+        fadeCurve(c.fadeInShape, inClip / c.fadeIn, (inClip + fadeInSpan) / c.fadeIn, true, c.gain),
+        at,
+        fadeInSpan,
+      );
+    else g.gain.setValueAtTime(c.gain, at);
+    if (c.fadeOut > 0 && end - c.start > fadeOutStart) {
+      const a = Math.max(fadeOutStart, inClip, inClip + fadeInSpan);
+      const b = end - c.start;
+      if (b - a > 0.001) {
+        try {
+          g.gain.setValueCurveAtTime(
+            fadeCurve(c.fadeOutShape, (a - fadeOutStart) / c.fadeOut, (b - fadeOutStart) / c.fadeOut, false, c.gain),
+            at + (a - inClip) + 1e-5,
+            b - a - 1e-5,
+          );
+        } catch {
+          g.gain.linearRampToValueAtTime(0, at + (b - inClip));
+        }
+      }
+    }
+    src.start(at, offset, Math.min(end - begin, buffer.duration - offset));
+    src.onended = () => {
+      src.disconnect();
+      g.disconnect();
+    };
+    this.voices.push(src);
+  }
+
+  /** Metronome clicks on beats inside [from, to). Not part of bounces. */
+  scheduleClicks(from: number, to: number, when: number, dest: AudioNode = this.ctx.destination) {
+    const beat = beatSeconds(this.session);
+    const first = Math.ceil(from / beat - 1e-6);
+    for (let i = first; i * beat < to; i++) {
+      const at = when + (i * beat - from);
+      this.click(at, i % this.session.meter[0] === 0, dest);
+    }
+  }
+
+  click(at: number, accent: boolean, dest: AudioNode = this.ctx.destination) {
+    const osc = new OscillatorNode(this.ctx, { frequency: accent ? 1760 : 1180, type: "triangle" });
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(accent ? 0.5 : 0.32, at + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+    osc.connect(env).connect(dest);
+    osc.start(at);
+    osc.stop(at + 0.07);
+    osc.onended = () => {
+      osc.disconnect();
+      env.disconnect();
+    };
+    this.extra.push(osc);
+  }
+
+  stopSources() {
+    for (const v of [...this.voices, ...this.extra]) {
+      try {
+        v.stop();
+      } catch {
+        /* never started */
+      }
+      v.disconnect();
+    }
+    this.voices = [];
+    this.extra = [];
+  }
+
+  /** Peak level per channel since the last read, 0..1+. */
+  level(id: string): [number, number] {
+    const s = id === MASTER ? this.master : this.strips.get(id);
+    if (!s) return [0, 0];
+    return s.meters.map((m) => {
+      m.getFloatTimeDomainData(this.buf);
+      let peak = 0;
+      for (const x of this.buf) peak = Math.max(peak, Math.abs(x));
+      return peak;
+    }) as [number, number];
+  }
+
+  dispose() {
+    this.stopSources();
+    for (const s of [this.master, ...this.strips.values()]) {
+      for (const n of [s.input, s.phase, s.fader, s.open, s.autoMute, s.out, s.splitter, ...s.meters, ...s.sends.values()])
+        n.disconnect();
+      s.pan?.disconnect();
+      s.fx.forEach((f) => f.dispose());
+    }
+  }
+}
+
+/** Tracks a stem keeps open: the chosen tracks and the busses they feed. */
+function stemOpen(s: Session, only: Set<string>) {
+  const open = new Set<string>();
+  const visit = (id: string) => {
+    if (open.has(id)) return;
+    open.add(id);
+    const t = s.tracks.find((x) => x.id === id);
+    if (!t) return;
+    if (t.output !== MASTER) visit(t.output);
+    for (const send of t.sends) visit(send.target);
+  };
+  only.forEach(visit);
+  return open;
+}
+
+/* ---------------- Realtime transport ---------------- */
+
+type Segment = { when: number; from: number; to: number };
+
+export class Transport {
+  private graph: MixGraph | null = null;
+  private segments: Segment[] = [];
+  private parked = 0;
+  private session: Session;
+  private keys = { clips: "", automation: "" };
+  playing = false;
+  metronome = false;
+  readonly touched = new Set<string>();
+  /** Bus for the metronome and input monitoring, outside the mix. */
+  readonly monitor: GainNode;
+
+  constructor(
+    readonly context: AudioContext,
+    readonly bank: AudioBank,
+    session: Session,
+  ) {
+    this.session = session;
+    this.monitor = context.createGain();
+    this.monitor.connect(context.destination);
+  }
+
+  private ensureGraph(session: Session) {
+    if (this.graph && this.graph.key === structureKey(session)) return this.graph;
+    this.graph?.dispose();
+    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched });
+    return this.graph;
+  }
+
+  get cursor() {
+    if (!this.playing) return this.parked;
+    const now = this.context.currentTime;
+    let seg = this.segments[0];
+    for (const s of this.segments) if (s.when <= now) seg = s;
+    if (!seg) return this.parked;
+    return clamp(seg.from + (now - seg.when), seg.from, seg.to);
+  }
+
+  private end(session: Session) {
+    return session.loop.enabled && session.loop.end > session.loop.start ? session.loop.end : sessionLength(session);
+  }
+
+  /** Starts playback. With countIn, plays one bar of clicks first (for recording). */
+  play(session: Session, countIn = false): number {
+    if (this.playing) return this.context.currentTime;
+    this.session = session;
+    const length = sessionLength(session);
+    const loop = session.loop.enabled && session.loop.end > session.loop.start;
+    if (!loop && this.parked >= length && !countIn) this.parked = 0;
+    if (loop && this.parked >= session.loop.end) this.parked = session.loop.start;
+    const graph = this.ensureGraph(session);
+    graph.update(session);
+    const pre = countIn ? session.meter[0] * beatSeconds(session) : 0;
+    const when = this.context.currentTime + 0.05 + pre;
+    if (countIn)
+      for (let i = 0; i < session.meter[0]; i++)
+        graph.click(when - pre + i * beatSeconds(session), i === 0, this.monitor);
+    this.playing = true;
+    this.segments = [];
+    this.keys = { clips: clipKey(session), automation: automationKey(session) };
+    const stop = Math.max(this.end(session), this.parked + (countIn ? 3600 : 0));
+    this.schedule(this.parked, loop && this.parked < session.loop.end ? session.loop.end : stop, when);
+    return when;
+  }
+
+  private schedule(from: number, to: number, when: number) {
+    const g = this.graph!;
+    g.scheduleClips(from, to, when);
+    g.scheduleAutomation(from, to, when);
+    if (this.metronome) g.scheduleClicks(from, to, when, this.monitor);
+    this.segments.push({ when, from, to });
+    if (this.segments.length > 4) this.segments.shift();
+  }
+
+  /**
+   * Called on a UI timer. Queues the next loop pass ahead of time and reports
+   * whether playback ran past the end.
+   */
+  tick(): boolean {
+    if (!this.playing) return false;
+    const s = this.session;
+    const last = this.segments[this.segments.length - 1];
+    const now = this.context.currentTime;
+    const loop = s.loop.enabled && s.loop.end - s.loop.start > 0.05;
+    const lastEnd = last.when + (last.to - last.from);
+    if (loop && Math.abs(last.to - s.loop.end) < 1e-6 && lastEnd - now < 0.4)
+      this.schedule(s.loop.start, s.loop.end, lastEnd);
+    else if (now >= lastEnd) {
+      this.pause();
+      this.parked = last.to;
+      return true;
+    }
+    return false;
+  }
+
+  seek(time: number, session: Session) {
+    const running = this.playing;
+    this.pause();
+    this.parked = clamp(time, 0, Math.max(sessionLength(session), time));
+    if (running) this.play(session);
+  }
+
+  /** Reconciles a changed session with what is playing. */
+  update(session: Session) {
+    const prev = this.session;
+    this.session = session;
+    if (!this.playing) {
+      if (this.graph && this.graph.key !== structureKey(session)) {
+        this.graph.dispose();
+        this.graph = null;
+      } else this.graph?.update(session);
+      return;
+    }
+    const restart =
+      this.graph!.key !== structureKey(session) ||
+      clipKey(session) !== this.keys.clips ||
+      prev.loop.enabled !== session.loop.enabled ||
+      (session.loop.enabled && (prev.loop.start !== session.loop.start || prev.loop.end !== session.loop.end));
+    if (restart) {
+      const at = this.cursor;
+      this.pause();
+      this.parked = at;
+      this.play(session);
+      return;
+    }
+    this.graph!.update(session);
+    const autoKey = automationKey(session);
+    if (autoKey !== this.keys.automation) {
+      this.keys.automation = autoKey;
+      this.reschedule();
+    }
+  }
+
+  /** Re-queues automation for the passes still playing or queued. */
+  private reschedule() {
+    const g = this.graph;
+    if (!g) return;
+    const now = this.context.currentTime + 0.02;
+    g.cancelAutomation(now);
+    g.update(this.session);
+    if (!this.playing) return;
+    for (const seg of this.segments) {
+      const end = seg.when + (seg.to - seg.from);
+      if (end <= now) continue;
+      const when = Math.max(seg.when, now);
+      g.scheduleAutomation(seg.from + (when - seg.when), seg.to, when);
+    }
+  }
+
+  /** Holds a parameter at its control value during a live automation pass. */
+  touch(stripId: string, param: string, on: boolean) {
+    const k = touchKey(stripId, param);
+    if (on) this.touched.add(k);
+    else this.touched.delete(k);
+    this.reschedule();
+  }
+
+  level(id: string): [number, number] {
+    return this.playing && this.graph ? this.graph.level(id) : [0, 0];
+  }
+
+  pause() {
+    this.parked = this.cursor;
+    this.playing = false;
+    this.segments = [];
+    this.graph?.stopSources();
+    if (this.graph) {
+      // Drop any automation ramps that were queued.
+      this.graph.dispose();
+      this.graph = null;
+    }
+  }
+
+  dispose() {
+    this.pause();
+    this.monitor.disconnect();
+  }
+}
+
+/* ---------------- Offline bounce ---------------- */
+
+export type RenderOptions = {
+  from?: number;
+  to?: number;
+  sampleRate?: number;
+  only?: Set<string>;
+  bypassMaster?: boolean;
+  /** Extra seconds rendered after the end for reverb and delay tails. */
+  tail?: number;
+};
+
+export async function renderSession(session: Session, bank: AudioBank, o: RenderOptions = {}) {
+  const rate = o.sampleRate ?? 44100;
+  const from = o.from ?? 0;
+  const to = (o.to ?? sessionLength(session)) + (o.tail ?? 0);
+  const frames = Math.ceil((to - from) * rate);
+  if (frames <= 0) throw new Error("Add a clip before exporting.");
+  for (const t of session.tracks)
+    for (const c of t.clips) if (!bank.has(c.sourceId)) throw new Error("Missing audio for " + c.name);
+  const ctx = new OfflineAudioContext(2, frames, rate);
+  // A conventional stereo render that does not wait for a browser HRTF database.
+  const graph = new MixGraph(ctx, session, bank, {
+    panningModel: "equalpower",
+    only: o.only,
+    bypassMaster: o.bypassMaster,
+    meters: false,
+  });
+  graph.scheduleClips(from, to, 0);
+  graph.scheduleAutomation(from, to, 0);
+  return ctx.startRendering();
+}
+
+export type { AutomationMode };
