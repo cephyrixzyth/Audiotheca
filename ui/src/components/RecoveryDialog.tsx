@@ -12,6 +12,8 @@ const ACTION_LABEL: Record<string, string> = {
 
 const STATE_LABEL: Record<RecoveryItem["state"], string> = {
   not_moved: "Never moved",
+  held_original: "Original set aside",
+  held_conflict: "Original set aside · path occupied",
   moved: "Moved, not recorded",
   undo_interrupted: "Undo interrupted",
   manual: "Needs a look",

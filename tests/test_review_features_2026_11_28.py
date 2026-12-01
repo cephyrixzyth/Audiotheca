@@ -490,6 +490,113 @@ def test_recovery_finishes_or_restores_completed_move(stores, tmp_path):
     assert ledger_recovery.scan()["count"] == 0
 
 
+class _Crash(BaseException):
+    """Stands in for power loss: no except clause in the move code catches it."""
+
+
+def _crash_cross_volume_move(monkeypatch, src: Path, dst: Path, *, after: str) -> str:
+    """Run a cross-volume guarded move that dies after claiming the original or after publishing."""
+    import errno as _errno
+
+    from audiotheca import cross_volume
+
+    def no_same_volume(_src, _dst):
+        raise OSError(_errno.EXDEV, "cross-device")
+
+    real_rename = cross_volume.rename_exclusive
+    calls = {"n": 0}
+
+    def rename(source, target):
+        calls["n"] += 1
+        if after == "claim" and calls["n"] == 2:  # 1: src -> held, 2: temp -> dst
+            raise _Crash()
+        real_rename(source, target)
+        if after == "publish" and calls["n"] == 2:
+            raise _Crash()
+
+    with monkeypatch.context() as m:
+        m.setattr(transaction_ledger, "_rename_exclusive", no_same_volume)
+        m.setattr(cross_volume, "rename_exclusive", rename)
+        m.setattr(cross_volume, "_remove_empty", lambda _path: None)  # a crash cleans nothing up
+        with pytest.raises(_Crash):
+            transaction_ledger.guarded_move(src, dst, batch_id="b1")
+    return next(r["id"] for r in transaction_ledger._load_entries() if r.get("status") == "pending")
+
+
+def test_recovery_restores_held_source_before_closing(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+
+    # Untouched source: the move never claimed it, so it can simply be dismissed.
+    untouched = lib / "untouched.wav"
+    untouched.write_bytes(b"untouched")
+    _pending(untouched, lib / "dest" / "untouched.wav")
+    assert ledger_recovery.scan()["items"][0]["state"] == "not_moved"
+    ledger_recovery.resolve(ledger_recovery.scan()["items"][0]["id"], "dismiss")
+
+    # Held original: neither public endpoint exists. Dismissing would strand the only copy.
+    src, dst = lib / "held.wav", tmp_path / "other" / "held.wav"
+    src.write_bytes(b"held original")
+    entry = _crash_cross_volume_move(monkeypatch, src, dst, after="claim")
+    assert not src.exists() and not dst.exists()
+    item = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry)
+    assert item["state"] == "held_original"
+    assert "restore" in item["actions"] and "dismiss" not in item["actions"]
+    with pytest.raises(ValueError):
+        ledger_recovery.resolve(entry, "dismiss")
+    result = ledger_recovery.resolve(entry, "restore")
+    assert result["ok"], result
+    assert src.read_bytes() == b"held original" and not dst.exists()
+    assert ledger_recovery.scan()["count"] == 0
+    # A second attempt finds nothing to do and leaves the recovered file alone.
+    with pytest.raises(KeyError):
+        ledger_recovery.resolve(entry, "restore")
+    assert src.read_bytes() == b"held original"
+    assert not list(lib.glob(".audiotheca-move-*/original"))
+
+    # Published destination: the move finished copying, so it can be finished.
+    src2, dst2 = lib / "published.wav", tmp_path / "other" / "published.wav"
+    src2.write_bytes(b"published")
+    entry2 = _crash_cross_volume_move(monkeypatch, src2, dst2, after="publish")
+    item2 = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry2)
+    assert item2["state"] == "moved"
+    assert ledger_recovery.resolve(entry2, "finish")["ok"]
+    assert dst2.read_bytes() == b"published"
+
+    # Conflicting replacement at the source: keep both versions and leave the recovery actionable.
+    src3, dst3 = lib / "conflict.wav", tmp_path / "other" / "conflict.wav"
+    src3.write_bytes(b"original take")
+    entry3 = _crash_cross_volume_move(monkeypatch, src3, dst3, after="claim")
+    src3.write_bytes(b"new file someone saved here")
+    item3 = next(i for i in ledger_recovery.scan()["items"] if i["id"] == entry3)
+    assert item3["state"] == "held_conflict" and "restore" in item3["actions"]
+    with pytest.raises(ValueError, match="occupied"):
+        ledger_recovery.resolve(entry3, "restore")
+    held = [p.read_bytes() for p in lib.glob(".audiotheca-move-*/original")]
+    assert b"original take" in held  # the published move's interrupted cleanup may also retain one
+    assert src3.read_bytes() == b"new file someone saved here"
+    assert any(i["id"] == entry3 for i in ledger_recovery.scan()["items"])
+    # Once the person moves the new file aside, restore succeeds.
+    src3.rename(lib / "conflict-new.wav")
+    assert ledger_recovery.resolve(entry3, "restore")["ok"]
+    assert src3.read_bytes() == b"original take"
+    assert ledger_recovery.scan()["count"] == 0
+
+
+def test_rollback_restores_held_original_from_interrupted_move(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    src, dst = lib / "r.wav", tmp_path / "other" / "r.wav"
+    src.write_bytes(b"rollback me")
+    _crash_cross_volume_move(monkeypatch, src, dst, after="claim")
+    preview = transaction_ledger.rollback_batch("b1", dry_run=True)
+    assert preview["ok"] and not src.exists()
+    result = transaction_ledger.rollback_batch("b1")
+    assert result["ok"], result
+    assert src.read_bytes() == b"rollback me"
+    assert ledger_recovery.scan()["count"] == 0
+
+
 def test_recovery_api_requires_confirmation(client, stores, tmp_path):
     src = tmp_path / "c.wav"
     src.write_bytes(b"c")
