@@ -8,7 +8,7 @@ import { primaryNavId, tabDef } from "../utils/navTabs";
 import type { TabId } from "../types";
 
 export const pageTitles: Partial<Record<TabId, string>> = {
-  dashboard: "Library workspace", library: "Sound library", scan: "Scan library", studio: "Spatial studio",
+  dashboard: "Library workspace", library: "Sound library", scan: "Scan library", studio: "Studio",
   investigation: "Investigation inbox", duplicates: "Duplicate review", restructure: "Restructure plan",
   archives: "Archive review", "scene-renames": "Scene renames", "deep-identify": "Deep identification",
   "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", plugins: "Plugin ledger", automation: "Automation", security: "Security",

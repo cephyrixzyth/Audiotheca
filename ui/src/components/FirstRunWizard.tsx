@@ -157,7 +157,7 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
               <Button variant="ghost" onClick={() => setStep(1)}>
                 Skip for now
               </Button>
-              <Button variant="secondary" onClick={() => { onNavigate("studio"); finish(); }}>Open spatial studio</Button>
+              <Button variant="secondary" onClick={() => { onNavigate("studio"); finish(); }}>Open studio</Button>
             </div>
           </section>
         )}

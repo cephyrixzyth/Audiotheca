@@ -1,0 +1,182 @@
+/** Checks a session read from a file or browser storage before the studio trusts it. */
+import { EFFECTS, clampParam } from "./effects";
+import type { Effect, EffectType } from "./effects";
+import type {
+  AutomationLane,
+  AutomationMode,
+  Clip,
+  FadeShape,
+  Marker,
+  Send,
+  Session,
+  Source,
+  Track,
+} from "./model";
+import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, clamp, emptySession, normalizeClip } from "./model";
+import { DEMO_DURATION } from "./session";
+
+const fail = (why: string): never => {
+  throw new Error("Cannot open this project. " + why);
+};
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : fail("Malformed data.");
+const str = (v: unknown, max = 200) =>
+  typeof v === "string" && v.length > 0 && v.length <= max ? v : fail("Malformed text field.");
+const num = (v: unknown, lo: number, hi: number) =>
+  typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : fail("Malformed number.");
+const bool = (v: unknown) => v === true;
+const list = (v: unknown, max = 10000) =>
+  Array.isArray(v) && v.length <= max ? v : fail("Malformed list.");
+const color = (v: unknown) => (typeof v === "string" && /^#[\da-f]{6}$/i.test(v) ? v : "#a8b6ff");
+
+function effect(v: unknown): Effect {
+  const e = obj(v);
+  const type = e.type as EffectType;
+  if (!(type in EFFECTS)) fail("Unknown effect.");
+  const raw = e.params && typeof e.params === "object" ? (e.params as Record<string, unknown>) : {};
+  const params: Record<string, number> = {};
+  for (const spec of EFFECTS[type].params)
+    params[spec.key] = typeof raw[spec.key] === "number" ? clampParam(type, spec.key, raw[spec.key] as number) : spec.value;
+  return { id: str(e.id, 80), type, bypass: bool(e.bypass), params };
+}
+
+function lanes(v: unknown): AutomationLane[] {
+  return list(v ?? [], 500).map((x) => {
+    const l = obj(x);
+    return {
+      id: str(l.id, 80),
+      param: str(l.param, 200),
+      show: bool(l.show),
+      points: list(l.points, 200000)
+        .map((p) => {
+          const q = obj(p);
+          return { time: num(q.time, 0, MAX_TIME), value: num(q.value, -1e6, 1e6) };
+        })
+        .sort((a, b) => a.time - b.time),
+    };
+  });
+}
+
+const mode = (v: unknown): AutomationMode =>
+  AUTOMATION_MODES.includes(v as AutomationMode) ? (v as AutomationMode) : "read";
+const fade = (v: unknown): FadeShape =>
+  FADE_SHAPES.some((f) => f.id === v) ? (v as FadeShape) : "equalPower";
+
+export function parseSession(raw: unknown): Session {
+  const d = obj(raw);
+  if (d.version !== 2) fail("Unsupported session version.");
+  const base = emptySession();
+  const sources: Source[] = list(d.sources).map((x) => {
+    const s = obj(x);
+    const voice = s.voice;
+    if (voice !== undefined && !["bass", "keys", "percussion"].includes(voice as string)) fail("Unknown demo voice.");
+    return {
+      id: str(s.id, 80),
+      name: str(s.name, 300),
+      duration: voice ? DEMO_DURATION : num(s.duration, 0.0001, MAX_TIME),
+      ...(voice ? { voice: voice as Source["voice"] } : {}),
+    };
+  });
+  const sourceIds = new Set(sources.map((s) => s.id));
+  if (sourceIds.size !== sources.length) fail("Duplicate source.");
+  const ids = new Set<string>();
+  const tracks: Track[] = list(d.tracks, 256).map((x) => {
+    const t = obj(x);
+    const id = str(t.id, 80);
+    if (ids.has(id) || id === MASTER) fail("Duplicate track.");
+    ids.add(id);
+    const kind = t.kind === "bus" ? "bus" : "audio";
+    const pos = list(t.position, 3);
+    const clips: Clip[] = kind === "bus" ? [] : list(t.clips).map((y) => {
+      const c = obj(y);
+      const sourceId = str(c.sourceId, 80);
+      const source = sources.find((s) => s.id === sourceId) ?? fail("Clip without audio.");
+      return normalizeClip(
+        {
+          id: str(c.id, 80),
+          sourceId,
+          name: str(c.name, 300),
+          start: num(c.start, 0, MAX_TIME),
+          offset: num(c.offset, 0, MAX_TIME),
+          length: num(c.length, 0, MAX_TIME),
+          gain: num(c.gain, 0, 4),
+          fadeIn: num(c.fadeIn ?? 0, 0, MAX_TIME),
+          fadeOut: num(c.fadeOut ?? 0, 0, MAX_TIME),
+          fadeInShape: fade(c.fadeInShape),
+          fadeOutShape: fade(c.fadeOutShape),
+          ...(c.mute === true ? { mute: true } : {}),
+        },
+        source,
+      );
+    });
+    const sends: Send[] = list(t.sends ?? [], 32).map((y) => {
+      const s = obj(y);
+      return { id: str(s.id, 80), target: str(s.target, 80), level: num(s.level, 0, MAX_VOLUME), pre: bool(s.pre), mute: bool(s.mute) };
+    });
+    return {
+      id,
+      kind,
+      name: str(t.name, 300),
+      color: color(t.color),
+      clips,
+      volume: num(t.volume, 0, MAX_VOLUME),
+      pan: num(t.pan ?? 0, -1, 1),
+      panMode: t.panMode === "3d" ? "3d" : "stereo",
+      position: [num(pos[0], -3.4, 3.4), num(pos[1], 0.25, 3), num(pos[2], -4, 2)],
+      mute: bool(t.mute),
+      solo: bool(t.solo),
+      phase: bool(t.phase),
+      armed: bool(t.armed),
+      output: typeof t.output === "string" ? t.output : MASTER,
+      inserts: list(t.inserts ?? [], 16).map(effect),
+      sends,
+      automation: lanes(t.automation),
+      automationMode: mode(t.automationMode),
+    };
+  });
+  // Routing must point at busses that exist; anything else goes to the master.
+  const busses = new Set(tracks.filter((t) => t.kind === "bus").map((t) => t.id));
+  for (const t of tracks) {
+    if (t.output !== MASTER && (!busses.has(t.output) || t.output === t.id)) t.output = MASTER;
+    t.sends = t.sends.filter((s) => busses.has(s.target) && s.target !== t.id);
+  }
+  const m = d.master ? obj(d.master) : {};
+  const markers: Marker[] = list(d.markers ?? [], 1000).map((x) => {
+    const k = obj(x);
+    return { id: str(k.id, 80), time: num(k.time, 0, MAX_TIME), name: typeof k.name === "string" ? k.name.slice(0, 100) : "" };
+  });
+  const loop = d.loop ? obj(d.loop) : {};
+  const meter = Array.isArray(d.meter) ? d.meter : [4, 4];
+  const lower = [2, 4, 8, 16].includes(meter[1] as number) ? (meter[1] as number) : 4;
+  const start = num(loop.start ?? 0, 0, MAX_TIME);
+  return {
+    version: 2,
+    name: typeof d.name === "string" ? d.name.slice(0, 100).trim() || undefined : undefined,
+    tempo: num(d.tempo ?? 120, 20, 300),
+    meter: [Math.round(num(meter[0] ?? 4, 1, 32)), lower],
+    sources,
+    tracks,
+    master: {
+      volume: num(m.volume ?? 1, 0, MAX_VOLUME),
+      inserts: list(m.inserts ?? [], 16).map(effect),
+      automation: lanes(m.automation),
+      automationMode: mode(m.automationMode),
+    },
+    markers,
+    loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
+  };
+}
+
+/** Gives every source a fresh id; a file from another browser may reuse local ids for different audio. */
+export function remapSources(s: Session, fresh: () => string): { session: Session; map: Map<string, string> } {
+  const map = new Map<string, string>();
+  for (const src of s.sources) map.set(src.id, src.voice ? src.id : fresh());
+  return {
+    map,
+    session: {
+      ...s,
+      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)! })),
+      tracks: s.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, sourceId: map.get(c.sourceId)! })) })),
+    },
+  };
+}

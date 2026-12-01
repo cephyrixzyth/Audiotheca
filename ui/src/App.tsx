@@ -262,7 +262,7 @@ export default function App() {
 
               {tab === "library" && <LibraryWorkspace stamp={stamp || null} />}
               {tab === "studio" && (
-                <Suspense fallback={<LoadingStatus>Opening spatial studio…</LoadingStatus>}>
+                <Suspense fallback={<LoadingStatus>Opening studio…</LoadingStatus>}>
                   <SpatialStudio libraryPath={new URLSearchParams(location.search).get("path") || undefined} />
                 </Suspense>
               )}

@@ -1,0 +1,903 @@
+/* Studio DAW: timeline, mixer, effects, automation and export. Uses the app's theme tokens. */
+
+.daw .daw-transport {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+.daw-rec.is-on {
+  background: var(--danger) !important;
+  color: #fff !important;
+}
+.daw-counter {
+  display: grid;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  min-width: 8.5rem;
+}
+.daw-counter b {
+  font-size: 1.05rem;
+}
+.daw-counter span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.daw-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.daw-field input,
+.daw-field select,
+.daw select,
+.daw input[type="number"] {
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.2rem 0.35rem;
+}
+.daw-tempo input {
+  width: 4.6rem;
+}
+.daw-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+.daw-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+.daw-empty {
+  color: var(--text-muted);
+  padding: 1rem;
+}
+.daw-button,
+.daw-mini {
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.daw-mini {
+  padding: 0.1rem 0.35rem;
+  min-width: 1.6rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+.daw-button:hover,
+.daw-mini:hover {
+  background: var(--bg-hover);
+}
+.daw-button:disabled,
+.daw-mini:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.daw-mini.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.daw-mini.is-mute {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+.daw-mini.is-solo {
+  background: var(--ready-soft);
+  border-color: var(--ready);
+}
+.daw-mini.is-arm {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+/* View bar */
+.daw-viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.daw-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.daw-tabs button {
+  font: inherit;
+  font-size: 0.86rem;
+  padding: 0.4rem 0.95rem;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 0;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+}
+.daw-tabs button:last-child {
+  border-right: 0;
+}
+.daw-tabs button.is-on {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.daw-edit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.daw-zoom,
+.daw-edit-buttons,
+.daw-track-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+/* Arrange layout */
+.daw-arrange {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+}
+@media (max-width: 900px) {
+  .daw-arrange {
+    grid-template-columns: 1fr;
+  }
+}
+.daw-arrangement {
+  min-width: 0;
+}
+
+/* Timeline */
+.daw-timeline {
+  position: relative;
+  overflow: auto;
+  max-height: 62vh;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  overscroll-behavior: contain;
+}
+.daw-canvas {
+  position: relative;
+  min-height: 100%;
+}
+.daw-ruler-row,
+.daw-row,
+.daw-lane-row {
+  display: flex;
+}
+.daw-ruler-row {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 30px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.daw-corner,
+.daw-track-head,
+.daw-lane-head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: 0 0 var(--header);
+  width: var(--header);
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+}
+.daw-corner {
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  padding: 0 0.6rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.daw-ruler {
+  position: relative;
+  height: 100%;
+  cursor: text;
+  user-select: none;
+  touch-action: none;
+}
+.daw-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  padding: 2px 0 0 3px;
+  height: 40%;
+}
+.daw-tick.is-major {
+  height: 100%;
+  border-left-color: var(--border-bright);
+}
+.daw-loop {
+  position: absolute;
+  top: 0;
+  height: 7px;
+  background: var(--border-bright);
+  opacity: 0.55;
+  border-radius: 0 0 3px 3px;
+}
+.daw-loop.is-on {
+  background: var(--accent);
+  opacity: 0.85;
+}
+.daw-marker {
+  position: absolute;
+  bottom: 1px;
+  transform: translateX(-1px);
+  font: inherit;
+  font-size: 0.64rem;
+  line-height: 1;
+  padding: 2px 4px;
+  border: 0;
+  border-left: 2px solid var(--warning);
+  border-radius: 0 4px 4px 0;
+  background: var(--warning-soft);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-row {
+  border-bottom: 1px solid var(--border);
+}
+.daw-track-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.7rem;
+  box-shadow: inset 4px 0 0 var(--clip-color);
+}
+.daw-track-head.is-selected {
+  background: var(--bg-elevated);
+}
+.daw-track-head input {
+  font: inherit;
+  font-size: 0.8rem;
+  width: 100%;
+}
+.daw-track-name {
+  display: grid;
+  text-align: left;
+  font: inherit;
+  background: none;
+  border: 0;
+  color: var(--text);
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+}
+.daw-track-name b {
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-track-name small {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.daw-track-buttons {
+  display: flex;
+  gap: 0.2rem;
+}
+.daw-lane-area {
+  position: relative;
+  flex: 0 0 auto;
+  height: 100%;
+  background-image: repeating-linear-gradient(90deg, transparent 0 59px, color-mix(in srgb, var(--border) 45%, transparent) 59px 60px);
+}
+.daw-lane-area.is-bus {
+  background: color-mix(in srgb, var(--bg-panel) 60%, transparent);
+}
+.daw-bus-note {
+  position: absolute;
+  left: 0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.daw-clip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 5px;
+  border: 1px solid var(--clip-color);
+  background: color-mix(in srgb, var(--clip-color) 16%, var(--bg-panel));
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.daw-clip:active {
+  cursor: grabbing;
+}
+.daw-clip.is-selected {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  z-index: 1;
+}
+.daw-clip.is-muted {
+  opacity: 0.4;
+}
+.daw-clip-wave {
+  position: absolute;
+  inset: 14px 0 0 0;
+  width: 100%;
+  height: calc(100% - 14px);
+  pointer-events: none;
+}
+.daw-clip-fades {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.daw-clip-fades path {
+  fill: color-mix(in srgb, var(--bg) 55%, transparent);
+  stroke: var(--clip-color);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.daw-clip-name {
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  right: 5px;
+  font-size: 0.68rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: var(--text);
+}
+.daw-clip-name small {
+  color: var(--text-muted);
+  font-family: var(--mono);
+}
+.daw-handle {
+  position: absolute;
+  display: block;
+  z-index: 2;
+}
+.daw-trim-l,
+.daw-trim-r {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+.daw-trim-l {
+  left: 0;
+}
+.daw-trim-r {
+  right: 0;
+}
+.daw-trim-l:hover,
+.daw-trim-r:hover {
+  background: color-mix(in srgb, var(--clip-color) 45%, transparent);
+}
+.daw-fade-l,
+.daw-fade-r {
+  top: 0;
+  width: 9px;
+  height: 9px;
+  background: var(--clip-color);
+  border-radius: 0 0 3px 3px;
+  cursor: col-resize;
+  opacity: 0;
+}
+.daw-clip:hover .daw-fade-l,
+.daw-clip:hover .daw-fade-r,
+.daw-clip.is-selected .daw-fade-l,
+.daw-clip.is-selected .daw-fade-r,
+.daw-clip:hover .daw-gain,
+.daw-clip.is-selected .daw-gain {
+  opacity: 1;
+}
+.daw-gain {
+  left: 30%;
+  right: 30%;
+  bottom: 0;
+  height: 5px;
+  background: color-mix(in srgb, var(--clip-color) 60%, transparent);
+  border-radius: 3px 3px 0 0;
+  cursor: ns-resize;
+  opacity: 0;
+}
+.daw-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+}
+.daw-loop-edge {
+  position: absolute;
+  top: 30px;
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Automation lane */
+.daw-lane-row {
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 40%, var(--bg));
+}
+.daw-lane-head {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.25rem 0.45rem 0.25rem 1rem;
+  font-size: 0.72rem;
+}
+.daw-lane-head select {
+  font-size: 0.72rem !important;
+  max-width: 100%;
+}
+.daw-lane-head > div {
+  display: flex;
+  gap: 0.25rem;
+}
+.daw-lane-head small {
+  font-family: var(--mono);
+  color: var(--text-muted);
+}
+.daw-lane {
+  display: block;
+  flex: 0 0 auto;
+  cursor: crosshair;
+}
+.daw-lane-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+.daw-lane-point {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2;
+  cursor: grab;
+}
+
+/* Inspector additions */
+.daw-clip-inspector {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+}
+.daw-fade-shapes {
+  display: flex;
+  gap: 0.6rem;
+}
+.daw-record-panel {
+  margin-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.daw-record-panel[open] {
+  display: grid;
+}
+.daw-record-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.daw-input-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.daw-input-meter i {
+  display: block;
+  height: 100%;
+  width: var(--level, 0%);
+  background: linear-gradient(90deg, var(--ready) 70%, var(--warning) 88%, var(--danger));
+  transition: width 60ms linear;
+}
+
+/* Mixer */
+.daw-mixer-wrap {
+  display: grid;
+  gap: 0.7rem;
+}
+.daw-mixer-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+.daw-mixer-tools small {
+  color: var(--text-muted);
+}
+.daw-mixer {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+}
+.daw-strip {
+  flex: 0 0 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--clip-color);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  font-size: 0.76rem;
+}
+.daw-strip.is-selected {
+  border-color: var(--accent);
+  border-top-color: var(--clip-color);
+}
+.daw-strip.is-silent {
+  opacity: 0.6;
+}
+.daw-strip.is-master {
+  margin-left: auto;
+  background: var(--bg-elevated);
+}
+.daw-strip header {
+  display: grid;
+}
+.daw-strip header b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-strip header small {
+  color: var(--text-muted);
+}
+.daw-strip select {
+  width: 100%;
+  font-size: 0.72rem !important;
+}
+.daw-inserts,
+.daw-sends {
+  display: grid;
+  gap: 0.2rem;
+  min-height: 1.6rem;
+}
+.daw-insert,
+.daw-send {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.daw-insert-name {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.7rem;
+  text-align: left;
+  padding: 0.15rem 0.3rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-insert.is-open .daw-insert-name {
+  border-color: var(--accent);
+}
+.daw-insert.is-bypassed .daw-insert-name {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.daw-insert .daw-mini,
+.daw-send .daw-mini {
+  min-width: 1.2rem;
+  padding: 0.05rem 0.2rem;
+}
+.daw-send span {
+  flex: 0 0 2.6rem;
+  font-size: 0.66rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daw-send input {
+  flex: 1;
+  min-width: 0;
+}
+.daw-route {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.daw-route span {
+  color: var(--text-muted);
+}
+.daw-pan {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.daw-pan input {
+  flex: 1;
+  min-width: 0;
+}
+.daw-pan small {
+  font-family: var(--mono);
+  width: 2rem;
+  text-align: right;
+}
+.daw-fader-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 170px;
+}
+.daw-fader {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 28px;
+  height: 100%;
+  accent-color: var(--accent);
+}
+.daw-meter {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  padding-bottom: 14px;
+}
+.daw-meter i {
+  position: relative;
+  width: 7px;
+  height: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.daw-meter i::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--level, 0%);
+  background: linear-gradient(0deg, var(--ready) 0 70%, var(--warning) 85%, var(--danger) 97%);
+}
+.daw-meter i::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--hold, 0%);
+  height: 2px;
+  background: var(--text);
+}
+.daw-meter i.is-clip {
+  border-color: var(--danger);
+}
+.daw-meter small {
+  position: absolute;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  color: var(--text-muted);
+}
+.daw-db {
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+.daw-strip-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+/* Effect editor */
+.daw-fx-editor {
+  border: 1px solid var(--border-bright);
+  border-radius: 9px;
+  background: var(--bg-panel);
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.daw-fx-editor header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+.daw-fx-editor h4 {
+  margin: 0;
+  margin-right: auto;
+}
+.daw-fx-editor h4 small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.daw-fx-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.5rem 1rem;
+}
+.daw-param {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 0.5rem;
+  font-size: 0.78rem;
+}
+.daw-param input {
+  grid-column: 1 / -1;
+}
+.daw-param output {
+  grid-row: 1;
+  grid-column: 2;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+.daw-param.is-automated span i {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* Export */
+.daw-export,
+.daw-shortcuts {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-panel);
+  padding: 0.6rem 0.8rem;
+}
+.daw-export summary,
+.daw-shortcuts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.daw-export-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.7rem 1rem;
+  margin: 0.7rem 0;
+}
+.daw-export-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.daw-report-list {
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.8rem;
+}
+.daw-report {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+.daw-report b {
+  color: var(--warning);
+}
+.daw-shortcuts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.3rem 1rem;
+  margin: 0.6rem 0 0;
+}
+.daw-shortcuts dl div {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.daw-shortcuts dt {
+  font-family: var(--mono);
+  min-width: 7.5rem;
+  color: var(--text-muted);
+}
+.daw-shortcuts dd {
+  margin: 0;
+}
+
+/* The DAW lays out top to bottom; the older spatial console grid areas do not apply. */
+.spatial-studio.daw {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: none;
+}
+.spatial-studio.daw > *,
+.daw .studio-panels > * {
+  grid-area: auto;
+}
+.daw .studio-panels.daw-arrange {
+  display: grid;
+  gap: 0.7rem;
+  align-items: start;
+}
+.daw .studio-inspector {
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.6rem;
+  position: sticky;
+  top: 5rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+}
+.daw .studio-tracklist {
+  display: grid;
+  gap: 0.6rem;
+  padding-bottom: 0.7rem;
+}
+.daw .studio-tracklist > .daw-hint,
+.daw .studio-tracklist > .studio-browse-link,
+.daw .studio-tracklist > .studio-library {
+  margin-inline: 0.85rem;
+}
+.daw .daw-timeline {
+  margin-inline: 0.6rem;
+}
+.daw-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .daw-bottom {
+    grid-template-columns: 1fr;
+  }
+}
+.daw .daw-hint {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.daw .studio-tracklist {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -55,7 +55,7 @@ test("a studio edit reopens with its imported audio and renders a stereo file", 
     page.getByText("Saved on this device", { exact: true }),
   ).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: /Piano take.wav/ }).click();
+  await page.getByRole("button", { name: /^Piano take.wav ·/ }).click();
   await expect(
     page.getByRole("button", { name: "Solo", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -97,7 +97,7 @@ test("a studio edit reopens with its imported audio and renders a stereo file", 
     await clean
       .getByLabel("Open portable project")
       .setInputFiles((await portable.path())!);
-    await clean.getByRole("button", { name: /Piano take.wav/ }).click();
+    await clean.getByRole("button", { name: /^Piano take.wav ·/ }).click();
     await expect(
       clean.getByRole("button", { name: "Solo", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -121,7 +121,7 @@ test("speaker position changes the stereo balance of the actual mix", async ({
     localStorage.setItem("audiotheca.firstRunComplete", "1"),
   );
   await page.goto("/#/studio");
-  await page.getByRole("button", { name: /Brush pulse/ }).click();
+  await page.getByRole("button", { name: /^Brush pulse ·/ }).click();
   await page.getByRole("button", { name: "Solo", exact: true }).click();
   await page.getByText("Speaker position", { exact: true }).click();
   const position = page.getByRole("slider", { name: "Left / right" });

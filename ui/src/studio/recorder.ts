@@ -1,0 +1,165 @@
+/** Captures an audio input (microphone or interface) as uncompressed PCM. */
+
+const WORKLET = `
+class AudiothecaRecorder extends AudioWorkletProcessor {
+  constructor() { super(); this.on = false; this.port.onmessage = (e) => { this.on = e.data; }; }
+  process(inputs) {
+    const input = inputs[0];
+    if (this.on && input && input.length) this.port.postMessage(input.map((c) => c.slice(0)));
+    return true;
+  }
+}
+registerProcessor("audiotheca-recorder", AudiothecaRecorder);
+`;
+
+export function recordingSupport(): string | null {
+  if (typeof window === "undefined") return "Recording is not available here.";
+  if (!window.isSecureContext)
+    return "Recording needs HTTPS or localhost. Browsers block microphones on plain HTTP addresses.";
+  if (!navigator.mediaDevices?.getUserMedia) return "This browser cannot record audio.";
+  return null;
+}
+
+export async function listInputs(): Promise<MediaDeviceInfo[]> {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+  } catch {
+    return [];
+  }
+}
+
+const loaded = new WeakSet<BaseAudioContext>();
+
+export class InputRecorder {
+  private chunks: Float32Array[][] = [];
+  private node: AudioWorkletNode | ScriptProcessorNode | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private stream: MediaStream | null = null;
+  private sink: GainNode;
+  private monitorGain: GainNode;
+  private capturing = false;
+  private peakValue = 0;
+  channels = 1;
+
+  constructor(
+    readonly ctx: AudioContext,
+    monitorTo: AudioNode,
+  ) {
+    this.sink = ctx.createGain();
+    this.sink.gain.value = 0;
+    this.sink.connect(ctx.destination);
+    this.monitorGain = ctx.createGain();
+    this.monitorGain.gain.value = 0;
+    this.monitorGain.connect(monitorTo);
+  }
+
+  async open(deviceId?: string) {
+    this.close(false);
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: deviceId ? { exact: deviceId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: { ideal: 2 },
+      },
+    });
+    this.channels = Math.min(2, this.stream.getAudioTracks()[0]?.getSettings().channelCount ?? 1) || 1;
+    this.source = this.ctx.createMediaStreamSource(this.stream);
+    this.source.connect(this.monitorGain);
+    const take = (data: Float32Array[]) => {
+      for (const c of data) for (let i = 0; i < c.length; i++) this.peakValue = Math.max(this.peakValue, Math.abs(c[i]));
+      if (this.capturing) this.chunks.push(data);
+    };
+    if (this.ctx.audioWorklet) {
+      if (!loaded.has(this.ctx)) {
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+        try {
+          await this.ctx.audioWorklet.addModule(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        loaded.add(this.ctx);
+      }
+      const node = new AudioWorkletNode(this.ctx, "audiotheca-recorder", {
+        channelCount: this.channels,
+        channelCountMode: "explicit",
+        numberOfOutputs: 1,
+      });
+      node.port.onmessage = (e) => take(e.data as Float32Array[]);
+      node.port.postMessage(true);
+      this.node = node;
+    } else {
+      const node = this.ctx.createScriptProcessor(4096, this.channels, 1);
+      node.onaudioprocess = (e) => {
+        const data: Float32Array[] = [];
+        for (let c = 0; c < e.inputBuffer.numberOfChannels; c++) data.push(e.inputBuffer.getChannelData(c).slice(0));
+        take(data);
+      };
+      this.node = node;
+    }
+    this.source.connect(this.node);
+    this.node.connect(this.sink);
+  }
+
+  get ready() {
+    return !!this.node;
+  }
+
+  /** Input peak since the last read, for the input meter. */
+  peak() {
+    const p = this.peakValue;
+    this.peakValue = 0;
+    return p;
+  }
+
+  monitor(on: boolean) {
+    this.monitorGain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.01);
+  }
+
+  start() {
+    this.chunks = [];
+    this.capturing = true;
+  }
+
+  /** Stops capturing and returns the take, or null when nothing was captured. */
+  stop(): AudioBuffer | null {
+    this.capturing = false;
+    const chunks = this.chunks;
+    this.chunks = [];
+    const frames = chunks.reduce((a, c) => a + (c[0]?.length ?? 0), 0);
+    if (!frames) return null;
+    const channels = Math.max(1, ...chunks.map((c) => c.length));
+    const buffer = this.ctx.createBuffer(channels, frames, this.ctx.sampleRate);
+    for (let ch = 0; ch < channels; ch++) {
+      const out = buffer.getChannelData(ch);
+      let at = 0;
+      for (const c of chunks) {
+        const data = c[ch] ?? c[0];
+        out.set(data, at);
+        at += data.length;
+      }
+    }
+    return buffer;
+  }
+
+  /** Round-trip latency estimate to slide a take back into place, in seconds. */
+  latency() {
+    const out = (this.ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0;
+    return Math.max(0, (this.ctx.baseLatency ?? 0) + out);
+  }
+
+  close(full = true) {
+    this.capturing = false;
+    this.node?.disconnect();
+    this.source?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.node = null;
+    this.source = null;
+    this.stream = null;
+    if (full) {
+      this.sink.disconnect();
+      this.monitorGain.disconnect();
+    }
+  }
+}

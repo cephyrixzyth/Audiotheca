@@ -1,6 +1,9 @@
 import type { Project } from "./session";
+import { migrateLegacy } from "./model";
+import type { Session } from "./model";
+import { parseSession } from "./validate";
 
-type SavedProject = { revision: number; project: Project };
+type SavedProject = { revision: number; project: Project | Session };
 export class StudioStore {
   revision = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -18,41 +21,44 @@ export class StudioStore {
     });
   }
 
-  async read(): Promise<{ project?: Project; assets: Map<string, Blob> }> {
+  async read(): Promise<{ session?: Session; assets: Map<string, Blob> }> {
     return new Promise((resolve, reject) => {
       const transaction = this.db.transaction(["sessions", "audio"]);
       const read = transaction.objectStore("sessions").get("current");
       const assets = new Map<string, Blob>();
-      let saved: SavedProject | undefined;
+      let session: Session | undefined;
       let error: Error | undefined;
       read.onsuccess = () => {
-        saved = read.result;
+        const saved = read.result as SavedProject | undefined;
         if (!saved) return;
-        if (saved.project.version !== 1) {
-          error = new Error("This session needs a newer Audiotheca.");
+        try {
+          if (saved.project.version === 1) session = migrateLegacy(saved.project);
+          else if (saved.project.version === 2) session = parseSession(saved.project);
+          else throw new Error("This session needs a newer Audiotheca.");
+        } catch (e) {
+          error = e instanceof Error ? e : new Error(String(e));
           transaction.abort();
           return;
         }
         this.revision = saved.revision;
-        for (const t of saved.project.tracks) {
-          if (t.voice) continue;
-          const asset = transaction.objectStore("audio").get(t.id);
+        for (const source of session.sources) {
+          if (source.voice) continue;
+          const asset = transaction.objectStore("audio").get(source.id);
           asset.onsuccess = () => {
-            if (asset.result instanceof Blob) assets.set(t.id, asset.result);
+            if (asset.result instanceof Blob) assets.set(source.id, asset.result);
             else {
-              error = new Error("Saved audio is missing for " + t.name);
+              error = new Error("Saved audio is missing for " + source.name);
               transaction.abort();
             }
           };
         }
       };
-      transaction.oncomplete = () =>
-        resolve({ project: saved?.project, assets });
+      transaction.oncomplete = () => resolve({ session, assets });
       transaction.onabort = () => reject(error ?? transaction.error);
     });
   }
 
-  save(project: Project, assets: Map<string, Blob>) {
+  save(project: Session, assets: Map<string, Blob>) {
     const persist = () =>
       new Promise<void>((resolve, reject) => {
         const transaction = this.db.transaction(
@@ -74,20 +80,24 @@ export class StudioStore {
             return;
           }
           const previousIds = new Set(
-            previous?.project.tracks.map((t) => t.id),
+            !previous
+              ? []
+              : previous.project.version === 2
+                ? previous.project.sources.map((x) => x.id)
+                : previous.project.tracks.map((t) => t.id),
           );
-          for (const t of project.tracks) {
-            if (t.voice || previousIds.has(t.id)) continue;
-            const blob = assets.get(t.id);
+          const keep = new Set(project.sources.map((x) => x.id));
+          for (const source of project.sources) {
+            if (source.voice || previousIds.has(source.id)) continue;
+            const blob = assets.get(source.id);
             if (!blob) {
-              error = new Error("Missing source for " + t.name);
+              error = new Error("Missing source for " + source.name);
               transaction.abort();
               return;
             }
-            audio.put(blob, t.id);
+            audio.put(blob, source.id);
           }
-          for (const id of previousIds)
-            if (!project.tracks.some((t) => t.id === id)) audio.delete(id);
+          for (const id of previousIds) if (!keep.has(id)) audio.delete(id);
           sessions.put({ revision: nextRevision, project }, "current");
         };
         transaction.oncomplete = () => {
