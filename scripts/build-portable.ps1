@@ -66,6 +66,23 @@ Get-ChildItem -Path $ReleaseDir -File | Where-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $PortableRoot -Force
 }
 
+# The app starts its sidecars by plain name beside Audiotheca.exe (what the installers
+# lay down). Target-triple builds can leave them only as <name>-<triple>.exe, so take
+# them from the sidecar build output when the release folder has no plain copy.
+$Binaries = Join-Path $UiDir "src-tauri\binaries"
+foreach ($sidecar in @("api-server", "audiotheca-engine")) {
+    $plain = Join-Path $PortableRoot "$sidecar.exe"
+    if (Test-Path $plain) { continue }
+    $source = @(Get-ChildItem -Path $ReleaseDir, $Binaries -File -Filter "$sidecar-*-windows-msvc.exe" -ErrorAction SilentlyContinue) |
+        Select-Object -First 1
+    if (-not $source) {
+        Write-Error "Sidecar $sidecar not found in $ReleaseDir or $Binaries"
+    }
+    Copy-Item -LiteralPath $source.FullName -Destination $plain -Force
+    $suffixed = Join-Path $PortableRoot $source.Name
+    if (Test-Path $suffixed) { Remove-Item -Force $suffixed }
+}
+
 # Bundled 7-Zip tools folder when present (optional archive support offline)
 $Tools7z = Join-Path $Root "tools\7zip\win64"
 if (Test-Path $Tools7z) {

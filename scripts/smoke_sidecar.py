@@ -58,12 +58,36 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::sidecar did not answer {url} within {args.timeout:.0f}s", file=sys.stderr)
         return 1
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        stop_tree(proc)
         shutil.rmtree(home, ignore_errors=True)
+
+
+def stop_tree(proc: subprocess.Popen) -> None:
+    """Stop the sidecar and its children (PyInstaller one-file builds run a child process)."""
+    try:
+        import psutil
+
+        children = psutil.Process(proc.pid).children(recursive=True)
+    except Exception:  # noqa: BLE001 - psutil missing or process gone
+        children = []
+    proc.terminate()
+    for child in children:
+        try:
+            child.terminate()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    for child in children:
+        try:
+            child.wait(timeout=10)
+        except Exception:  # noqa: BLE001
+            try:
+                child.kill()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 if __name__ == "__main__":

@@ -32,6 +32,12 @@ on:
 permissions:
   contents: read
 
+# One candidate build per pull request: a newer push replaces the running one.
+# Tag builds are never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   version:
     runs-on: ubuntu-latest
