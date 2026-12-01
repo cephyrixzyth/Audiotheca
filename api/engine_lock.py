@@ -87,8 +87,15 @@ def _write_atomic(payload: dict[str, Any], *, exclusive: bool) -> bool:
     temp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     try:
         if not exclusive:
-            os.replace(temp, path)
-            return True
+            for attempt in range(20):
+                try:
+                    os.replace(temp, path)
+                    return True
+                except PermissionError:
+                    # Windows refuses to replace a file another process has open for reading.
+                    if attempt == 19:
+                        raise
+                    time.sleep(0.05)
         try:
             os.link(temp, path)  # fails if another process holds the lock
         except FileExistsError:
@@ -106,6 +113,30 @@ def _write_atomic(payload: dict[str, Any], *, exclusive: bool) -> bool:
         temp.unlink(missing_ok=True)
 
 
+UNREADABLE_GRACE_S = 10.0
+
+
+def _clear_unreadable_lock() -> None:
+    """Remove a lock file that has not parsed for a while (a crash mid-write, or an old format).
+
+    A fresh unreadable file may be another process writing it, so it is left alone.
+    """
+    path = lock_path()
+    try:
+        raw = path.read_bytes()
+        age = time.time() - path.stat().st_mtime
+    except OSError:
+        return
+    if read_lock() is not None or age < UNREADABLE_GRACE_S:
+        return
+    try:
+        if path.read_bytes() == raw:
+            path.unlink()
+            logger.warning("Removed an unreadable engine lock (%d bytes, %.0fs old)", len(raw), age)
+    except OSError:
+        pass
+
+
 def reserve(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
     """Atomically claim the engine for ``job_id`` before any slow start-up work.
 
@@ -113,6 +144,7 @@ def reserve(*, job_id: str, root: str = "", dry_run: bool = True) -> bool:
     that uses this appdata folder.
     """
     reconcile_lock()
+    _clear_unreadable_lock()
     payload = {
         "job_id": job_id,
         "state": "reserved",

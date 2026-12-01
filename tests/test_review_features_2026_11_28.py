@@ -1102,3 +1102,56 @@ def test_extensions_are_opt_in(tmp_path, monkeypatch):
     assert any(vendor == "Acme Audio" for vendor, _pattern, _strong in compile_user_routes())
     assert extensions.run_notifiers("hello", "body")[0]["ok"]
     assert extensions.run_export("studio_rules", STAMP)[0] == "acme.txt"
+
+
+# ── Final review fixes ──────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("first", ["tags", "rename"])
+def test_ucs_tag_and_rename_undo_in_either_order(client, stores, tmp_path, monkeypatch, first):
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    wav = tmp_path / "door slam.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    res = client.post("/api/ucs/apply", json={"paths": [str(wav)], **_ixml_args(), "rename": True,
+                                               "metadata": True, "confirm_live": True}).json()
+    batch, rename_batch = res["metadata"]["batch"], res["rename"]["batch_id"]
+
+    def undo_tags():
+        result = ucs_writeback.undo_metadata(batch)
+        assert result["complete"], result
+
+    def undo_rename():
+        result = transaction_ledger.rollback_batch(rename_batch)
+        assert result["ok"], result
+
+    steps = [undo_tags, undo_rename] if first == "tags" else [undo_rename, undo_tags]
+    for step in steps:
+        step()
+    assert wav.read_bytes() == original
+
+
+def test_reflink_reports_a_retained_original(stores, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: False)
+    keeper, dup, digest = _reflink_pair(tmp_path / "busy")
+    result = reflink.apply(keeper, dup, digest)
+    assert result["original_retained"] and Path(result["original_retained"]).exists()
+    code = reflink.main(["--keeper", str(keeper), "--duplicate", str(_reflink_pair(tmp_path / "cli")[1]),
+                         "--sha256", digest])
+    assert code == 4 and "original retained" in capsys.readouterr().out
+
+
+def test_can_retire_ignores_lsof_warnings(tmp_path, monkeypatch):
+    import subprocess as sp
+
+    from audiotheca import cross_volume
+
+    if os.name == "nt":
+        pytest.skip("lsof is POSIX only")
+    held = tmp_path / "held"
+    held.write_bytes(b"x")
+    monkeypatch.setattr(cross_volume.shutil, "which", lambda _name: "/usr/bin/lsof")
+    monkeypatch.setattr(cross_volume.subprocess, "run", lambda *a, **k: sp.CompletedProcess(
+        a, 1, stdout=b"", stderr=b"lsof: WARNING: can't stat() fuse.gvfsd-fuse file system /run/user/1000/gvfs\n"))
+    assert cross_volume._can_retire(held) is True

@@ -158,3 +158,73 @@ def test_reservation_is_only_cleared_by_its_owner(harness):
     assert engine_lock.register(job_id="someone-else", pid=70050, root="/x", dry_run=True) is False
     assert engine_lock.register(job_id="mine", pid=70050, root="/x", dry_run=True) is True
     assert engine_lock.clear_lock(job_id="mine") is True
+
+
+def test_unreadable_old_lock_does_not_block_scans_forever(harness):
+    h = harness
+    h["gate"].set()
+    path = h["reports"] / engine_lock.LOCK_NAME
+    path.write_text("", encoding="utf-8")  # crash between create and write
+    old = path.stat().st_mtime - 60
+    os.utime(path, (old, old))
+    asyncio.run(_start(job_runner.JobManager(), h))
+    assert len(h["launches"]) == 1
+
+
+def test_fresh_unreadable_lock_is_respected(harness):
+    path = harness["reports"] / engine_lock.LOCK_NAME
+    path.write_text("", encoding="utf-8")  # another process is writing it right now
+    assert engine_lock.reserve(job_id="mine") is False
+
+
+class KillableProc(FakeProc):
+    def __init__(self, pid):
+        super().__init__(pid)
+        self.terminated = False
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self, timeout=None):
+        return 0
+
+
+def test_engine_launched_after_losing_the_reservation_is_stopped(harness, monkeypatch):
+    h = harness
+    procs = []
+
+    def popen(cmd, **_kwargs):
+        proc = KillableProc(70500 + len(procs))
+        procs.append(proc)
+        h["live"].add(proc.pid)
+        # A forced shutdown cleared our reservation and another job now holds the engine.
+        engine_lock.clear_lock()
+        engine_lock.write_lock(job_id="other", pid=os.getpid(), root="/x", dry_run=True)
+        return proc
+
+    monkeypatch.setattr(job_runner.subprocess, "Popen", popen)
+    h["gate"].set()
+    with pytest.raises(RuntimeError, match="another"):
+        asyncio.run(_start(job_runner.JobManager(), h))
+    assert procs[0].terminated
+    assert engine_lock.read_lock()["job_id"] == "other"
+
+
+def test_failure_after_launch_stops_the_engine(harness, monkeypatch):
+    h = harness
+    procs = []
+
+    def popen(cmd, **_kwargs):
+        proc = KillableProc(70600)
+        procs.append(proc)
+        return proc
+
+    def broken_register(**_kwargs):
+        raise PermissionError("lock file busy")
+
+    monkeypatch.setattr(job_runner.subprocess, "Popen", popen)
+    monkeypatch.setattr(engine_lock, "register", broken_register)
+    h["gate"].set()
+    with pytest.raises(PermissionError):
+        asyncio.run(_start(job_runner.JobManager(), h))
+    assert procs[0].terminated and engine_lock.read_lock() is None

@@ -148,7 +148,9 @@ def _can_retire(held: Path) -> bool:
         result = subprocess.run([lsof, "-nP", "-t", *selector], capture_output=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return result.returncode == 1 and not result.stdout and not result.stderr
+    # Exit 1 with no PIDs means nothing has it open. lsof often warns on stderr about
+    # unrelated mounts (FUSE, gvfs, overlay); those warnings do not mean the file is open.
+    return result.returncode == 1 and not result.stdout.strip()
 
 
 def transfer(src: Path, dst: Path, identity: str, src_id: list[int], record) -> list[int]:
