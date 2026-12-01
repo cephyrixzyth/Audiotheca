@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { browseSearch, mediaStreamUrl } from "../api/client";
+import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
 import type { BrowseEntry } from "../api/client";
 import { Button } from "../ui";
 import { LoadingStatus } from "../ui/LoadingStatus";
@@ -21,7 +21,14 @@ import {
   splitClips,
 } from "../studio/edit";
 import type { Clipboard } from "../studio/edit";
-import { Transport, renderSession } from "../studio/engine";
+import { Transport, releaseTail, renderSession } from "../studio/engine";
+import { landRecording } from "../studio/comp";
+import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
+import { instrumentFromPreset } from "../studio/instrument";
+import type { Voice } from "../studio/instrument";
+import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
+import type { NoteEvent } from "../studio/midiInput";
+import { stretchAudio } from "../studio/stretch";
 import type { AudioBank } from "../studio/engine";
 import { encodeWav } from "../studio/encode";
 import { History } from "../studio/history";
@@ -36,6 +43,8 @@ import {
   formatBars,
   formatClock,
   gridSeconds,
+  holdsClips,
+  isMidi,
   mapTrack,
   newClip,
   newTrack,
@@ -57,13 +66,18 @@ import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
 import { Timeline } from "./studio/Timeline";
+import { PianoRoll } from "./studio/PianoRoll";
+import { VideoPanel } from "./studio/VideoPanel";
 import { STUDIO_COMMAND_EVENT } from "../studio/events";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
 
 const audioName = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a|opus)$/i;
+const midiName = /\.(mid|midi|smf)$/i;
+const videoName = /\.(mp4|m4v|mov|webm|mkv|ogv)$/i;
+const isVideoFile = (f: { name: string; type?: string }) => videoName.test(f.name) || !!f.type?.startsWith("video/");
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus";
+const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
 const PREFS = "audiotheca.studio.prefs";
 
 type View = "arrange" | "mix" | "room";
@@ -148,7 +162,10 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     [roomError, setRoomError] = useState("");
   const [roomReady, setRoomReady] = useState(false);
   const [rendered, setRendered] = useState<{ session: Session; url: string } | null>(null);
-  const [lastBounce, setLastBounce] = useState<{ results: BounceResult[]; url: string; name: string } | null>(null);
+  const [lastBounce, setLastBounce] = useState<{ results: BounceResult[]; url: string; name: string; blob: Blob } | null>(null);
+  const [savedBounce, setSavedBounce] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [midiNote, setMidiNote] = useState("");
   useEffect(
     () => () => {
       if (rendered) URL.revokeObjectURL(rendered.url);
@@ -185,11 +202,14 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const host = useRef<HTMLDivElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
+    videoInput = useRef<HTMLInputElement>(null),
     inputMeter = useRef<HTMLElement>(null);
   const transport = useRef<Transport | null>(null),
     store = useRef<StudioStore | null>(null),
     room = useRef<StudioRoom | null>(null),
-    recorder = useRef<InputRecorder | null>(null);
+    recorder = useRef<InputRecorder | null>(null),
+    midiIn = useRef<MidiInput | null>(null);
+  const held = useRef(new Map<number, Voice>());
   const revision = useRef(0),
     sequence = useRef(0),
     locked = useRef(false);
@@ -200,7 +220,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const history = useRef(new History<Session>(200)).current;
   const clipboard = useRef<Clipboard | null>(null);
   const passes = useRef(new Map<string, Pass>());
-  const take = useRef<{ trackId: string; startCursor: number; when: number; captureAt: number } | null>(null);
+  const take = useRef<{ trackId?: string; midiTrackId?: string; capture?: NoteCapture; startCursor: number; when: number; captureAt: number } | null>(null);
   const mounted = useRef(false);
   const run = new URLSearchParams(search).get("run");
   const handlers = useRef({
@@ -208,9 +228,11 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     roomDrag: (_id: string, _patch: object, _done: boolean) => {},
     key: (_e: KeyboardEvent) => {},
     palette: (_action: string) => {},
+    note: (_e: NoteEvent) => {},
   });
   const track = session.tracks.find((t) => t.id === selection.track);
   const clip = track?.clips.find((c) => selection.clips.includes(c.id)) ?? undefined;
+  const midiClip = track?.kind === "midi" && clip && isMidi(clip) ? clip : undefined;
   const duration = sessionLength(session);
   const snapStep = editMode === "grid" ? gridSeconds(session, grid) : 0;
 
@@ -221,6 +243,19 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       /* storage unavailable */
     }
   }, [view, editMode, grid, rulerMode, bounceSettings]);
+
+  // The video element plays the stored file through an object URL.
+  const videoSource = session.video?.sourceId ?? "";
+  useEffect(() => {
+    const blob = videoSource ? assets.current.get(videoSource) : undefined;
+    if (!blob) {
+      setVideoUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [videoSource, ready]);
 
   /* ---------------- Document plumbing ---------------- */
 
@@ -464,7 +499,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       }
       case "paste": {
         const board = clipboard.current;
-        const target = s.tracks.find((t) => t.id === sel.current.track && t.kind === "audio") ?? s.tracks.find((t) => t.kind === "audio");
+        const target = s.tracks.find((t) => t.id === sel.current.track && holdsClips(t)) ?? s.tracks.find(holdsClips);
         if (!board || !target) return;
         const { session: next, created } = pasteClips(s, board, target.id, at, newId, shuffle);
         if (created.length) {
@@ -524,9 +559,120 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   function addTrack(kind: Track["kind"] = "audio") {
     const s = current.current;
     const count = s.tracks.filter((t) => t.kind === kind).length + 1;
-    const t = newTrack(newId(), (kind === "bus" ? "Bus " : "Audio ") + count, s.tracks.length, kind);
-    change({ ...s, tracks: [...s.tracks, t] }, kind === "bus" ? "Add bus" : "Add track");
-    select(t.id, []);
+    const t = newTrack(newId(), ({ bus: "Bus ", midi: "MIDI ", audio: "Audio " } as const)[kind] + count, s.tracks.length, kind);
+    let clipId = "";
+    if (kind === "midi") {
+      // Start with an empty four-bar clip at the playhead, ready for the piano roll.
+      const bar = beatSeconds(s) * s.meter[0];
+      const at = Math.floor((transport.current?.cursor ?? 0) / bar) * bar;
+      const c = newMidiClip(newId(), at, bar * 4, "MIDI clip");
+      t.clips = [c];
+      clipId = c.id;
+    }
+    change({ ...s, tracks: [...s.tracks, t] }, kind === "bus" ? "Add bus" : kind === "midi" ? "Add MIDI track" : "Add track");
+    select(t.id, clipId ? [clipId] : []);
+  }
+
+  /** Opens a MIDI clip in the piano roll. */
+  function openClip(clipId: string) {
+    const owner = current.current.tracks.find((t) => t.clips.some((c) => c.id === clipId));
+    if (!owner) return;
+    select(owner.id, [clipId]);
+    if (view !== "arrange") setView("arrange");
+    setTimeout(() => document.querySelector(".daw-piano-roll")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
+  }
+
+  /* ---------------- Live MIDI (keyboards, the piano roll) ---------------- */
+
+  /** The MIDI track live notes play on: the armed one, else the selected one. */
+  function liveTrack() {
+    const s = current.current;
+    return s.tracks.find((t) => t.kind === "midi" && t.armed) ?? s.tracks.find((t) => t.kind === "midi" && t.id === sel.current.track);
+  }
+  function noteEvent(e: NoteEvent, trackId?: string) {
+    const player = transport.current;
+    const target = trackId ? current.current.tracks.find((t) => t.id === trackId) : liveTrack();
+    if (!player || !target) return;
+    const prev = held.current.get(e.pitch);
+    if (prev) {
+      prev.stop(player.context.currentTime);
+      held.current.delete(e.pitch);
+    }
+    if (e.on) {
+      void player.context.resume();
+      const v = player.liveNote(current.current, target.id, e.pitch, e.velocity);
+      if (v) held.current.set(e.pitch, v);
+    }
+    const rec = take.current;
+    if (rec?.capture && rec.midiTrackId === target.id && player.playing) rec.capture.event(e, player.cursor);
+  }
+  async function connectMidi() {
+    setError("");
+    try {
+      if (!midiIn.current) midiIn.current = new MidiInput();
+      const names = await midiIn.current.open();
+      midiIn.current.listener = (e) => handlers.current.note(e);
+      setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
+    } catch (e) {
+      setMidiNote("");
+      setError(message(e));
+    }
+  }
+
+  /* ---------------- Time and pitch ---------------- */
+
+  function stretchClip(speed: number, semitones: number) {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x));
+    const src = c && s0.sources.find((x) => x.id === c.sourceId);
+    if (!c || !src) return;
+    const root = (src.origin && s0.sources.find((x) => x.id === src.origin!.from)) || src;
+    const oldSpeed = src.origin?.speed ?? 1;
+    void task("Rendering time and pitch…", async (player) => {
+      let target = root;
+      if (Math.abs(speed - 1) > 1e-4 || Math.abs(semitones) > 1e-4) {
+        target =
+          s0.sources.find((x) => x.origin && x.origin.from === root.id && Math.abs(x.origin.speed - speed) < 1e-4 && Math.abs(x.origin.semitones - semitones) < 1e-4) ??
+          root;
+        if (target === root) {
+          const audio = bank.current.get(root.id);
+          if (!audio) throw new Error("The original audio for " + root.name + " is not loaded.");
+          // Let the busy note paint before the render ties up the page.
+          await new Promise((r) => setTimeout(r, 30));
+          const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+          const out = stretchAudio(channels, audio.sampleRate, { speed, semitones });
+          const buffer = player.context.createBuffer(out.length, out[0].length, audio.sampleRate);
+          out.forEach((d, i) => buffer.getChannelData(i).set(d));
+          const label = [Math.abs(speed - 1) > 1e-4 ? Math.round(speed * 1000) / 10 + "%" : "", Math.abs(semitones) > 1e-4 ? (semitones > 0 ? "+" : "") + semitones.toFixed(1) + " st" : ""].filter(Boolean).join(", ");
+          target = { id: newId(), name: `${root.name} (${label})`, duration: buffer.duration, origin: { from: root.id, speed, semitones } };
+          bank.current.set(target.id, buffer);
+          assets.current.set(target.id, encodeWav(out, audio.sampleRate, 24));
+        }
+      }
+      if (!mounted.current) return;
+      const s = current.current;
+      const now = s.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
+      if (!now) return;
+      const scale = oldSpeed / (target.origin?.speed ?? 1);
+      const sources = s.sources.some((x) => x.id === target.id) ? s.sources : [...s.sources, target];
+      const next = mapTrack({ ...s, sources }, owner!.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) =>
+          x.id === c.id
+            ? {
+                ...x,
+                sourceId: target.id,
+                offset: Math.min(target.duration - 0.01, x.offset * scale),
+                length: Math.max(0.01, Math.min(target.duration - x.offset * scale, x.length * scale)),
+                fadeIn: x.fadeIn * scale,
+                fadeOut: x.fadeOut * scale,
+              }
+            : x,
+        ),
+      }));
+      change(next, "Time and pitch");
+    });
   }
 
   /* ---------------- Import ---------------- */
@@ -571,11 +717,25 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     select(target!, [c.id]);
   }
 
-  async function importSources(items: { name: string; trim?: readonly [number, number]; read: () => Promise<Blob> }[], at?: number, trackId?: string) {
-    await task("Importing audio…", async (player) => {
+  async function importSources(items: { name: string; type?: string; trim?: readonly [number, number]; read: () => Promise<Blob> }[], at?: number, trackId?: string) {
+    await task("Importing…", async (player) => {
       let place = at ?? player.cursor;
       for (const item of items) {
         try {
+          if (midiName.test(item.name)) {
+            const parsed = parseMidiFile(await (await item.read()).arrayBuffer());
+            if (!parsed.tracks.length) throw new Error("The MIDI file has no notes.");
+            if (transport.current !== player || !mounted.current) return;
+            const base = item.name.replace(/\.[^.]+$/, "");
+            const { session: next, created } = importMidi(current.current, parsed, place, base, newId, (drums) => instrumentFromPreset(drums ? "Drum kit" : "Soft keys"));
+            change(next, "Import MIDI");
+            select(created[0].id, created[0].clips.map((c) => c.id));
+            continue;
+          }
+          if (isVideoFile(item)) {
+            await importVideo(item.name, await item.read(), player);
+            continue;
+          }
           const blob = await item.read(),
             buffer = await player.context.decodeAudioData(await blob.arrayBuffer());
           if (transport.current !== player || !mounted.current) return;
@@ -587,6 +747,54 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       }
     });
   }
+  /** Adds a film to score against. Its soundtrack, if the browser can decode it, lands on a new audio track. */
+  async function importVideo(name: string, blob: Blob, player: Transport) {
+    const url = URL.createObjectURL(blob);
+    let duration = 0;
+    try {
+      duration = await new Promise<number>((resolve, reject) => {
+        const probe = document.createElement("video");
+        probe.preload = "metadata";
+        probe.muted = true;
+        probe.onloadedmetadata = () => resolve(probe.duration);
+        probe.onerror = () => reject(new Error("This browser cannot play " + name + "."));
+        probe.src = url;
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error("Could not read the length of " + name + ".");
+    let soundtrack: AudioBuffer | null = null;
+    try {
+      soundtrack = await player.context.decodeAudioData(await blob.arrayBuffer());
+    } catch {
+      soundtrack = null; // silent film, or a codec the browser cannot decode as audio
+    }
+    if (transport.current !== player || !mounted.current) return;
+    const id = newId();
+    assets.current.set(id, blob);
+    const s = current.current;
+    let next: Session = { ...s, sources: [...s.sources, { id, name, duration, kind: "video" }], video: { sourceId: id, start: s.video?.start ?? 0 } };
+    if (soundtrack) {
+      const audioId = newId();
+      bank.current.set(audioId, soundtrack);
+      assets.current.set(audioId, encodeWav(Array.from({ length: soundtrack.numberOfChannels }, (_, i) => soundtrack!.getChannelData(i)), soundtrack.sampleRate, 24));
+      const source: Source = { id: audioId, name: name.replace(/\.[^.]+$/, "") + " (audio)", duration: soundtrack.duration };
+      const t = newTrack(newId(), source.name, next.tracks.length);
+      const c = newClip(newId(), source, next.video!.start);
+      t.clips = [c];
+      next = { ...next, sources: [...next.sources, source], tracks: [...next.tracks, t] };
+    }
+    change(next, "Import video");
+  }
+  function removeVideo() {
+    const s = current.current;
+    if (!s.video) return;
+    const { video: _gone, ...rest } = s;
+    void _gone;
+    change(rest, "Remove video");
+  }
+
   function addLibrary(path: string, trim?: readonly [number, number]) {
     if (!path) return;
     void importSources([
@@ -651,39 +859,44 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     return recorder.current;
   }
   async function startRecording() {
-    const why = recordingSupport();
-    if (why) {
-      setError(why);
-      return;
-    }
     const player = transport.current;
     if (!player || recording) return;
     if (player.playing) stop();
     setError("");
     try {
       await player.context.resume();
-      const rec = await ensureRecorder();
       let s = current.current;
-      let armed = s.tracks.find((t) => t.armed && t.kind === "audio");
-      if (!armed) {
-        const chosen = s.tracks.find((t) => t.id === sel.current.track && t.kind === "audio");
+      let audioTrack = s.tracks.find((t) => t.armed && t.kind === "audio");
+      let midiTrack = s.tracks.find((t) => t.armed && t.kind === "midi");
+      if (!audioTrack && !midiTrack) {
+        const chosen = s.tracks.find((t) => t.id === sel.current.track && holdsClips(t));
         if (chosen) {
           s = editTrack(s, chosen.id, { armed: true });
-          armed = s.tracks.find((t) => t.id === chosen.id)!;
+          if (chosen.kind === "midi") midiTrack = chosen;
+          else audioTrack = chosen;
         } else {
           const t = newTrack(newId(), "Audio " + (s.tracks.filter((x) => x.kind === "audio").length + 1), s.tracks.length);
           t.armed = true;
           s = { ...s, tracks: [...s.tracks, t] };
-          armed = t;
+          audioTrack = t;
         }
         change(s, "Record arm");
       }
+      if (audioTrack) {
+        const why = recordingSupport();
+        if (why) {
+          setError(why);
+          return;
+        }
+      }
+      const rec = audioTrack ? await ensureRecorder() : null;
+      if (midiTrack && !midiIn.current?.ready && !midiSupport()) await connectMidi();
       player.metronome = metronome;
       const startCursor = player.cursor;
-      rec.start();
+      rec?.start();
       const captureAt = player.context.currentTime;
       const when = player.play(current.current, countIn);
-      take.current = { trackId: armed.id, startCursor, when, captureAt };
+      take.current = { trackId: audioTrack?.id, midiTrackId: midiTrack?.id, capture: midiTrack ? new NoteCapture() : undefined, startCursor, when, captureAt };
       setRecording(true);
       setPlaying(true);
     } catch (e) {
@@ -694,33 +907,60 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     const player = transport.current,
       rec = recorder.current,
       info = take.current;
-    if (!player || !rec || !info) return;
-    const buffer = rec.stop();
+    if (!player || !info) return;
+    const buffer = info.trackId && rec ? rec.stop() : null;
     const stopAt = player.cursor;
     player.pause();
     setPlaying(false);
     setRecording(false);
     take.current = null;
     setCursor(player.cursor);
-    if (!buffer) return;
-    // The take began capturing at captureAt; the timeline started at `when`.
-    const lead = info.when - info.captureAt + rec.latency();
-    const usable = buffer.duration - Math.max(0, lead);
-    if (usable <= 0.05) return;
-    const n = current.current.sources.filter((x) => x.name.startsWith("Take ")).length + 1;
-    const source: Source = { id: newId(), name: "Take " + n, duration: buffer.duration };
-    const blob = encodeWav(
-      Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)),
-      buffer.sampleRate,
-      24,
-    );
-    bank.current.set(source.id, buffer);
-    assets.current.set(source.id, blob);
-    const s = current.current;
-    const c = { ...newClip(newId(), source, info.startCursor), offset: Math.max(0, lead), length: Math.min(usable, Math.max(0.05, stopAt - info.startCursor)) };
-    const next = mapTrack({ ...s, sources: [...s.sources, source] }, info.trackId, (t) => ({ ...t, clips: [...t.clips, c].sort((a, b) => a.start - b.start) }));
-    change(next, "Record");
-    select(info.trackId, [c.id]);
+    let s = current.current;
+    let selectTrack = "",
+      selectClips: string[] = [];
+    const loopOn = s.loop.enabled && s.loop.end - s.loop.start > 0.05 ? s.loop : null;
+    // MIDI: the captured notes become a clip; loop passes overdub into it.
+    if (info.midiTrackId && info.capture) {
+      const notes = info.capture.close(stopAt);
+      if (notes.length) {
+        const from = Math.min(info.startCursor, ...notes.map((n) => n.time));
+        const to = Math.max(stopAt, ...notes.map((n) => n.time + n.length), from + 0.05);
+        const c = newMidiClip(newId(), from, to - from, "Recorded MIDI");
+        c.notes = notes.map((n) => ({ ...n, time: n.time - from })).sort((a, b) => a.time - b.time || a.pitch - b.pitch);
+        s = mapTrack(s, info.midiTrackId, (t) => ({ ...t, clips: [...t.clips, c].sort((a, b) => a.start - b.start) }));
+        selectTrack = info.midiTrackId;
+        selectClips = [c.id];
+      }
+    }
+    if (buffer && rec && info.trackId) {
+      // The take began capturing at captureAt; the timeline started at `when`.
+      const lead = info.when - info.captureAt + rec.latency();
+      const usable = buffer.duration - Math.max(0, lead);
+      if (usable > 0.05) {
+        const n = s.sources.filter((x) => x.name.startsWith("Take ")).length + 1;
+        const source: Source = { id: newId(), name: "Take " + n, duration: buffer.duration };
+        const blob = encodeWav(
+          Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)),
+          buffer.sampleRate,
+          24,
+        );
+        bank.current.set(source.id, buffer);
+        assets.current.set(source.id, blob);
+        // How long the timeline ran: wall-clock time since `when`, which includes loop passes.
+        const ran = Math.max(0.05, player.context.currentTime - info.when);
+        const looped = loopOn && info.startCursor < loopOn.end;
+        const length = Math.min(usable, looped ? ran : Math.max(0.05, stopAt - info.startCursor));
+        const c = { ...newClip(newId(), source, info.startCursor), offset: Math.max(0, lead), length };
+        const landed = landRecording({ ...s, sources: [...s.sources, source] }, info.trackId, c, looped ? loopOn : null, newId, (k) => "Take " + k);
+        s = landed.session;
+        selectTrack = info.trackId;
+        selectClips = landed.comp;
+      }
+    }
+    if (s !== current.current) {
+      change(s, "Record");
+      if (selectTrack) select(selectTrack, selectClips);
+    }
   }
 
   /* ---------------- Export ---------------- */
@@ -733,7 +973,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       return;
     }
     void task("Rendering stereo WAV…", async () => {
-      const audio = await renderSession(snapshot, bank.current);
+      const audio = await renderSession(snapshot, bank.current, { tail: releaseTail(snapshot) });
       if (!mounted.current) return;
       const blob = encodeWav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate, 16);
       const url = URL.createObjectURL(blob);
@@ -750,9 +990,29 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       const blob = o.stems ? await zipFiles(results.map((r) => ({ name: r.name, blob: r.blob }))) : results[0].blob;
       const name = o.stems ? sessionFilename(snapshot) + " stems.zip" : results[0].name;
       const url = URL.createObjectURL(blob);
-      setLastBounce({ results, url, name });
+      setLastBounce({ results, url, name, blob });
+      setSavedBounce("");
       downloadUrl(url, name);
     });
+  }
+  function saveBounce(folder: string) {
+    const last = lastBounce;
+    if (!last) return;
+    void task("Saving to the library…", async () => {
+      const saved = await saveStudioBounce(last.blob, last.name, folder);
+      if (mounted.current) setSavedBounce("Saved to " + saved.path);
+    });
+  }
+  function exportMidi() {
+    const s = current.current;
+    const t = s.tracks.find((x) => x.id === sel.current.track);
+    const c = t?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
+    if (!t || !c) return;
+    const notes = (c.notes ?? [])
+      .filter((n) => n.time >= c.offset && n.time < c.offset + c.length)
+      .map((n) => ({ ...n, time: n.time - c.offset, length: Math.min(n.length, c.offset + c.length - n.time) }));
+    const bytes = writeMidiFile(notes, s.tempo, s.meter, c.name, t.instrument?.type === "drums" ? 9 : 0);
+    download(new Blob([bytes], { type: "audio/midi" }), (c.name.replace(/[^\p{L}\p{N} ._-]/gu, "_") || "clip") + ".mid");
   }
   function saveFile() {
     try {
@@ -767,6 +1027,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       const decoded = new Map<string, AudioBuffer>();
       for (const source of opened.sources) {
         const raw = blobs.get(source.id);
+        if (source.kind === "video") continue;
         const audio = source.voice ? synthesize(player.context, source.voice) : await player.context.decodeAudioData(await raw!.arrayBuffer());
         if (Math.abs(audio.duration - source.duration) > 0.15) throw new Error("Audio duration differs for " + source.name);
         decoded.set(source.id, audio);
@@ -905,6 +1166,12 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "record") void (recording ? stopRecording() : startRecording());
     else if (action === "addTrack") addTrack("audio");
     else if (action === "addBus") addTrack("bus");
+    else if (action === "addMidi") addTrack("midi");
+    else if (action === "importVideo") videoInput.current?.click();
+    else if (action === "takes") {
+      const t = current.current.tracks.find((x) => x.id === sel.current.track);
+      if (t?.takes?.length) change(editTrack(current.current, t.id, { showTakes: !t.showTakes }), t.showTakes ? "Hide takes" : "Show takes");
+    }
     else if (action === "undo") undo();
     else if (action === "redo") undo(true);
     else if (action === "bounce") {
@@ -918,7 +1185,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       editCommand(action);
     }
   }
-  handlers.current = { command, roomDrag, key: onKey, palette };
+  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e) };
   function zoomBy(factor: number) {
     setPps((p) => clamp(p * factor, 4, 2000));
   }
@@ -978,6 +1245,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         const decoded: AudioBank = new Map();
         for (const source of initial.sources) {
           const asset = saved.get(source.id);
+          if (source.kind === "video") continue;
           if (source.voice) decoded.set(source.id, synthesize(ctx, source.voice));
           else if (asset) decoded.set(source.id, await ctx.decodeAudioData(await asset.arrayBuffer()));
         }
@@ -1006,6 +1274,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       mounted.current = false;
       recorder.current?.close();
       recorder.current = null;
+      midiIn.current?.close();
+      midiIn.current = null;
       transport.current?.dispose();
       transport.current = null;
       store.current = null;
@@ -1111,10 +1381,10 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         </Button>
         <Button
           className={recording ? "daw-rec is-on" : "daw-rec"}
-          disabled={!ready || !!recordingBlocked}
+          disabled={!ready || (!!recordingBlocked && !session.tracks.some((t) => t.kind === "midi"))}
           aria-pressed={recording}
           onClick={() => void (recording ? stopRecording() : startRecording())}
-          title={recordingBlocked ?? "Record onto the armed track (R)"}
+          title={recordingBlocked && !session.tracks.some((t) => t.kind === "midi") ? recordingBlocked : "Record onto the armed track (R)"}
         >
           ● Record
         </Button>
@@ -1318,13 +1588,31 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("audio")}>
                   Add track
                 </Button>
+                <Button size="sm" disabled={!ready} onClick={() => addTrack("midi")}>
+                  Add MIDI track
+                </Button>
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("bus")}>
                   Add bus
                 </Button>
-                <Button disabled={!ready || !!busy} onClick={() => fileInput.current?.click()}>
+                <Button disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
                   Import audio
                 </Button>
+                <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title="A film to score; its sound lands on an audio track">
+                  Import video
+                </Button>
               </div>
+              <input
+                className="studio-hidden"
+                ref={videoInput}
+                type="file"
+                aria-label="Import video file"
+                accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
+                onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = "";
+                  if (file) void importSources([{ name: file.name, type: file.type, read: async () => file }]);
+                }}
+              />
               <input
                 className="studio-hidden"
                 ref={fileInput}
@@ -1344,14 +1632,14 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                 if (e.dataTransfer.types.includes("Files")) e.preventDefault();
               }}
               onDrop={(e) => {
-                const dropped = Array.from(e.dataTransfer.files).filter((f) => audioName.test(f.name) || f.type.startsWith("audio/"));
+                const dropped = Array.from(e.dataTransfer.files).filter((f) => audioName.test(f.name) || midiName.test(f.name) || isVideoFile(f) || f.type.startsWith("audio/"));
                 if (!dropped.length) return;
                 e.preventDefault();
                 const row = (e.target as HTMLElement).closest("[data-track]") as HTMLElement | null;
                 const lanes = (e.target as HTMLElement).closest(".daw-lane-area") as HTMLElement | null;
                 const at = lanes ? Math.max(0, (e.clientX - lanes.getBoundingClientRect().left) / pps) : undefined;
                 void importSources(
-                  dropped.map((file) => ({ name: file.name, read: async () => file })),
+                  dropped.map((file) => ({ name: file.name, type: file.type, read: async () => file })),
                   at,
                   row?.dataset.track,
                 );
@@ -1375,13 +1663,30 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                     commit,
                     change,
                     zoomBy: (f) => zoomBy(f),
+                    openClip,
+                  }}
+                />
+              )}
+              {ready && midiClip && track && (
+                <PianoRoll
+                  api={{
+                    session,
+                    track,
+                    clip: midiClip,
+                    snapStep,
+                    cursor,
+                    preview,
+                    commit,
+                    change,
+                    audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
+                    exportMidi,
                   }}
                 />
               )}
               {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
             </div>
             <p className="daw-hint">
-              Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio files onto a track.
+              Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
             </p>
             <div className="studio-browse-link">
               <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
@@ -1422,6 +1727,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             </details>
           </section>
           <section className="studio-inspector">
+            {ready && session.video && videoUrl && <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />}
             {ready && (
               <Inspector
                 api={{
@@ -1433,11 +1739,21 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   commit,
                   change,
                   command: (name) => editCommand(name),
+                  stretch: stretchClip,
+                  busy: !!busy,
                 }}
               />
             )}
             <details className="daw-record-panel" open={recording || undefined}>
               <summary>Recording</summary>
+              <div className="daw-midi-input">
+                <Button size="sm" disabled={!ready || !!midiSupport()} onClick={() => void connectMidi()} title={midiSupport() ?? "Play and record MIDI tracks from a keyboard"}>
+                  {midiNote ? "Reconnect MIDI keyboard" : "Connect MIDI keyboard"}
+                </Button>
+                <small className="daw-hint" role="status">
+                  {midiSupport() ?? (midiNote || "Notes play on the armed MIDI track, or the selected one.")}
+                </small>
+              </div>
               {recordingBlocked ? (
                 <p className="daw-hint">{recordingBlocked}</p>
               ) : (
@@ -1479,7 +1795,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   <div className="daw-input-meter" aria-hidden="true">
                     <i ref={inputMeter} />
                   </div>
-                  <p className="daw-hint">Arm a track with R in its header, then press Record. The take lands on the first armed track at the playhead.</p>
+                  <p className="daw-hint">Arm a track with R in its header, then press Record. Audio lands on the first armed audio track and MIDI on the first armed MIDI track. Record with the loop on to capture one take per pass, then show the takes (T) and swipe across them to comp.</p>
                 </>
               )}
             </details>
@@ -1545,6 +1861,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         busy={!!busy || !ready || !duration}
         last={lastBounce}
         hasLoop={session.loop.end > session.loop.start}
+        save={saveBounce}
+        saved={savedBounce}
       />
       <details className="daw-shortcuts">
         <summary>Keyboard shortcuts</summary>

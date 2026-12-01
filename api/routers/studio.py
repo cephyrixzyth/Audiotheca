@@ -1,0 +1,94 @@
+"""Studio: save bounced mixes and stems into the library.
+
+The browser renders and encodes the bounce, then posts the file bytes here.
+The file is written as a new file inside a library root and never replaces an
+existing one: a name that is taken gets a " (2)", " (3)" … suffix.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from api import security
+
+router = APIRouter()
+
+BOUNCE_FOLDER = "Studio Bounces"
+BOUNCE_EXTENSIONS = frozenset({".wav", ".flac", ".zip", ".mid"})
+MAX_BOUNCE_BYTES = 2 * 1024 * 1024 * 1024
+_UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
+
+
+def _clean_name(raw: str) -> str:
+    name = _UNSAFE.sub("_", raw.strip()).strip(" .")
+    if not name or name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="A file name is required")
+    stem, dot, ext = name.rpartition(".")
+    if not dot or "." + ext.lower() not in BOUNCE_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="Only WAV, FLAC, MIDI or ZIP bounces can be saved")
+    return stem[:150].rstrip(" .") + "." + ext.lower()
+
+
+def _free_path(folder: Path, name: str) -> Path:
+    stem, ext = name.rsplit(".", 1)
+    candidate = folder / name
+    n = 2
+    while candidate.exists() or candidate.is_symlink():
+        candidate = folder / f"{stem} ({n}).{ext}"
+        n += 1
+        if n > 10000:
+            raise HTTPException(status_code=409, detail="Too many files with this name")
+    return candidate
+
+
+@router.post("/api/studio/bounces")
+async def save_bounce(
+    request: Request,
+    name: str = Query(..., max_length=255),
+    folder: str = Query(default="", max_length=4096),
+) -> dict[str, object]:
+    """Writes the request body as a new file in a library folder."""
+    clean = _clean_name(name)
+    if folder.strip():
+        target_dir = security.assert_library_path(folder, label="folder")
+    else:
+        roots = security.library_roots()
+        if not roots:
+            raise HTTPException(status_code=400, detail="No library root is configured")
+        target_dir = security.assert_library_path(str(roots[0] / BOUNCE_FOLDER), label="folder")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_BOUNCE_BYTES:
+        raise HTTPException(status_code=413, detail="Bounce is larger than 2 GB")
+    if target_dir.exists() and not target_dir.is_dir():
+        raise HTTPException(status_code=400, detail="folder is not a directory")
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not create the folder: {exc}") from exc
+    # Re-check after creation so a symlinked parent cannot move the write outside a root.
+    target_dir = security.assert_library_path(str(target_dir), must_exist=True, label="folder")
+    target = _free_path(target_dir, clean)
+    size = 0
+    try:
+        with open(target, "xb") as handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_BOUNCE_BYTES:
+                    raise HTTPException(status_code=413, detail="Bounce is larger than 2 GB")
+                handle.write(chunk)
+    except HTTPException:
+        target.unlink(missing_ok=True)
+        raise
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail="A file with this name appeared while saving") from exc
+    except OSError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=f"Could not save the bounce: {exc}") from exc
+    if size == 0:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The bounce is empty")
+    security.audit("studio_bounce_saved", path=str(target), bytes=size)
+    return {"ok": True, "path": str(target), "name": target.name, "bytes": size}

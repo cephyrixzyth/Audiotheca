@@ -10,7 +10,10 @@ import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, beatSeconds, clamp, clipEnd, sessionLength } from "./model";
+import { MASTER, audibleTracks, beatSeconds, clamp, clipEnd, isMidi, sessionLength } from "./model";
+import { clipNotes } from "./midi";
+import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
+import type { Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
 
 export type AudioBank = Map<string, AudioBuffer>;
@@ -75,11 +78,18 @@ export function automationKey(s: Session) {
 type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
   Partial<Pick<Track, "pan" | "mute">>;
 
+type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number };
+
+/** How far ahead realtime playback queues MIDI notes, in seconds. */
+export const NOTE_LOOKAHEAD = 1.2;
+
 export class MixGraph {
   readonly strips = new Map<string, Strip>();
   readonly master: Strip;
   private voices: AudioBufferSourceNode[] = [];
   private extra: AudioScheduledSourceNode[] = [];
+  private notes: Voice[] = [];
+  private pending: PendingNote[] = [];
   private readonly buf = new Float32Array(512);
   readonly key: string;
   session: Session;
@@ -287,17 +297,68 @@ export class MixGraph {
     for (const p of params) p.cancelScheduledValues(when);
   }
 
-  /** Plays the clips that overlap [from, to) starting at context time `when`. */
+  /**
+   * Plays the clips that overlap [from, to) starting at context time `when`.
+   * Audio is scheduled at once. MIDI notes are queued and handed to the
+   * instrument shortly before they sound (see pumpNotes), so instrument edits
+   * apply while playing; offline renders schedule every note immediately.
+   */
   scheduleClips(from: number, to: number, when: number) {
+    const queued: PendingNote[] = [];
     for (const t of this.session.tracks) {
       const s = this.strips.get(t.id);
-      if (!s || t.kind !== "audio") continue;
+      if (!s || t.kind === "bus") continue;
       for (const c of t.clips) {
         if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
+        if (isMidi(c)) {
+          if (t.kind !== "midi") continue;
+          for (const n of clipNotes(c)) {
+            if (n.start < from - 1e-9 || n.start >= to) continue;
+            queued.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
+          }
+          continue;
+        }
+        if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
         if (buffer) this.voice(c, buffer, s.input, from, to, when);
       }
     }
+    if (this.ctx instanceof OfflineAudioContext) for (const n of queued) this.sound(n);
+    else {
+      this.pending.push(...queued);
+      this.pending.sort((a, b) => a.at - b.at);
+      this.pumpNotes(this.ctx.currentTime + NOTE_LOOKAHEAD);
+    }
+  }
+
+  /** Hands queued notes that start before `until` to their instruments. */
+  pumpNotes(until: number) {
+    const now = this.ctx.currentTime;
+    let i = 0;
+    while (i < this.pending.length && this.pending[i].at < until) {
+      const n = this.pending[i++];
+      if (n.at < now - 0.05) continue; // missed while the page was busy
+      this.sound({ ...n, at: Math.max(n.at, now) });
+    }
+    if (i) this.pending.splice(0, i);
+    if (this.notes.length > 64) this.notes = this.notes.filter((v) => v.end() > now - 0.5);
+  }
+
+  private sound(n: PendingNote) {
+    const t = this.session.tracks.find((x) => x.id === n.track);
+    const s = this.strips.get(n.track);
+    if (!t || !s) return;
+    this.notes.push(playNote(this.ctx, t.instrument ?? defaultInstrument(), n.pitch, n.velocity, n.at, n.length, s.input));
+  }
+
+  /** Starts a live note (MIDI keyboard or the piano roll) on a MIDI track. */
+  liveNote(trackId: string, pitch: number, velocity: number): Voice | null {
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const s = this.strips.get(trackId);
+    if (!t || !s || t.kind !== "midi") return null;
+    const v = startVoice(this.ctx, t.instrument ?? defaultInstrument(), pitch, velocity, this.ctx.currentTime + 0.005, s.input);
+    this.notes.push(v);
+    return v;
   }
 
   private voice(c: Clip, buffer: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
@@ -372,6 +433,9 @@ export class MixGraph {
   }
 
   stopSources() {
+    this.pending = [];
+    for (const v of this.notes) v.dispose();
+    this.notes = [];
     for (const v of [...this.voices, ...this.extra]) {
       try {
         v.stop();
@@ -506,6 +570,7 @@ export class Transport {
    */
   tick(): boolean {
     if (!this.playing) return false;
+    this.graph?.pumpNotes(this.context.currentTime + NOTE_LOOKAHEAD);
     const s = this.session;
     const last = this.segments[this.segments.length - 1];
     const now = this.context.currentTime;
@@ -575,6 +640,12 @@ export class Transport {
     }
   }
 
+  /** Plays a note on a MIDI track now (for a keyboard or auditioning). */
+  liveNote(session: Session, trackId: string, pitch: number, velocity: number) {
+    if (!this.playing) this.session = session;
+    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity);
+  }
+
   /** Holds a parameter at its control value during a live automation pass. */
   touch(stripId: string, param: string, on: boolean) {
     const k = touchKey(stripId, param);
@@ -607,6 +678,11 @@ export class Transport {
 
 /* ---------------- Offline bounce ---------------- */
 
+/** Extra seconds a bounce needs so MIDI notes can finish their release. */
+export function releaseTail(session: Session) {
+  return Math.max(0, ...session.tracks.filter((t) => t.kind === "midi" && t.instrument).map((t) => releaseTime(t.instrument!)));
+}
+
 export type RenderOptions = {
   from?: number;
   to?: number;
@@ -624,7 +700,7 @@ export async function renderSession(session: Session, bank: AudioBank, o: Render
   const frames = Math.ceil((to - from) * rate);
   if (frames <= 0) throw new Error("Add a clip before exporting.");
   for (const t of session.tracks)
-    for (const c of t.clips) if (!bank.has(c.sourceId)) throw new Error("Missing audio for " + c.name);
+    for (const c of t.clips) if (!isMidi(c) && t.kind === "audio" && !bank.has(c.sourceId)) throw new Error("Missing audio for " + c.name);
   const ctx = new OfflineAudioContext(2, frames, rate);
   // A conventional stereo render that does not wait for a browser HRTF database.
   const graph = new MixGraph(ctx, session, bank, {

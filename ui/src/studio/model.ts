@@ -13,6 +13,8 @@ import type { Point, Project as LegacyProject, Voice } from "./session";
 import { COLORS, DEMO_DURATION, clamp } from "./session";
 import { defaultEffect } from "./effects";
 import type { Effect } from "./effects";
+import { defaultInstrument } from "./instrument";
+import type { Instrument } from "./instrument";
 
 export type { Point, Voice };
 export { clamp };
@@ -25,8 +27,18 @@ export const FADE_SHAPES: { id: FadeShape; label: string }[] = [
   { id: "sCurve", label: "S-curve" },
 ];
 
+/** A MIDI note. Times are seconds from the clip's content origin, like audio offsets. */
+export type Note = {
+  pitch: number;
+  /** 0..1 */
+  velocity: number;
+  time: number;
+  length: number;
+};
+
 export type Clip = {
   id: string;
+  /** Audio source id; empty for MIDI clips. */
   sourceId: string;
   name: string;
   /** Timeline position of the clip's first sample, in seconds. */
@@ -41,13 +53,30 @@ export type Clip = {
   fadeInShape: FadeShape;
   fadeOutShape: FadeShape;
   mute?: boolean;
+  /** Present on MIDI clips: the notes the clip window shows. */
+  notes?: Note[];
 };
+
+export const isMidi = (c: Clip) => Array.isArray(c.notes);
 
 export type Source = {
   id: string;
   name: string;
   duration: number;
   voice?: Voice;
+  /** "video" for an imported film; audio otherwise. */
+  kind?: "video";
+  /** A time-stretched or pitch-shifted render of another source. */
+  origin?: { from: string; speed: number; semitones: number };
+};
+
+/** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
+export type Take = { id: string; name: string; clips: Clip[] };
+
+export type VideoTrack = {
+  sourceId: string;
+  /** Timeline position of the first frame, in seconds. */
+  start: number;
 };
 
 export type Send = {
@@ -76,7 +105,7 @@ export const AUTOMATION_MODES: AutomationMode[] = [
   "write",
 ];
 
-export type TrackKind = "audio" | "bus";
+export type TrackKind = "audio" | "midi" | "bus";
 export type PanMode = "stereo" | "3d";
 export const MASTER = "master";
 
@@ -102,7 +131,15 @@ export type Track = {
   sends: Send[];
   automation: AutomationLane[];
   automationMode: AutomationMode;
+  /** MIDI tracks: the built-in instrument that plays the notes. */
+  instrument?: Instrument;
+  /** Recorded passes for comping (audio tracks). */
+  takes?: Take[];
+  showTakes?: boolean;
 };
+
+/** Tracks that hold clips (audio or MIDI). */
+export const holdsClips = (t: Pick<Track, "kind">) => t.kind !== "bus";
 
 export type MasterStrip = {
   volume: number;
@@ -124,6 +161,7 @@ export type Session = {
   master: MasterStrip;
   markers: Marker[];
   loop: LoopRange;
+  video?: VideoTrack;
 };
 
 export const MIN_CLIP = 0.01;
@@ -176,7 +214,7 @@ export function newTrack(
   index: number,
   kind: TrackKind = "audio",
 ): Track {
-  return {
+  const t: Track = {
     id,
     kind,
     name,
@@ -196,6 +234,8 @@ export function newTrack(
     automation: [],
     automationMode: "read",
   };
+  if (kind === "midi") t.instrument = defaultInstrument();
+  return t;
 }
 
 export function emptySession(): Session {
@@ -285,6 +325,18 @@ export function sessionLength(s: Session) {
   return end;
 }
 
+/** Every source the session still needs: clips, takes, the video, and the originals of stretched audio. */
+export function usedSources(s: Session): Set<string> {
+  const used = new Set<string>();
+  for (const t of s.tracks) {
+    for (const c of t.clips) if (!isMidi(c)) used.add(c.sourceId);
+    for (const k of t.takes ?? []) for (const c of k.clips) used.add(c.sourceId);
+  }
+  if (s.video) used.add(s.video.sourceId);
+  for (const x of s.sources) if (used.has(x.id) && x.origin) used.add(x.origin.from);
+  return used;
+}
+
 export function findClip(s: Session, clipId: string) {
   for (const track of s.tracks) {
     const clip = track.clips.find((c) => c.id === clipId);
@@ -298,7 +350,7 @@ export const sourceOf = (s: Session, id: string) =>
 
 /** Clamps a clip so it stays inside its source and its fades fit. */
 export function normalizeClip(clip: Clip, source?: Source): Clip {
-  const duration = source?.duration ?? clip.offset + clip.length;
+  const duration = isMidi(clip) ? MAX_TIME : (source?.duration ?? clip.offset + clip.length);
   const c = { ...clip };
   c.offset = clamp(c.offset, 0, Math.max(0, duration - MIN_CLIP));
   c.length = clamp(c.length, Math.min(MIN_CLIP, duration), duration - c.offset);
@@ -435,3 +487,32 @@ export function formatClock(time: number) {
   return `${m}:${sec.toFixed(3).padStart(6, "0")}`;
 }
 export const seconds = (n: number) => n.toFixed(2) + " s";
+
+/* ---- Mixer strips (tracks and the master) ---- */
+
+export type StripView = Pick<Track, "id" | "name" | "volume" | "pan" | "mute" | "sends" | "inserts" | "automation" | "automationMode"> & {
+  master: boolean;
+};
+
+export function stripOf(s: Session, id: string): StripView | undefined {
+  if (id === MASTER)
+    return { ...s.master, id: MASTER, name: "Master", pan: 0, mute: false, sends: [], master: true };
+  const t = s.tracks.find((x) => x.id === id);
+  return t && { ...t, master: false };
+}
+
+/** Changes a strip's automation lanes or mode, on a track or the master. */
+export function mapStripAutomation(
+  s: Session,
+  id: string,
+  fn: (strip: { automation: AutomationLane[]; automationMode: AutomationMode }) => {
+    automation: AutomationLane[];
+    automationMode: AutomationMode;
+  },
+): Session {
+  if (id === MASTER) {
+    const r = fn(s.master);
+    return { ...s, master: { ...s.master, automation: r.automation, automationMode: r.automationMode } };
+  }
+  return mapTrack(s, id, (t) => ({ ...t, ...fn(t) }));
+}

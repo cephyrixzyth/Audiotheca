@@ -379,7 +379,7 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
     >
       <header>
         <b title={strip.name}>{strip.name}</b>
-        <small>{strip.master ? "Master" : t?.kind === "bus" ? "Bus" : "Audio"}</small>
+        <small>{strip.master ? "Master" : t?.kind === "bus" ? "Bus" : t?.kind === "midi" ? "MIDI" : "Audio"}</small>
       </header>
       <Inserts api={api} strip={strip} open={open} setOpen={setOpen} />
       {t && <Sends api={api} track={t} />}

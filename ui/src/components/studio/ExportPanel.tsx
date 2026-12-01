@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { encodeFlac, encodeWav, zipFiles } from "../../studio/encode";
 import type { BitDepth } from "../../studio/encode";
-import { renderSession } from "../../studio/engine";
+import { releaseTail, renderSession } from "../../studio/engine";
 import type { AudioBank } from "../../studio/engine";
 import { analyse, applyGain, dbfs, normalizeGain } from "../../studio/loudness";
 import type { LoudnessReport, Normalize } from "../../studio/loudness";
@@ -53,7 +53,7 @@ export async function bounce(session: Session, bank: AudioBank, o: BounceSetting
     from: loop ? session.loop.start : 0,
     to: loop ? session.loop.end : sessionLength(session),
     sampleRate: o.rate,
-    tail: loop ? 0 : o.tail,
+    tail: loop ? 0 : Math.max(o.tail, releaseTail(session)),
     only,
   });
   const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
@@ -67,11 +67,11 @@ export async function bounce(session: Session, bank: AudioBank, o: BounceSetting
 
 export async function bounceStems(session: Session, bank: AudioBank, o: BounceSettings) {
   const results: BounceResult[] = [];
-  for (const t of session.tracks.filter((x) => x.kind === "audio" && x.clips.length)) {
+  for (const t of session.tracks.filter((x) => x.kind !== "bus" && x.clips.length)) {
     const r = await bounce(session, bank, { ...o, normalize: "off" }, new Set([t.id]), " - " + t.name.replace(/[^\p{L}\p{N} ._-]/gu, "_"));
     results.push(r);
   }
-  if (!results.length) throw new Error("No audio tracks with clips to bounce.");
+  if (!results.length) throw new Error("No tracks with clips to bounce.");
   return results;
 }
 
@@ -93,6 +93,8 @@ export function ExportPanel({
   busy,
   last,
   hasLoop,
+  save,
+  saved,
 }: {
   settings: BounceSettings;
   set: (s: BounceSettings) => void;
@@ -100,8 +102,12 @@ export function ExportPanel({
   busy: boolean;
   last: { results: BounceResult[]; url: string; name: string } | null;
   hasLoop: boolean;
+  /** Saves the last bounce into the library; folder is a library path or empty for the default. */
+  save?: (folder: string) => void;
+  saved?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [folder, setFolder] = useState("");
   const o = settings;
   const field = <K extends keyof BounceSettings>(key: K, value: BounceSettings[K]) => set({ ...o, [key]: value });
   return (
@@ -176,6 +182,27 @@ export function ExportPanel({
           </a>
         )}
       </div>
+      {last && save && (
+        <div className="daw-export-library">
+          <label className="daw-field">
+            <span>Library folder</span>
+            <input
+              aria-label="Library folder for bounces"
+              placeholder="Studio Bounces in your first library root"
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+            />
+          </label>
+          <Button disabled={busy} onClick={() => save(folder)}>
+            Save to library
+          </Button>
+          {saved && (
+            <small role="status" className="daw-hint">
+              {saved}
+            </small>
+          )}
+        </div>
+      )}
       {last && (
         <ul className="daw-report-list">
           {last.results.map((r) => (

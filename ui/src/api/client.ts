@@ -1881,3 +1881,29 @@ export function fetchSignalCapture(): Promise<Record<string, unknown>> {
 export function fetchDriveCooldown(): Promise<Record<string, unknown>> {
   return getJson("/system/drive-cooldown");
 }
+
+/** Saves a Studio bounce as a new file in the library (default folder: "Studio Bounces" in the first root). */
+export async function saveStudioBounce(
+  blob: Blob,
+  name: string,
+  folder = "",
+): Promise<{ ok: boolean; path: string; name: string; bytes: number }> {
+  const qs = new URLSearchParams({ name });
+  if (folder.trim()) qs.set("folder", folder.trim());
+  const res = await fetchWithAuth(`/studio/bounces?${qs}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: blob,
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    let message = detail;
+    try {
+      message = (JSON.parse(detail) as { detail?: string }).detail || detail;
+    } catch {
+      /* plain text */
+    }
+    throw new Error(message || res.statusText);
+  }
+  return res.json();
+}
