@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { STUDIO_COMMAND_EVENT } from "../studio/events";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchSpecCatalog } from "../api/client";
@@ -149,6 +150,34 @@ export function CommandPalette() {
       keywords: "kvr vi-control research harvest searx vendor",
       run: () => goTab("vendors"),
     });
+    const studio: [string, string, string][] = [
+      ["split", "Split clips at the playhead", "cut razor separate"],
+      ["duplicate", "Duplicate clips", "copy repeat"],
+      ["crossfade", "Crossfade touching clips", "fade join"],
+      ["marker", "Add marker at the playhead", "locator memory location"],
+      ["loop", "Toggle loop playback", "cycle repeat"],
+      ["record", "Record onto the armed track", "microphone take input"],
+      ["addTrack", "Add audio track", "new track"],
+      ["addBus", "Add bus", "aux return group"],
+      ["view:arrange", "Show the arrangement", "timeline edit window"],
+      ["view:mix", "Show the mixer", "mix window faders inserts sends effects"],
+      ["view:room", "Show the 3D listening room", "spatial vr webxr speakers"],
+      ["bounce", "Bounce mix or stems", "export render wav flac stems lufs"],
+      ["undo", "Undo the last studio edit", "history"],
+      ["redo", "Redo the studio edit", "history"],
+    ];
+    for (const [action, label, keywords] of studio)
+      list.push({
+        id: "studio-" + action,
+        label,
+        hint: "Studio",
+        keywords: "studio daw " + keywords,
+        run: () => {
+          goTab("studio");
+          // Let the studio mount before it receives the command.
+          setTimeout(() => window.dispatchEvent(new CustomEvent(STUDIO_COMMAND_EVENT, { detail: action })), 50);
+        },
+      });
     list.push({
       id: "act-uikit",
       label: "UI kit gallery",

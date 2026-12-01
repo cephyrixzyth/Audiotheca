@@ -4,6 +4,19 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
+## Unreleased
+
+### Studio becomes a DAW
+
+- **Timeline** — tracks hold any number of clips on a Bars|Beats or Min:Sec ruler with tempo, time signature, markers, zoom, snap to grid and a loop range.
+- **Editing** — move clips (also between tracks), trim, split at the playhead, cut, copy, paste, duplicate, nudge, fades in four shapes, crossfades and clip gain, in Grid, Slip or Shuffle mode. Every edit can be undone (200 steps; a drag is one step).
+- **Mixer** — channel strips with fader, pan, mute, solo, phase invert and peak meters; busses, pre/post-fader sends and output routing; a master strip.
+- **Effects** — EQ, compressor, gate, limiter, reverb, delay (with tempo sync), chorus, saturation and gain, with presets and saved user presets.
+- **Automation** — lanes for volume, pan, mute, sends and effect parameters; draw points, or record them in Touch, Latch or Write mode from the faders.
+- **Recording** — record from a microphone or interface onto an armed track, with count-in, metronome and input monitoring (HTTPS or localhost).
+- **Bounce** — mix or per-track stems (zipped) as WAV 16/24-bit or 32-bit float or FLAC, at 44.1, 48 or 96 kHz, with dither, peak or LUFS normalisation and a loudness and true-peak report.
+- **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
+
 ## v1.1.1 (2026-12-01)
 
 ### File safety
