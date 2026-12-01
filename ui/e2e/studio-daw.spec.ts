@@ -62,6 +62,8 @@ test("routes effects and automation into the bounce, with stems and FLAC", async
   await page.getByRole("tab", { name: "Arrange" }).click();
   await page.getByRole("button", { name: "Show automation for Low tide" }).click();
   const lane = page.getByRole("img", { name: /Volume automation for Low tide/ });
+  await lane.scrollIntoViewIfNeeded();
+  await page.locator(".daw-timeline").evaluate((el) => (el.scrollLeft = 0));
   await expect(lane).toHaveAttribute("aria-label", /0 points/);
   const box = (await lane.boundingBox())!;
   await page.mouse.click(box.x + 40, box.y + box.height * 0.8);
