@@ -184,7 +184,7 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 | **Dashboard** | Open the library or studio, revisit scans and review queues, or choose Run analysis for gauges, comparison and configurable panels |
 | **Scan** | Start jobs, processing flow editor, skippable phases, live WebSocket log, **AI lookup** analyzer |
 | **Library** | Browse or compare folders, search across pages, audition an asset and carry its selected source range into a mix |
-| **Studio** | A multitrack DAW: record and arrange clips on a bar/beat timeline, edit with split, fades and crossfades, mix with busses, sends and nine built-in effects, draw or record automation, place sources in a 3D room (desktop or WebXR), and bounce the mix or stems to WAV or FLAC with a loudness report. See [Studio](docs/STUDIO.md) |
+| **Studio** | A multitrack DAW: record and arrange audio and MIDI clips on a bar/beat timeline, write notes in a piano roll for the built-in synth and drum kit, comp takes, time-stretch clips, score to video, edit with split, fades and crossfades, mix with busses, sends and nine built-in effects, draw or record automation, place sources in a 3D room (desktop or WebXR), and bounce the mix or stems to WAV or FLAC with a loudness report. See [Studio](docs/STUDIO.md) |
 | **Help** | Searchable offline task guides with screenshots and seekable walkthroughs |
 
 ### Review (sub-tabs)
@@ -464,7 +464,7 @@ For an offline, read-only project landing page with roadmap, quality, and docs s
 | **[Main README](README.md)** | Overview, quick start, UI tour (this file) |
 | **[Testing](docs/TESTING.md)** | External testers — setup, checklist, smoke tests |
 | **[User guide](docs/USER_GUIDE.md)** | Daily workflow, tabs, staged rollout |
-| **[Studio](docs/STUDIO.md)** | The built-in DAW: timeline, editing, mixer, effects, automation, recording, bounce |
+| **[Studio](docs/STUDIO.md)** | The built-in DAW: timeline, MIDI and piano roll, editing, comping, time and pitch, mixer, effects, automation, recording, video, bounce |
 | **[Install](docs/INSTALL.md)** | Requirements, 7-Zip, performance tuning |
 | **[Configuration](docs/CONFIGURATION.md)** | Environment variables, paths, scan options |
 | **[Feature guide](docs/FEATURE_GUIDE.md)** | Phases, archive peek, reports, API |
