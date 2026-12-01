@@ -122,6 +122,132 @@ def test_reflink_apply_refuses_changed_files_and_hardlinks(tmp_path, monkeypatch
         reflink.apply(keeper, linked, digest)
 
 
+def _reflink_pair(folder: Path, payload: bytes = b"same-bytes" * 100) -> tuple[Path, Path, str]:
+    folder.mkdir(parents=True, exist_ok=True)
+    keeper, dup = folder / "keep.wav", folder / "dup.wav"
+    keeper.write_bytes(payload)
+    dup.write_bytes(payload)
+    return keeper, dup, hashlib.sha256(payload).hexdigest()
+
+
+def _reflink_renames(monkeypatch, before=None, after=None):
+    """Wrap reflink's exclusive renames. Call 1 claims the duplicate, call 2 publishes the clone."""
+    real = reflink._rename_exclusive
+    calls = {"n": 0}
+
+    def rename(src, dst):
+        calls["n"] += 1
+        if before:
+            before(calls["n"], src, dst)
+        real(src, dst)
+        if after:
+            after(calls["n"], src, dst)
+
+    monkeypatch.setattr(reflink, "_rename_exclusive", rename)
+
+
+def test_reflink_preserves_edit_during_clone(stores, tmp_path, monkeypatch):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: True)
+
+    # Unchanged pair: cloned, no private files left, ledger closed.
+    keeper, dup, digest = _reflink_pair(tmp_path / "ok")
+    reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == keeper.read_bytes() and not os.path.samefile(keeper, dup)
+    assert not list((tmp_path / "ok").glob(".*"))
+    assert ledger_recovery.scan()["count"] == 0
+
+    # A save after the clone was verified, in place or by atomic replace, survives.
+    for mode in ("in-place", "replace"):
+        keeper, dup, digest = _reflink_pair(tmp_path / mode)
+
+        def late_save(n, _src, _dst, dup=dup, mode=mode):
+            if n == 1:
+                if mode == "in-place":
+                    with dup.open("r+b") as handle:
+                        handle.write(b"EDITED")
+                else:
+                    fresh = dup.with_name("saved.tmp")
+                    fresh.write_bytes(b"EDITED" + b"same-bytes" * 99)
+                    os.replace(fresh, dup)
+
+        with monkeypatch.context() as m:
+            _reflink_renames(m, before=late_save)
+            with pytest.raises(ValueError, match="changed"):
+                reflink.apply(keeper, dup, digest)
+        assert dup.read_bytes().startswith(b"EDITED")
+        assert not list((tmp_path / mode).glob(".*"))
+        assert ledger_recovery.scan()["count"] == 0
+
+    # Something saved at the duplicate's path while it was claimed: keep both versions.
+    keeper, dup, digest = _reflink_pair(tmp_path / "collision")
+
+    def collide(n, _src, _dst, dup=dup):
+        if n == 1:
+            dup.write_bytes(b"new file saved here")
+
+    with monkeypatch.context() as m:
+        _reflink_renames(m, after=collide)
+        with pytest.raises(OSError):
+            reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == b"new file saved here"
+    held = [p for p in (tmp_path / "collision").glob(".dup.wav.reflink-original-*")]
+    assert [p.read_bytes() for p in held] == [b"same-bytes" * 100]
+    item = ledger_recovery.scan()["items"][0]
+    assert item["state"] == "held_conflict"
+    dup.rename(tmp_path / "collision" / "new.wav")
+    assert ledger_recovery.resolve(item["id"], "restore")["ok"]
+    assert dup.read_bytes() == b"same-bytes" * 100 and ledger_recovery.scan()["count"] == 0
+
+    # Publication fails: the original goes back.
+    keeper, dup, digest = _reflink_pair(tmp_path / "publish-fails")
+
+    def fail_publish(n, _src, _dst):
+        if n == 2:
+            raise OSError("publish failed")
+
+    with monkeypatch.context() as m:
+        _reflink_renames(m, before=fail_publish)
+        with pytest.raises(OSError, match="publish failed"):
+            reflink.apply(keeper, dup, digest)
+    assert dup.read_bytes() == b"same-bytes" * 100
+    assert not list((tmp_path / "publish-fails").glob(".*"))
+    assert ledger_recovery.scan()["count"] == 0
+
+
+def test_reflink_interruptions_remain_recoverable(stores, tmp_path, monkeypatch):
+    monkeypatch.setattr(reflink, "clone_file", _fake_clone)
+    monkeypatch.setattr(reflink, "_can_retire", lambda _path: True)
+
+    class Crash(BaseException):
+        pass
+
+    for point in (1, 2):  # after claiming the original, after publishing the clone
+        folder = tmp_path / f"crash-{point}"
+        keeper, dup, digest = _reflink_pair(folder)
+
+        def crash(n, _src, _dst, point=point):
+            if n == point:
+                raise Crash()
+
+        with monkeypatch.context() as m:
+            _reflink_renames(m, after=crash)
+            m.setattr(reflink, "_discard", lambda _path: None)  # a crash cleans nothing up
+            with pytest.raises(Crash):
+                reflink.apply(keeper, dup, digest)
+        item = ledger_recovery.scan()["items"][0]
+        if point == 1:
+            assert not dup.exists()
+            assert item["state"] == "held_original" and "restore" in item["actions"]
+            assert ledger_recovery.resolve(item["id"], "restore")["ok"]
+        else:
+            assert item["state"] == "clone_published" and "finish" in item["actions"]
+            assert ledger_recovery.resolve(item["id"], "finish")["ok"]
+        assert dup.read_bytes() == b"same-bytes" * 100
+        assert ledger_recovery.scan()["count"] == 0
+        assert not list(folder.glob(".dup.wav.reflink-original-*"))
+
+
 def test_reflink_probe_reports_unsupported_filesystem(tmp_path, monkeypatch):
     def unsupported(_src, _dst):
         raise reflink.ReflinkUnsupported(95, "Operation not supported")

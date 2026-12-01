@@ -40,7 +40,11 @@ def classify(row: dict[str, Any]) -> dict[str, Any]:
     identity = row.get("identity")
     state, detail, actions = "manual", "", ["resolved"]
     try:
-        if row.get("status") == "reversing":
+        if row.get("op") == "reflink_replace":
+            from audiotheca import reflink
+
+            state, detail, actions = reflink.interrupted_state(row)
+        elif row.get("status") == "reversing":
             state = "undo_interrupted"
             detail = "An undo stopped part way. Resume it to finish putting the item back."
             actions = ["resume", "resolved"]
@@ -113,6 +117,16 @@ def resolve(entry_id: str, action: str) -> dict[str, Any]:
         raise ValueError(f"'{action}' is not available for this item ({item['state']})")
     batch_id = row["batch_id"]
     lock = ledger.LEDGER_PATH.with_suffix(".lock")
+
+    if row.get("op") == "reflink_replace" and action != "resolved":
+        from audiotheca import reflink
+
+        with locked(lock):
+            current = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
+            if current is None:
+                raise KeyError(entry_id)
+            reflink.resolve_interrupted(current, action)
+        return {"ok": True, "id": entry_id, "action": action}
 
     if action in {"dismiss", "resolved"}:
         with locked(lock):
