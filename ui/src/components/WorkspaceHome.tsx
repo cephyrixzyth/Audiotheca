@@ -13,7 +13,7 @@ interface Props {
 const stations: Array<{ route: TabId; icon: WorkspaceIconName; title: string; action: string; photo: string }> = [
   { route: "library", icon: "library", title: "Sound library", action: "Browse and audition", photo: "library" },
   { route: "investigation", icon: "review", title: "Review desk", action: "Resolve scan findings", photo: "review" },
-  { route: "studio", icon: "studio", title: "Spatial studio", action: "Arrange and mix", photo: "studio" },
+  { route: "studio", icon: "studio", title: "Studio", action: "Record, arrange and mix", photo: "studio" },
 ];
 
 export function WorkspaceHome({ summary, summaryLoading, runs, stamp, selectRun, onNavigate }: Props) {
