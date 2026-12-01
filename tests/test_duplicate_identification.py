@@ -197,6 +197,45 @@ class TestContentTwins:
         assert groups[0]["confidence"] == "MEDIUM"
         assert groups[0]["content_check"] == "SAMPLED_MATCH"
 
+    def test_content_twins_keep_verified_pair_with_edited_third_pack(self, engine, tmp_path, monkeypatch):
+        section = tmp_path / "lib" / "s"
+        first = _pack(section / "Pack A", 8, 7)
+        twin = _pack(section / "Pack A copy", 8, 7)
+        edited_pack = _pack(section / "Pack B", 8, 7)
+        edited = edited_pack / "hit_00.wav"  # smallest file: outside the three-file sample
+        payload = edited.read_bytes()
+        edited.write_bytes(bytes([payload[0] ^ 1]) + payload[1:])
+        items = _scan(engine, [first, twin, edited_pack])
+
+        for order in (items, list(reversed(items)), [items[2], items[0], items[1]]):
+            groups = engine.find_content_twin_groups(order)
+            verified = [g for g in groups if g["group_kind"] == "IDENTICAL_CONTENT"]
+            assert len(verified) == 1
+            pair = verified[0]
+            assert {str(i["path"]) for i in pair["items"]} == {str(first), str(twin)}
+            assert pair["confidence"] == "HIGH" and pair["content_check"] == "MATCH"
+            assert "Pack B" in pair["evidence"]  # the near-miss stays visible for review
+            assert all(str(edited_pack) not in {str(i["path"]) for i in g["items"]}
+                       for g in groups if g["content_check"] == "MATCH")
+            # Consolidation keeps the exact pair as its own unambiguous group.
+            kept = engine.consolidate_groups(groups)
+            assert any({str(i["path"]) for i in g["items"]} == {str(first), str(twin)}
+                       and g["content_check"] == "MATCH" for g in kept)
+
+        # An unreadable member is never verified into a group.
+        from audiotheca import dedupe as dedupe_mod
+
+        real = dedupe_mod.content_identity
+
+        def unreadable(path):
+            if Path(path) == twin:
+                raise OSError("permission denied")
+            return real(path)
+
+        monkeypatch.setattr(dedupe_mod, "content_identity", unreadable)
+        groups = engine.find_content_twin_groups(items)
+        assert not [g for g in groups if g["content_check"] == "MATCH"]
+
     def test_wrapper_layout_difference_still_matches(self, engine, tmp_path):
         section = tmp_path / "lib" / "s"
         a = _pack(section / "Pack A", 6, 4)
