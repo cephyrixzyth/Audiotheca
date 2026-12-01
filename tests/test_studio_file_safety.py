@@ -304,6 +304,66 @@ def test_cross_volume_copy_flushes_nested_windows_files(tmp_path, monkeypatch):
         os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
 
 
+def _unstable_file_ids(monkeypatch):
+    """Emulate a pooled volume (StableBit DrivePool) whose file IDs change on every rename."""
+    import os
+    import zlib
+
+    from audiotheca import cross_volume, transaction_ledger
+
+    def object_id(path):
+        info = Path(path).lstat()
+        return [info.st_dev, info.st_ino ^ zlib.crc32(os.fspath(path).encode())]
+
+    cross_volume._STABLE_IDS.clear()
+    monkeypatch.setattr(cross_volume, "object_id", object_id)
+    monkeypatch.setattr(transaction_ledger, "_object_id", object_id)
+
+
+def test_moves_and_undo_work_where_renames_change_file_ids(tmp_path, monkeypatch):
+    import errno
+
+    from audiotheca import cross_volume, transaction_ledger as ledger
+
+    monkeypatch.setattr(ledger, "LEDGER_PATH", tmp_path / "ledger.jsonl")
+    _unstable_file_ids(monkeypatch)
+    lib = tmp_path / "lib"
+    (lib / "dest").mkdir(parents=True)
+    pack = lib / "pack"
+    (pack / "Samples").mkdir(parents=True)
+    (pack / "Samples" / "kick.wav").write_bytes(b"kick")
+    take = lib / "take.wav"
+    take.write_bytes(b"take")
+
+    # Same-volume moves and their undo.
+    assert ledger.guarded_move(take, lib / "dest" / "take.wav", batch_id="same") == (True, None)
+    result = ledger.rollback_batch("same")
+    assert result["ok"], result
+    assert take.read_bytes() == b"take"
+
+    # Cross-volume moves (copy, publish, retire) and their undo.
+    real = ledger._rename_exclusive
+
+    def cross_device(src, dst):
+        if Path(dst).parent.name in {"dest"} or Path(src).parent.name in {"dest"}:
+            raise OSError(errno.EXDEV, "cross-device")
+        real(src, dst)
+
+    monkeypatch.setattr(ledger, "_rename_exclusive", cross_device)
+    assert ledger.guarded_move(pack, lib / "dest" / "pack", batch_id="cross") == (True, None)
+    assert (lib / "dest" / "pack" / "Samples" / "kick.wav").read_bytes() == b"kick" and not pack.exists()
+    result = ledger.rollback_batch("cross")
+    assert result["ok"], result
+    assert (pack / "Samples" / "kick.wav").read_bytes() == b"kick"
+
+    # Content is still checked: an edited staged file is not moved back.
+    assert ledger.guarded_move(take, lib / "dest" / "take.wav", batch_id="edit") == (True, None)
+    (lib / "dest" / "take.wav").write_bytes(b"edited after staging")
+    result = ledger.rollback_batch("edit")
+    assert not result["ok"] and (lib / "dest" / "take.wav").read_bytes() == b"edited after staging"
+    assert cross_volume.ids_stable(lib) is False
+
+
 def test_legacy_archive_confirmation_and_wrong_case_cannot_stage(tmp_path, monkeypatch):
     import json
     from archive_feedback import confirmed_paths_for_stamp

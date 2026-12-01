@@ -36,9 +36,59 @@ def rename_exclusive(src: Path, dst: Path) -> None:
         raise OSError(error, os.strerror(error), str(dst))
 
 
+_STABLE_IDS: dict[int, bool] = {}
+
+
+def ids_stable(path: Path) -> bool:
+    """Whether the filesystem holding ``path`` keeps a file's ID when it is renamed.
+
+    Most do. Pooled volumes such as StableBit DrivePool assign a new ID on rename, so an
+    ID recorded before a move cannot identify the file afterwards. Probed once per device
+    with a scratch file; assumed stable when the probe cannot run.
+    """
+    path = Path(path)
+    try:
+        device = path.lstat().st_dev
+    except OSError:
+        return True
+    if device in _STABLE_IDS:
+        return _STABLE_IDS[device]
+    folder = path if path.is_dir() and not path.is_symlink() else path.parent
+    stable = True
+    try:
+        fd, name = tempfile.mkstemp(prefix=".audiotheca-idprobe-", dir=folder)
+        os.close(fd)
+        probe = Path(name)
+        renamed = probe.with_name(probe.name + ".renamed")
+        try:
+            before = object_id(probe)
+            os.rename(probe, renamed)
+            stable = object_id(renamed) == before
+        finally:
+            probe.unlink(missing_ok=True)
+            renamed.unlink(missing_ok=True)
+    except OSError:
+        return True
+    _STABLE_IDS[device] = stable
+    return stable
+
+
+def same_object(path: Path, expected_id: list[int] | None) -> bool:
+    """``path`` is the recorded object: same ID, or same device where IDs do not survive renames.
+
+    Callers still compare content, so on such volumes an edited file is never taken for
+    the recorded one; only an identical replacement goes unnoticed.
+    """
+    if not expected_id or not os.path.lexists(path):
+        return False
+    current = object_id(path)
+    if current == list(expected_id):
+        return True
+    return current[0] == expected_id[0] and not ids_stable(path)
+
+
 def matches(path: Path, identity: str, expected_id: list[int] | None) -> bool:
-    return bool(expected_id and os.path.lexists(path) and object_id(path) == expected_id
-                and content_identity(path) == identity)
+    return bool(expected_id and same_object(path, expected_id) and content_identity(path) == identity)
 
 
 def _sync_directory(path: Path) -> None:
