@@ -7,6 +7,10 @@ describe("isUnderAnyRoot", () => {
     expect(isUnderAnyRoot("D:\\Audio\\Drums", ["D:\\Audio\\"])).toBe(true);
     expect(isUnderAnyRoot("/mnt/user/library/a", ["/mnt/user/library"])).toBe(true);
   });
+  it("keeps POSIX paths case-sensitive", () => {
+    expect(isUnderAnyRoot("/Music/Drums", ["/music"])).toBe(false);
+    expect(isUnderAnyRoot("/music/Drums", ["/music"])).toBe(true);
+  });
   it("rejects siblings that share a prefix and unrelated folders", () => {
     expect(isUnderAnyRoot("D:\\Audio2", ["D:\\Audio"])).toBe(false);
     expect(isUnderAnyRoot("E:\\Other", ["D:\\Audio"])).toBe(false);

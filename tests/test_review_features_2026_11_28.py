@@ -1155,3 +1155,39 @@ def test_can_retire_ignores_lsof_warnings(tmp_path, monkeypatch):
     monkeypatch.setattr(cross_volume.subprocess, "run", lambda *a, **k: sp.CompletedProcess(
         a, 1, stdout=b"", stderr=b"lsof: WARNING: can't stat() fuse.gvfsd-fuse file system /run/user/1000/gvfs\n"))
     assert cross_volume._can_retire(held) is True
+
+
+def test_ucs_undo_resumes_after_a_crash_mid_restore(stores, tmp_path, monkeypatch):
+    wav = tmp_path / "crash.wav"
+    make_wav(wav)
+    original = wav.read_bytes()
+    batch = ucs_writeback.apply_metadata([str(wav)], **_ixml_args())["batch"]
+
+    class Crash(BaseException):
+        pass
+
+    def crash_after_claim(*_args, **_kwargs):
+        raise Crash()
+
+    with monkeypatch.context() as m:
+        m.setattr(ucs_writeback.shutil, "copy2", crash_after_claim)
+        m.setattr(ucs_writeback, "_identity", ucs_writeback._identity)
+        from audiotheca import cross_volume
+
+        real = cross_volume.rename_exclusive
+        calls = {"n": 0}
+
+        def rename(src, dst):
+            calls["n"] += 1
+            real(src, dst)
+            if calls["n"] == 1:
+                raise Crash()  # power lost right after claiming the file
+
+        m.setattr(cross_volume, "rename_exclusive", rename)
+        with pytest.raises(Crash):
+            ucs_writeback.undo_metadata(batch)
+    assert not wav.exists()  # only the hidden claim remains
+    result = ucs_writeback.undo_metadata(batch)
+    assert result["restored"] == 1 and result["complete"], result
+    assert wav.read_bytes() == original
+    assert not list(tmp_path.glob(".crash.wav.*"))

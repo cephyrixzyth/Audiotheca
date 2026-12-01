@@ -16,7 +16,7 @@ GLUETUN_ENV_VARS = (
     "FIREWALL_OUTBOUND_SUBNETS",
 )
 
-COMPOSE_PROFILE = "vpn"
+COMPOSE_PROFILE = "vpn"  # kept for callers; VPN is now a mode (override file), not a profile
 # VPN mode is an override file layered on the direct stack (see deploy/unraid/README.md).
 _COMPOSE_REL = Path("deploy/unraid/docker-compose.vpn.yml")
 START_COMMAND = "docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d"
@@ -36,7 +36,8 @@ def gluetun_config() -> dict[str, Any]:
         enabled_in_compose = "gluetun:" in text
 
     return {
-        "profile": COMPOSE_PROFILE,
+        "mode": "vpn",
+        "compose_files": ["docker-compose.yml", "docker-compose.vpn.yml"],
         "service": "gluetun",
         "image": "qmcgaw/gluetun:latest",
         "env_vars": list(GLUETUN_ENV_VARS),

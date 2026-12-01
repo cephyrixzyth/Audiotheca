@@ -228,3 +228,33 @@ def test_failure_after_launch_stops_the_engine(harness, monkeypatch):
     with pytest.raises(PermissionError):
         asyncio.run(_start(job_runner.JobManager(), h))
     assert procs[0].terminated and engine_lock.read_lock() is None
+
+
+def test_booting_api_does_not_kill_an_engine_another_api_is_launching(harness, monkeypatch):
+    killed = []
+    monkeypatch.setattr(engine_lock, "find_orphan_engines", lambda: [{"pid": 70777, "cmdline": ["main.py"]}])
+    monkeypatch.setattr(engine_lock, "terminate_orphan_engines", lambda: killed.append(70777) or [70777])
+    assert engine_lock.reserve(job_id="launching")
+    engine_lock.startup_reconcile(kill_orphans=True)
+    assert killed == []
+    engine_lock.clear_lock(job_id="launching")
+    engine_lock.startup_reconcile(kill_orphans=True)
+    assert killed == [70777]
+
+
+def test_lock_changes_are_serialized_and_reentrant(harness):
+    import threading
+
+    results = []
+
+    def contend(n):
+        results.append(engine_lock.reserve(job_id=f"job{n}"))
+
+    threads = [threading.Thread(target=contend, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results.count(True) == 1
+    holder = engine_lock.read_lock()["job_id"]
+    assert engine_lock.clear_lock(job_id=holder)

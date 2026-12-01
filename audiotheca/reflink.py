@@ -275,14 +275,19 @@ def apply(keeper: Path, duplicate: Path, expected: str) -> dict[str, Any]:
             published = True
             if not _same(duplicate, clone_id, original_identity):
                 raise ValueError("Published clone changed during publication; the original was kept")
-            if _can_retire(claim) and _same(claim, original_id, original_identity):
+            ledger.commit_move(entry, batch_id=batch, object_id=clone_id)
+        # The clone is published and recorded. Checking for open handles (lsof can take
+        # seconds) happens outside the ledger lock so other moves are not held up.
+        try:
+            can_discard = _can_retire(claim) and _same(claim, original_id, original_identity)
+            if can_discard:
                 _discard(claim)
-                ledger.commit_move(entry, batch_id=batch, object_id=clone_id)
-            else:
-                ledger.commit_move(entry, batch_id=batch, object_id=clone_id)
-                ledger._append({"id": entry, "batch_id": batch, "status": "committed",
-                                "cleanup_error": f"Original retained for an open file: {claim}"})
-                retained = str(claim)
+        except OSError:
+            can_discard = False
+        if not can_discard:
+            ledger._append({"id": entry, "batch_id": batch, "status": "committed",
+                            "cleanup_error": f"Original retained for an open file: {claim}"})
+            retained = str(claim)
     except (OSError, ValueError) as exc:
         if claimed and not published and not os.path.lexists(duplicate):
             # Put the claimed object back, whatever it now holds.
