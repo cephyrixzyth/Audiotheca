@@ -14,6 +14,7 @@ const STATE_LABEL: Record<RecoveryItem["state"], string> = {
   not_moved: "Never moved",
   held_original: "Original set aside",
   held_conflict: "Original set aside · path occupied",
+  clone_published: "Clone in place, original set aside",
   moved: "Moved, not recorded",
   undo_interrupted: "Undo interrupted",
   manual: "Needs a look",

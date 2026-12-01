@@ -318,7 +318,7 @@ export interface RecoveryItem {
   dst: string;
   is_dir: boolean;
   ts: string;
-  state: "not_moved" | "held_original" | "held_conflict" | "moved" | "undo_interrupted" | "manual";
+  state: "not_moved" | "held_original" | "held_conflict" | "clone_published" | "moved" | "undo_interrupted" | "manual";
   detail: string;
   actions: Array<"finish" | "restore" | "dismiss" | "resume" | "resolved">;
 }
