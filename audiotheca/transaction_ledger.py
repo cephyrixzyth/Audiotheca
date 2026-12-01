@@ -72,6 +72,11 @@ def fail_move(entry_id: str, *, batch_id: str, error: str) -> None:
     _append({"id": entry_id, "batch_id": batch_id, "status": "failed", "error": error, "ts": _now_iso()})
 
 
+def mark_reversed(entry_id: str, *, batch_id: str, note: str = "") -> None:
+    _append({"id": entry_id, "batch_id": batch_id, "status": "reversed", "ts": _now_iso(),
+             **({"note": note} if note else {})})
+
+
 def _load_entries() -> list[dict[str, Any]]:
     if not LEDGER_PATH.is_file():
         return []
@@ -130,7 +135,8 @@ def _reverse_batch(batch_id: str, *, dry_run: bool, entry_ids: set[str] | None) 
                     raise ValueError("Incomplete move requires manual reconciliation.")
                 details = row["forward_transfer"]
                 outcome = interrupted_outcome(details, row["identity"], apply=not dry_run)
-                if outcome == "source":
+                # "held": a preview found the original at its holding path; applying restores it.
+                if outcome in {"source", "held", "restored"}:
                     if not dry_run:
                         _append({**status, "status": "reversed"})
                     results.append({**receipt, "ok": True, "reconciled": True})

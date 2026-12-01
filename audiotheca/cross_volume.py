@@ -173,8 +173,19 @@ def transfer(src: Path, dst: Path, identity: str, src_id: list[int], record) -> 
         _remove_empty(source_dir)
 
 
+class HeldOriginalConflict(ValueError):
+    """The original is safe at its holding path, but something new occupies the source path."""
+
+
 def interrupted_outcome(receipt: dict, identity: str, *, apply: bool) -> str:
-    """Reconcile a crash using recorded inode and content evidence. Return either endpoint's name."""
+    """Reconcile a crash using recorded inode and content evidence.
+
+    Returns ``"source"`` when the original never left its path, ``"destination"`` when the
+    verified copy was published, and ``"held"`` when inspection (``apply=False``) finds the
+    original only at its private holding path. With ``apply=True`` a held original is put
+    back with an exclusive rename and verified, and ``"restored"`` is returned. A source path
+    that something else now occupies raises :class:`HeldOriginalConflict`; both versions stay.
+    """
     src, dst = Path(receipt["source"]), Path(receipt["destination"])
     held = Path(receipt["held"])
     temp = Path(receipt["temp"])
@@ -183,22 +194,34 @@ def interrupted_outcome(receipt: dict, identity: str, *, apply: bool) -> str:
             if os.path.lexists(temp):
                 _remove_copy(temp)
             _remove_empty(temp.parent)
+    held_original = matches(held, identity, receipt["source_id"])
     if os.path.lexists(src):
         if matches(src, identity, receipt["source_id"]) and not os.path.lexists(dst) and not os.path.lexists(held):
             clean_private_temp()
             return "source"
+        if held_original and not os.path.lexists(dst):
+            raise HeldOriginalConflict(
+                f"The original is preserved at {held}, but {src} is occupied by another item. "
+                "Move that item aside, then restore.")
         raise ValueError(f"Transfer has conflicting endpoints. Inspect {src}, {dst} and {held}")
     if matches(dst, identity, receipt.get("copy_id")):
-        if os.path.lexists(held) and not matches(held, identity, receipt["source_id"]):
+        if os.path.lexists(held) and not held_original:
             raise ValueError(f"Staged bytes survived; a second version remains at {held}")
         # Retain a surviving held copy from an interrupted cleanup. It can contain files
         # still open by another application and is documented in the ledger.
         return "destination"
-    if not os.path.lexists(dst) and matches(held, identity, receipt["source_id"]):
-        if apply:
+    if not os.path.lexists(dst) and held_original:
+        if not apply:
+            return "held"
+        try:
             rename_exclusive(held, src)
-            _sync_directory(src.parent)
-            _remove_empty(held.parent)
-            clean_private_temp()
-        return "source"
+        except FileExistsError as exc:
+            raise HeldOriginalConflict(
+                f"The original is preserved at {held}, but {src} is occupied by another item.") from exc
+        _sync_directory(src.parent)
+        if not matches(src, identity, receipt["source_id"]):
+            raise ValueError(f"Restored original at {src} does not match the recorded file. Inspect it.")
+        _remove_empty(held.parent)
+        clean_private_temp()
+        return "restored"
     raise ValueError(f"Transfer needs manual reconciliation: {src}, {dst}, {held}")
