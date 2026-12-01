@@ -69,7 +69,7 @@ if ($libraryFromEnv) {
     $env:LIBRARY_HOST_PATH = $resolvedLibrary
 }
 
-# Do not inherit host COMPOSE_PROFILES (vpn / space-recovery / single).
+# Do not inherit host COMPOSE_PROFILES (clamav / space-recovery). This script runs direct mode.
 Remove-Item Env:COMPOSE_PROFILES -ErrorAction SilentlyContinue
 
 New-Item -ItemType Directory -Force -Path "./appdata" | Out-Null

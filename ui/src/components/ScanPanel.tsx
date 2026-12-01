@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   controlScanJob,
   fetchJob,
@@ -30,6 +30,8 @@ import { ReorderableSections } from "./ReorderableSections";
 import { useContextSidebar } from "./ContextSidebar";
 import { FLOW_PRESET_STORAGE, FLOW_PRESETS } from "../flows/scanFlow";
 import { EXPLORER_PATH_MIME } from "../contexts/FileExplorerContext";
+import { FolderPicker } from "./FolderPicker";
+import { appendPathLine } from "../utils/folderPicker";
 
 function readDroppedPath(e: React.DragEvent): string | null {
   e.preventDefault();
@@ -39,6 +41,63 @@ function readDroppedPath(e: React.DragEvent): string | null {
   const trimmed = raw.trim();
   return trimmed || null;
 }
+
+type PathFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBrowse: () => void;
+  browseLabel: string;
+  placeholder?: string;
+  multiline?: boolean;
+};
+
+/** A path input with a folder picker. Multi-line lists append dropped paths. */
+function PathField({ label, value, onChange, onBrowse, browseLabel, placeholder, multiline }: PathFieldProps) {
+  const id = useId();
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => e.preventDefault(),
+    onDrop: (e: React.DragEvent) => {
+      const path = readDroppedPath(e);
+      if (path) onChange(multiline ? appendPathLine(value, path) : path);
+    },
+  };
+  return (
+    <div className="context-field">
+      <label className="context-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="path-field-row">
+        {multiline ? (
+          <textarea
+            id={id}
+            className="field-input field-textarea path-drop-target"
+            rows={2}
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            {...dropProps}
+          />
+        ) : (
+          <input
+            id={id}
+            type="text"
+            className="field-input path-drop-target"
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            {...dropProps}
+          />
+        )}
+        <Button variant="secondary" size="sm" aria-label={browseLabel} title={browseLabel} onClick={onBrowse}>
+          Browse…
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type PickerTarget = { field: "root" | "staging" | "extra" | "reference"; title: string };
 
 interface Props {
   onRunComplete?: (stamp: string) => void;
@@ -298,6 +357,7 @@ export function ScanPanel({ onRunComplete }: Props) {
   const [stagingRoot, setStagingRoot] = useState("");
   const [extraRoots, setExtraRoots] = useState("");
   const [referenceRoots, setReferenceRoots] = useState(loadInitialReferenceRoots);
+  const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [referenceDedupe, setReferenceDedupe] = useState(loadInitialReferenceMode);
   const [pauseBetweenPhases, setPauseBetweenPhases] = useState(loadInitialPauseBetweenPhases);
   const [skipPhases, setSkipPhases] = useState<string[]>(loadInitialSkipPhases);
@@ -676,52 +736,30 @@ export function ScanPanel({ onRunComplete }: Props) {
         group: "pipeline",
         content: (
           <div className="field-stack">
-            <label className="context-field">
-              <span className="context-label">Library root</span>
-              <input
-                type="text"
-                className="field-input path-drop-target"
-                value={root}
-                onChange={(e) => setRoot(e.target.value)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const path = readDroppedPath(e);
-                  if (path) setRoot(path);
-                }}
-              />
-            </label>
-            <label className="context-field">
-              <span className="context-label">Alternate staging root</span>
-              <input
-                type="text"
-                className="field-input path-drop-target"
-                placeholder="e.g. D:\audiotheca_staging"
-                value={stagingRoot}
-                onChange={(e) => setStagingRoot(e.target.value)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const path = readDroppedPath(e);
-                  if (path) setStagingRoot(path);
-                }}
-              />
-            </label>
-            <label className="context-field">
-              <span className="context-label">Extra scan roots</span>
-              <textarea
-                className="field-input field-textarea path-drop-target"
-                rows={2}
-                placeholder="Z:\other_library"
-                value={extraRoots}
-                onChange={(e) => setExtraRoots(e.target.value)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const path = readDroppedPath(e);
-                  if (path) {
-                    setExtraRoots((prev) => (prev.trim() ? `${prev.trim()}\n${path}` : path));
-                  }
-                }}
-              />
-            </label>
+            <PathField
+              label="Library root"
+              value={root}
+              onChange={setRoot}
+              browseLabel="Choose library root folder"
+              onBrowse={() => setPicker({ field: "root", title: "Choose library root" })}
+            />
+            <PathField
+              label="Alternate staging root"
+              placeholder="e.g. D:\audiotheca_staging"
+              value={stagingRoot}
+              onChange={setStagingRoot}
+              browseLabel="Choose alternate staging root folder"
+              onBrowse={() => setPicker({ field: "staging", title: "Choose alternate staging root" })}
+            />
+            <PathField
+              label="Extra scan roots"
+              multiline
+              placeholder="Z:\other_library"
+              value={extraRoots}
+              onChange={setExtraRoots}
+              browseLabel="Add extra scan root folder"
+              onBrowse={() => setPicker({ field: "extra", title: "Add extra scan root" })}
+            />
             <label className="checkbox-inline" title="Compare scan library against canonical reference trees (Phase 2b)">
               <input
                 type="checkbox"
@@ -731,23 +769,15 @@ export function ScanPanel({ onRunComplete }: Props) {
               Reference dedupe (keep reference copies)
             </label>
             {referenceDedupe && (
-              <label className="context-field">
-                <span className="context-label">Reference library roots</span>
-                <textarea
-                  className="field-input field-textarea path-drop-target"
-                  rows={2}
-                  placeholder="Z:\canonical_library"
-                  value={referenceRoots}
-                  onChange={(e) => setReferenceRoots(e.target.value)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    const path = readDroppedPath(e);
-                    if (path) {
-                      setReferenceRoots((prev) => (prev.trim() ? `${prev.trim()}\n${path}` : path));
-                    }
-                  }}
-                />
-              </label>
+              <PathField
+                label="Reference library roots"
+                multiline
+                placeholder="Z:\canonical_library"
+                value={referenceRoots}
+                onChange={setReferenceRoots}
+                browseLabel="Add reference library root folder"
+                onBrowse={() => setPicker({ field: "reference", title: "Add reference library root" })}
+              />
             )}
           </div>
         ),
@@ -1140,6 +1170,18 @@ export function ScanPanel({ onRunComplete }: Props) {
         </div>
       )}
 
+      <FolderPicker
+        open={picker !== null}
+        onOpenChange={(open) => { if (!open) setPicker(null); }}
+        title={picker?.title ?? "Choose folder"}
+        initialPath={picker?.field === "root" ? root : picker?.field === "staging" ? stagingRoot : ""}
+        onSelect={(path) => {
+          if (picker?.field === "root") setRoot(path);
+          else if (picker?.field === "staging") setStagingRoot(path);
+          else if (picker?.field === "extra") setExtraRoots((prev) => appendPathLine(prev, path));
+          else if (picker?.field === "reference") setReferenceRoots((prev) => appendPathLine(prev, path));
+        }}
+      />
       <ReorderableSections key={workspace} layoutId={workspace === "all" ? "scan" : `scan-${workspace}`} layout="stack" sections={panels} />
     </div>
   );

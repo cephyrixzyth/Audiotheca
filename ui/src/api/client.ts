@@ -528,12 +528,13 @@ export function executeArchiveStaging(
 
 export function fetchArchivePeek(
   stamp: string,
-  params: { verdict?: string; q?: string; limit?: number },
+  params: { verdict?: string; q?: string; limit?: number; offset?: number },
 ): Promise<ArchivePeekResponse> {
   const qs = new URLSearchParams();
   if (params.verdict) qs.set("verdict", params.verdict);
   if (params.q) qs.set("q", params.q);
   if (params.limit) qs.set("limit", String(params.limit));
+  if (params.offset) qs.set("offset", String(params.offset));
   return getJson(`/runs/${stamp}/archive-peek?${qs}`);
 }
 

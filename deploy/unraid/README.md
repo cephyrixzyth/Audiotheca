@@ -85,7 +85,36 @@ The API reads `AUDIOTHECA_LIBRARY_ROOTS=/library` inside the container. The UI p
 | `api` | internal `:8787` | Not published to the host by default; UI nginx proxies `/api/` |
 | `searxng` | 8081 (localhost) | Vendor research / WEB-SPDR — starts with the default stack |
 | `clamav` | 3310 (localhost) | Optional — `docker compose --profile clamav up -d` |
-| `gluetun` | shares API/SearXNG ports | Optional VPN sidecar — `docker compose --profile vpn up -d` |
+| `gluetun` | 8081 (localhost) in VPN mode | VPN sidecar — VPN mode only (`docker-compose.vpn.yml`) |
+| `audiotheca` | 4210 in all-in-one mode | API + UI in one container — all-in-one mode only (`docker-compose.single.yml`) |
+
+## Modes
+
+Pick one mode. Each runs exactly one API against the appdata folder and gives each host port one owner. The mode files need Docker Compose v2.24 or newer (`docker compose version`); Unraid's Compose Manager plugin and current Docker Desktop include it.
+
+| Mode | Command | What runs |
+|------|---------|-----------|
+| Direct (default) | `docker compose up -d --build` | `api`, `ui`, `searxng`, `valkey` |
+| VPN | `docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d --build` | Same `api` and `searxng`, sharing `gluetun`'s network; `ui` proxies to `gluetun:8787` |
+| All-in-one | `docker compose -f docker-compose.yml -f docker-compose.single.yml up -d --build` | `audiotheca` (API + UI), `searxng`, `valkey` |
+
+Check the rendered configuration of all three with placeholder values (needs Docker):
+
+```bash
+python check_compose_modes.py
+```
+
+### Switching modes
+
+Appdata (`APPDATA_PATH`), the library mount and the API token are the same in every mode, so switching keeps reports, settings and receipts. Stop the current mode with the same `-f` files you started it with, then start the new one:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vpn.yml down   # leaving VPN mode
+docker compose up -d                                                  # direct mode
+docker compose ps                                                     # one api (or one audiotheca), one searxng
+```
+
+Before starting another mode, confirm `docker compose ps` lists no API from the previous one, and do not start a scan while switching.
 
 ## Optional profiles
 
@@ -95,14 +124,7 @@ The API reads `AUDIOTHECA_LIBRARY_ROOTS=/library` inside the container. The UI p
 docker compose --profile clamav up -d --build
 ```
 
-**Gluetun VPN** (DKR-TUN — route outbound traffic through VPN; configure `.env` VPN vars):
-
-```bash
-AUDIOTHECA_API_UPSTREAM=gluetun:8787 docker compose --profile vpn up -d --build
-docker compose stop api searxng
-```
-
-The UI proxy then reaches the VPN API through Gluetun. Keep the upstream override when recreating the UI. See **[SMOKE-VPN.md](SMOKE-VPN.md)** for wiring-only and live VPN smoke steps (no creds in repo).
+**VPN** (DKR-TUN): see [Modes](#modes) and **[SMOKE-VPN.md](SMOKE-VPN.md)** for wiring-only and live VPN smoke steps (no credentials in the repo).
 
 **Space recovery** (one-shot hardlink/bloat report):
 

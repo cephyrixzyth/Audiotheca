@@ -72,15 +72,44 @@ def _crypto():
 def _signing_key():
     serialization, private_cls, _ = _crypto()
     if KEY_PATH.is_file():
+        try:
+            _restrict_to_owner(KEY_PATH)  # keys created by older versions inherited the folder's ACL
+        except OSError:
+            pass
         return private_cls.from_private_bytes(base64.b64decode(KEY_PATH.read_text().strip()))
     key = private_cls.generate()
     raw = key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
                             serialization.NoEncryption())
     KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        # Windows ignores the mode bits; restrict the ACL before the key is written.
+        _restrict_to_owner(KEY_PATH)
+    except OSError:
+        os.close(fd)
+        KEY_PATH.unlink(missing_ok=True)
+        raise
     with os.fdopen(fd, "w") as handle:
         handle.write(base64.b64encode(raw).decode())
     return key
+
+
+def _restrict_to_owner(path: Path) -> None:
+    """On Windows, drop inherited access (custom appdata folders often grant Users read)
+    and grant only the current user, SYSTEM and Administrators."""
+    if os.name != "nt":
+        return
+    import subprocess
+
+    user = os.environ.get("USERNAME") or os.getlogin()
+    domain = os.environ.get("USERDOMAIN")
+    account = f"{domain}\\{user}" if domain else user
+    result = subprocess.run(
+        ["icacls", str(path), "/inheritance:r", "/grant:r", f"{account}:F",
+         "/grant:r", "*S-1-5-18:F", "/grant:r", "*S-1-5-32-544:F"],
+        capture_output=True, text=True)
+    if result.returncode:
+        raise OSError(f"Could not restrict access to {path}: {result.stdout.strip()} {result.stderr.strip()}")
 
 
 def _public_b64(key) -> str:

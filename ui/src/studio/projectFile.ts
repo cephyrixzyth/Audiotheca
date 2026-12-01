@@ -1,4 +1,5 @@
 import { DEMO_DURATION } from "./session";
+import { randomId } from "../utils/randomId";
 import type { Project, Track } from "./session";
 
 const signature = new TextEncoder().encode("Audiotheca spatial project\n");
@@ -109,7 +110,7 @@ export async function unpackProject(
     )
       invalid("Audio data is incomplete.");
     // A file from another browser may reuse a local ID for entirely different bytes.
-    const id = crypto.randomUUID();
+    const id = randomId();
     tracks.push({ ...t, id });
     if (!t.voice) assets.set(id, file.slice(offset, offset + length));
     offset += length;

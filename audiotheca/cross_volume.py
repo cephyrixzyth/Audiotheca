@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import shutil
+import stat
 import sys
 import subprocess
 import tempfile
@@ -35,9 +36,59 @@ def rename_exclusive(src: Path, dst: Path) -> None:
         raise OSError(error, os.strerror(error), str(dst))
 
 
+_STABLE_IDS: dict[int, bool] = {}
+
+
+def ids_stable(path: Path) -> bool:
+    """Whether the filesystem holding ``path`` keeps a file's ID when it is renamed.
+
+    Most do. Pooled volumes such as StableBit DrivePool assign a new ID on rename, so an
+    ID recorded before a move cannot identify the file afterwards. Probed once per device
+    with a scratch file; assumed stable when the probe cannot run.
+    """
+    path = Path(path)
+    try:
+        device = path.lstat().st_dev
+    except OSError:
+        return True
+    if device in _STABLE_IDS:
+        return _STABLE_IDS[device]
+    folder = path if path.is_dir() and not path.is_symlink() else path.parent
+    stable = True
+    try:
+        fd, name = tempfile.mkstemp(prefix=".audiotheca-idprobe-", dir=folder)
+        os.close(fd)
+        probe = Path(name)
+        renamed = probe.with_name(probe.name + ".renamed")
+        try:
+            before = object_id(probe)
+            os.rename(probe, renamed)
+            stable = object_id(renamed) == before
+        finally:
+            probe.unlink(missing_ok=True)
+            renamed.unlink(missing_ok=True)
+    except OSError:
+        return True
+    _STABLE_IDS[device] = stable
+    return stable
+
+
+def same_object(path: Path, expected_id: list[int] | None) -> bool:
+    """``path`` is the recorded object: same ID, or same device where IDs do not survive renames.
+
+    Callers still compare content, so on such volumes an edited file is never taken for
+    the recorded one; only an identical replacement goes unnoticed.
+    """
+    if not expected_id or not os.path.lexists(path):
+        return False
+    current = object_id(path)
+    if current == list(expected_id):
+        return True
+    return current[0] == expected_id[0] and not ids_stable(path)
+
+
 def matches(path: Path, identity: str, expected_id: list[int] | None) -> bool:
-    return bool(expected_id and os.path.lexists(path) and object_id(path) == expected_id
-                and content_identity(path) == identity)
+    return bool(expected_id and same_object(path, expected_id) and content_identity(path) == identity)
 
 
 def _sync_directory(path: Path) -> None:
@@ -71,22 +122,52 @@ def _copy(src: Path, target: Path) -> None:
             for name in files:
                 path = Path(directory) / name
                 if not path.is_symlink():
-                    with path.open("rb") as stream:
-                        os.fsync(stream.fileno())
+                    _flush_file(path)
             _sync_directory(Path(directory))
     else:
-        # Windows rejects fsync on a read-only handle (EBADF). Flush through a
-        # writable handle so the copied payload is durable on Windows and POSIX.
-        with target.open("r+b") as stream:
+        _flush_file(target)
+
+
+def _flush_file(path: Path) -> None:
+    """Make a copied file durable.
+
+    Windows rejects fsync on a read-only handle (EBADF) and refuses a writable handle on a
+    file with the read-only attribute. Flush through a writable handle, clearing that
+    attribute for the flush and putting it back afterwards.
+    """
+    if os.name != "nt":
+        with path.open("rb") as stream:
+            os.fsync(stream.fileno())
+        return
+    mode = path.stat().st_mode
+    read_only = not mode & stat.S_IWRITE
+    if read_only:
+        os.chmod(path, mode | stat.S_IWRITE)
+    try:
+        with path.open("r+b") as stream:
             stream.flush()
             os.fsync(stream.fileno())
+    finally:
+        if read_only:
+            os.chmod(path, mode)
 
 
 def _remove_copy(path: Path) -> None:
+    def writable_retry(function, name, _exc):
+        # Windows will not delete a read-only file; private copies may carry that attribute.
+        os.chmod(name, stat.S_IWRITE | stat.S_IREAD)
+        function(name)
+
     if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
+        shutil.rmtree(path, onexc=writable_retry)
     else:
-        path.unlink()
+        try:
+            path.unlink()
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            path.unlink()
 
 
 def _remove_empty(workdir: Path) -> None:
@@ -117,7 +198,9 @@ def _can_retire(held: Path) -> bool:
         result = subprocess.run([lsof, "-nP", "-t", *selector], capture_output=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return result.returncode == 1 and not result.stdout and not result.stderr
+    # Exit 1 with no PIDs means nothing has it open. lsof often warns on stderr about
+    # unrelated mounts (FUSE, gvfs, overlay); those warnings do not mean the file is open.
+    return result.returncode == 1 and not result.stdout.strip()
 
 
 def transfer(src: Path, dst: Path, identity: str, src_id: list[int], record) -> list[int]:
@@ -173,8 +256,19 @@ def transfer(src: Path, dst: Path, identity: str, src_id: list[int], record) -> 
         _remove_empty(source_dir)
 
 
+class HeldOriginalConflict(ValueError):
+    """The original is safe at its holding path, but something new occupies the source path."""
+
+
 def interrupted_outcome(receipt: dict, identity: str, *, apply: bool) -> str:
-    """Reconcile a crash using recorded inode and content evidence. Return either endpoint's name."""
+    """Reconcile a crash using recorded inode and content evidence.
+
+    Returns ``"source"`` when the original never left its path, ``"destination"`` when the
+    verified copy was published, and ``"held"`` when inspection (``apply=False``) finds the
+    original only at its private holding path. With ``apply=True`` a held original is put
+    back with an exclusive rename and verified, and ``"restored"`` is returned. A source path
+    that something else now occupies raises :class:`HeldOriginalConflict`; both versions stay.
+    """
     src, dst = Path(receipt["source"]), Path(receipt["destination"])
     held = Path(receipt["held"])
     temp = Path(receipt["temp"])
@@ -183,22 +277,34 @@ def interrupted_outcome(receipt: dict, identity: str, *, apply: bool) -> str:
             if os.path.lexists(temp):
                 _remove_copy(temp)
             _remove_empty(temp.parent)
+    held_original = matches(held, identity, receipt["source_id"])
     if os.path.lexists(src):
         if matches(src, identity, receipt["source_id"]) and not os.path.lexists(dst) and not os.path.lexists(held):
             clean_private_temp()
             return "source"
+        if held_original and not os.path.lexists(dst):
+            raise HeldOriginalConflict(
+                f"The original is preserved at {held}, but {src} is occupied by another item. "
+                "Move that item aside, then restore.")
         raise ValueError(f"Transfer has conflicting endpoints. Inspect {src}, {dst} and {held}")
     if matches(dst, identity, receipt.get("copy_id")):
-        if os.path.lexists(held) and not matches(held, identity, receipt["source_id"]):
+        if os.path.lexists(held) and not held_original:
             raise ValueError(f"Staged bytes survived; a second version remains at {held}")
         # Retain a surviving held copy from an interrupted cleanup. It can contain files
         # still open by another application and is documented in the ledger.
         return "destination"
-    if not os.path.lexists(dst) and matches(held, identity, receipt["source_id"]):
-        if apply:
+    if not os.path.lexists(dst) and held_original:
+        if not apply:
+            return "held"
+        try:
             rename_exclusive(held, src)
-            _sync_directory(src.parent)
-            _remove_empty(held.parent)
-            clean_private_temp()
-        return "source"
+        except FileExistsError as exc:
+            raise HeldOriginalConflict(
+                f"The original is preserved at {held}, but {src} is occupied by another item.") from exc
+        _sync_directory(src.parent)
+        if not matches(src, identity, receipt["source_id"]):
+            raise ValueError(f"Restored original at {src} does not match the recorded file. Inspect it.")
+        _remove_empty(held.parent)
+        clean_private_temp()
+        return "restored"
     raise ValueError(f"Transfer needs manual reconciliation: {src}, {dst}, {held}")

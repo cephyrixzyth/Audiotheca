@@ -7,6 +7,7 @@ import asyncio
 from fastapi import APIRouter, Body, HTTPException, Query
 
 from api import security
+from api.deps import require_ctx_permission
 from audiotheca import ledger_recovery, space_map, ucs_writeback
 
 router = APIRouter()
@@ -67,6 +68,8 @@ def resolve_recovery(entry_id: str, body: dict = Body(...)) -> dict[str, object]
     action = str(body.get("action") or "")
     if action in {"restore", "finish", "resume"}:
         security.require_live_confirmation(body, dry_run=False, action=f"recovery {action}")
+    # Every resolution changes files or closes a ledger entry for good.
+    require_ctx_permission("live_execute")
     try:
         result = ledger_recovery.resolve(entry_id, action)
     except KeyError as exc:
@@ -113,6 +116,7 @@ def ucs_plan(body: dict = Body(...)) -> dict[str, object]:
 @router.post("/api/ucs/apply")
 def ucs_apply(body: dict = Body(...)) -> dict[str, object]:
     security.require_live_confirmation(body, dry_run=False, action="UCS rename")
+    require_ctx_permission("live_execute")
     args = _ucs_args(body)
     paths = args.pop("paths")
     planned = ucs_writeback.plan(paths, **args)  # type: ignore[arg-type]
@@ -122,7 +126,10 @@ def ucs_apply(body: dict = Body(...)) -> dict[str, object]:
     if metadata:
         out["metadata"] = ucs_writeback.apply_metadata(paths, **args)  # type: ignore[arg-type]
     if rename:
-        out["rename"] = ucs_writeback.apply_renames(planned)
+        out["rename"] = renames = ucs_writeback.apply_renames(planned)
+        if metadata:
+            # Undo must check the file at its new name, not the pre-rename path.
+            ucs_writeback.record_renames(out["metadata"].get("batch"), renames)  # type: ignore[union-attr]
     security.audit("ucs_apply", files=len(paths), rename=rename, metadata=metadata)
     return out
 
@@ -135,9 +142,11 @@ def ucs_batches() -> dict[str, object]:
 @router.post("/api/ucs/metadata-batches/{batch}/undo")
 def ucs_undo(batch: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
     security.require_live_confirmation(body, dry_run=False, action="UCS metadata undo")
+    require_ctx_permission("live_execute")
     try:
         result = ucs_writeback.undo_metadata(batch)
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    security.audit("ucs_metadata_undo", batch=batch, restored=result["restored"])
+    security.audit("ucs_metadata_undo", batch=batch, restored=result["restored"],
+                   conflicts=len(result["conflicts"]))
     return result

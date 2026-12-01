@@ -250,6 +250,120 @@ def test_cross_volume_refuses_late_source_edit_or_destination_collision(tmp_path
             assert not dst.exists()
 
 
+def test_cross_volume_copy_flushes_nested_windows_files(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    import pytest
+
+    from audiotheca import cross_volume
+    from audiotheca.file_integrity import content_identity
+
+    def make_tree(base: Path) -> Path:
+        pack = base / "pack"
+        (pack / "Samples" / "Kicks").mkdir(parents=True)
+        (pack / "Samples" / "Kicks" / "kick.wav").write_bytes(b"kick")
+        locked = pack / "Samples" / "readme.txt"
+        locked.write_text("read only")
+        os.chmod(locked, stat.S_IREAD)
+        return pack
+
+    library, staging = tmp_path / "library", tmp_path / "staging"
+    library.mkdir()
+    staging.mkdir()
+    src = make_tree(library)
+    identity = content_identity(src)
+    dst = staging / "pack"
+    receipts = []
+    cross_volume.transfer(src, dst, identity, cross_volume.object_id(src), receipts.append)
+    assert not src.exists() and content_identity(dst) == identity
+    copied = dst / "Samples" / "readme.txt"
+    assert not os.access(copied, os.W_OK), "read-only attribute carried over after flushing"
+    assert (dst / "Samples" / "Kicks" / "kick.wav").read_bytes() == b"kick"
+
+    # A durability failure before publication keeps the original and reports the failure.
+    src2 = make_tree(tmp_path / "library2")
+    identity2 = content_identity(src2)
+    dst2 = staging / "pack2"
+    real_fsync = os.fsync
+    calls = {"n": 0}
+
+    def failing_fsync(fd):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(5, "I/O error")
+        return real_fsync(fd)
+
+    monkeypatch.setattr(cross_volume.os, "fsync", failing_fsync)
+    with pytest.raises(OSError, match="I/O error"):
+        cross_volume.transfer(src2, dst2, identity2, cross_volume.object_id(src2), lambda r: None)
+    monkeypatch.setattr(cross_volume.os, "fsync", real_fsync)
+    assert content_identity(src2) == identity2 and not dst2.exists()
+    assert not list(staging.glob(".audiotheca-copy-*"))
+    for path in (src2 / "Samples" / "readme.txt", copied):
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+
+
+def _unstable_file_ids(monkeypatch):
+    """Emulate a pooled volume (StableBit DrivePool) whose file IDs change on every rename."""
+    import os
+    import zlib
+
+    from audiotheca import cross_volume, transaction_ledger
+
+    def object_id(path):
+        info = Path(path).lstat()
+        return [info.st_dev, info.st_ino ^ zlib.crc32(os.fspath(path).encode())]
+
+    cross_volume._STABLE_IDS.clear()
+    monkeypatch.setattr(cross_volume, "object_id", object_id)
+    monkeypatch.setattr(transaction_ledger, "_object_id", object_id)
+
+
+def test_moves_and_undo_work_where_renames_change_file_ids(tmp_path, monkeypatch):
+    import errno
+
+    from audiotheca import cross_volume, transaction_ledger as ledger
+
+    monkeypatch.setattr(ledger, "LEDGER_PATH", tmp_path / "ledger.jsonl")
+    _unstable_file_ids(monkeypatch)
+    lib = tmp_path / "lib"
+    (lib / "dest").mkdir(parents=True)
+    pack = lib / "pack"
+    (pack / "Samples").mkdir(parents=True)
+    (pack / "Samples" / "kick.wav").write_bytes(b"kick")
+    take = lib / "take.wav"
+    take.write_bytes(b"take")
+
+    # Same-volume moves and their undo.
+    assert ledger.guarded_move(take, lib / "dest" / "take.wav", batch_id="same") == (True, None)
+    result = ledger.rollback_batch("same")
+    assert result["ok"], result
+    assert take.read_bytes() == b"take"
+
+    # Cross-volume moves (copy, publish, retire) and their undo.
+    real = ledger._rename_exclusive
+
+    def cross_device(src, dst):
+        if Path(dst).parent.name in {"dest"} or Path(src).parent.name in {"dest"}:
+            raise OSError(errno.EXDEV, "cross-device")
+        real(src, dst)
+
+    monkeypatch.setattr(ledger, "_rename_exclusive", cross_device)
+    assert ledger.guarded_move(pack, lib / "dest" / "pack", batch_id="cross") == (True, None)
+    assert (lib / "dest" / "pack" / "Samples" / "kick.wav").read_bytes() == b"kick" and not pack.exists()
+    result = ledger.rollback_batch("cross")
+    assert result["ok"], result
+    assert (pack / "Samples" / "kick.wav").read_bytes() == b"kick"
+
+    # Content is still checked: an edited staged file is not moved back.
+    assert ledger.guarded_move(take, lib / "dest" / "take.wav", batch_id="edit") == (True, None)
+    (lib / "dest" / "take.wav").write_bytes(b"edited after staging")
+    result = ledger.rollback_batch("edit")
+    assert not result["ok"] and (lib / "dest" / "take.wav").read_bytes() == b"edited after staging"
+    assert cross_volume.ids_stable(lib) is False
+
+
 def test_legacy_archive_confirmation_and_wrong_case_cannot_stage(tmp_path, monkeypatch):
     import json
     from archive_feedback import confirmed_paths_for_stamp

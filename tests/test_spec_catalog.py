@@ -174,3 +174,10 @@ def test_mmap_eng_preview(tmp_path):
 def test_architecture_warning():
     result = invoke_handler("ARCH-ALRT", {"install_path": "."})
     assert "warnings" in result["result"]
+
+
+def test_architecture_warning_tolerates_unreadable_executables(tmp_path):
+    from version_verify import architecture_warning
+
+    (tmp_path / "Tool.exe").write_bytes(b"")  # truncated or placeholder build output
+    assert "warnings" in architecture_warning(str(tmp_path))

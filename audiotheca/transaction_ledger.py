@@ -14,7 +14,8 @@ from typing import Any
 from api.paths import report_dir
 from audiotheca.file_integrity import content_identity
 from audiotheca.cross_volume import (interrupted_outcome, object_id as _object_id,
-                                    rename_exclusive as _rename_exclusive, transfer)
+                                    rename_exclusive as _rename_exclusive, same_object as _same_object,
+                                    transfer)
 from audiotheca.local_storage import locked
 
 LEDGER_PATH = report_dir() / "transaction_ledger.jsonl"
@@ -72,6 +73,11 @@ def fail_move(entry_id: str, *, batch_id: str, error: str) -> None:
     _append({"id": entry_id, "batch_id": batch_id, "status": "failed", "error": error, "ts": _now_iso()})
 
 
+def mark_reversed(entry_id: str, *, batch_id: str, note: str = "") -> None:
+    _append({"id": entry_id, "batch_id": batch_id, "status": "reversed", "ts": _now_iso(),
+             **({"note": note} if note else {})})
+
+
 def _load_entries() -> list[dict[str, Any]]:
     if not LEDGER_PATH.is_file():
         return []
@@ -92,7 +98,8 @@ def _load_entries() -> list[dict[str, Any]]:
 def _move(src: Path, dst: Path, identity: str, src_id: list[int], status: dict, direction: str) -> list[int]:
     try:
         _rename_exclusive(src, dst)
-        return src_id
+        # Record the ID after the rename: pooled volumes assign a new one.
+        return _object_id(dst)
     except OSError as exc:
         if exc.errno != errno.EXDEV and getattr(exc, "winerror", None) != 17:
             raise
@@ -130,7 +137,8 @@ def _reverse_batch(batch_id: str, *, dry_run: bool, entry_ids: set[str] | None) 
                     raise ValueError("Incomplete move requires manual reconciliation.")
                 details = row["forward_transfer"]
                 outcome = interrupted_outcome(details, row["identity"], apply=not dry_run)
-                if outcome == "source":
+                # "held": a preview found the original at its holding path; applying restores it.
+                if outcome in {"source", "held", "restored"}:
                     if not dry_run:
                         _append({**status, "status": "reversed"})
                     results.append({**receipt, "ok": True, "reconciled": True})
@@ -148,18 +156,18 @@ def _reverse_batch(batch_id: str, *, dry_run: bool, entry_ids: set[str] | None) 
                     results.append({**receipt, "ok": True, "reconciled": True})
                     continue
             elif row["status"] == "reversing" and not os.path.lexists(src) and os.path.lexists(dst):
-                if _object_id(dst) == row["object_id"] and content_identity(dst) == row["identity"]:
+                if _same_object(dst, row["object_id"]) and content_identity(dst) == row["identity"]:
                     if not dry_run:
                         _append({**status, "status": "reversed"})
                     continue
             details = row.get("forward_transfer", {})
             if details.get("held") and os.path.lexists(details["held"]):
                 held = Path(details["held"])
-                if _object_id(held) != details["source_id"] or content_identity(held) != row["identity"]:
+                if not _same_object(held, details["source_id"]) or content_identity(held) != row["identity"]:
                     raise ValueError(f"An open original was edited after staging. Reconcile {held}")
             if os.path.lexists(dst):
                 raise ValueError("Original path is occupied")
-            if _object_id(src) != row["object_id"] or content_identity(src) != row["identity"]:
+            if not _same_object(src, row["object_id"]) or content_identity(src) != row["identity"]:
                 raise ValueError("Staged object has changed")
             if not dry_run:
                 dst.parent.mkdir(parents=True, exist_ok=True)

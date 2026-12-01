@@ -1,39 +1,94 @@
 name: Release
 
+# Builds every desktop platform, then publishes once from verified inputs.
+#
+# - Tag push v*: build all platforms; publish only if every required asset of every
+#   platform was built from the tagged commit and passed its checks.
+# - Pull requests touching the release path: a candidate build, never published.
+# - Manual run (workflow_dispatch): a candidate build. Nothing is published unless
+#   `publish` is true and the run is on a v* tag.
+#
+# A failed or missing platform build leaves the release unpublished.
+
 on:
   push:
     tags:
       - "v*"
+  # Candidate builds (never published) for changes to the release path itself.
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release_assets.py"
+      - "scripts/build-portable.ps1"
+      - "scripts/build_sidecars.py"
+      - "scripts/smoke_sidecar.py"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (only on a v* tag)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+# One candidate build per pull request: a newer push replaces the running one.
+# Tag builds are never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: read
+        name: Read app version and check the tag
+        shell: bash
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('ui/src-tauri/tauri.conf.json'))['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match app version ${version}"
+            exit 1
+          fi
+          python3 scripts/release_assets.py notes --version "$version" > /dev/null
+
   build-tauri:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-latest
+            asset_platform: windows-x64
             args: "--target x86_64-pc-windows-msvc"
             rust_targets: x86_64-pc-windows-msvc
             sidecar_target: x86_64-pc-windows-msvc
           - platform: macos-latest
+            asset_platform: macos-x64
             args: "--target x86_64-apple-darwin"
             rust_targets: x86_64-apple-darwin
             sidecar_target: x86_64-apple-darwin
             sidecar_arch: x86_64
           - platform: macos-latest
+            asset_platform: macos-aarch64
             args: "--target aarch64-apple-darwin"
             rust_targets: aarch64-apple-darwin
             sidecar_target: aarch64-apple-darwin
             sidecar_arch: arm64
           - platform: ubuntu-22.04
+            asset_platform: linux-x64
             args: "--target x86_64-unknown-linux-gnu"
             rust_targets: x86_64-unknown-linux-gnu
             sidecar_target: x86_64-unknown-linux-gnu
 
     runs-on: ${{ matrix.platform }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -109,29 +164,96 @@ jobs:
         shell: bash
         run: chmod +x ui/src-tauri/binaries/*-apple-darwin
 
+      - name: Smoke the API sidecar (start it and wait for /api/health)
+        shell: bash
+        run: |
+          sidecar=$(ls ui/src-tauri/binaries/api-server-${{ matrix.sidecar_target }}* | head -1)
+          python scripts/smoke_sidecar.py "$sidecar" --timeout 120
+
+      # Build only. Publication happens once, in the publish job, from verified artifacts.
       - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: ui
-          tagName: ${{ github.ref_name }}
-          releaseName: "Audiotheca ${{ github.ref_name }}"
-          releaseBody: |
-            Desktop installers for Audiotheca ${{ github.ref_name }}.
-
-            - Windows: `.msi` and NSIS `.exe`
-            - macOS: `.dmg` (Intel and Apple Silicon matrix builds)
-            - Linux: `.AppImage` and `.deb`
-
-            Engine version 10.0.0 · UI/API 1.1.0
-
-            - Duplicate identification: folder content manifests, renamed packs, partial copies, archive vs extracted verification
-            - Plugin Ledger, license vault, DAW project dependency scan, scheduled scans, notifications
-            - Reflink dedupe, startup recovery, naming templates, import pipeline, sample finder, shared catalog
-            - Security fixes from the Nov 28 review; Unraid container runs as PUID/PGID (default 99:100) with UMASK
-            - Scrolling fixes in the library explorer, review tables, Help and the recovery dialog
-
-            See docs/CHANGELOG.md for the full list.
-          releaseDraft: false
-          prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Build and validate the Windows portable ZIP
+        if: matrix.asset_platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "portable"
+          if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          ./scripts/build-portable.ps1 -SkipBuild `
+            -ReleaseDir "ui/src-tauri/target/${{ matrix.sidecar_target }}/release" -OutDir $out
+          python scripts/release_assets.py portable (Join-Path $out "Audiotheca-Portable-$env:VERSION-win64.zip")
+
+      - name: Collect required assets
+        shell: bash
+        run: |
+          sources=(--source "ui/src-tauri/target/${{ matrix.sidecar_target }}/release/bundle")
+          if [ "${{ matrix.asset_platform }}" = "windows-x64" ]; then
+            sources+=(--source "$RUNNER_TEMP/portable")
+          fi
+          python scripts/release_assets.py collect --platform "${{ matrix.asset_platform }}" \
+            --version "$VERSION" --sha "$GITHUB_SHA" "${sources[@]}" --out "$RUNNER_TEMP/assets"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.asset_platform }}
+          path: ${{ runner.temp }}/assets
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [version, build-tauri]
+    # Runs only when every build job succeeded (the default), and verifies again anyway.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: artifacts
+
+      - name: Verify every required asset against the candidate
+        run: |
+          python3 scripts/release_assets.py verify --version "$VERSION" --sha "$GITHUB_SHA" \
+            --artifacts artifacts --publish publish
+          python3 scripts/release_assets.py notes --version "$VERSION" > release-notes.md
+          {
+            echo "### Release candidate v$VERSION"
+            echo "Source: \`$GITHUB_SHA\`"
+            echo '```'
+            cat publish/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-v${{ env.VERSION }}
+          path: |
+            publish
+            release-notes.md
+          retention-days: 30
+
+      - name: Publish the release
+        if: >-
+          github.ref_type == 'tag' &&
+          (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $GITHUB_REF_NAME already exists; published releases are immutable"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" publish/* \
+            --title "Audiotheca $GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            --target "$GITHUB_SHA" \
+            --verify-tag

@@ -1,0 +1,60 @@
+# VPN mode (DKR-TUN): the same API and SearXNG, routed through a Gluetun sidecar.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d
+#
+# This override changes how the existing `api` and `searxng` services reach the
+# network; it does not add a second API. Appdata, the library mount and every API
+# setting are shared with direct mode, so switching modes keeps reports and the
+# token. Only SEARXNG_URL changes: inside Gluetun's network namespace SearXNG is
+# at 127.0.0.1:8080. Set the VPN_* values in .env on the host (never commit them).
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: audiotheca-gluetun
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: ${VPN_SERVICE_PROVIDER:?Set VPN_SERVICE_PROVIDER in .env for VPN mode}
+      VPN_TYPE: ${VPN_TYPE:-openvpn}
+      OPENVPN_USER: ${OPENVPN_USER:-}
+      OPENVPN_PASSWORD: ${OPENVPN_PASSWORD:-}
+      SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      FIREWALL_OUTBOUND_SUBNETS: ${FIREWALL_OUTBOUND_SUBNETS:-172.16.0.0/12,192.168.0.0/16}
+      # The UI container reaches the API on the Docker network through Gluetun.
+      FIREWALL_INPUT_PORTS: "8787"
+    # Gluetun owns the network for api + searxng, so it publishes SearXNG's
+    # localhost port in their place. The API stays unpublished, as in direct mode.
+    ports:
+      - "127.0.0.1:${SEARXNG_PORT:-8081}:8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    network_mode: "service:gluetun"
+    # Exposed and published ports are invalid with a shared network namespace.
+    expose: !reset []
+    environment:
+      SEARXNG_URL: http://127.0.0.1:8080
+    depends_on:
+      gluetun:
+        condition: service_started
+      searxng:
+        condition: service_healthy
+
+  searxng:
+    network_mode: "service:gluetun"
+    ports: !reset []
+    depends_on:
+      gluetun:
+        condition: service_started
+
+  ui:
+    environment:
+      AUDIOTHECA_API_UPSTREAM: gluetun:8787

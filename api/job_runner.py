@@ -78,6 +78,17 @@ class JobState:
         }
 
 
+def _stop_process(proc) -> None:
+    try:
+        proc.terminate()
+        proc.wait(timeout=10)
+    except Exception:  # noqa: BLE001 - already gone, or kill below
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, JobState] = {}
@@ -243,9 +254,33 @@ class JobManager:
     ) -> JobState:
         if self.running_job():
             raise RuntimeError("A scan is already running")
-        engine_lock.assert_engine_available()
-
         job_id = uuid.uuid4().hex[:12]
+        # Reserve the engine before the first await (the cooldown can take minutes), so a
+        # second request in this or another API process sees it as busy.
+        engine_lock.assert_engine_available()
+        if not engine_lock.reserve(job_id=job_id, root=str(root or ""), dry_run=dry_run):
+            raise RuntimeError("A scan engine is already running or starting. Wait for it to finish.")
+        try:
+            return await self._start_reserved(
+                job_id, dry_run=dry_run, root=root, scan_options=scan_options, auth_token=auth_token,
+                schedule_id=schedule_id, schedule_name=schedule_name, schedule_notify=schedule_notify)
+        finally:
+            if job_id not in self._jobs:
+                # Cancellation or a failed launch: release only the reservation this job owns.
+                engine_lock.clear_lock(job_id=job_id)
+
+    async def _start_reserved(
+        self,
+        job_id: str,
+        *,
+        dry_run: bool,
+        root: str | None,
+        scan_options: dict | None,
+        auth_token: str,
+        schedule_id: str | None,
+        schedule_name: str,
+        schedule_notify: bool,
+    ) -> JobState:
         root_dir = root or DEFAULT_ROOT
         try:
             root_path = ensure_library_path(str(root_dir), must_exist=True, label="root")
@@ -295,7 +330,22 @@ class JobManager:
             stderr=stderr_handle,
             shell=False,
         )
-        engine_lock.write_lock(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run)
+        try:
+            if not engine_lock.register(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run):
+                holder = engine_lock.active_engine()
+                if holder and str(holder.get("job_id")) != job_id:
+                    raise RuntimeError(
+                        f"The engine reservation was lost to another job ({holder.get('job_id')}); "
+                        "the new engine was stopped")
+                # Our reservation was cleared (for example by a forced shutdown) and nobody else
+                # holds the engine: keep tracking the child.
+                engine_lock.write_lock(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run)
+        except BaseException:
+            # Never leave an engine running that no lock or job tracks.
+            _stop_process(proc)
+            for handle in (stdout_handle, stderr_handle):
+                handle.close()
+            raise
 
         job = JobState(
             job_id=job_id,

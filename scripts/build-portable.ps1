@@ -3,7 +3,11 @@
 # Requires: same toolchain as build-installers.ps1
 
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Release folder holding audiotheca.exe and its sidecars (CI builds per target triple).
+    [string]$ReleaseDir = "",
+    # Where the ZIP is written. CI passes an empty folder so stale ZIPs cannot be picked up.
+    [string]$OutDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,9 +24,9 @@ if (-not (Test-RustInstalled)) {
 }
 
 $UiDir = Join-Path $Root "ui"
-$ReleaseDir = Join-Path $UiDir "src-tauri\target\release"
+if (-not $ReleaseDir) { $ReleaseDir = Join-Path $UiDir "src-tauri\target\release" }
 $PortableRoot = Join-Path $Root "dist\portable\Audiotheca-Portable"
-$OutDir = Join-Path $Root "dist\installers\windows"
+if (-not $OutDir) { $OutDir = Join-Path $Root "dist\installers\windows" }
 $ZipPath = Join-Path $OutDir "Audiotheca-Portable-$UiVersion-win64.zip"
 
 Write-Host "Building Audiotheca portable bundle..." -ForegroundColor Cyan
@@ -60,6 +64,23 @@ Get-ChildItem -Path $ReleaseDir -File | Where-Object {
     $_.Extension -in @(".exe", ".dll") -and $_.Name -ne (Split-Path $Exe -Leaf)
 } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $PortableRoot -Force
+}
+
+# The app starts its sidecars by plain name beside Audiotheca.exe (what the installers
+# lay down). Target-triple builds can leave them only as <name>-<triple>.exe, so take
+# them from the sidecar build output when the release folder has no plain copy.
+$Binaries = Join-Path $UiDir "src-tauri\binaries"
+foreach ($sidecar in @("api-server", "audiotheca-engine")) {
+    $plain = Join-Path $PortableRoot "$sidecar.exe"
+    if (Test-Path $plain) { continue }
+    $source = @(Get-ChildItem -Path $ReleaseDir, $Binaries -File -Filter "$sidecar-*-windows-msvc.exe" -ErrorAction SilentlyContinue) |
+        Select-Object -First 1
+    if (-not $source) {
+        Write-Error "Sidecar $sidecar not found in $ReleaseDir or $Binaries"
+    }
+    Copy-Item -LiteralPath $source.FullName -Destination $plain -Force
+    $suffixed = Join-Path $PortableRoot $source.Name
+    if (Test-Path $suffixed) { Remove-Item -Force $suffixed }
 }
 
 # Bundled 7-Zip tools folder when present (optional archive support offline)

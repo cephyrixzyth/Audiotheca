@@ -318,7 +318,7 @@ export interface RecoveryItem {
   dst: string;
   is_dir: boolean;
   ts: string;
-  state: "not_moved" | "moved" | "undo_interrupted" | "manual";
+  state: "not_moved" | "held_original" | "held_conflict" | "clone_published" | "moved" | "undo_interrupted" | "manual";
   detail: string;
   actions: Array<"finish" | "restore" | "dismiss" | "resume" | "resolved">;
 }
@@ -373,9 +373,10 @@ export const applyUcs = (body: UcsFields & { rename: boolean; metadata: boolean 
     metadata?: { batch: string | null; written: number; failed: number };
   }>("/ucs/apply", { ...body, confirm_live: true });
 export const fetchUcsBatches = () =>
-  getJson<{ batches: Array<{ batch: string; created: string; files: number; restored: boolean }> }>("/ucs/metadata-batches");
+  getJson<{ batches: Array<{ batch: string; created: string; files: number; restored: boolean; conflicts?: number }> }>("/ucs/metadata-batches");
 export const undoUcsBatch = (batch: string) =>
-  postJson<{ restored: number }>(`/ucs/metadata-batches/${encodeURIComponent(batch)}/undo`, { confirm_live: true });
+  postJson<{ restored: number; complete?: boolean; conflicts?: Array<{ path: string; reason: string; backup?: string }> }>(
+    `/ucs/metadata-batches/${encodeURIComponent(batch)}/undo`, { confirm_live: true });
 
 // ── Sample similarity ────────────────────────────────────────────────────────
 
