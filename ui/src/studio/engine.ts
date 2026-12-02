@@ -1,7 +1,7 @@
 /**
  * The mix engine. One graph builder serves realtime playback and offline
- * bounces, so what you hear is what you export. Signal order per strip, after
- * SoundCraft's mix engine: clips (clip gain, fades) → input → phase → inserts →
+ * bounces, so what you hear is what you export. Signal order per strip:
+ * clips (clip gain, fades) → input → phase → inserts →
  * pre-fader sends → fader → mute → pan → post-fader sends → output (bus or master).
  */
 import { laneActive, lane, valueAt } from "./automation";
