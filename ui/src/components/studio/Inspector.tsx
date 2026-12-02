@@ -1,5 +1,5 @@
 import { FADE_SHAPES, clipEnd, editClip, editTrack, formatClock, fromDb, isMidi, sourceOf, toDb } from "../../studio/model";
-import { INSTRUMENT_PARAMS, INSTRUMENT_PRESETS, instrumentFromPreset } from "../../studio/instrument";
+import { INSTRUMENT_PARAMS, INSTRUMENT_PRESETS, instrumentFromPreset, noteName, usesSample } from "../../studio/instrument";
 import type { Instrument } from "../../studio/instrument";
 import { MAX_SPEED, MIN_SPEED } from "../../studio/stretch";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { Button } from "../../ui";
 import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
 import { linkCount } from "../../studio/link";
-import { EnvelopeEditor, WarpEditor } from "./ClipTools";
+import { EnvelopeEditor, ScriptEditor, WarpEditor } from "./ClipTools";
 import type { Warp } from "../../studio/shape";
 
 export type InspectorApi = {
@@ -22,11 +22,13 @@ export type InspectorApi = {
   preview: (next: Session, label: string) => void;
   commit: () => void;
   change: (next: Session, label: string) => void;
-  command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack") => void;
+  command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack" | "sampleClip") => void;
   /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
   stretch: (speed: number, semitones: number) => void;
   /** Renders warp markers into new audio for the clip, or removes the warp. */
   warp: (warp: Warp | null) => void;
+  /** Runs a clip script (or removes one with null); resolves to an error message or "". */
+  script: (name: string, code: string | null) => Promise<string>;
   busy: boolean;
 };
 
@@ -34,6 +36,8 @@ export type InspectorApi = {
 function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
   const s = api.session;
   const inst = track.instrument ?? instrumentFromPreset("Soft keys");
+  const audio = s.sources.filter((x) => x.kind !== "video");
+  const firstAudio = audio[0]?.id;
   const set = (next: Instrument, label: string, gesture = false) => {
     const session = editTrack(s, track.id, { instrument: next });
     if (gesture) api.preview(session, label);
@@ -47,16 +51,37 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
       </div>
       <label className="daw-field">
         <span>Preset</span>
-        <select aria-label="Instrument preset" value={INSTRUMENT_PRESETS.some((p) => p.name === inst.preset) ? inst.preset : ""} onChange={(e) => e.target.value && set(instrumentFromPreset(e.target.value), "Instrument preset")}>
+        <select aria-label="Instrument preset" value={INSTRUMENT_PRESETS.some((p) => p.name === inst.preset) ? inst.preset : ""} onChange={(e) => {
+            if (!e.target.value) return;
+            const next = instrumentFromPreset(e.target.value);
+            // Switching between sample presets keeps the chosen sample.
+            const sample = inst.sample ?? firstAudio;
+            set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
+          }}>
           <option value="">Custom</option>
           {INSTRUMENT_PRESETS.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
               {p.type === "drums" ? " (drums)" : ""}
+              {usesSample(p) ? " (uses a sample)" : ""}
             </option>
           ))}
         </select>
       </label>
+      {usesSample(inst) && (
+        <label className="daw-field">
+          <span>Sample</span>
+          <select aria-label="Instrument sample" value={inst.sample ?? ""} onChange={(e) => set({ ...inst, sample: e.target.value || undefined }, "Instrument sample")}>
+            <option value="">None (silent)</option>
+            {audio.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} ({x.duration.toFixed(1)} s)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {usesSample(inst) && !inst.sample && <p className="daw-hint">Choose a sample, or use "Play on a sampler" on any audio clip.</p>}
       <div className="studio-sliders">
         {INSTRUMENT_PARAMS[inst.type].map((spec) => {
           const v = inst.params[spec.key] ?? spec.value;
@@ -64,6 +89,8 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
           const fromSlider = (x: number) => (spec.log ? spec.min * (spec.max / spec.min) ** x : x);
           const display = spec.options
             ? spec.options[Math.round(v)]
+            : spec.key === "root"
+              ? noteName(Math.round(v))
             : spec.unit === "%"
               ? Math.round(v * 100) + "%"
               : (v >= 100 ? Math.round(v) : v < 0.1 ? v.toFixed(3) : v.toFixed(2)) + " " + spec.unit;
@@ -361,6 +388,11 @@ export function Inspector({ api }: { api: InspectorApi }) {
                 Unlink
               </Button>
             )}
+            {!isMidi(c) && (
+              <Button size="sm" onClick={() => api.command("sampleClip")} title="Make a MIDI track whose sampler plays this clip's audio at any pitch">
+                Play on a sampler
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => api.command("delete")} title="Delete (Del)">
               Delete clip
             </Button>
@@ -424,6 +456,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           <EnvelopeEditor api={api} clip={c} buffer={isMidi(c) ? undefined : api.bank.get(c.sourceId)} color={t.color} />
           {!isMidi(c) && <TimePitch api={api} clip={c} />}
           {!isMidi(c) && <WarpEditor api={api} clip={c} color={t.color} />}
+          {!isMidi(c) && <ScriptEditor api={api} clip={c} />}
           {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">

@@ -1,11 +1,12 @@
-/** Clip envelope and warp marker editors for the clip inspector. */
+/** Clip envelope, warp marker and script editors for the clip inspector. */
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import { beatSeconds, editClip, formatClock, sourceOf } from "../../studio/model";
+import { beatSecondsAt, editClip, formatClock, snapToGrid, sourceOf } from "../../studio/model";
 import type { Clip, Session } from "../../studio/model";
 import { CURVE_SHAPES, MAX_ENV, detectTransients, envelopeAt, sortPoints, toRoot, warpAnchors, warpForward } from "../../studio/shape";
 import type { CurveShape, EnvPoint, Warp, WarpMarker } from "../../studio/shape";
 import { waveformPeaks } from "../../studio/waveform";
+import { MAX_SCRIPT, SCRIPT_EXAMPLES, SCRIPT_FUNCTIONS, SCRIPT_VARIABLES, ScriptError, compileScript } from "../../studio/clipScript";
 import { Button } from "../../ui";
 
 const W = 1000;
@@ -255,8 +256,9 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
   const length = anchors[anchors.length - 1].at;
   const total = Math.max(winEnd - winStart, length, 0.01);
   const x = (seconds: number) => (seconds / total) * W;
-  const beat = beatSeconds(s);
-  const snapAt = (at: number) => (snap ? Math.round((clip.start + at) / beat) * beat - clip.start : at);
+  const beat = beatSecondsAt(s, clip.start);
+  const onBeat = (at: number) => snapToGrid(s, clip.start + at, "beat") - clip.start;
+  const snapAt = (at: number) => (snap ? onBeat(at) : at);
   const place = (list: WarpMarker[], index: number, at: number) => {
     const sorted = [...list].sort((p, q) => p.src - q.src);
     const lo = index > 0 ? sorted[index - 1].at + 0.01 : 0.01;
@@ -272,7 +274,7 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
   const quantize = () => {
     const out: WarpMarker[] = [];
     for (const m of [...markers].sort((p, q) => p.src - q.src)) {
-      const at = Math.round((clip.start + m.at) / beat) * beat - clip.start;
+      const at = onBeat(m.at);
       if (at > (out.at(-1)?.at ?? 0) + 0.01) out.push({ ...m, at });
     }
     setMarkers(out);
@@ -348,7 +350,7 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
                 e.preventDefault();
                 e.stopPropagation();
                 const dir = e.key === "ArrowLeft" ? -1 : 1;
-                const at = snap ? Math.round((clip.start + m.at) / beat + dir) * beat - clip.start : m.at + dir * 0.01;
+                const at = snap ? onBeat(m.at + dir * beatSecondsAt(s, clip.start + m.at)) : m.at + dir * 0.01;
                 setMarkers(place(markers, i, at));
               }}
             />
@@ -381,6 +383,123 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
       <p className="daw-hint">
         Click the waveform to pin a moment of the original, then drag the handle below it to where it should land (arrow keys move by a beat). Apply renders the stretched audio; the original is kept.
       </p>
+    </details>
+  );
+}
+
+/* ---------------- Clip scripts ---------------- */
+
+/**
+ * Write a short script that reshapes the clip's audio sample by sample, then
+ * run it. The result is new audio, so the original stays and the script can
+ * be removed again.
+ */
+export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; script: (name: string, code: string | null) => Promise<string> }; clip: Clip }) {
+  const source = sourceOf(api.session, clip.sourceId);
+  const applied = source?.script;
+  const [code, setCode] = useState(applied?.code ?? SCRIPT_EXAMPLES[0].code);
+  const [name, setName] = useState(applied?.name ?? SCRIPT_EXAMPLES[0].name);
+  const [problem, setProblem] = useState("");
+  const key = clip.id + ":" + clip.sourceId;
+  const [shown, setShown] = useState(key);
+  if (shown !== key) {
+    setShown(key);
+    if (applied) {
+      setCode(applied.code);
+      setName(applied.name);
+    }
+    setProblem("");
+  }
+  // Catch mistakes while typing, before anything runs.
+  const check = (text: string) => {
+    try {
+      compileScript(text, { len: source?.duration ?? 1, rate: 48000, beat: beatSecondsAt(api.session, clip.start) });
+      return "";
+    } catch (e) {
+      return e instanceof ScriptError ? e.message : String(e);
+    }
+  };
+  const mistake = check(code);
+  const run = async () => {
+    setProblem("");
+    const err = await api.script(name.trim() || "Script", code);
+    setProblem(err);
+  };
+  return (
+    <details className="daw-script" open={!!applied || undefined}>
+      <summary>Clip script{applied ? ": " + applied.name : ""}</summary>
+      <label className="daw-field">
+        <span>Example</span>
+        <select
+          aria-label="Script example"
+          value=""
+          onChange={(e) => {
+            const ex = SCRIPT_EXAMPLES.find((x) => x.name === e.target.value);
+            if (!ex) return;
+            setCode(ex.code);
+            setName(ex.name);
+            setProblem("");
+          }}
+        >
+          <option value="">Start from an example…</option>
+          {SCRIPT_EXAMPLES.map((x) => (
+            <option key={x.name} value={x.name}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="daw-field">
+        <span>Name</span>
+        <input aria-label="Script name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <textarea
+        aria-label="Script"
+        className="daw-script-code"
+        spellCheck={false}
+        rows={Math.min(12, Math.max(4, code.split("\n").length + 1))}
+        maxLength={MAX_SCRIPT}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !mistake && !api.busy) void run();
+        }}
+      />
+      {(mistake || problem) && (
+        <p className="daw-script-error" role="alert">
+          {mistake || problem}
+        </p>
+      )}
+      <div className="studio-switches">
+        <Button size="sm" disabled={!!mistake || api.busy} onClick={() => void run()} title="Render the script over this clip's audio (Ctrl+Enter)">
+          Run script
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!applied || api.busy} onClick={() => void api.script("", null)} title="Go back to the audio before the script">
+          Remove script
+        </Button>
+      </div>
+      <details className="daw-script-help">
+        <summary>How scripts work</summary>
+        <p>
+          Each line is <code>name = expression</code>. The last line gives every output sample. Variables keep their value from one sample to the next. A line
+          setting <code>length</code> sets the output length in seconds. Lines starting with <code>#</code> are notes.
+        </p>
+        <dl>
+          {SCRIPT_VARIABLES.map(([k, v]) => (
+            <div key={k}>
+              <dt>
+                <code>{k}</code>
+              </dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          Functions: <code>{SCRIPT_FUNCTIONS}</code>. <code>input(seconds)</code> reads this channel at any moment, which is how stutters, reverses and speed changes
+          work. Scripts can only do arithmetic on the audio.
+        </p>
+      </details>
     </details>
   );
 }
