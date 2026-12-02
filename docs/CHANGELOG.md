@@ -4,6 +4,14 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
+## v1.1.3 (2026-12-02)
+
+### Studio
+
+- **Tempo changes** — change tempo and meter at any bar; the grid, ruler, bar numbers, snapping and metronome follow.
+- **Sampler and granular instruments** — play any audio in the session from a MIDI track, pitched across the keyboard or as a cloud of grains; **Play on a sampler** sets one up from a clip.
+- **Clip scripts** — reshape a clip's audio with a few lines of sample-by-sample arithmetic, with ten examples to start from; the audio before the script is kept.
+
 ## v1.1.2 (2026-12-02)
 
 v1.1.1 was withdrawn shortly after publishing because the Unraid container could stop right after starting. v1.1.2 includes every v1.1.1 change below, plus the fix and the new Studio.
@@ -39,9 +47,6 @@ v1.1.1 was withdrawn shortly after publishing because the Unraid container could
 - **Warp markers** — pin moments of a recording and drag them onto the beat, with transient detection and quantize; the original is kept.
 - **MIDI learn** — map controller knobs and faders to volume, pan, mute, sends and effect settings.
 - **Custom shortcuts** — rebind any studio shortcut, and export or import your set.
-- **Tempo changes** — change tempo and meter at any bar; the grid, ruler, bar numbers, snapping and metronome follow.
-- **Sampler and granular instruments** — play any audio in the session from a MIDI track, pitched across the keyboard or as a cloud of grains; **Play on a sampler** sets one up from a clip.
-- **Clip scripts** — reshape a clip's audio with a few lines of sample-by-sample arithmetic, with ten examples to start from; the audio before the script is kept.
 - **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
 
 ### File safety
