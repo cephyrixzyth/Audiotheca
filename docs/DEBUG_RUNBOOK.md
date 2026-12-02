@@ -118,7 +118,7 @@ Node.js is missing. Install via [nodejs.org](https://nodejs.org/) or `winget ins
 Path contains spaces without quotes:
 
 ```powershell
-cd "C:\Users\Cephyrix Zyth\Desktop\audiotheca"
+cd "C:\path\to\audiotheca"
 ```
 
 ### `No module named api.servercd` or `api.servernpm`

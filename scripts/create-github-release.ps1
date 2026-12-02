@@ -114,7 +114,7 @@ if ($gh) {
         gh release edit $Tag --title $Name --notes $Body
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    Write-Host "Release: https://github.com/chrisjrovira/Audiotheca/releases/tag/$Tag" -ForegroundColor Green
+    Write-Host "Release: https://github.com/cephyrixzyth/Audiotheca/releases/tag/$Tag" -ForegroundColor Green
     exit 0
 }
 
@@ -128,7 +128,7 @@ $Headers = @{
     Accept                 = "application/vnd.github+json"
     "X-GitHub-Api-Version" = "2022-11-28"
 }
-$Repo = "chrisjrovira/Audiotheca"
+$Repo = "cephyrixzyth/Audiotheca"
 
 Ensure-ReleaseTag
 
