@@ -26,6 +26,7 @@ import { Transport, releaseTail, renderSession } from "../studio/engine";
 import { landRecording } from "../studio/comp";
 import { duplicateLinked, propagateLinks, unlinkClips } from "../studio/link";
 import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
+import { runScriptInWorker } from "../studio/clipScript";
 import { instrumentFromPreset } from "../studio/instrument";
 import type { Voice } from "../studio/instrument";
 import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
@@ -33,6 +34,7 @@ import type { ControlEvent, NoteEvent } from "../studio/midiInput";
 import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
 import { MidiLearn } from "./studio/MidiLearn";
 import { KeyBindings } from "./studio/KeyBindings";
+import { TempoMap } from "./studio/TempoMap";
 import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "../studio/keymap";
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
@@ -52,10 +54,15 @@ import {
   formatClock,
   gridSeconds,
   holdsClips,
+  snapToGrid,
+  barAt,
+  barTime,
   isMidi,
   mapTrack,
   newClip,
   newTrack,
+  sourceOf,
+  beatSecondsAt,
   sessionFilename,
   sessionLength,
   sessionName,
@@ -248,6 +255,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const midiClip = track?.kind === "midi" && clip && isMidi(clip) ? clip : undefined;
   const duration = sessionLength(session);
   const snapStep = editMode === "grid" ? gridSeconds(session, grid) : 0;
+  const snapTime = (t: number) => (editMode === "grid" ? snapToGrid(current.current, t, grid) : t);
 
   useEffect(() => {
     try {
@@ -529,16 +537,33 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       case "bounceTrack":
         bounceTrack();
         break;
+      case "sampleClip": {
+        // A new MIDI track whose sampler plays the clip's audio, from where the clip starts in it.
+        const found = s.tracks.flatMap((t) => t.clips).find((c) => ids.includes(c.id) && !isMidi(c));
+        const source = found && sourceOf(s, found.sourceId);
+        if (!found || !source) return;
+        const t = newTrack(newId(), found.name + " sampler", s.tracks.length, "midi");
+        const inst = instrumentFromPreset("Sampler");
+        inst.sample = source.id;
+        inst.params.start = Math.min(0.99, Math.max(0, found.offset / Math.max(1e-6, source.duration)));
+        t.instrument = inst;
+        const start = snapToGrid(s, found.start, "bar");
+        const length = barTime(s, barAt(s, start + 1e-6).bar + 1) - start;
+        t.clips = [{ ...newMidiClip(newId(), start, length, found.name), notes: [{ pitch: 60, velocity: 0.8, time: 0, length: Math.min(length, found.length) }] }];
+        change({ ...s, tracks: [...s.tracks, t] }, "Play on a sampler");
+        select(t.id, [t.clips[0].id]);
+        break;
+      }
       case "insertBar": {
         // One bar of silence at the bar line under the playhead.
-        const bar = beatSeconds(s) * s.meter[0];
-        change(insertTime(s, Math.round(at / bar) * bar, bar, newId), "Insert bar");
+        const from = snapToGrid(s, at, "bar");
+        change(insertTime(s, from, barTime(s, barAt(s, from + 1e-6).bar + 1) - from, newId), "Insert bar");
         break;
       }
       case "removeRange": {
-        const bar = beatSeconds(s) * s.meter[0];
-        const from = s.loop.enabled ? s.loop.start : Math.floor(at / bar) * bar;
-        const length = s.loop.enabled ? s.loop.end - s.loop.start : bar;
+        const n = barAt(s, at).bar;
+        const from = s.loop.enabled ? s.loop.start : barTime(s, n);
+        const length = s.loop.enabled ? s.loop.end - s.loop.start : barTime(s, n + 1) - from;
         change(removeTime(s, from, length, newId), s.loop.enabled ? "Remove loop range" : "Remove bar");
         break;
       }
@@ -619,9 +644,9 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     let clipId = "";
     if (kind === "midi") {
       // Start with an empty four-bar clip at the playhead, ready for the piano roll.
-      const bar = beatSeconds(s) * s.meter[0];
-      const at = Math.floor((transport.current?.cursor ?? 0) / bar) * bar;
-      const c = newMidiClip(newId(), at, bar * 4, "MIDI clip");
+      const n = barAt(s, transport.current?.cursor ?? 0).bar;
+      const at = barTime(s, n);
+      const c = newMidiClip(newId(), at, barTime(s, n + 4) - at, "MIDI clip");
       t.clips = [c];
       clipId = c.id;
     }
@@ -859,6 +884,65 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       }));
       change(next, warp ? "Warp" : "Remove warp");
     });
+  }
+
+  /**
+   * Runs a clip script over the selected clip's audio and points the clip at
+   * the result, or goes back to the audio before the script when `code` is
+   * null. Resolves to an error message, or "" when it worked.
+   */
+  async function scriptClip(name: string, code: string | null): Promise<string> {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x));
+    const src = c && s0.sources.find((x) => x.id === c.sourceId);
+    if (!owner || !c || !src) return "Select an audio clip first.";
+    let failure = "";
+    await task(code === null ? "Removing script…" : "Running script…", async (player) => {
+      let target: Source;
+      if (code !== null) {
+        const audio = bank.current.get(src.id);
+        if (!audio) throw new Error("The audio for " + src.name + " is not loaded.");
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        let out: Float32Array[];
+        try {
+          out = await runScriptInWorker(code, { channels, rate: audio.sampleRate, beat: beatSecondsAt(s0, c.start) });
+        } catch (e) {
+          failure = message(e);
+          return;
+        }
+        const buffer = player.context.createBuffer(out.length, out[0].length, audio.sampleRate);
+        out.forEach((d, i) => buffer.getChannelData(i).set(d));
+        const base = src.script ? (s0.sources.find((x) => x.id === src.script!.from)?.name ?? src.name) : src.name;
+        target = { id: newId(), name: `${base} (${name || "script"})`, duration: buffer.duration, script: { from: src.id, name: name || "Script", code } };
+        bank.current.set(target.id, buffer);
+        assets.current.set(target.id, encodeWav(out, audio.sampleRate, 24));
+      } else {
+        const back = src.script && s0.sources.find((x) => x.id === src.script!.from);
+        if (!back) return;
+        target = back;
+      }
+      if (!mounted.current) return;
+      const s = current.current;
+      const now = s.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
+      if (!now) return;
+      // A script that changes the length scales the clip's window with it.
+      const k = target.duration / Math.max(1e-6, src.duration);
+      const offset = Math.min(target.duration - 0.01, now.offset * k);
+      const length = Math.max(0.01, Math.min(target.duration - offset, now.length * k));
+      const sources = s.sources.some((x) => x.id === target.id) ? s.sources : [...s.sources, target];
+      const next = mapTrack({ ...s, sources }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => {
+          if (x.id !== c.id) return x;
+          const y = { ...x, sourceId: target.id, offset, length, fadeIn: Math.min(length, x.fadeIn * k), fadeOut: Math.min(length, x.fadeOut * k) };
+          if (x.envelope) y.envelope = x.envelope.map((p) => ({ ...p, time: p.time * k }));
+          return y;
+        }),
+      }));
+      change(next, code === null ? "Remove script" : "Run script");
+    });
+    return failure;
   }
 
   /* ---------------- Import ---------------- */
@@ -1375,7 +1459,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "addBus") addTrack("bus");
     else if (action === "addMidi") addTrack("midi");
     else if (action === "importVideo") videoInput.current?.click();
-    else if (["duplicateLinked", "unlink", "reverse", "bounceTrack", "insertBar", "removeRange"].includes(action)) editCommand(action);
+    else if (["duplicateLinked", "unlink", "reverse", "bounceTrack", "sampleClip", "insertBar", "removeRange"].includes(action)) editCommand(action);
     else if (action === "takes") {
       const t = current.current.tracks.find((x) => x.id === sel.current.track);
       if (t?.takes?.length) change(editTrack(current.current, t.id, { showTakes: !t.showTakes }), t.showTakes ? "Hide takes" : "Show takes");
@@ -1864,6 +1948,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                     playing,
                     pps,
                     snapStep,
+                    snapTime,
                     rulerMode,
                     select,
                     seek,
@@ -1882,6 +1967,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                     track,
                     clip: midiClip,
                     snapStep,
+                    snapTime,
                     cursor,
                     preview,
                     commit,
@@ -1896,6 +1982,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             <p className="daw-hint">
               Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
             </p>
+            {ready && <TempoMap session={session} cursor={cursor} change={change} />}
             <div className="studio-browse-link">
               <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
             </div>
@@ -1949,6 +2036,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   command: (name) => editCommand(name),
                   stretch: stretchClip,
                   warp: warpClip,
+                  script: scriptClip,
                   busy: !!busy,
                 }}
               />

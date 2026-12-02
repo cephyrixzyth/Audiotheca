@@ -28,7 +28,9 @@ In the piano roll:
 - Drag a bar in the velocity lane, or use the **Velocity** slider, to set how hard notes play.
 - Click a key on the left to hear its note. **Export .mid** saves the clip as a Standard MIDI File.
 
-Each MIDI track plays one built-in instrument, set in the inspector: a two-oscillator synth (wave, detune, ADSR, resonant low-pass filter with its own envelope) with presets such as Soft keys, Warm pad, Sub bass, Saw bass, Pluck, Square lead and Organ, or a synthesized **drum kit** on the General MIDI drum notes (36 kick, 38 snare, 39 clap, 42/46 hats, toms, crash, ride). The instrument feeds the track's channel strip, so inserts, sends and automation work as on audio tracks.
+Each MIDI track plays one built-in instrument, set in the inspector: a two-oscillator synth (wave, detune, ADSR, resonant low-pass filter with its own envelope) with presets such as Soft keys, Warm pad, Sub bass, Saw bass, Pluck, Square lead and Organ, a synthesized **drum kit** on the General MIDI drum notes (36 kick, 38 snare, 39 clap, 42/46 hats, toms, crash, ride), a **sampler** or a **granular** instrument. The instrument feeds the track's channel strip, so inserts, sends and automation work as on audio tracks.
+
+**Sampler and granular:** these two play audio from the session. Pick a **Sample** under the instrument preset, or select any audio clip and press **Play on a sampler**, which adds a MIDI track whose sampler starts where the clip does. The sampler plays the sample at each note's pitch against its **Root note**, from a **Start** point, optionally looped, with attack and release. The granular instrument builds a cloud of short overlapping grains from around a **Position** in the sample, with **Spray** (how far grains wander), **Grain size**, **Density**, **Pitch jitter** and **Stereo width**. Grains are seeded, so a bounce sounds the same every time. Switching between sample presets keeps the chosen sample.
 
 **MIDI keyboards:** press **Connect MIDI keyboard** in the Recording panel (Chrome, Edge, Firefox and the desktop app; Safari has no Web MIDI). Notes play on the armed MIDI track, or the selected one. Record onto an armed MIDI track with **● Record**; notes recorded while looping are merged into one clip.
 
@@ -69,6 +71,12 @@ Tick **Choke** in the track inspector to make each clip stop as soon as the next
 
 Open **Warp markers** in the clip inspector to fit audio to the beat without changing its pitch. Click the waveform to pin a moment of the original audio, then drag the handle below it to where that moment should land (with *Snap markers to beats*, the arrow keys move a handle by a beat). **Detect transients** adds a marker at each attack, and **Quantize to beats** moves every marker to the nearest beat. **Apply warp** renders the stretched audio, each stretch between markers done with the same WSOLA stretch as Time and pitch; the original is kept, so you can warp again or press **Remove warp**. A pitch shift set in Time and pitch is kept when you warp.
 
+### Clip scripts
+
+Open **Clip script** in the clip inspector to reshape a clip's audio with a few lines of arithmetic. Each line is `name = expression` and the last line gives every output sample; variables keep their value from one sample to the next, so `lp = lp + (x - lp) * 0.06` is a low-pass filter. Scripts read `x` (this channel's sample), `left`, `right`, `t` (seconds), `i`, `ch`, `len`, `rate` and `beat` (one beat at the session tempo), use `+ - * / % ^`, comparisons, `&& ||` and `? :`, and call `sin cos tan abs min max floor ceil round fract sqrt exp log pow tanh sign clamp mix noise` and `input(seconds)`, which reads the audio at any moment (that is how stutters, reverses and speed changes work). A line setting `length` sets the output length in seconds. Start from an example (tremolo, bitcrush, low-pass, stutter, reversed beats, tape stop, half speed, ring modulator, beat gate, wide stereo).
+
+Mistakes are shown with their line number as you type. **Run script** (Ctrl+Enter) renders the result in the background and points the clip at it; the audio before the script is kept, so **Remove script** goes back to it, and a script can run on the result of another. Scripts are saved with the session. They can only do arithmetic on the audio, with no access to the page, files or the network, so opening a session from someone else is safe; a script that runs longer than 30 seconds is stopped.
+
 ### Time and pitch
 
 Open **Time and pitch** in the clip inspector to change a clip's **Speed** (25% to 400%) without changing its pitch, or its **Pitch** (±12 semitones) without changing its length. Type the source's tempo and press **Match** to fit it to the session tempo. **Apply** renders a new copy of the audio (WSOLA time-stretching, then resampling for pitch); the original is kept, so **Reset** or another setting always starts again from the original rather than stretching a stretch.
@@ -85,11 +93,11 @@ The comp is ordinary clips on the track, so you can keep editing it with every o
 
 ## Time
 
-The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
+The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. For a song that changes speed or meter, open **Tempo changes** under the timeline and press **Add change at the playhead**; each change starts at a bar line and has its own tempo and meter, and shows on the ruler as ♩ with the tempo and meter. Clips keep their place in time, while the grid, snapping, bar numbers, ruler, metronome and count-in follow the changes. Tempo-synced delays use the starting tempo. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
 
 ## Mixing
 
-Signal flow on every strip, after the design of a reference design's mix engine:
+Signal flow on every strip:
 
 ```
 clips (clip gain, fades) → phase → inserts → pre-fader sends → fader → mute → pan → post-fader sends → output (bus or master)
@@ -191,14 +199,15 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 
 | Module | Role |
 | --- | --- |
-| `model.ts` | The session document: tracks, clips, sources, mixer state, tempo, markers, loop |
+| `model.ts` | The session document: tracks, clips, sources, mixer state, tempo and tempo map, markers, loop |
 | `edit.ts` | Clip editing operations (pure functions) |
 | `automation.ts` | Lane values, parameter catalog and write passes |
 | `history.ts` | Snapshot undo with one step per gesture |
 | `engine.ts` | The Web Audio mix graph, used for both realtime playback (`Transport`) and offline bounces (`renderSession`) |
 | `dsp.ts`, `effects.ts` | Effect implementations and their parameter catalog and presets |
 | `recorder.ts` | Input capture to uncompressed PCM |
-| `midi.ts`, `midiInput.ts`, `instrument.ts` | MIDI clips, `.mid` reading and writing, Web MIDI keyboards, and the built-in synth and drum kit |
+| `midi.ts`, `midiInput.ts`, `instrument.ts` | MIDI clips, `.mid` reading and writing, Web MIDI keyboards, and the built-in synth, drum kit, sampler and granular instrument |
+| `clipScript.ts`, `scriptWorker.ts` | The clip script language (parsed into closures, no `eval`) and the worker that runs it |
 | `comp.ts` | Take lanes, loop-pass takes and swipe comping |
 | `link.ts` | Linked clips and reversed playback |
 | `shape.ts` | Clip envelopes, choke, warp marker maps and transient detection |
@@ -207,8 +216,8 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 
-The layering (document, engine and commands independent of the UI), the session shape (tracks with clips, mixer state and automation in one plain-data document, audio held apart) and the strip signal order follow the design of a reference design (MIT OR Apache-2.0). No the reference design code is included; it is written in Rust for a native engine, while Studio uses Web Audio so it works wherever the web UI does.
+The document, engine and commands are independent of the UI. Studio uses Web Audio, so it works wherever the web UI does.
 
 ### Not yet included
 
-Third-party plugins (VST3, CLAP, AU). Browsers cannot load them, so they would need a native audio engine in the desktop app; the web UI on Docker and Unraid could not use them. MIDI tracks play the built-in instruments only, and there is no tempo map (one tempo and meter per session).
+Third-party plugins (VST3, CLAP, AU). Browsers cannot load them, so they would need a native audio engine in the desktop app; the web UI on Docker and Unraid could not use them. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.

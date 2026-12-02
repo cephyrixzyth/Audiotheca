@@ -10,8 +10,10 @@ import type { AudioBank } from "../../studio/engine";
 import {
   AUTOMATION_MODES,
   MASTER,
-  barSeconds,
-  beatSeconds,
+  barAt,
+  barTime,
+  beatGrid,
+  beatSecondsAt,
   clamp,
   clipEnd,
   editClip,
@@ -22,8 +24,8 @@ import {
   mapStripAutomation,
   mapTrack,
   sessionLength,
-  snap,
   sourceOf,
+  tempoSections,
   stripOf,
 } from "../../studio/model";
 import type { AutomationMode, Clip, Session, StripView, Take, Track } from "../../studio/model";
@@ -44,6 +46,8 @@ export type TimelineApi = {
   playing: boolean;
   pps: number;
   snapStep: number;
+  /** Snaps a time to the grid (following tempo changes); returns it unchanged when the grid is off. */
+  snapTime: (t: number) => number;
   rulerMode: "bars" | "clock";
   select: (trackId: string, clips: string[]) => void;
   seek: (time: number) => void;
@@ -169,15 +173,15 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
     const out: { x: number; label: string; major: boolean }[] = [];
     const length = width / pps;
     if (api.rulerMode === "bars") {
-      const bar = barSeconds(s),
-        beat = beatSeconds(s);
+      // Label every bar, or every 2nd, 4th… when bars are narrow, following tempo changes.
+      const narrowest = Math.min(...tempoSections(s).map((x) => x.barLen));
       let every = 1;
-      while (every * bar * pps < 56) every *= 2;
-      const showBeats = beat * pps >= 14 && every === 1;
-      for (let b = 0; b * bar <= length; b++) {
-        if (b % every === 0) out.push({ x: b * bar * pps, label: String(b + 1), major: true });
-        if (showBeats)
-          for (let k = 1; k < s.meter[0]; k++) out.push({ x: (b * bar + k * beat) * pps, label: "", major: false });
+      while (every * narrowest * pps < 56) every *= 2;
+      const showBeats = Math.min(...tempoSections(s).map((x) => x.beat)) * pps >= 14 && every === 1;
+      for (const g of beatGrid(s, 0, length)) {
+        if (g.beat === 0) {
+          if (g.bar % every === 0) out.push({ x: g.time * pps, label: String(g.bar + 1), major: true });
+        } else if (showBeats) out.push({ x: g.time * pps, label: "", major: false });
       }
     } else {
       const step = niceStep(64 / pps);
@@ -204,7 +208,7 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
       tabIndex={0}
       title="Click to move the playhead. Shift-drag to set the loop range."
       onKeyDown={(e) => {
-        const step = api.snapStep || beatSeconds(s);
+        const step = api.snapStep || beatSecondsAt(s, api.cursor);
         if (e.key === "ArrowRight") api.seek(api.cursor + step);
         else if (e.key === "ArrowLeft") api.seek(Math.max(0, api.cursor - step));
         else return;
@@ -213,14 +217,14 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        const t = api.snapStep ? snap(timeAt(e), api.snapStep) : timeAt(e);
+        const t = api.snapStep ? api.snapTime(timeAt(e)) : timeAt(e);
         drag.current = { mode: e.shiftKey ? "loop" : "seek", from: t };
         if (!e.shiftKey) api.seek(t);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d) return;
-        const t = api.snapStep ? snap(timeAt(e), api.snapStep) : timeAt(e);
+        const t = api.snapStep ? api.snapTime(timeAt(e)) : timeAt(e);
         if (d.mode === "seek") api.seek(t);
         else if (Math.abs(t - d.from) > 0.02)
           api.preview({ ...s, loop: { start: Math.min(d.from, t), end: Math.max(d.from, t), enabled: true } }, "Set loop range");
@@ -241,6 +245,13 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
           {t.label}
         </span>
       ))}
+      {tempoSections(s)
+        .slice(1)
+        .map((x) => (
+          <span key={"tempo" + x.bar} className="daw-tempo-mark" style={{ left: x.time * pps }} title={`Bar ${x.bar + 1}: ${x.tempo} BPM, ${x.meter.join("/")}`}>
+            ♩{Math.round(x.tempo * 10) / 10} {x.meter.join("/")}
+          </span>
+        ))}
       {s.markers.map((m) => (
         <button
           type="button"
@@ -301,7 +312,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
     if (d.kind === "move") {
       if (!d.ids.length) return;
       let delta = dt;
-      if (step && !e.altKey) delta = snap(d.anchor.start + dt, step) - d.anchor.start;
+      if (step && !e.altKey) delta = api.snapTime(d.anchor.start + dt) - d.anchor.start;
       const rows = Math.round((e.clientY - d.y) / ROW);
       if (Math.abs(e.clientX - d.x) < 3 && !rows) return;
       api.preview(moveClips(d.origin, d.ids, delta, rows), "Move clips");
@@ -309,7 +320,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
     }
     const c = d.clip;
     const s = d.origin;
-    const sn = (t: number) => (step && !e.altKey ? snap(t, step) : t);
+    const sn = (t: number) => (step && !e.altKey ? api.snapTime(t) : t);
     if (d.kind === "trimStart") api.preview(trimStart(s, c.id, sn(c.start + dt)), "Trim clip start");
     else if (d.kind === "trimEnd") api.preview(trimEnd(s, c.id, sn(clipEnd(c) + dt)), "Trim clip end");
     else if (d.kind === "fadeIn") api.preview(editClip(s, c.id, { fadeIn: Math.max(0, c.fadeIn + dt) }), "Fade in");
@@ -489,7 +500,7 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
         onPointerDown={(e) => {
           if (e.button !== 0 || e.target !== e.currentTarget) return;
           const { time, py } = local(e);
-          const t = api.snapStep && !e.altKey ? snap(time, api.snapStep) : time;
+          const t = api.snapStep && !e.altKey ? api.snapTime(time) : time;
           const value = info.step ? (v(py) >= (info.min + info.max) / 2 ? info.max : info.min) : v(py);
           const pts = [...points, { time: t, value }].sort((a, b) => a.time - b.time);
           write(s, pts, "Add automation point", false);
@@ -516,7 +527,7 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
               const d = drag.current;
               if (!d) return;
               const { time, py } = local(e);
-              const t = api.snapStep && !e.altKey ? snap(time, api.snapStep) : time;
+              const t = api.snapStep && !e.altKey ? api.snapTime(time) : time;
               const value = info.step ? (v(py) >= (info.min + info.max) / 2 ? info.max : info.min) : v(py);
               const origin = stripOf(d.origin, strip.id);
               const base = (origin && findLane(origin, info.param)?.points) ?? [];
@@ -636,7 +647,7 @@ function TakeRow({ api, track, take, index, width }: { api: TimelineApi; track: 
   const timeAt = (e: ReactPointerEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const t = Math.max(0, (e.clientX - r.left) / pps);
-    return api.snapStep && !e.altKey ? snap(t, api.snapStep) : t;
+    return api.snapStep && !e.altKey ? api.snapTime(t) : t;
   };
   const apply = (from: number, to: number) => api.change(compRange(s, track.id, take.id, from, to, randomId), "Comp take");
   return (
@@ -745,7 +756,7 @@ function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
             const d = drag.current;
             if (!d) return;
             const raw = d.start + (e.clientX - d.x) / pps;
-            const start = Math.max(0, api.snapStep && !e.altKey ? snap(raw, api.snapStep) : raw);
+            const start = Math.max(0, api.snapStep && !e.altKey ? api.snapTime(raw) : raw);
             api.preview({ ...d.origin, video: { ...v, start } }, "Move video");
           }}
           onPointerUp={() => {
@@ -943,9 +954,9 @@ export function Timeline({ api }: { api: TimelineApi }) {
                     if (t.kind !== "midi" || e.target !== e.currentTarget) return;
                     const r = e.currentTarget.getBoundingClientRect();
                     const raw = (e.clientX - r.left) / pps;
-                    const bar = barSeconds(s);
-                    const start = Math.floor(raw / bar) * bar;
-                    const clip = newMidiClip(randomId(), start, bar, "MIDI clip");
+                    const { bar } = barAt(s, raw);
+                    const start = barTime(s, bar);
+                    const clip = newMidiClip(randomId(), start, barTime(s, bar + 1) - start, "MIDI clip");
                     api.change(mapTrack(s, t.id, (x) => ({ ...x, clips: [...x.clips, clip].sort((a, b) => a.start - b.start) })), "New MIDI clip");
                     api.select(t.id, [clip.id]);
                     api.openClip(clip.id);
@@ -955,7 +966,7 @@ export function Timeline({ api }: { api: TimelineApi }) {
                     const r = e.currentTarget.getBoundingClientRect();
                     const time = (e.clientX - r.left) / pps;
                     api.select(t.id, []);
-                    api.seek(api.snapStep ? snap(time, api.snapStep) : time);
+                    api.seek(api.snapStep ? api.snapTime(time) : time);
                   }}
                 >
                   {t.kind === "bus" && <span className="daw-bus-note">Bus · fed by sends and track outputs</span>}

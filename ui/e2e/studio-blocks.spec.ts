@@ -138,3 +138,54 @@ test("rebinds a shortcut and offers MIDI learn", async ({ page }) => {
   await page.getByRole("tab", { name: "Mix" }).click();
   await expect(page.getByRole("slider", { name: "Volume Low tide" })).toHaveValue("-60");
 });
+
+test("changes tempo and meter partway through the song", async ({ page }) => {
+  await page.getByText(/^Tempo changes/).click();
+  await page.getByRole("button", { name: "Add change at the playhead" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Add tempo change");
+  const tempo = page.getByRole("spinbutton", { name: "Tempo of change 1" });
+  await tempo.fill("60");
+  await tempo.press("Enter");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Tempo change");
+  await page.getByRole("combobox", { name: "Meter of change 1" }).selectOption("3/4");
+  await expect(page.locator(".daw-tempo-mark").first()).toContainText("60");
+  await expect(page.locator(".daw-tempo-mark").first()).toContainText("3/4");
+  await page.getByRole("button", { name: "Remove tempo change at bar 2" }).click();
+  await expect(page.locator(".daw-tempo-mark")).toHaveCount(0);
+});
+
+test("plays a clip on a sampler and switches to granular", async ({ page }) => {
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  await page.getByRole("button", { name: "Play on a sampler" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Play on a sampler");
+  await expect(page.getByRole("combobox", { name: "Instrument preset" })).toHaveValue("Sampler");
+  const sample = page.getByRole("combobox", { name: "Instrument sample" });
+  const chosen = await sample.inputValue();
+  expect(chosen).not.toBe("");
+  await page.getByRole("combobox", { name: "Instrument preset" }).selectOption("Granular shimmer");
+  await expect(sample).toHaveValue(chosen);
+  await expect(page.getByRole("slider", { name: "Grain size" })).toBeVisible();
+  // Soloed, the grains are heard in the bounce.
+  await page.getByRole("button", { name: "Solo Glass keys sampler" }).click();
+  await page.getByText("Bounce mix or stems…").click();
+  await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Bounce mix" }).click()]);
+  await expect(page.locator(".daw-report-list")).toContainText("LUFS", { timeout: 30_000 });
+  await expect(page.locator(".daw-report-list")).not.toContainText("-∞ LUFS");
+});
+
+test("runs a clip script and removes it again", async ({ page }) => {
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  await page.getByText(/^Clip script/).click();
+  const code = page.getByRole("textbox", { name: "Script", exact: true });
+  await code.fill("x * (");
+  await expect(page.getByRole("alert")).toContainText("Line 1");
+  await expect(page.getByRole("button", { name: "Run script" })).toBeDisabled();
+  await page.getByRole("combobox", { name: "Script example" }).selectOption("Bitcrush");
+  await expect(code).toHaveValue(/round\(x \/ step\)/);
+  await page.getByRole("button", { name: "Run script" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Run script", { timeout: 30_000 });
+  await expect(page.locator(".daw-script > summary")).toHaveText("Clip script: Bitcrush");
+  await page.getByRole("button", { name: "Remove script" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Remove script");
+  await expect(page.locator(".daw-script > summary")).toHaveText("Clip script");
+});
