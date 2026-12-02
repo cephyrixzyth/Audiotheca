@@ -95,6 +95,7 @@ function fromSlider(spec: ParamSpec, x: number) {
 }
 export function formatParam(spec: ParamSpec, v: number) {
   if (spec.key === "sync") return DELAY_SYNC_LABELS[Math.round(v)] ?? "Off";
+  if (spec.choices) return spec.choices[Math.round(v)] ?? spec.choices[0];
   if (spec.unit === "%") return Math.round(v * 100) + "%";
   if (spec.unit === "s") return v < 1 ? (v * 1000).toFixed(v < 0.01 ? 1 : 0) + " ms" : v.toFixed(2) + " s";
   if (spec.unit === "Hz") return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + " kHz" : Math.round(v) + " Hz";
@@ -470,6 +471,16 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
           </option>
         ))}
       </select>
+      {strip.master && (
+        <label className="daw-check daw-softclip" title="Rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS">
+          <input
+            type="checkbox"
+            checked={!!s.master.softClip}
+            onChange={(e) => api.change({ ...s, master: { ...s.master, softClip: e.target.checked } }, e.target.checked ? "Soft clipper on" : "Soft clipper off")}
+          />
+          Soft clip
+        </label>
+      )}
     </section>
   );
 }

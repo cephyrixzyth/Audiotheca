@@ -5,7 +5,9 @@
  * pre-fader sends → fader → mute → pan → post-fader sends → output (bus or master).
  */
 import { laneActive, lane, valueAt } from "./automation";
-import { createEffect } from "./dsp";
+import { SOFT_CLIP, SOFT_CLIP_RANGE, createEffect } from "./dsp";
+import { reversedBuffer } from "./link";
+import { chokeClips, chokeNotes, envelopeCurve } from "./shape";
 import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
@@ -91,6 +93,8 @@ export class MixGraph {
   private notes: Voice[] = [];
   private pending: PendingNote[] = [];
   private readonly buf = new Float32Array(512);
+  private readonly clipIn: GainNode;
+  private readonly clipper: WaveShaperNode;
   readonly key: string;
   session: Session;
 
@@ -104,7 +108,9 @@ export class MixGraph {
     this.session = session;
     this.key = structureKey(session);
     this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
-    this.master.out.connect(destination);
+    this.clipIn = ctx.createGain();
+    this.clipper = new WaveShaperNode(ctx);
+    this.master.out.connect(this.clipIn).connect(this.clipper).connect(destination);
     for (const t of session.tracks)
       this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, session.tempo));
     for (const t of session.tracks) {
@@ -193,6 +199,11 @@ export class MixGraph {
     }
     const m = session.master;
     this.applyStatic(this.master, { ...m, sends: [] }, set);
+    const soft = !!m.softClip && !this.options.bypassMaster;
+    if (soft !== !!this.clipper.curve) {
+      this.clipIn.gain.value = soft ? 1 / SOFT_CLIP_RANGE : 1;
+      this.clipper.curve = soft ? (SOFT_CLIP() as Float32Array<ArrayBuffer>) : null;
+    }
     if (this.options.bypassMaster) {
       this.master.fader.gain.value = 1;
       this.master.fx.forEach((f) => f.setBypass(true));
@@ -308,19 +319,26 @@ export class MixGraph {
     for (const t of this.session.tracks) {
       const s = this.strips.get(t.id);
       if (!s || t.kind === "bus") continue;
-      for (const c of t.clips) {
+      const choked = t.choke !== undefined && t.kind === "audio" ? chokeClips(t.clips, t.choke) : t.clips;
+      const notes: PendingNote[] = [];
+      for (const c of choked) {
         if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
         if (isMidi(c)) {
           if (t.kind !== "midi") continue;
           for (const n of clipNotes(c)) {
             if (n.start < from - 1e-9 || n.start >= to) continue;
-            queued.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
+            notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
           }
           continue;
         }
         if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
         if (buffer) this.voice(c, buffer, s.input, from, to, when);
+      }
+      if (notes.length) {
+        // A choke MIDI track is monophonic: each note ends where a later one starts.
+        if (t.choke !== undefined) queued.push(...chokeNotes(notes.map((n) => ({ ...n, start: n.at }))).map(({ start, ...n }) => ({ ...n, at: start })));
+        else queued.push(...notes);
       }
     }
     if (this.ctx instanceof OfflineAudioContext) for (const n of queued) this.sound(n);
@@ -361,16 +379,22 @@ export class MixGraph {
     return v;
   }
 
-  private voice(c: Clip, buffer: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
+  private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
     const begin = Math.max(c.start, from);
     const end = Math.min(clipEnd(c), to);
     if (end - begin <= 0.0005) return;
+    const buffer = c.reverse ? reversedBuffer(source) : source;
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const g = this.ctx.createGain();
-    src.connect(g).connect(dest);
+    let env: GainNode | null = null;
+    if (c.envelope?.length) {
+      env = this.ctx.createGain();
+      src.connect(env).connect(g).connect(dest);
+    } else src.connect(g).connect(dest);
     const at = when + (begin - from);
     const inClip = begin - c.start;
-    const offset = c.offset + inClip;
+    // A reversed clip reads its window from the far end of the backwards buffer.
+    const offset = c.reverse ? Math.max(0, buffer.duration - c.offset - c.length) + inClip : c.offset + inClip;
     if (offset >= buffer.duration) return;
     // Clip gain and fades.
     const fadeInEnd = c.fadeIn,
@@ -398,10 +422,16 @@ export class MixGraph {
         }
       }
     }
+    if (env && c.envelope) {
+      // The envelope follows content time, so it stays with the sound when the clip is trimmed.
+      const a = c.offset + inClip;
+      env.gain.setValueCurveAtTime(envelopeCurve(c.envelope, a, a + (end - begin)), at, end - begin);
+    }
     src.start(at, offset, Math.min(end - begin, buffer.duration - offset));
     src.onended = () => {
       src.disconnect();
       g.disconnect();
+      env?.disconnect();
     };
     this.voices.push(src);
   }
@@ -468,6 +498,8 @@ export class MixGraph {
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());
     }
+    this.clipIn.disconnect();
+    this.clipper.disconnect();
   }
 }
 

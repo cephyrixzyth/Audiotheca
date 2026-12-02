@@ -9,6 +9,9 @@ import type { AudioBank } from "../../studio/engine";
 import { Button } from "../../ui";
 import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
+import { linkCount } from "../../studio/link";
+import { EnvelopeEditor, WarpEditor } from "./ClipTools";
+import type { Warp } from "../../studio/shape";
 
 export type InspectorApi = {
   session: Session;
@@ -19,9 +22,11 @@ export type InspectorApi = {
   preview: (next: Session, label: string) => void;
   commit: () => void;
   change: (next: Session, label: string) => void;
-  command: (name: "split" | "duplicate" | "delete" | "removeTrack") => void;
+  command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack") => void;
   /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
   stretch: (speed: number, semitones: number) => void;
+  /** Renders warp markers into new audio for the clip, or removes the warp. */
+  warp: (warp: Warp | null) => void;
   busy: boolean;
 };
 
@@ -236,6 +241,11 @@ export function Inspector({ api }: { api: InspectorApi }) {
         <Button active={t.solo} aria-pressed={t.solo} onClick={() => api.change(editTrack(s, t.id, { solo: !t.solo }), "Solo")}>
           Solo
         </Button>
+        {t.kind !== "bus" && (
+          <Button size="sm" disabled={api.busy || !t.clips.length} onClick={() => api.command("bounceTrack")} title="Render this track to audio on a new track and mute the original">
+            Bounce in place
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={() => api.command("removeTrack")}>
           Remove track
         </Button>
@@ -286,6 +296,31 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
         </details>
       )}
+      {t.kind !== "bus" && (
+        <div className="daw-choke">
+          <label className="daw-check" title={t.kind === "midi" ? "Each note stops when the next one starts (monophonic)" : "Each clip stops when the next one starts, like a hi-hat choke"}>
+            <input
+              type="checkbox"
+              checked={t.choke !== undefined}
+              onChange={(e) => api.change(editTrack(s, t.id, { choke: e.target.checked ? 0.02 : undefined }), e.target.checked ? "Choke on" : "Choke off")}
+            />
+            Choke: {t.kind === "midi" ? "each note cuts off the last" : "each clip cuts off the last"}
+          </label>
+          {t.choke !== undefined && t.kind === "audio" && (
+            <Slider
+              label="Choke fade"
+              value={t.choke}
+              min={0.001}
+              max={0.5}
+              step={0.001}
+              unit="s"
+              display={Math.round(t.choke * 1000) + " ms"}
+              set={(choke) => setTrack({ choke })}
+              done={api.commit}
+            />
+          )}
+        </div>
+      )}
       {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
         <section className="daw-clip-inspector" aria-label="Clip editor">
@@ -318,6 +353,14 @@ export function Inspector({ api }: { api: InspectorApi }) {
             <Button size="sm" onClick={() => api.command("duplicate")} title="Duplicate (Ctrl+D)">
               Duplicate
             </Button>
+            <Button size="sm" onClick={() => api.command("duplicateLinked")} title="Linked copy: edits to one copy change them all (Ctrl+Shift+D)">
+              Linked copy
+            </Button>
+            {c.link && (
+              <Button size="sm" variant="ghost" onClick={() => api.command("unlink")} title="Make this clip independent of its copies">
+                Unlink
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => api.command("delete")} title="Delete (Del)">
               Delete clip
             </Button>
@@ -325,7 +368,14 @@ export function Inspector({ api }: { api: InspectorApi }) {
               <input type="checkbox" checked={!!c.mute} onChange={(e) => api.change(editClip(s, c.id, { mute: e.target.checked }), "Mute clip")} />
               Mute clip
             </label>
+            {!isMidi(c) && (
+              <label className="daw-check">
+                <input type="checkbox" checked={!!c.reverse} onChange={() => api.command("reverse")} />
+                Reverse
+              </label>
+            )}
           </div>
+          {c.link && <p className="daw-hint">Linked with {linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}: changes to contents apply to all of them.</p>}
           <div className="studio-sliders">
             <Slider
               label={isMidi(c) ? "Clip velocity" : "Clip gain"}
@@ -371,7 +421,9 @@ export function Inspector({ api }: { api: InspectorApi }) {
             {!isMidi(c) && <Slider label="Fade in" value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />}
             {!isMidi(c) && <Slider label="Fade out" value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />}
           </div>
+          <EnvelopeEditor api={api} clip={c} buffer={isMidi(c) ? undefined : api.bank.get(c.sourceId)} color={t.color} />
           {!isMidi(c) && <TimePitch api={api} clip={c} />}
+          {!isMidi(c) && <WarpEditor api={api} clip={c} color={t.color} />}
           {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">

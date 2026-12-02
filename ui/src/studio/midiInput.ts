@@ -5,6 +5,14 @@
  */
 
 export type NoteEvent = { on: boolean; pitch: number; velocity: number };
+/** A control change: a knob, fader or button on a controller. Value is 0-127. */
+export type ControlEvent = { channel: number; cc: number; value: number };
+
+/** Decodes a control change message, or null for anything else. */
+export function decodeControl(data: ArrayLike<number>): ControlEvent | null {
+  if (data.length < 3 || (data[0] & 0xf0) !== 0xb0) return null;
+  return { channel: data[0] & 0x0f, cc: data[1] & 0x7f, value: data[2] & 0x7f };
+}
 
 type MidiAccess = {
   inputs: Map<string, MidiPort>;
@@ -35,6 +43,7 @@ export function decodeMessage(data: ArrayLike<number>): NoteEvent | null {
 export class MidiInput {
   private access: MidiAccess | null = null;
   listener: ((e: NoteEvent) => void) | null = null;
+  control: ((e: ControlEvent) => void) | null = null;
 
   async open(): Promise<string[]> {
     const why = midiSupport();
@@ -56,6 +65,10 @@ export class MidiInput {
       port.onmidimessage = (e) => {
         const event = decodeMessage(e.data);
         if (event) this.listener?.(event);
+        else {
+          const cc = decodeControl(e.data);
+          if (cc) this.control?.(cc);
+        }
       };
     }
   }

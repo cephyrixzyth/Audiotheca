@@ -9,7 +9,12 @@ export type EffectType =
   | "delay"
   | "chorus"
   | "saturation"
-  | "gain";
+  | "gain"
+  | "filter"
+  | "lofi"
+  | "ringmod"
+  | "resonator"
+  | "wavefold";
 
 export type Effect = {
   id: string;
@@ -30,6 +35,8 @@ export type ParamSpec = {
   log?: boolean;
   /** False when changing it rebuilds a buffer, so it cannot follow automation. */
   automatable?: boolean;
+  /** Names for a stepped choice, indexed by value. */
+  choices?: string[];
 };
 
 const p = (
@@ -126,6 +133,46 @@ export const EFFECTS: Record<EffectType, { label: string; params: ParamSpec[] }>
     label: "Gain / utility",
     params: [p("gain", "Gain", -36, 24, 0, 0.1, "dB")],
   },
+  filter: {
+    label: "Filter (sweepable)",
+    params: [
+      p("mode", "Mode", 0, 2, 0, 1, "", { automatable: false, choices: ["Low-pass", "High-pass", "Band-pass"] }),
+      p("cutoff", "Cutoff", 20, 20000, 2000, 1, "Hz", { log: true }),
+      p("resonance", "Resonance", 0.1, 20, 1, 0.01, ""),
+      p("lfoRate", "LFO rate", 0.05, 12, 1, 0.01, "Hz", { log: true }),
+      p("lfoDepth", "LFO depth", 0, 4, 0, 0.01, "oct"),
+    ],
+  },
+  lofi: {
+    label: "Lo-fi (bit crusher)",
+    params: [
+      p("bits", "Bits", 2, 16, 8, 1, "bit", { automatable: false }),
+      p("tone", "Tone", 300, 20000, 6000, 1, "Hz", { log: true }),
+      p("output", "Output", -24, 6, 0, 0.1, "dB"),
+      { ...mix, value: 1 },
+    ],
+  },
+  ringmod: {
+    label: "Ring modulator",
+    params: [p("frequency", "Frequency", 1, 4000, 220, 0.1, "Hz", { log: true }), { ...mix, value: 0.5 }],
+  },
+  resonator: {
+    label: "Resonator",
+    params: [
+      p("pitch", "Pitch", 40, 2000, 220, 0.1, "Hz", { log: true }),
+      p("resonance", "Resonance", 2, 120, 30, 0.1, ""),
+      p("output", "Output", -24, 24, 0, 0.1, "dB"),
+      { ...mix, value: 0.5 },
+    ],
+  },
+  wavefold: {
+    label: "Wavefolder",
+    params: [
+      p("fold", "Fold", 1, 8, 2, 0.01, "×", { automatable: false }),
+      p("output", "Output", -24, 6, -3, 0.1, "dB"),
+      { ...mix, value: 1 },
+    ],
+  },
 };
 
 export const EFFECT_TYPES = Object.keys(EFFECTS) as EffectType[];
@@ -190,6 +237,27 @@ export const PRESETS: Record<EffectType, { name: string; params: Record<string, 
   gain: [
     { name: "Unity", params: { gain: 0 } },
     { name: "-6 dB pad", params: { gain: -6 } },
+  ],
+  filter: [
+    { name: "Slow sweep", params: { mode: 0, cutoff: 900, resonance: 6, lfoRate: 0.25, lfoDepth: 2 } },
+    { name: "Wobble", params: { mode: 0, cutoff: 600, resonance: 10, lfoRate: 4, lfoDepth: 1.5 } },
+    { name: "Thin out", params: { mode: 1, cutoff: 600, resonance: 0.8, lfoDepth: 0 } },
+  ],
+  lofi: [
+    { name: "Sampler grit", params: { bits: 12, tone: 9000, output: 0, mix: 1 } },
+    { name: "Crushed", params: { bits: 4, tone: 4000, output: -6, mix: 0.8 } },
+  ],
+  ringmod: [
+    { name: "Robot", params: { frequency: 60, mix: 0.7 } },
+    { name: "Bell", params: { frequency: 880, mix: 0.4 } },
+  ],
+  resonator: [
+    { name: "String body", params: { pitch: 110, resonance: 60, output: 6, mix: 0.4 } },
+    { name: "Metal", params: { pitch: 523, resonance: 100, output: 0, mix: 0.5 } },
+  ],
+  wavefold: [
+    { name: "Soft fold", params: { fold: 1.6, output: -3, mix: 0.6 } },
+    { name: "Buzz", params: { fold: 5, output: -9, mix: 1 } },
   ],
 };
 
