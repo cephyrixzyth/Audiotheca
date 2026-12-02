@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
@@ -94,8 +94,10 @@ function ClipWave({ clip, buffer, color, width }: { clip: Clip; buffer?: AudioBu
     const from = clip.offset * PEAK_RATE,
       span = clip.length * PEAK_RATE;
     for (let x = 0; x < w; x++) {
-      const a = Math.floor(from + (x / w) * span),
-        b = Math.max(a + 1, Math.floor(from + ((x + 1) / w) * span));
+      // A reversed clip shows its window back to front.
+      const u = clip.reverse ? 1 - (x + 1) / w : x / w;
+      const a = Math.floor(from + u * span),
+        b = Math.max(a + 1, Math.floor(from + (u + 1 / w) * span));
       let m = 0;
       for (let i = a; i < b && i < p.length; i++) m = Math.max(m, p[i]);
       const t = (x / w) * clip.length;
@@ -105,7 +107,7 @@ function ClipWave({ clip, buffer, color, width }: { clip: Clip; buffer?: AudioBu
       const y = Math.max(0.5, Math.min(1, m * g) * h * 0.46);
       ctx.fillRect(x, h / 2 - y, 1, y * 2);
     }
-  }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, color, width]);
+  }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, clip.reverse, color, width]);
   return <canvas ref={ref} className="daw-clip-wave" aria-hidden="true" />;
 }
 
@@ -324,7 +326,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
   const path = midi ? "" : fadePath(clip, width, 100);
   return (
     <div
-      className={"daw-clip" + (selected ? " is-selected" : "") + (clip.mute ? " is-muted" : "") + (midi ? " is-midi" : "")}
+      className={"daw-clip" + (selected ? " is-selected" : "") + (clip.mute ? " is-muted" : "") + (midi ? " is-midi" : "") + (clip.reverse ? " is-reversed" : "") + (clip.link ? " is-linked" : "")}
       onDoubleClick={(e) => {
         if (midi) {
           e.stopPropagation();
@@ -334,7 +336,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       style={{ left: clip.start * pps, width, "--clip-color": track.color } as CSSProperties}
       role="button"
       tabIndex={-1}
-      aria-label={`${midi ? "MIDI clip" : "Clip"} ${clip.name}, ${formatClock(clip.start)} to ${formatClock(clipEnd(clip))}`}
+      aria-label={`${midi ? "MIDI clip" : "Clip"} ${clip.name}, ${formatClock(clip.start)} to ${formatClock(clipEnd(clip))}${clip.reverse ? ", reversed" : ""}${clip.link ? ", linked" : ""}`}
       aria-pressed={selected}
       onPointerDown={(e) => begin(e, "move")}
       onPointerMove={move}
@@ -348,6 +350,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
         </svg>
       )}
       <span className="daw-clip-name">
+        {clip.link && <b className="daw-clip-badge" title="Linked copy">⧉</b>}
+        {clip.reverse && <b className="daw-clip-badge" title="Reversed">◀</b>}
         {clip.name}
         {Math.abs(clip.gain - 1) > 0.001 && <small> {(20 * Math.log10(Math.max(1e-5, clip.gain))).toFixed(1)} dB</small>}
       </span>
@@ -798,6 +802,77 @@ function MasterRow({ api, width }: { api: TimelineApi; width: number }) {
   );
 }
 
+/**
+ * An overview of the whole session: every clip as a thin bar, with the part
+ * the timeline shows outlined. Click or drag to jump; arrow keys scroll.
+ */
+function SessionMap({ api, scroller, total }: { api: TimelineApi; scroller: RefObject<HTMLDivElement | null>; total: number }) {
+  const { session: s, pps } = api;
+  const [win, setWin] = useState({ left: 0, span: 10 });
+  const dragging = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const sync = () => setWin({ left: el.scrollLeft / pps, span: Math.max(0.1, (el.clientWidth - HEADER) / pps) });
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const obs = new ResizeObserver(sync);
+    obs.observe(el);
+    return () => {
+      el.removeEventListener("scroll", sync);
+      obs.disconnect();
+    };
+  }, [scroller, pps]);
+  const lanes = s.tracks.filter((t) => t.kind !== "bus");
+  const rows = Math.max(1, lanes.length);
+  const go = (time: number) => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = Math.max(0, (time - win.span / 2) * pps);
+  };
+  const at = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return ((e.clientX - r.left) / Math.max(1, r.width)) * total;
+  };
+  return (
+    <div
+      className="daw-map"
+      role="slider"
+      tabIndex={0}
+      aria-label="Session map"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(total)}
+      aria-valuenow={Math.round(win.left * 10) / 10}
+      aria-valuetext={"Showing " + formatClock(win.left) + " to " + formatClock(win.left + win.span)}
+      onPointerDown={(e) => {
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        go(at(e));
+      }}
+      onPointerMove={(e) => dragging.current && go(at(e))}
+      onPointerUp={() => (dragging.current = false)}
+      onPointerCancel={() => (dragging.current = false)}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : e.key === "Home" ? -Infinity : 0;
+        if (!step) return;
+        e.preventDefault();
+        const el = scroller.current;
+        if (el) el.scrollLeft = step === -Infinity ? 0 : Math.max(0, el.scrollLeft + step * win.span * 0.5 * pps);
+      }}
+    >
+      <svg viewBox={`0 0 ${total} ${rows}`} preserveAspectRatio="none" aria-hidden="true">
+        {lanes.map((t, i) =>
+          t.clips.map((c) => <rect key={c.id} x={c.start} y={i + 0.15} width={Math.max(total / 400, c.length)} height={0.7} fill={t.color} opacity={c.mute ? 0.3 : 0.85} />),
+        )}
+        {s.markers.map((m) => (
+          <rect key={m.id} x={m.time} y={0} width={total / 600} height={rows} className="daw-map-marker" />
+        ))}
+        <rect x={api.cursor} y={0} width={total / 500} height={rows} className="daw-map-cursor" />
+      </svg>
+      <i className="daw-map-window" style={{ left: (win.left / total) * 100 + "%", width: Math.min(100, (win.span / total) * 100) + "%" }} />
+    </div>
+  );
+}
+
 export function Timeline({ api }: { api: TimelineApi }) {
   const { session: s, pps } = api;
   const scroller = useRef<HTMLDivElement>(null);
@@ -833,6 +908,8 @@ export function Timeline({ api }: { api: TimelineApi }) {
     return () => el.removeEventListener("wheel", wheel);
   });
   return (
+    <>
+    {s.tracks.length > 0 && <SessionMap api={api} scroller={scroller} total={width / pps} />}
     <div className="daw-timeline" ref={scroller} style={{ "--header": HEADER + "px" } as CSSProperties}>
       <div className="daw-canvas" style={{ width: width + HEADER }}>
         <div className="daw-ruler-row">
@@ -895,5 +972,6 @@ export function Timeline({ api }: { api: TimelineApi }) {
       </div>
       {!s.tracks.length && <p className="daw-empty">Import audio, add a track, or record to start.</p>}
     </div>
+    </>
   );
 }

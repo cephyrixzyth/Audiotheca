@@ -9,6 +9,7 @@ import type { AudioBank } from "../../studio/engine";
 import { Button } from "../../ui";
 import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
+import { linkCount } from "../../studio/link";
 
 export type InspectorApi = {
   session: Session;
@@ -19,7 +20,7 @@ export type InspectorApi = {
   preview: (next: Session, label: string) => void;
   commit: () => void;
   change: (next: Session, label: string) => void;
-  command: (name: "split" | "duplicate" | "delete" | "removeTrack") => void;
+  command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack") => void;
   /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
   stretch: (speed: number, semitones: number) => void;
   busy: boolean;
@@ -236,6 +237,11 @@ export function Inspector({ api }: { api: InspectorApi }) {
         <Button active={t.solo} aria-pressed={t.solo} onClick={() => api.change(editTrack(s, t.id, { solo: !t.solo }), "Solo")}>
           Solo
         </Button>
+        {t.kind !== "bus" && (
+          <Button size="sm" disabled={api.busy || !t.clips.length} onClick={() => api.command("bounceTrack")} title="Render this track to audio on a new track and mute the original">
+            Bounce in place
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={() => api.command("removeTrack")}>
           Remove track
         </Button>
@@ -318,6 +324,14 @@ export function Inspector({ api }: { api: InspectorApi }) {
             <Button size="sm" onClick={() => api.command("duplicate")} title="Duplicate (Ctrl+D)">
               Duplicate
             </Button>
+            <Button size="sm" onClick={() => api.command("duplicateLinked")} title="Linked copy: edits to one copy change them all (Ctrl+Shift+D)">
+              Linked copy
+            </Button>
+            {c.link && (
+              <Button size="sm" variant="ghost" onClick={() => api.command("unlink")} title="Make this clip independent of its copies">
+                Unlink
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => api.command("delete")} title="Delete (Del)">
               Delete clip
             </Button>
@@ -325,7 +339,14 @@ export function Inspector({ api }: { api: InspectorApi }) {
               <input type="checkbox" checked={!!c.mute} onChange={(e) => api.change(editClip(s, c.id, { mute: e.target.checked }), "Mute clip")} />
               Mute clip
             </label>
+            {!isMidi(c) && (
+              <label className="daw-check">
+                <input type="checkbox" checked={!!c.reverse} onChange={() => api.command("reverse")} />
+                Reverse
+              </label>
+            )}
           </div>
+          {c.link && <p className="daw-hint">Linked with {linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}: changes to contents apply to all of them.</p>}
           <div className="studio-sliders">
             <Slider
               label={isMidi(c) ? "Clip velocity" : "Clip gain"}

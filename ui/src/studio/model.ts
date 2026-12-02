@@ -53,6 +53,13 @@ export type Clip = {
   fadeInShape: FadeShape;
   fadeOutShape: FadeShape;
   mute?: boolean;
+  /** Audio clips: plays the clip window backwards. */
+  reverse?: boolean;
+  /**
+   * Linked copies share this id: an edit to one clip's contents (notes, gain,
+   * fades, trim, reverse, audio) is made to every clip with the same link.
+   */
+  link?: string;
   /** Present on MIDI clips: the notes the clip window shows. */
   notes?: Note[];
 };
@@ -143,6 +150,8 @@ export const holdsClips = (t: Pick<Track, "kind">) => t.kind !== "bus";
 
 export type MasterStrip = {
   volume: number;
+  /** Rounds off peaks above about -3 dBFS so the output never passes 0 dBFS. */
+  softClip?: boolean;
   inserts: Effect[];
   automation: AutomationLane[];
   automationMode: AutomationMode;
@@ -245,7 +254,7 @@ export function emptySession(): Session {
     meter: [4, 4],
     sources: [],
     tracks: [],
-    master: { volume: 1, inserts: [], automation: [], automationMode: "read" },
+    master: { volume: 1, softClip: true, inserts: [], automation: [], automationMode: "read" },
     markers: [],
     loop: { start: 0, end: 8, enabled: false },
   };
