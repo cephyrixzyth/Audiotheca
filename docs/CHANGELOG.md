@@ -21,6 +21,18 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Video** — import a film to score against; the picture follows the playhead and its soundtrack lands on an audio track.
 - **Master automation** — a master row on the timeline with its own automation lane.
 - **Save to library** — bounces can be written into the library (`Studio Bounces` by default) without ever replacing an existing file.
+- **Linked clips** — Ctrl+Shift+D makes copies that share their contents, so one edit changes every copy; **Unlink** separates them.
+- **Reverse** — play any audio clip backwards, without rendering.
+- **Bounce in place** — print a track (instrument, effects and sends) to audio on a new track and mute the original.
+- **Insert and remove time** — open a bar of space, or cut a span out of every track and close the gap, with markers and automation following.
+- **Session map** — an overview strip above the timeline to see and jump around the whole session.
+- **More effects** — a sweepable filter with an LFO, a bit crusher, a ring modulator, a resonator and a wavefolder.
+- **Master soft clipper** — on for new sessions, it keeps the output from going over 0 dBFS.
+- **Clip envelopes** — draw a volume envelope on any clip, with linear, eased, S-curve or stepped segments.
+- **Choke** — each clip on a choke track cuts off the one before it; MIDI tracks become monophonic.
+- **Warp markers** — pin moments of a recording and drag them onto the beat, with transient detection and quantize; the original is kept.
+- **MIDI learn** — map controller knobs and faders to volume, pan, mute, sends and effect settings.
+- **Custom shortcuts** — rebind any studio shortcut, and export or import your set.
 - **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
 
 ## v1.1.1 (2026-12-01)

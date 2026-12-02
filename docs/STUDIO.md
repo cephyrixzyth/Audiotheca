@@ -42,6 +42,9 @@ Each MIDI track plays one built-in instrument, set in the inspector: a two-oscil
 | Clip gain | Drag the bar at the bottom of a clip up or down, or use **Clip gain** |
 | Split | **S** splits the selected clips (or the clip under the playhead on the selected track) |
 | Copy, cut, paste, duplicate | Ctrl+C, Ctrl+X, Ctrl+V (at the playhead, onto the selected track), Ctrl+D |
+| Linked copy | Ctrl+Shift+D or **Linked copy** in the clip inspector. Linked clips share their contents: editing the notes, gain, fades, trim, direction or audio of one changes all of them, while each keeps its own place on the timeline. They show ⧉ and a dashed border. **Unlink** makes a clip independent again; splitting, duplicating or pasting a linked clip gives independent clips |
+| Reverse | Tick **Reverse** in the clip inspector (or "Reverse clips" in the command palette) to play an audio clip backwards. Nothing is rendered, so it can be turned off at any time |
+| Insert or remove time | From the command palette (Ctrl+K): *Insert a bar at the playhead* opens one bar of space on every track; *Remove the loop range* deletes that span (or the bar under the playhead when the loop is off) from every track and closes the gap. Clips are split at the edges, and markers and automation move with them |
 | Crossfade | **F** crossfades touching or overlapping clips; touching clips are extended into each other |
 | Nudge | ← and → move the selection by one grid step |
 | Select | Click a clip; Shift- or Ctrl-click adds to the selection; Ctrl+A selects the track's clips |
@@ -49,6 +52,22 @@ Each MIDI track plays one built-in instrument, set in the inspector: a two-oscil
 **Edit modes:** *Grid* snaps moves and trims to the grid size; *Slip* moves freely; *Shuffle* closes the gap when you delete and pushes later clips along when you paste.
 
 **Undo** keeps 200 steps. A drag, a fader move or a slider gesture is one step.
+
+**Session map:** the strip above the timeline shows the whole session, with the visible part outlined. Click or drag in it to jump there; with it focused, ← and → scroll and Home goes back to the start.
+
+**Bounce in place:** **Bounce in place** in the track inspector (or "Bounce track in place" in the command palette) renders a track, with its instrument, inserts, fader, pan and the busses it sends to, onto a new audio track below it, and mutes the original so you can still go back and edit it. Use it to free up the computer on heavy MIDI or effect tracks, or to edit an instrument part as audio.
+
+### Clip envelopes
+
+Open **Volume envelope** in the clip inspector to shape a clip's volume. Click to add a point, drag it to move it, Alt-click (or focus it and press Delete) to remove it; with a point focused, ↑ ↓ change its level and ← → move it. Pick each point's **Curve to next point**: linear, ease in, ease out, S-curve or hold (a step). The dashed middle line is unity gain and the top is +6 dB. The envelope follows the sound, so trimming the clip leaves it in place, and it is drawn on the clip in the timeline. On a MIDI clip the envelope scales the velocity of each note.
+
+### Choke
+
+Tick **Choke** in the track inspector to make each clip stop as soon as the next one on the track starts, fading out over the **Choke fade** time, like an open hi-hat cut off by a closed one. On a MIDI track choke makes the instrument monophonic: each note ends when a later note begins (notes that start together still sound as a chord).
+
+### Warp markers
+
+Open **Warp markers** in the clip inspector to fit audio to the beat without changing its pitch. Click the waveform to pin a moment of the original audio, then drag the handle below it to where that moment should land (with *Snap markers to beats*, the arrow keys move a handle by a beat). **Detect transients** adds a marker at each attack, and **Quantize to beats** moves every marker to the nearest beat. **Apply warp** renders the stretched audio, each stretch between markers done with the same WSOLA stretch as Time and pitch; the original is kept, so you can warp again or press **Remove warp**. A pitch shift set in Time and pitch is kept when you warp.
 
 ### Time and pitch
 
@@ -79,6 +98,7 @@ clips (clip gain, fades) → phase → inserts → pre-fader sends → fader →
 - **Solo** keeps a soloed track's busses open (implicit solo), so its reverb return stays audible. Mute always wins.
 - **Routing** never allows a loop: a bus cannot feed itself through other busses.
 - **Pan** is stereo by default. Tick *Place in the 3D listening room* to pan a track binaurally by its speaker position instead.
+- **Soft clip** on the master strip (on for new sessions) rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS, in playback and in bounces. It leaves quieter material untouched. Sessions made before it existed open with it off, so they sound the same as before.
 
 ### Effects
 
@@ -95,6 +115,11 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Chorus | Rate, depth, delay, mix |
 | Saturation | Drive, output, mix |
 | Gain / utility | Gain |
+| Filter (sweepable) | Low-pass, high-pass or band-pass, cutoff, resonance, and an LFO that sweeps the cutoff (rate, depth in octaves) |
+| Lo-fi (bit crusher) | Bits (2–16), tone, output, mix |
+| Ring modulator | Frequency, mix |
+| Resonator | Pitch, resonance, output, mix. Rings at the pitch and its first four harmonics |
+| Wavefolder | Fold, output, mix |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
 
@@ -106,6 +131,10 @@ Press **A** on a track header to show its automation lane and pick the parameter
 - **Off** ignores automation, **Read** plays it. With a lane playing, moving that control while stopped edits the point at the playhead.
 - **Touch** records while you hold a control during playback, then returns to the lane. **Latch** keeps writing the last value until playback stops. **Write** records volume and pan for the whole pass.
 - The **Master** row at the bottom of the timeline has its own **A** button for the master volume and master effect parameters, and follows the master strip's automation mode in the mixer.
+
+## MIDI controllers
+
+Open **Recording → MIDI controller mappings** to control the mixer from a hardware controller. Pick a strip and a control (volume, pan, mute, a send or any effect setting), press **Learn**, then move a knob, fader or button. Faders and sends follow a decibel taper, and effect controls keep their own scale. Turning a knob is one undo step once it rests. Mappings are saved with the session; × removes one.
 
 ## Recording
 
@@ -133,6 +162,8 @@ After a bounce, **Save to library** writes the file into your library (by defaul
 
 ## Keyboard shortcuts
 
+Every shortcut can be changed: open **Keyboard shortcuts** below the studio, press **Change** next to an action and then the keys you want. A key taken from another action is moved, and the panel says which. × leaves an action without a shortcut, ↺ restores its default, **Restore defaults** resets them all, and **Export** and **Import** move your shortcuts between browsers as a small JSON file. The defaults are:
+
 | Key | Action |
 | --- | --- |
 | Space | Play / pause |
@@ -143,6 +174,7 @@ After a bounce, **Save to library** writes the file into your library (by defaul
 | Piano roll: ↑ ↓, ← →, Q, Delete | Transpose, nudge, quantize, delete notes |
 | Delete | Delete selected clips |
 | Ctrl+C, X, V, D | Copy, cut, paste, duplicate |
+| Ctrl+Shift+D | Linked copy |
 | Ctrl+Z, Shift+Ctrl+Z | Undo, redo |
 | ← → / ↑ ↓ | Nudge / previous or next track |
 | + − , Ctrl+wheel | Zoom |
@@ -168,6 +200,9 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `recorder.ts` | Input capture to uncompressed PCM |
 | `midi.ts`, `midiInput.ts`, `instrument.ts` | MIDI clips, `.mid` reading and writing, Web MIDI keyboards, and the built-in synth and drum kit |
 | `comp.ts` | Take lanes, loop-pass takes and swipe comping |
+| `link.ts` | Linked clips and reversed playback |
+| `shape.ts` | Clip envelopes, choke, warp marker maps and transient detection |
+| `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |

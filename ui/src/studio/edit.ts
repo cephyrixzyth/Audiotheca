@@ -24,15 +24,24 @@ function mapClips(s: Session, fn: (c: Clip, t: Track) => Clip | Clip[] | null): 
 
 export const sortClips = (clips: Clip[]) => [...clips].sort((a, b) => a.start - b.start);
 
+/** A clip without its link to linked copies. */
+export function unlinked(c: Clip): Clip {
+  if (!c.link) return c;
+  const rest = { ...c };
+  delete rest.link;
+  return rest;
+}
+
 /** Splits each listed clip that the time falls inside. Returns the ids of the new right-hand halves. */
 export function splitClips(s: Session, ids: string[], time: number, newId: IdFactory) {
   const created: string[] = [];
   const session = mapClips(s, (c) => {
     if (!ids.includes(c.id) || time <= c.start + MIN_CLIP || time >= clipEnd(c) - MIN_CLIP) return c;
     const cut = time - c.start;
-    const left: Clip = { ...c, length: cut, fadeOut: Math.min(c.fadeOut, 0) };
+    // Halves of a linked clip no longer share their contents with its copies.
+    const left: Clip = unlinked({ ...c, length: cut, fadeOut: Math.min(c.fadeOut, 0) });
     left.fadeIn = Math.min(left.fadeIn, cut);
-    const right: Clip = {
+    const right: Clip = unlinked({
       ...c,
       id: newId(),
       start: time,
@@ -40,7 +49,7 @@ export function splitClips(s: Session, ids: string[], time: number, newId: IdFac
       length: c.length - cut,
       fadeIn: 0,
       fadeOut: Math.min(c.fadeOut, c.length - cut),
-    };
+    });
     created.push(right.id);
     return [left, right];
   });
@@ -149,7 +158,7 @@ export function duplicateClips(s: Session, ids: string[], newId: IdFactory) {
       const copies = t.clips
         .filter((c) => ids.includes(c.id))
         .map((c) => {
-          const copy = { ...c, id: newId(), start: c.start + span };
+          const copy = { ...unlinked(c), id: newId(), start: c.start + span };
           created.push(copy.id);
           return copy;
         });
@@ -192,7 +201,7 @@ export function pasteClips(
     if (!track || track.kind !== (isMidi(clip) ? "midi" : "audio")) continue;
     if (!isMidi(clip) && !sourceOf(s, clip.sourceId)) continue;
     const target = track.id;
-    const c = { ...clip, id: newId(), start: time + clip.start };
+    const c = { ...unlinked(clip), id: newId(), start: time + clip.start };
     created.push(c.id);
     byTrack.set(target, [...(byTrack.get(target) ?? []), c]);
   }
@@ -290,4 +299,51 @@ export function fadeCurve(kind: Clip["fadeInShape"], from: number, to: number, r
     curve[i] = gain * shape(kind, rising ? x : 1 - x);
   }
   return curve;
+}
+
+/**
+ * Opens a gap of `length` seconds at `at` on every track: clips under the
+ * point are split, and clips, automation and markers after it move later.
+ */
+export function insertTime(s: Session, at: number, length: number, newId: IdFactory): Session {
+  if (length <= 0) return s;
+  const crossing = s.tracks.flatMap((t) => t.clips.filter((c) => c.start < at && clipEnd(c) > at).map((c) => c.id));
+  const cut = splitClips(s, crossing, at, newId).session;
+  return {
+    ...cut,
+    tracks: cut.tracks.map((t) => ({
+      ...t,
+      clips: t.clips.map((c) => (c.start >= at - 1e-9 ? { ...c, start: Math.min(MAX_TIME, c.start + length) } : c)),
+      automation: shiftAutomation(t.automation, at, length),
+    })),
+    master: { ...cut.master, automation: shiftAutomation(cut.master.automation, at, length) },
+    markers: cut.markers.map((m) => (m.time >= at ? { ...m, time: m.time + length } : m)),
+    ...(cut.video && cut.video.start >= at ? { video: { ...cut.video, start: cut.video.start + length } } : {}),
+  };
+}
+
+/**
+ * Removes the span [at, at + length) from every track and closes the gap:
+ * clips are cut at both edges, what lies inside is deleted, and everything
+ * after moves earlier.
+ */
+export function removeTime(s: Session, at: number, length: number, newId: IdFactory): Session {
+  if (length <= 0) return s;
+  const end = at + length;
+  const edge = (x: Session, time: number) =>
+    splitClips(x, x.tracks.flatMap((t) => t.clips.filter((c) => c.start < time && clipEnd(c) > time).map((c) => c.id)), time, newId).session;
+  const cut = edge(edge(s, at), end);
+  return {
+    ...cut,
+    tracks: cut.tracks.map((t) => ({
+      ...t,
+      clips: t.clips
+        .filter((c) => c.start < at - 1e-9 || c.start >= end - 1e-9)
+        .map((c) => (c.start >= end - 1e-9 ? { ...c, start: Math.max(0, c.start - length) } : c)),
+      automation: shiftAutomation(t.automation, end, -length),
+    })),
+    master: { ...cut.master, automation: shiftAutomation(cut.master.automation, end, -length) },
+    markers: cut.markers.filter((m) => m.time < at || m.time >= end).map((m) => (m.time >= end ? { ...m, time: m.time - length } : m)),
+    ...(cut.video && cut.video.start >= end ? { video: { ...cut.video, start: cut.video.start - length } } : {}),
+  };
 }

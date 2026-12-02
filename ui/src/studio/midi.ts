@@ -3,6 +3,7 @@
  * Notes are stored in seconds from the clip's content origin, so a MIDI clip
  * trims, splits and moves exactly like an audio clip.
  */
+import { envelopeAt } from "./shape";
 import type { Clip, Note, Session } from "./model";
 import { MAX_TIME, clamp, newTrack } from "./model";
 import type { IdFactory } from "./edit";
@@ -62,7 +63,7 @@ export function clipNotes(c: Clip): { pitch: number; velocity: number; start: nu
     if (n.time < c.offset - 1e-9 || n.time >= end) continue;
     out.push({
       pitch: n.pitch,
-      velocity: clamp(n.velocity * c.gain, 0, 1),
+      velocity: clamp(n.velocity * c.gain * envelopeAt(c.envelope, n.time), 0, 1),
       start: c.start + (n.time - c.offset),
       length: Math.min(n.length, end - n.time),
     });
