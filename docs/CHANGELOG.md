@@ -4,7 +4,13 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
-## Unreleased
+## v1.1.2 (2026-12-02)
+
+v1.1.1 was withdrawn shortly after publishing because the Unraid container could stop right after starting. v1.1.2 includes every v1.1.1 change below, plus the fix and the new Studio.
+
+### Unraid fix
+
+- **Container stopping on start** — appdata left by an older version, with root-owned files inside a correctly owned folder, made the API exit on a permission error, and the container stopped with it. The container now fixes ownership whenever anything in appdata is not owned by `PUID`:`PGID`, and an unwritable engine lock is reported as a health warning instead of stopping the API.
 
 ### Studio becomes a DAW
 
@@ -35,8 +41,6 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Custom shortcuts** — rebind any studio shortcut, and export or import your set.
 - **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
 
-## v1.1.1 (2026-12-01)
-
 ### File safety
 
 - **Interrupted cross-volume moves** — when a crash left the original only in its private holding folder, recovery offered "Close (original untouched)" and stranded it. Recovery now offers **Put back**, verifies the restored file, and keeps both versions if something new occupies the path.
@@ -59,8 +63,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 ### Deployment and releases
 
 - **Compose modes** — direct mode is unchanged; VPN mode (`docker-compose.vpn.yml`) and all-in-one mode (`docker-compose.single.yml`) each run exactly one API against the appdata folder. `check_compose_modes.py` checks all three.
-- **All-in-one container** — exits (so the restart policy recovers it) when the API fails to start or either the API or nginx stops.
+- **All-in-one container** — stops (so the restart policy recovers it) when the API or nginx exits. A slow first start no longer stops it: the web UI comes up after the ready timeout and the container keeps supervising.
 - **Desktop releases** — published only after every platform's required assets build from the tagged commit, with `SHA256SUMS.txt` and a Windows portable ZIP.
+
+## v1.1.1 (withdrawn)
+
+Withdrawn shortly after publishing; see v1.1.2.
 
 ## v1.1.0 (2026-11-28)
 
