@@ -5,9 +5,8 @@
  * mixer state (inserts, sends, routing, automation lanes), tempo, markers and
  * the loop range. Decoded audio lives outside the document in an AudioBank
  * keyed by source id, so cloning a session is cheap and undo keeps whole
- * snapshots. The layering follows the reference design (MIT OR Apache-2.0,
- * ): the document, the mix engine and
- * the commands know nothing about React.
+ * snapshots. The document, the mix engine and the commands know nothing
+ * about React.
  */
 import type { Point, Project as LegacyProject, Voice } from "./session";
 import { COLORS, DEMO_DURATION, clamp } from "./session";

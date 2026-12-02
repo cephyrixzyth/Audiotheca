@@ -89,7 +89,7 @@ The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transp
 
 ## Mixing
 
-Signal flow on every strip, after the design of a reference design's mix engine:
+Signal flow on every strip:
 
 ```
 clips (clip gain, fades) → phase → inserts → pre-fader sends → fader → mute → pan → post-fader sends → output (bus or master)
@@ -207,7 +207,7 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 
-The layering (document, engine and commands independent of the UI), the session shape (tracks with clips, mixer state and automation in one plain-data document, audio held apart) and the strip signal order follow the design of a reference design (MIT OR Apache-2.0). No the reference design code is included; it is written in Rust for a native engine, while Studio uses Web Audio so it works wherever the web UI does.
+The document, engine and commands are independent of the UI. Studio uses Web Audio, so it works wherever the web UI does.
 
 ### Not yet included
 
