@@ -20,7 +20,7 @@ test("makes linked copies that share edits, and reverses clips", async ({ page }
   await expect(linked).toHaveCount(2);
   await expect(page.locator(".daw-clip-inspector")).toContainText("Linked with 1 other clip");
   // Reversing one reverses both.
-  await page.getByLabel("Reverse").check();
+  await page.getByLabel("Reverse", { exact: true }).check();
   await expect(page.getByRole("button", { name: /^Clip Glass keys.*reversed, linked/ })).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Reverse clip");
   await page.getByRole("button", { name: "Unlink" }).click();
@@ -74,4 +74,67 @@ test("inserts and removes time across every track", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: /^Clip Low tide, 0:00\.000 to/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Remove bar");
+});
+
+test("draws a clip volume envelope with curves", async ({ page }) => {
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  await page.getByText("Volume envelope").click();
+  const env = page.getByRole("group", { name: /^Volume envelope for Glass keys/ });
+  await env.scrollIntoViewIfNeeded();
+  const box = (await env.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.1, box.y + box.height * 0.9);
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await expect(env).toHaveAttribute("aria-label", /2 points/);
+  await page.getByRole("combobox", { name: "Envelope curve" }).selectOption("inOut");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Envelope curve");
+  await page.getByRole("slider", { name: "Envelope point 2" }).press("ArrowDown");
+  await expect(page.locator(".daw-clip.is-selected .daw-clip-envelope")).toHaveCount(1);
+});
+
+test("chokes a track and warps a clip to the beat", async ({ page }) => {
+  await page.getByRole("button", { name: /^Clip Brush pulse/ }).click();
+  await page.getByLabel(/^Choke:/).check();
+  await expect(page.getByRole("slider", { name: "Choke fade" })).toBeVisible();
+  await page.getByText(/^Warp markers/).click();
+  await page.getByRole("button", { name: "Detect transients" }).click();
+  await expect(page.getByRole("slider", { name: "Warp marker 1", exact: true })).toBeVisible();
+  await page.getByRole("slider", { name: "Warp marker 1", exact: true }).press("ArrowRight");
+  await page.getByRole("button", { name: "Apply warp" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Warp", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Remove warp" })).toBeEnabled();
+  await page.getByRole("button", { name: "Remove warp" }).click();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Remove warp");
+});
+
+test("rebinds a shortcut and offers MIDI learn", async ({ page }) => {
+  await page.getByText("Keyboard shortcuts").click();
+  await page.getByRole("button", { name: "Change shortcut for Reverse clips" }).click();
+  await page.keyboard.press("Shift+R");
+  await expect(page.locator(".daw-shortcuts")).toContainText("Shift+R now does Reverse clips");
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  await page.keyboard.press("Shift+R");
+  await expect(page.getByRole("button", { name: /^Clip Glass keys.*reversed/ })).toBeVisible();
+  // A stand-in controller so MIDI learn can be driven without hardware.
+  await page.addInitScript(() => {
+    const port = { id: "fake", name: "Test controller", onmidimessage: null as null | ((e: { data: Uint8Array }) => void) };
+    const access = { inputs: new Map([["fake", port]]), onstatechange: null };
+    Object.defineProperty(navigator, "requestMIDIAccess", { value: async () => access, configurable: true });
+    (window as unknown as { midiSend: (b: number[]) => void }).midiSend = (b) => port.onmidimessage?.({ data: new Uint8Array(b) });
+  });
+  await page.reload();
+  await page.getByText("Keyboard shortcuts").click();
+  await expect(page.getByRole("button", { name: "Reset shortcut for Reverse clips" })).toBeVisible();
+  await page.getByText("Recording", { exact: true }).click();
+  await page.getByText(/^MIDI controller mappings/).click();
+  await page.getByRole("combobox", { name: "Control strip" }).selectOption({ label: "Low tide" });
+  await page.getByRole("combobox", { name: "Control to map" }).selectOption({ label: "Volume" });
+  await page.getByRole("button", { name: "Learn" }).click();
+  await expect(page.locator(".daw-midi-learn")).toContainText("Move a knob");
+  await page.evaluate(() => (window as unknown as { midiSend: (b: number[]) => void }).midiSend([0xb0, 21, 64]));
+  await expect(page.getByRole("list", { name: "MIDI mappings" })).toContainText("CC 21 · ch 1 → Low tide · Volume");
+  // Turning the knob all the way down silences the track.
+  await page.evaluate(() => (window as unknown as { midiSend: (b: number[]) => void }).midiSend([0xb0, 21, 0]));
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo MIDI control");
+  await page.getByRole("tab", { name: "Mix" }).click();
+  await expect(page.getByRole("slider", { name: "Volume Low tide" })).toHaveValue("-60");
 });

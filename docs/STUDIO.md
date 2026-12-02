@@ -57,6 +57,18 @@ Each MIDI track plays one built-in instrument, set in the inspector: a two-oscil
 
 **Bounce in place:** **Bounce in place** in the track inspector (or "Bounce track in place" in the command palette) renders a track, with its instrument, inserts, fader, pan and the busses it sends to, onto a new audio track below it, and mutes the original so you can still go back and edit it. Use it to free up the computer on heavy MIDI or effect tracks, or to edit an instrument part as audio.
 
+### Clip envelopes
+
+Open **Volume envelope** in the clip inspector to shape a clip's volume. Click to add a point, drag it to move it, Alt-click (or focus it and press Delete) to remove it; with a point focused, ↑ ↓ change its level and ← → move it. Pick each point's **Curve to next point**: linear, ease in, ease out, S-curve or hold (a step). The dashed middle line is unity gain and the top is +6 dB. The envelope follows the sound, so trimming the clip leaves it in place, and it is drawn on the clip in the timeline. On a MIDI clip the envelope scales the velocity of each note.
+
+### Choke
+
+Tick **Choke** in the track inspector to make each clip stop as soon as the next one on the track starts, fading out over the **Choke fade** time, like an open hi-hat cut off by a closed one. On a MIDI track choke makes the instrument monophonic: each note ends when a later note begins (notes that start together still sound as a chord).
+
+### Warp markers
+
+Open **Warp markers** in the clip inspector to fit audio to the beat without changing its pitch. Click the waveform to pin a moment of the original audio, then drag the handle below it to where that moment should land (with *Snap markers to beats*, the arrow keys move a handle by a beat). **Detect transients** adds a marker at each attack, and **Quantize to beats** moves every marker to the nearest beat. **Apply warp** renders the stretched audio, each stretch between markers done with the same WSOLA stretch as Time and pitch; the original is kept, so you can warp again or press **Remove warp**. A pitch shift set in Time and pitch is kept when you warp.
+
 ### Time and pitch
 
 Open **Time and pitch** in the clip inspector to change a clip's **Speed** (25% to 400%) without changing its pitch, or its **Pitch** (±12 semitones) without changing its length. Type the source's tempo and press **Match** to fit it to the session tempo. **Apply** renders a new copy of the audio (WSOLA time-stretching, then resampling for pitch); the original is kept, so **Reset** or another setting always starts again from the original rather than stretching a stretch.
@@ -120,6 +132,10 @@ Press **A** on a track header to show its automation lane and pick the parameter
 - **Touch** records while you hold a control during playback, then returns to the lane. **Latch** keeps writing the last value until playback stops. **Write** records volume and pan for the whole pass.
 - The **Master** row at the bottom of the timeline has its own **A** button for the master volume and master effect parameters, and follows the master strip's automation mode in the mixer.
 
+## MIDI controllers
+
+Open **Recording → MIDI controller mappings** to control the mixer from a hardware controller. Pick a strip and a control (volume, pan, mute, a send or any effect setting), press **Learn**, then move a knob, fader or button. Faders and sends follow a decibel taper, and effect controls keep their own scale. Turning a knob is one undo step once it rests. Mappings are saved with the session; × removes one.
+
 ## Recording
 
 Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, a one-bar count-in and input monitoring in the **Recording** panel. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
@@ -145,6 +161,8 @@ After a bounce, **Save to library** writes the file into your library (by defaul
 **Import video** (MP4, MOV, WebM and whatever else your browser plays) adds a video row at the top of the timeline and a picture in the inspector that follows the playhead. Its soundtrack, when the browser can decode it, lands on a new audio track so it goes through the mixer. Drag the video bar (or focus it and use ← →) to line it up; **Remove video** takes it out again. The video is saved with the session and inside project files.
 
 ## Keyboard shortcuts
+
+Every shortcut can be changed: open **Keyboard shortcuts** below the studio, press **Change** next to an action and then the keys you want. A key taken from another action is moved, and the panel says which. × leaves an action without a shortcut, ↺ restores its default, **Restore defaults** resets them all, and **Export** and **Import** move your shortcuts between browsers as a small JSON file. The defaults are:
 
 | Key | Action |
 | --- | --- |
@@ -183,6 +201,8 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `midi.ts`, `midiInput.ts`, `instrument.ts` | MIDI clips, `.mid` reading and writing, Web MIDI keyboards, and the built-in synth and drum kit |
 | `comp.ts` | Take lanes, loop-pass takes and swipe comping |
 | `link.ts` | Linked clips and reversed playback |
+| `shape.ts` | Clip envelopes, choke, warp marker maps and transient detection |
+| `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |

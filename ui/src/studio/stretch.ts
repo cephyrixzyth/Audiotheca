@@ -124,3 +124,54 @@ export function stretchAudio(channels: Float32Array[], sampleRate: number, o: St
   const stretched = wsola(channels, sampleRate, (outLength * ratio) / channels[0].length);
   return Math.abs(ratio - 1) < 1e-6 ? stretched.map((c) => (c.length === outLength ? c : resample(c, outLength))) : stretched.map((c) => resample(c, outLength));
 }
+
+/**
+ * Renders audio between warp anchors (original time → warped time), each
+ * segment stretched to fit. Segments overlap by a few milliseconds and are
+ * crossfaded so the joins do not click.
+ */
+export function warpAudio(
+  channels: Float32Array[],
+  sampleRate: number,
+  anchors: { src: number; at: number }[],
+  semitones = 0,
+): Float32Array[] {
+  const total = Math.max(1, Math.round(anchors[anchors.length - 1].at * sampleRate));
+  const out = channels.map(() => new Float32Array(total));
+  const pad = Math.round(sampleRate * 0.008);
+  let prevTail = 0;
+  for (let k = 1; k < anchors.length; k++) {
+    const a = anchors[k - 1],
+      b = anchors[k];
+    const s0 = Math.max(0, Math.round(a.src * sampleRate));
+    const s1 = Math.min(channels[0].length, Math.round(b.src * sampleRate));
+    const d0 = Math.round(a.at * sampleRate);
+    const length = Math.min(total, Math.round(b.at * sampleRate)) - d0;
+    if (s1 - s0 < 2 || length < 1) {
+      prevTail = 0;
+      continue;
+    }
+    const speed = (s1 - s0) / length;
+    // Take a little audio past the segment so it can fade under the next one.
+    const extra = Math.min(pad, channels[0].length - s1);
+    const piece = channels.map((c) => c.subarray(s0, s1 + extra));
+    const rendered = stretchAudio(piece, sampleRate, { speed: Math.min(MAX_SPEED, Math.max(MIN_SPEED, speed)), semitones });
+    const tail = Math.round(extra / speed);
+    const want = length + tail;
+    const fitted = rendered.map((c) => (c.length === want ? c : resample(c, want)));
+    // Fade in over the stretch the previous segment's tail fades out over.
+    const fadeIn = prevTail;
+    prevTail = tail;
+    for (let ch = 0; ch < out.length; ch++) {
+      const src = fitted[ch],
+        dst = out[ch];
+      for (let i = 0; i < want && d0 + i < total; i++) {
+        let w = 1;
+        if (i < fadeIn) w = i / fadeIn;
+        else if (i >= length) w = 1 - (i - length) / Math.max(1, tail);
+        dst[d0 + i] += src[i] * w;
+      }
+    }
+  }
+  return out;
+}

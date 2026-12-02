@@ -18,6 +18,9 @@ import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
 import { MIN_SPEED, MAX_SPEED } from "./stretch";
+import { CURVE_SHAPES, MAX_ENV } from "./shape";
+import type { EnvPoint, Warp } from "./shape";
+import type { MidiMapping } from "./model";
 
 const fail = (why: string): never => {
   throw new Error("Cannot open this project. " + why);
@@ -61,6 +64,31 @@ function lanes(v: unknown): AutomationLane[] {
   });
 }
 
+/** A clip envelope: points in time order with known curves. */
+function envelope(v: unknown): { envelope?: EnvPoint[] } {
+  if (v === undefined) return {};
+  const points = list(v, 2000).map((x) => {
+    const p = obj(x);
+    const curve = CURVE_SHAPES.some((c) => c.id === p.curve) ? (p.curve as EnvPoint["curve"]) : undefined;
+    return { time: num(p.time, 0, MAX_TIME), value: num(p.value, 0, MAX_ENV), ...(curve && curve !== "linear" ? { curve } : {}) };
+  });
+  points.sort((a, b) => a.time - b.time);
+  return points.length ? { envelope: points } : {};
+}
+
+function warp(v: unknown): Warp | undefined {
+  if (!v) return undefined;
+  const w = obj(v);
+  const start = num(w.start, 0, MAX_TIME);
+  const end = num(w.end, start + 0.001, MAX_TIME);
+  const markers = list(w.markers ?? [], 2000).map((x) => {
+    const m = obj(x);
+    return { src: num(m.src, start, end), at: num(m.at, 0, MAX_TIME) };
+  });
+  markers.sort((a, b) => a.src - b.src);
+  return { start, end, markers };
+}
+
 const mode = (v: unknown): AutomationMode =>
   AUTOMATION_MODES.includes(v as AutomationMode) ? (v as AutomationMode) : "read";
 const fade = (v: unknown): FadeShape =>
@@ -82,7 +110,14 @@ export function parseSession(raw: unknown): Session {
       ...(voice ? { voice: voice as Source["voice"] } : {}),
       ...(s.kind === "video" && !voice ? { kind: "video" as const } : {}),
       ...(origin
-        ? { origin: { from: str(origin.from, 80), speed: num(origin.speed, MIN_SPEED, MAX_SPEED), semitones: num(origin.semitones, -24, 24) } }
+        ? {
+            origin: {
+              from: str(origin.from, 80),
+              speed: num(origin.speed, MIN_SPEED, MAX_SPEED),
+              semitones: num(origin.semitones, -24, 24),
+              ...(origin.warp ? { warp: warp(origin.warp) } : {}),
+            },
+          }
         : {}),
     };
   });
@@ -114,6 +149,7 @@ export function parseSession(raw: unknown): Session {
         ...(c.mute === true ? { mute: true } : {}),
         ...(c.reverse === true ? { reverse: true } : {}),
         ...link(c.link),
+        ...envelope(c.envelope),
       },
       audioSource(sourceId),
     );
@@ -145,6 +181,7 @@ export function parseSession(raw: unknown): Session {
       notes,
       ...(c.mute === true ? { mute: true } : {}),
       ...link(c.link),
+      ...envelope(c.envelope),
     });
   };
   const ids = new Set<string>();
@@ -188,6 +225,7 @@ export function parseSession(raw: unknown): Session {
       automation: lanes(t.automation),
       automationMode: mode(t.automationMode),
       ...(instrument ? { instrument } : {}),
+      ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
     };
   });
@@ -213,6 +251,16 @@ export function parseSession(raw: unknown): Session {
     if (sources.find((x) => x.id === id)?.kind !== "video") fail("The video track has no video.");
     video = { sourceId: id, start: num(v.start ?? 0, 0, MAX_TIME) };
   }
+  const midiMap: MidiMapping[] = list(d.midiMap ?? [], 512).map((x) => {
+    const m = obj(x);
+    return {
+      id: str(m.id, 80),
+      channel: Math.round(num(m.channel ?? -1, -1, 15)),
+      cc: Math.round(num(m.cc, 0, 127)),
+      strip: str(m.strip, 80),
+      param: str(m.param, 200),
+    };
+  });
   return {
     version: 2,
     name: typeof d.name === "string" ? d.name.slice(0, 100).trim() || undefined : undefined,
@@ -230,6 +278,7 @@ export function parseSession(raw: unknown): Session {
     markers,
     loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
     ...(video ? { video } : {}),
+    ...(midiMap.length ? { midiMap } : {}),
   };
 }
 

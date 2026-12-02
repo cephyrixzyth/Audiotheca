@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
 import type { BrowseEntry } from "../api/client";
@@ -30,8 +29,14 @@ import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio
 import { instrumentFromPreset } from "../studio/instrument";
 import type { Voice } from "../studio/instrument";
 import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
-import type { NoteEvent } from "../studio/midiInput";
-import { stretchAudio } from "../studio/stretch";
+import type { ControlEvent, NoteEvent } from "../studio/midiInput";
+import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
+import { MidiLearn } from "./studio/MidiLearn";
+import { KeyBindings } from "./studio/KeyBindings";
+import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "../studio/keymap";
+import { stretchAudio, warpAudio } from "../studio/stretch";
+import { toRoot, warpAnchors, warpLength } from "../studio/shape";
+import type { Warp } from "../studio/shape";
 import type { AudioBank } from "../studio/engine";
 import { encodeWav } from "../studio/encode";
 import { History } from "../studio/history";
@@ -232,7 +237,12 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     key: (_e: KeyboardEvent) => {},
     palette: (_action: string) => {},
     note: (_e: NoteEvent) => {},
+    control: (_e: ControlEvent) => {},
   });
+  const [keyOverrides, setKeyOverrides] = useState(readOverrides);
+  const [learning, setLearning] = useState<{ strip: string; param: string } | null>(null);
+  const learnRef = useRef<{ strip: string; param: string } | null>(null);
+  const controlCommit = useRef<number | undefined>(undefined);
   const track = session.tracks.find((t) => t.id === selection.track);
   const clip = track?.clips.find((c) => selection.clips.includes(c.id)) ?? undefined;
   const midiClip = track?.kind === "midi" && clip && isMidi(clip) ? clip : undefined;
@@ -702,11 +712,41 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       if (!midiIn.current) midiIn.current = new MidiInput();
       const names = await midiIn.current.open();
       midiIn.current.listener = (e) => handlers.current.note(e);
+      midiIn.current.control = (e) => handlers.current.control(e);
       setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
     } catch (e) {
       setMidiNote("");
       setError(message(e));
     }
+  }
+
+  /** Starts or cancels MIDI learn for a control; connects MIDI first if needed. */
+  function learnControl(target: { strip: string; param: string } | null) {
+    learnRef.current = target;
+    setLearning(target);
+    if (target && !midiIn.current?.ready && !midiSupport()) void connectMidi();
+  }
+
+  /** A controller knob moved: learn it, or drive the controls it is mapped to. */
+  function controlEvent(e: ControlEvent) {
+    const s = current.current;
+    const target = learnRef.current;
+    if (target) {
+      learnRef.current = null;
+      setLearning(null);
+      change(learnMapping(s, { id: newId(), channel: e.channel, cc: e.cc, ...target }), "MIDI learn");
+      return;
+    }
+    let next = s;
+    for (const m of mappingsFor(s, e.channel, e.cc)) {
+      const v = ccToValue(next, m, e.value);
+      if (v !== null) next = setControl(next, m.strip, m.param, v);
+    }
+    if (next === s) return;
+    // A run of knob moves is one undo step, filed once the knob rests.
+    preview(next, "MIDI control");
+    window.clearTimeout(controlCommit.current);
+    controlCommit.current = window.setTimeout(() => commit(), 400);
   }
 
   /* ---------------- Time and pitch ---------------- */
@@ -718,12 +758,11 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     const src = c && s0.sources.find((x) => x.id === c.sourceId);
     if (!c || !src) return;
     const root = (src.origin && s0.sources.find((x) => x.id === src.origin!.from)) || src;
-    const oldSpeed = src.origin?.speed ?? 1;
     void task("Rendering time and pitch…", async (player) => {
       let target = root;
       if (Math.abs(speed - 1) > 1e-4 || Math.abs(semitones) > 1e-4) {
         target =
-          s0.sources.find((x) => x.origin && x.origin.from === root.id && Math.abs(x.origin.speed - speed) < 1e-4 && Math.abs(x.origin.semitones - semitones) < 1e-4) ??
+          s0.sources.find((x) => x.origin && !x.origin.warp && x.origin.from === root.id && Math.abs(x.origin.speed - speed) < 1e-4 && Math.abs(x.origin.semitones - semitones) < 1e-4) ??
           root;
         if (target === root) {
           const audio = bank.current.get(root.id);
@@ -744,7 +783,11 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       const s = current.current;
       const now = s.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
       if (!now) return;
-      const scale = oldSpeed / (target.origin?.speed ?? 1);
+      // Map the clip's window back to the original, then forward into the new render.
+      const k = 1 / (target.origin?.speed ?? 1);
+      const a = toRoot(src, now.offset) * k;
+      const b = toRoot(src, now.offset + now.length) * k;
+      const scale = (b - a) / Math.max(1e-6, now.length);
       const sources = s.sources.some((x) => x.id === target.id) ? s.sources : [...s.sources, target];
       const next = mapTrack({ ...s, sources }, owner!.id, (t) => ({
         ...t,
@@ -753,15 +796,68 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             ? {
                 ...x,
                 sourceId: target.id,
-                offset: Math.min(target.duration - 0.01, x.offset * scale),
-                length: Math.max(0.01, Math.min(target.duration - x.offset * scale, x.length * scale)),
+                offset: Math.min(target.duration - 0.01, a),
+                length: Math.max(0.01, Math.min(target.duration - a, b - a)),
                 fadeIn: x.fadeIn * scale,
                 fadeOut: x.fadeOut * scale,
+                ...(x.envelope ? { envelope: x.envelope.map((p) => ({ ...p, time: Math.max(0, a + (p.time - x.offset) * scale) })) } : {}),
               }
             : x,
         ),
       }));
       change(next, "Time and pitch");
+    });
+  }
+
+  /**
+   * Warps the selected clip: renders its window of the original audio with
+   * each marker's moment moved to its new place, or goes back to the original
+   * when `warp` is null. Pitch shifts from Time and pitch are kept.
+   */
+  function warpClip(warp: Warp | null) {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x));
+    const src = c && s0.sources.find((x) => x.id === c.sourceId);
+    if (!owner || !c || !src) return;
+    const root = (src.origin && s0.sources.find((x) => x.id === src.origin!.from)) || src;
+    const semitones = src.origin?.semitones ?? 0;
+    void task(warp ? "Rendering warp…" : "Removing warp…", async (player) => {
+      let target = root;
+      let offset: number, length: number;
+      if (warp) {
+        const audio = bank.current.get(root.id);
+        if (!audio) throw new Error("The original audio for " + root.name + " is not loaded.");
+        await new Promise((r) => setTimeout(r, 30));
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        const out = warpAudio(channels, audio.sampleRate, warpAnchors(warp), semitones);
+        const buffer = player.context.createBuffer(out.length, out[0].length, audio.sampleRate);
+        out.forEach((d, i) => buffer.getChannelData(i).set(d));
+        target = { id: newId(), name: root.name + " (warped)", duration: buffer.duration, origin: { from: root.id, speed: 1, semitones, warp } };
+        bank.current.set(target.id, buffer);
+        assets.current.set(target.id, encodeWav(out, audio.sampleRate, 24));
+        offset = 0;
+        length = Math.min(buffer.duration, warpLength(warp));
+      } else {
+        offset = toRoot(src, c.offset);
+        length = toRoot(src, c.offset + c.length) - offset;
+      }
+      if (!mounted.current) return;
+      const s = current.current;
+      const now = s.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
+      if (!now) return;
+      const scale = length / Math.max(1e-6, now.length);
+      const sources = s.sources.some((x) => x.id === target.id) ? s.sources : [...s.sources, target];
+      const next = mapTrack({ ...s, sources }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => {
+          if (x.id !== c.id) return x;
+          const y = { ...x, sourceId: target.id, offset, length, fadeIn: Math.min(length, x.fadeIn * scale), fadeOut: Math.min(length, x.fadeOut * scale) };
+          if (x.envelope) y.envelope = x.envelope.map((p) => ({ ...p, time: Math.max(0, offset + (p.time - x.offset) * scale) }));
+          return y;
+        }),
+      }));
+      change(next, warp ? "Warp" : "Remove warp");
     });
   }
 
@@ -1217,38 +1313,58 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       if (!(el instanceof HTMLInputElement && el.type === "range" && e.key === " ")) return;
     }
     if (el?.closest("[role=dialog]")) return;
-    const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
+    const action = actionFor(resolveKeys(keyOverrides), comboOf(e));
     let handled = true;
-    if (k === " ") void playback();
-    else if (mod && k === "z") undo(e.shiftKey);
-    else if (mod && k === "y") undo(true);
-    else if (mod && k === "c") editCommand("copy");
-    else if (mod && k === "x") editCommand("cut");
-    else if (mod && k === "v") editCommand("paste");
-    else if (mod && e.shiftKey && k === "d") editCommand("duplicateLinked");
-    else if (mod && k === "d") editCommand("duplicate");
-    else if (mod && k === "a") editCommand("selectAll");
-    else if (mod && k === "s") saveFile();
-    else if (mod) handled = false;
-    else if (k === "delete" || k === "backspace") editCommand("delete");
-    else if (k === "s") editCommand("split");
-    else if (k === "f") editCommand("crossfade");
-    else if (k === "m") editCommand("marker");
-    else if (k === "l") editCommand("loop");
-    else if (k === "r") void (recording ? stopRecording() : startRecording());
-    else if (k === "k") setMetronome((m) => !m);
-    else if (k === "enter" || k === "home") seek(0);
-    else if (k === "end") seek(sessionLength(current.current));
-    else if (k === "arrowleft") editCommand("nudgeLeft");
-    else if (k === "arrowright") editCommand("nudgeRight");
-    else if (k === "arrowup" || k === "arrowdown") command(k === "arrowup" ? "previous" : "next");
-    else if (k === "=" || k === "+") zoomBy(1.5);
-    else if (k === "-") zoomBy(1 / 1.5);
-    else if (k === "1") setView("arrange");
-    else if (k === "2") setView("mix");
-    else if (k === "3") setView("room");
-    else handled = false;
+    switch (action) {
+      case "play":
+        void playback();
+        break;
+      case "undo":
+        undo();
+        break;
+      case "redo":
+        undo(true);
+        break;
+      case "save":
+        saveFile();
+        break;
+      case "record":
+        void (recording ? stopRecording() : startRecording());
+        break;
+      case "metronome":
+        setMetronome((m) => !m);
+        break;
+      case "start":
+        seek(0);
+        break;
+      case "end":
+        seek(sessionLength(current.current));
+        break;
+      case "previous":
+      case "next":
+        command(action);
+        break;
+      case "zoomIn":
+        zoomBy(1.5);
+        break;
+      case "zoomOut":
+        zoomBy(1 / 1.5);
+        break;
+      case "viewArrange":
+        setView("arrange");
+        break;
+      case "viewMix":
+        setView("mix");
+        break;
+      case "viewRoom":
+        setView("room");
+        break;
+      case undefined:
+        handled = false;
+        break;
+      default:
+        editCommand(action);
+    }
     if (handled) e.preventDefault();
   }
   function palette(action: string) {
@@ -1277,7 +1393,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       editCommand(action);
     }
   }
-  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e) };
+  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
   function zoomBy(factor: number) {
     setPps((p) => clamp(p * factor, 4, 2000));
   }
@@ -1832,6 +1948,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   change,
                   command: (name) => editCommand(name),
                   stretch: stretchClip,
+                  warp: warpClip,
                   busy: !!busy,
                 }}
               />
@@ -1846,6 +1963,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   {midiSupport() ?? (midiNote || "Notes play on the armed MIDI track, or the selected one.")}
                 </small>
               </div>
+              {ready && <MidiLearn session={session} learning={learning} learn={learnControl} change={change} />}
               {recordingBlocked ? (
                 <p className="daw-hint">{recordingBlocked}</p>
               ) : (
@@ -1956,35 +2074,13 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         save={saveBounce}
         saved={savedBounce}
       />
-      <details className="daw-shortcuts">
-        <summary>Keyboard shortcuts</summary>
-        <dl style={{ "--cols": 3 } as CSSProperties}>
-          {[
-            ["Space", "Play / pause"],
-            ["Enter", "Return to start"],
-            ["R", "Record"],
-            ["L", "Loop on/off"],
-            ["K", "Metronome"],
-            ["S", "Split at playhead"],
-            ["F", "Crossfade"],
-            ["M", "Add marker"],
-            ["Del", "Delete clips"],
-            ["Ctrl+C / X / V", "Copy, cut, paste"],
-            ["Ctrl+D", "Duplicate"],
-            ["Ctrl+Shift+D", "Linked copy"],
-            ["Ctrl+Z / Shift+Ctrl+Z", "Undo / redo"],
-            ["← →", "Nudge by grid"],
-            ["↑ ↓", "Previous / next track"],
-            ["+ / −", "Zoom"],
-            ["1 2 3", "Arrange, Mix, Room"],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+      <KeyBindings
+        overrides={keyOverrides}
+        set={(o) => {
+          setKeyOverrides(o);
+          writeOverrides(o);
+        }}
+      />
       </div>
     </section>
   );

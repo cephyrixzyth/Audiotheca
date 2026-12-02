@@ -10,6 +10,8 @@ import { Button } from "../../ui";
 import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
 import { linkCount } from "../../studio/link";
+import { EnvelopeEditor, WarpEditor } from "./ClipTools";
+import type { Warp } from "../../studio/shape";
 
 export type InspectorApi = {
   session: Session;
@@ -23,6 +25,8 @@ export type InspectorApi = {
   command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack") => void;
   /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
   stretch: (speed: number, semitones: number) => void;
+  /** Renders warp markers into new audio for the clip, or removes the warp. */
+  warp: (warp: Warp | null) => void;
   busy: boolean;
 };
 
@@ -292,6 +296,31 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
         </details>
       )}
+      {t.kind !== "bus" && (
+        <div className="daw-choke">
+          <label className="daw-check" title={t.kind === "midi" ? "Each note stops when the next one starts (monophonic)" : "Each clip stops when the next one starts, like a hi-hat choke"}>
+            <input
+              type="checkbox"
+              checked={t.choke !== undefined}
+              onChange={(e) => api.change(editTrack(s, t.id, { choke: e.target.checked ? 0.02 : undefined }), e.target.checked ? "Choke on" : "Choke off")}
+            />
+            Choke: {t.kind === "midi" ? "each note cuts off the last" : "each clip cuts off the last"}
+          </label>
+          {t.choke !== undefined && t.kind === "audio" && (
+            <Slider
+              label="Choke fade"
+              value={t.choke}
+              min={0.001}
+              max={0.5}
+              step={0.001}
+              unit="s"
+              display={Math.round(t.choke * 1000) + " ms"}
+              set={(choke) => setTrack({ choke })}
+              done={api.commit}
+            />
+          )}
+        </div>
+      )}
       {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
         <section className="daw-clip-inspector" aria-label="Clip editor">
@@ -392,7 +421,9 @@ export function Inspector({ api }: { api: InspectorApi }) {
             {!isMidi(c) && <Slider label="Fade in" value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />}
             {!isMidi(c) && <Slider label="Fade out" value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />}
           </div>
+          <EnvelopeEditor api={api} clip={c} buffer={isMidi(c) ? undefined : api.bank.get(c.sourceId)} color={t.color} />
           {!isMidi(c) && <TimePitch api={api} clip={c} />}
+          {!isMidi(c) && <WarpEditor api={api} clip={c} color={t.color} />}
           {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">

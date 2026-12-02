@@ -160,3 +160,123 @@ describe("time editing", () => {
     expect(next.markers).toEqual([{ id: "b", time: 3, name: "kept" }]);
   });
 });
+
+import { chokeClips, chokeNotes, detectTransients, envelopeAt, toRoot, warpBack, warpForward, warpLength } from "./shape";
+import { warpAudio } from "./stretch";
+import { decodeControl } from "./midiInput";
+import { ccToValue, learnMapping, mappingsFor } from "./midiMap";
+import { actionFor, bindKey, comboOf, parseOverrides, resolveKeys } from "./keymap";
+import { clipNotes } from "./midi";
+
+describe("clip envelopes", () => {
+  const pts = [
+    { time: 0, value: 0 },
+    { time: 1, value: 1, curve: "hold" as const },
+    { time: 2, value: 0.5 },
+  ];
+  it("interpolates with each segment's curve", () => {
+    expect(envelopeAt(pts, 0.5)).toBeCloseTo(0.5);
+    expect(envelopeAt(pts, 1.5)).toBe(1);
+    expect(envelopeAt(pts, 5)).toBe(0.5);
+    expect(envelopeAt(undefined, 3)).toBe(1);
+    expect(envelopeAt([{ time: 0, value: 0, curve: "in" }, { time: 1, value: 1 }], 0.5)).toBeCloseTo(0.25);
+  });
+  it("scales MIDI velocities by the envelope", () => {
+    const c = { ...newMidiClip("m", 0, 2), notes: [{ pitch: 60, velocity: 1, time: 0.5, length: 0.1 }], envelope: pts };
+    expect(clipNotes(c)[0].velocity).toBeCloseTo(0.5);
+  });
+  it("survives a save", () => {
+    const s = editClip(session(), "c1", { envelope: pts });
+    expect(parseSession(JSON.parse(JSON.stringify(s))).tracks[0].clips[0].envelope).toEqual([pts[0], pts[1], pts[2]]);
+  });
+});
+
+describe("choke", () => {
+  it("cuts each clip off where the next starts, with a fade", () => {
+    const a = { ...newClip("a", src, 0), length: 4 };
+    const b = { ...newClip("b", src, 1), length: 1 };
+    const [ca, cb] = chokeClips([a, b], 0.05);
+    expect(ca.length).toBe(1);
+    expect(ca.fadeOut).toBeCloseTo(0.05);
+    expect(cb).toBe(b);
+  });
+  it("makes notes monophonic but keeps chords", () => {
+    const out = chokeNotes([
+      { start: 0, length: 2 },
+      { start: 0, length: 2 },
+      { start: 1, length: 1 },
+    ]);
+    expect(out.map((n) => n.length)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("warp markers", () => {
+  const w = { start: 1, end: 5, markers: [{ src: 2, at: 2 }] };
+  it("maps original time to warped time and back", () => {
+    expect(warpForward(w, 2)).toBeCloseTo(2);
+    expect(warpForward(w, 1.5)).toBeCloseTo(1);
+    expect(warpBack(w, 1)).toBeCloseTo(1.5);
+    expect(warpLength(w)).toBeCloseTo(5);
+    expect(toRoot({ id: "w", name: "w", duration: 5, origin: { from: "a", speed: 1, semitones: 0, warp: w } }, 4)).toBeCloseTo(4);
+    expect(toRoot({ id: "s", name: "s", duration: 5, origin: { from: "a", speed: 2, semitones: 0 } }, 1)).toBe(2);
+  });
+  it("renders each segment to its new length", () => {
+    const rate = 8000;
+    const tone = new Float32Array(rate * 2).map((_, i) => Math.sin(i / 5) * 0.5);
+    const out = warpAudio([tone], rate, [
+      { src: 0, at: 0 },
+      { src: 1, at: 1.5 },
+      { src: 2, at: 2.5 },
+    ]);
+    expect(out[0].length).toBe(rate * 2.5);
+    const rms = (a: Float32Array) => Math.sqrt(a.reduce((x, y) => x + y * y, 0) / a.length);
+    expect(rms(out[0].subarray(rate * 1.4, rate * 1.6))).toBeGreaterThan(0.25);
+  });
+  it("finds the attacks of clicks", () => {
+    const rate = 8000;
+    const d = new Float32Array(rate * 2);
+    for (const t of [0.5, 1.0, 1.5]) for (let i = 0; i < 200; i++) d[Math.round(t * rate) + i] = Math.sin(i) * (1 - i / 200);
+    const found = detectTransients(d, rate);
+    expect(found.map((x) => Math.round(x * 10) / 10)).toEqual([0.5, 1, 1.5]);
+  });
+});
+
+describe("MIDI learn", () => {
+  it("decodes control changes", () => {
+    expect(decodeControl([0xb2, 7, 100])).toEqual({ channel: 2, cc: 7, value: 100 });
+    expect(decodeControl([0x90, 60, 100])).toBeNull();
+  });
+  it("maps a knob to a control's range and replaces old bindings", () => {
+    let s = session();
+    s = learnMapping(s, { id: "m1", channel: 0, cc: 7, strip: "t", param: "volume" });
+    s = learnMapping(s, { id: "m2", channel: 0, cc: 7, strip: "t", param: "pan" });
+    expect(s.midiMap).toHaveLength(1);
+    expect(mappingsFor(s, 0, 7)[0].param).toBe("pan");
+    expect(ccToValue(s, s.midiMap![0], 127)).toBe(1);
+    expect(ccToValue(s, s.midiMap![0], 0)).toBe(-1);
+    expect(parseSession(JSON.parse(JSON.stringify(s))).midiMap).toEqual(s.midiMap);
+    const vol = { id: "v", channel: -1, cc: 1, strip: "t", param: "volume" };
+    expect(ccToValue(s, vol, 0)).toBe(0);
+    expect(ccToValue(s, vol, 127)).toBeCloseTo(2);
+    expect(20 * Math.log10(ccToValue(s, vol, 63.5)!)).toBeCloseTo(-26.99, 1);
+  });
+});
+
+describe("shortcuts", () => {
+  const ev = (key: string, mods: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+  it("names key combinations", () => {
+    expect(comboOf(ev("d", { ctrlKey: true, shiftKey: true }))).toBe("Ctrl+Shift+D");
+    expect(comboOf(ev("+", { shiftKey: true }))).toBe("+");
+    expect(comboOf(ev(" "))).toBe("Space");
+    expect(comboOf(ev("Shift", { shiftKey: true }))).toBe("");
+  });
+  it("rebinds a key and takes it from the old action", () => {
+    const r = bindKey({}, "reverse", "S");
+    expect(r.took).toBe("split");
+    const keys = resolveKeys(r.overrides);
+    expect(actionFor(keys, "S")).toBe("reverse");
+    expect(keys.get("split")).toEqual([]);
+    expect(parseOverrides(JSON.parse(JSON.stringify(r.overrides)))).toEqual(r.overrides);
+    expect(() => parseOverrides([])).toThrow();
+  });
+});

@@ -1,0 +1,386 @@
+/** Clip envelope and warp marker editors for the clip inspector. */
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { beatSeconds, editClip, formatClock, sourceOf } from "../../studio/model";
+import type { Clip, Session } from "../../studio/model";
+import { CURVE_SHAPES, MAX_ENV, detectTransients, envelopeAt, sortPoints, toRoot, warpAnchors, warpForward } from "../../studio/shape";
+import type { CurveShape, EnvPoint, Warp, WarpMarker } from "../../studio/shape";
+import { waveformPeaks } from "../../studio/waveform";
+import { Button } from "../../ui";
+
+const W = 1000;
+const H = 100;
+
+type EditApi = {
+  session: Session;
+  preview: (next: Session, label: string) => void;
+  commit: () => void;
+  change: (next: Session, label: string) => void;
+};
+
+const dbText = (v: number) => (v <= 0.0001 ? "-∞ dB" : (20 * Math.log10(v) > 0 ? "+" : "") + (20 * Math.log10(v)).toFixed(1) + " dB");
+
+/** Draws peaks of [from, to) seconds of a buffer into a canvas. */
+function Peaks({ buffer, from, to, color, className }: { buffer?: AudioBuffer; from: number; to: number; color: string; className: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current,
+      ctx = canvas?.getContext("2d");
+    if (!buffer || !canvas || !ctx) return;
+    const draw = () => {
+      canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+      canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+      const { width, height } = canvas;
+      const peaks = waveformPeaks(buffer, 2000);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.5;
+      for (let x = 0; x < width; x++) {
+        const t = from + ((x + 0.5) / width) * (to - from);
+        const i = Math.floor((t / buffer.duration) * peaks.length);
+        const y = Math.max(0.5, (peaks[i] ?? 0) * height * 0.46);
+        ctx.fillRect(x, height / 2 - y, 1, y * 2);
+      }
+    };
+    draw();
+    const obs = new ResizeObserver(draw);
+    obs.observe(canvas);
+    return () => obs.disconnect();
+  }, [buffer, from, to, color]);
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
+}
+
+/**
+ * Volume envelope over the clip. Click to add a point, drag to move it,
+ * Alt-click or Delete to remove it; each point sets the curve to the next.
+ */
+export function EnvelopeEditor({ api, clip, buffer, color }: { api: EditApi; clip: Clip; buffer?: AudioBuffer; color: string }) {
+  const s = api.session;
+  const points = clip.envelope ?? [];
+  const [picked, setPicked] = useState(-1);
+  const drag = useRef<{ index: number; box: DOMRect } | null>(null);
+  const a = clip.offset,
+    b = clip.offset + clip.length;
+  const toX = (t: number) => ((t - a) / (b - a)) * W;
+  const toY = (v: number) => H - (v / MAX_ENV) * H;
+  const write = (next: EnvPoint[], label: string, live = false) => {
+    const sorted = sortPoints(next);
+    const patched = editClip(s, clip.id, { envelope: sorted.length ? sorted : undefined });
+    if (live) api.preview(patched, label);
+    else api.change(patched, label);
+  };
+  const at = (e: { clientX: number; clientY: number }, box: DOMRect) => ({
+    time: a + Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (b - a),
+    value: Math.round(Math.min(MAX_ENV, Math.max(0, (1 - (e.clientY - box.top) / box.height) * MAX_ENV)) * 1000) / 1000,
+  });
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const hit = (e.target as Element).getAttribute("data-point");
+    if (hit !== null) {
+      const index = Number(hit);
+      if (e.altKey) {
+        write(points.filter((_, i) => i !== index), "Remove envelope point");
+        setPicked(-1);
+        return;
+      }
+      setPicked(index);
+      drag.current = { index, box };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    const p = at(e, box);
+    const next = sortPoints([...points, { ...p }]);
+    const index = next.findIndex((x) => x.time === p.time && x.value === p.value);
+    write(next, "Add envelope point");
+    setPicked(index);
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const p = at(e, d.box);
+    const lo = d.index > 0 ? points[d.index - 1].time + 0.001 : -Infinity;
+    const hi = d.index < points.length - 1 ? points[d.index + 1].time - 0.001 : Infinity;
+    const next = points.map((x, i) => (i === d.index ? { ...x, time: Math.min(hi, Math.max(lo, p.time)), value: p.value } : x));
+    api.preview(editClip(s, clip.id, { envelope: next }), "Move envelope point");
+  };
+  const up = () => {
+    if (drag.current) api.commit();
+    drag.current = null;
+  };
+  const key = (e: ReactKeyboardEvent, index: number) => {
+    const p = points[index];
+    const step = e.shiftKey ? 0.2 : 0.05;
+    let next: EnvPoint | null = null;
+    if (e.key === "ArrowUp") next = { ...p, value: Math.min(MAX_ENV, p.value + step) };
+    else if (e.key === "ArrowDown") next = { ...p, value: Math.max(0, p.value - step) };
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const lo = index > 0 ? points[index - 1].time + 0.001 : 0;
+      const hi = index < points.length - 1 ? points[index + 1].time - 0.001 : Infinity;
+      const dt = ((b - a) / 100) * (e.key === "ArrowLeft" ? -1 : 1);
+      next = { ...p, time: Math.min(hi, Math.max(lo, p.time + dt)) };
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      write(points.filter((_, i) => i !== index), "Remove envelope point");
+      setPicked(-1);
+      return;
+    }
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    write(points.map((x, i) => (i === index ? next! : x)), "Move envelope point");
+  };
+  // The line, sampled so curves show their shape.
+  const steps = 240;
+  const path = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = a + ((b - a) * i) / steps;
+    return `${i ? "L" : "M"}${toX(t).toFixed(1)},${toY(envelopeAt(points, t)).toFixed(1)}`;
+  }).join("");
+  const sel = points[picked];
+  return (
+    <details className="daw-envelope" open={points.length > 0 || undefined}>
+      <summary>Volume envelope{points.length ? ` · ${points.length} points` : ""}</summary>
+      <div
+        className="daw-envelope-box"
+        role="group"
+        aria-label={`Volume envelope for ${clip.name}, ${points.length} points`}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+      >
+        {buffer && <Peaks buffer={buffer} from={a} to={b} color={color} className="daw-envelope-wave" />}
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          <line x1={0} x2={W} y1={toY(1)} y2={toY(1)} className="daw-envelope-unity" />
+          <path d={path} className="daw-envelope-line" vectorEffect="non-scaling-stroke" />
+        </svg>
+          {points.map((p, i) =>
+            p.time >= a - 1e-9 && p.time <= b + 1e-9 ? (
+              <i
+                key={i}
+                data-point={i}
+                style={{ left: (toX(p.time) / W) * 100 + "%", top: (toY(p.value) / H) * 100 + "%" }}
+                className={"daw-envelope-point" + (i === picked ? " is-picked" : "")}
+                tabIndex={0}
+                role="slider"
+                aria-label={`Envelope point ${i + 1}`}
+                aria-valuemin={0}
+                aria-valuemax={MAX_ENV}
+                aria-valuenow={p.value}
+                aria-valuetext={`${dbText(p.value)} at ${formatClock(clip.start + p.time - a)}`}
+                onFocus={() => setPicked(i)}
+                onKeyDown={(e) => key(e, i)}
+              />
+            ) : null,
+          )}
+      </div>
+      <div className="daw-envelope-tools">
+        {sel ? (
+          <>
+            <small>
+              Point {picked + 1}: {dbText(sel.value)}
+            </small>
+            <label className="daw-field">
+              <span>Curve to next point</span>
+              <select
+                aria-label="Envelope curve"
+                value={sel.curve ?? "linear"}
+                onChange={(e) =>
+                  write(
+                    points.map((x, i) => (i === picked ? { ...x, curve: e.target.value === "linear" ? undefined : (e.target.value as CurveShape) } : x)),
+                    "Envelope curve",
+                  )
+                }
+              >
+                {CURVE_SHAPES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : (
+          <small className="daw-hint">Click to add a point. Drag points to shape the volume; Alt-click removes one. The middle line is unity gain.</small>
+        )}
+        {points.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => write([], "Clear envelope")}>
+            Clear envelope
+          </Button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/* ---------------- Warp markers ---------------- */
+
+export type WarpApi = EditApi & {
+  bank: Map<string, AudioBuffer>;
+  busy: boolean;
+  /** Renders the clip's window [start, end) of its original with markers, or goes back to the original when `warp` is null. */
+  warp: (warp: Warp | null) => void;
+};
+
+/**
+ * Warp markers pin moments of the original audio to new places in time. The
+ * top row is the original; drag a marker's lower handle to move where that
+ * moment lands, then Apply renders the stretched audio.
+ */
+export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; color: string }) {
+  const s = api.session;
+  const source = sourceOf(s, clip.sourceId);
+  const root = (source?.origin && sourceOf(s, source.origin.from)) || source;
+  const buffer = root ? api.bank.get(root.id) : undefined;
+  // The window of the original that the clip plays, and the markers inside it in clip time.
+  const winStart = source ? toRoot(source, clip.offset) : 0;
+  const winEnd = source ? toRoot(source, clip.offset + clip.length) : clip.length;
+  const saved = (): WarpMarker[] => {
+    const w = source?.origin?.warp;
+    if (!w) return [];
+    return w.markers.filter((m) => m.src > winStart && m.src < winEnd).map((m) => ({ src: m.src, at: m.at - clip.offset }));
+  };
+  const key = clip.id + ":" + clip.sourceId + ":" + clip.offset.toFixed(4);
+  const [shown, setShown] = useState(key);
+  const [markers, setMarkers] = useState<WarpMarker[]>(saved);
+  const [snap, setSnap] = useState(true);
+  const drag = useRef<{ index: number; box: DOMRect } | null>(null);
+  if (shown !== key) {
+    setShown(key);
+    setMarkers(saved());
+  }
+  if (!source || !root) return null;
+  const draft: Warp = { start: winStart, end: winEnd, markers };
+  const anchors = warpAnchors(draft);
+  const length = anchors[anchors.length - 1].at;
+  const total = Math.max(winEnd - winStart, length, 0.01);
+  const x = (seconds: number) => (seconds / total) * W;
+  const beat = beatSeconds(s);
+  const snapAt = (at: number) => (snap ? Math.round((clip.start + at) / beat) * beat - clip.start : at);
+  const place = (list: WarpMarker[], index: number, at: number) => {
+    const sorted = [...list].sort((p, q) => p.src - q.src);
+    const lo = index > 0 ? sorted[index - 1].at + 0.01 : 0.01;
+    const hi = index < sorted.length - 1 ? sorted[index + 1].at - 0.01 : Infinity;
+    return sorted.map((m, i) => (i === index ? { ...m, at: Math.min(hi, Math.max(lo, at)) } : m));
+  };
+  const add = (src: number) => {
+    if (src <= winStart + 0.01 || src >= winEnd - 0.01 || markers.some((m) => Math.abs(m.src - src) < 0.01)) return;
+    setMarkers([...markers, { src, at: warpForward(draft, src) }].sort((p, q) => p.src - q.src));
+  };
+  const source0 = source.origin?.warp ? saved() : [];
+  const dirty = JSON.stringify(markers) !== JSON.stringify(source0);
+  const quantize = () => {
+    const out: WarpMarker[] = [];
+    for (const m of [...markers].sort((p, q) => p.src - q.src)) {
+      const at = Math.round((clip.start + m.at) / beat) * beat - clip.start;
+      if (at > (out.at(-1)?.at ?? 0) + 0.01) out.push({ ...m, at });
+    }
+    setMarkers(out);
+  };
+  const transients = () => {
+    const data = buffer?.getChannelData(0);
+    if (!data || !buffer) return;
+    const found = detectTransients(data, buffer.sampleRate, winStart, winEnd, Math.max(0.08, beat / 2)).filter((t) => t > winStart + 0.02 && t < winEnd - 0.02);
+    const next = [...markers];
+    for (const t of found) if (!next.some((m) => Math.abs(m.src - t) < 0.02)) next.push({ src: t, at: warpForward(draft, t) });
+    setMarkers(next.sort((p, q) => p.src - q.src));
+  };
+  return (
+    <details className="daw-warp" open={!!source.origin?.warp || undefined}>
+      <summary>Warp markers{markers.length ? ` · ${markers.length}` : ""}</summary>
+      <div
+        className="daw-warp-box"
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const at = snapAt(((e.clientX - d.box.left) / d.box.width) * total);
+          setMarkers((list) => place(list, d.index, at));
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      >
+        <div
+          className="daw-warp-original"
+          title="Click to add a warp marker here"
+          onPointerDown={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            add(winStart + ((e.clientX - r.left) / r.width) * total);
+          }}
+        >
+          <Peaks buffer={buffer} from={winStart} to={winStart + total} color={color} className="daw-warp-wave" />
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className="daw-warp-lines">
+          {markers.map((m, i) => (
+            <line key={i} x1={x(m.src - winStart)} y1={0} x2={x(m.at)} y2={H} vectorEffect="non-scaling-stroke" />
+          ))}
+          <line x1={x(winEnd - winStart)} y1={0} x2={x(length)} y2={H} className="is-end" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="daw-warp-row">
+          {markers.map((m, i) => (
+            <i
+              key={i}
+              className="daw-warp-handle"
+              style={{ left: (m.at / total) * 100 + "%" }}
+              role="slider"
+              tabIndex={0}
+              aria-label={`Warp marker ${i + 1}`}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(total * 1000) / 1000}
+              aria-valuenow={Math.round(m.at * 1000) / 1000}
+              aria-valuetext={`${formatClock(m.src - winStart)} of the original plays at ${formatClock(m.at)}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (e.altKey) {
+                  setMarkers(markers.filter((_, k) => k !== i));
+                  return;
+                }
+                const box = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+                drag.current = { index: i, box };
+                (e.currentTarget.parentElement?.parentElement as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Delete" || e.key === "Backspace") {
+                  e.preventDefault();
+                  setMarkers(markers.filter((_, k) => k !== i));
+                  return;
+                }
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                e.stopPropagation();
+                const dir = e.key === "ArrowLeft" ? -1 : 1;
+                const at = snap ? Math.round((clip.start + m.at) / beat + dir) * beat - clip.start : m.at + dir * 0.01;
+                setMarkers(place(markers, i, at));
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      <label className="daw-check">
+        <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
+        Snap markers to beats
+      </label>
+      <div className="studio-switches">
+        <Button size="sm" disabled={!buffer} onClick={transients} title="Add a marker at each attack in the audio">
+          Detect transients
+        </Button>
+        <Button size="sm" disabled={!markers.length} onClick={quantize} title="Move every marker to the nearest beat">
+          Quantize to beats
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!markers.length} onClick={() => setMarkers([])}>
+          Clear markers
+        </Button>
+      </div>
+      <div className="studio-switches">
+        <Button size="sm" variant="primary" disabled={!dirty || !markers.length || api.busy} onClick={() => api.warp(draft)}>
+          Apply warp
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!source.origin?.warp || api.busy} onClick={() => api.warp(null)}>
+          Remove warp
+        </Button>
+      </div>
+      <p className="daw-hint">
+        Click the waveform to pin a moment of the original, then drag the handle below it to where it should land (arrow keys move by a beat). Apply renders the stretched audio; the original is kept.
+      </p>
+    </details>
+  );
+}
