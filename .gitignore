@@ -35,3 +35,21 @@ ui_build_out.txt
 6.0.0
 # Accidental nested copies of this repo (do not commit)
 /audiotheca-[0-9]*/
+
+# Private material: keep local only, never publish
+docs/reviews/
+docs/superpowers/
+deploy/unraid/HANDOFF.md
+/USB review/
+/*.bundle
+/*.tar
+/*.dmg
+/Engineering review.*
+/Implementation handoff.*
+/run_review_checks.py
+/READ ME.txt
+/SHA256SUMS.txt
+/SOURCE-LOCATIONS.txt
+.worktrees/
+.pytest_cache/
+ui/tsconfig.tsbuildinfo
