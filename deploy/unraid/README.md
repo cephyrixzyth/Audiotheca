@@ -45,7 +45,7 @@ This copies `my-audiotheca.xml` → `/boot/config/plugins/dockerMan/templates-us
 2. Template dropdown → **Audiotheca**
 3. Confirm paths:
    - **Appdata** → `/mnt/user/appdata/audiotheca`
-   - **Library** → `/mnt/user/infernal-data-streams/_software/_audio` (your local array path)
+   - **Library** → `/mnt/user/media/_audio` (your local array path)
 4. Ports: **WebUI** `4210`, **API** `4211` (optional)
 5. **Apply**
 
@@ -138,7 +138,7 @@ Reports land under appdata: `/mnt/user/appdata/audiotheca/dedupe_reports/`.
 
 See `.env.example`. Key variables:
 
-- `LIBRARY_HOST_PATH` — your array path (e.g. `/mnt/user/infernal-data-streams/_software/_audio`)
+- `LIBRARY_HOST_PATH` — your array path (e.g. `/mnt/user/media/_audio`)
 - `LIBRARY_CONTAINER_PATH` — leave as `/library` unless you change volume targets
 - `APPDATA_PATH` — persistent config and reports
 - `AUDIOTHECA_API_TOKEN` — **required** fixed bearer (server-side / never in the JS bundle)

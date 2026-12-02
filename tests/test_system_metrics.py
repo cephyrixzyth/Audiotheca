@@ -11,7 +11,7 @@ from system_metrics import _disk_io_busy_pct, _disk_usage_path, collect_metrics
 
 
 def test_unc_path_uses_local_disk_for_usage():
-    disk_path, scan_root = _disk_usage_path(Path(r"\\192.168.50.116\share\_audio"))
+    disk_path, scan_root = _disk_usage_path(Path(r"\\192.168.1.10\share\_audio"))
     assert scan_root is not None
     assert not str(disk_path).startswith("\\\\")
 

@@ -36,7 +36,7 @@ Each GitHub release is published only after every platform above builds from the
 
 ### Windows installer
 
-1. Download or build `Audiotheca_1.0.12_x64_en-US.msi` or `Audiotheca_1.0.12_x64-setup.exe` from [GitHub Releases](https://github.com/chrisjrovira/Audiotheca/releases/latest).
+1. Download or build `Audiotheca_1.0.12_x64_en-US.msi` or `Audiotheca_1.0.12_x64-setup.exe` from [GitHub Releases](https://github.com/cephyrixzyth/Audiotheca/releases/latest).
 2. **Close Audiotheca completely** before upgrading (including any background API sidecar).
 3. Run the installer as Administrator — WebView2 bootstrapper is included when needed.
 4. Launch **Audiotheca** from the Start menu; use the first-run wizard to set your library root.
