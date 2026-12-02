@@ -36,6 +36,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   { id: "insertBar", label: "Insert a bar", keys: [] },
   { id: "removeRange", label: "Remove loop range", keys: [] },
   { id: "bounceTrack", label: "Bounce track in place", keys: [] },
+  { id: "sampleClip", label: "Play clip on a sampler", keys: [] },
   { id: "viewArrange", label: "Arrange view", keys: ["1"] },
   { id: "viewMix", label: "Mix view", keys: ["2"] },
   { id: "viewRoom", label: "Room view", keys: ["3"] },

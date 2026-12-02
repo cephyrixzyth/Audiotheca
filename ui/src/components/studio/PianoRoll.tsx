@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { DRUM_NAMES, isBlackKey, noteName } from "../../studio/instrument";
 import { MIN_NOTE, cleanNote, quantize, sortNotes, transpose } from "../../studio/midi";
-import { beatSeconds, clamp, editClip, formatBars } from "../../studio/model";
+import { beatGrid, beatSecondsAt, clamp, editClip, formatBars } from "../../studio/model";
 import type { Clip, Note, Session, Track } from "../../studio/model";
 
 export type PianoRollApi = {
@@ -11,6 +11,8 @@ export type PianoRollApi = {
   clip: Clip;
   /** Grid step in seconds (0 when snapping is off). */
   snapStep: number;
+  /** Snaps a timeline time to the grid, following tempo changes. */
+  snapTime: (t: number) => number;
   cursor: number;
   preview: (next: Session, label: string) => void;
   commit: () => void;
@@ -44,13 +46,13 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const drums = t.instrument?.type === "drums";
-  const beat = beatSeconds(s);
+  const beat = beatSecondsAt(s, c.start);
   const step = api.snapStep || beat / 4;
   const origin = c.start - c.offset; // timeline time of content zero
   const contentEnd = Math.max(c.offset + c.length, ...notes.map((n) => n.time + n.length)) + beat;
   const width = Math.max(400, contentEnd * pps);
   const height = 128 * ROW;
-  const snapT = (time: number, free = false) => (free || !api.snapStep ? time : Math.round((origin + time) / api.snapStep) * api.snapStep - origin);
+  const snapT = (time: number, free = false) => (free || !api.snapStep ? time : api.snapTime(origin + time) - origin);
 
   // Scroll to the notes (or middle C) when a clip opens.
   useEffect(() => {
@@ -191,13 +193,9 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
   // Grid lines aligned to the session's beats.
   const lines = useMemo(() => {
     const out: { x: number; bar: boolean }[] = [];
-    const first = Math.ceil(origin / beat - 1e-9);
-    for (let b = first; (b * beat - origin) * pps <= width; b++) {
-      const x = (b * beat - origin) * pps;
-      if (x >= 0) out.push({ x, bar: b % s.meter[0] === 0 });
-    }
+    for (const g of beatGrid(s, Math.max(0, origin), origin + width / pps)) out.push({ x: (g.time - origin) * pps, bar: g.beat === 0 });
     return out;
-  }, [origin, beat, pps, width, s.meter]);
+  }, [origin, pps, width, s]);
 
   const sel = targets();
   const avgVelocity = sel.length ? sel.reduce((a, n) => a + n.velocity, 0) / sel.length : 0.8;

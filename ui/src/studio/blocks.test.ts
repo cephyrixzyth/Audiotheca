@@ -6,7 +6,9 @@ import { duplicateLinked, linkCount, propagateLinks, unlinkClips } from "./link"
 import { editClip, emptySession, newClip, newTrack } from "./model";
 import type { Session, Source } from "./model";
 import { newMidiClip } from "./midi";
-import { parseSession } from "./validate";
+import { parseSession, remapSources } from "./validate";
+import { instrumentFromPreset, clampInstrument } from "./instrument";
+import { usedSources } from "./model";
 
 let n = 0;
 const id = () => "x" + ++n;
@@ -278,5 +280,63 @@ describe("shortcuts", () => {
     expect(keys.get("split")).toEqual([]);
     expect(parseOverrides(JSON.parse(JSON.stringify(r.overrides)))).toEqual(r.overrides);
     expect(() => parseOverrides([])).toThrow();
+  });
+});
+
+import { barAt, barTime, beatGrid, formatBars, snapToGrid, tempoSections } from "./model";
+
+describe("tempo map", () => {
+  const s = { tempo: 120, meter: [4, 4] as [number, number], tempoMap: [{ bar: 2, tempo: 60, meter: [3, 4] as [number, number] }] };
+  it("places sections and bars in time", () => {
+    const list = tempoSections(s);
+    expect(list.map((x) => x.time)).toEqual([0, 4]);
+    expect(barTime(s, 3)).toBe(7);
+    expect(barAt(s, 8).bar).toBe(3);
+    expect(formatBars(s, 5)).toBe("3|2|000");
+  });
+  it("snaps to the grid of each section", () => {
+    expect(snapToGrid(s, 1.3, "beat")).toBe(1.5);
+    expect(snapToGrid(s, 4.6, "beat")).toBe(5);
+    expect(snapToGrid(s, 3.9, "bar")).toBe(4);
+    expect(snapToGrid(s, 9, "bar")).toBe(10);
+  });
+  it("lists beats with bar lines for the ruler and metronome", () => {
+    const g = beatGrid(s, 3, 6);
+    expect(g.map((x) => [x.time, x.beat])).toEqual([
+      [3, 2],
+      [3.5, 3],
+      [4, 0],
+      [5, 1],
+    ]);
+  });
+  it("survives a save", () => {
+    const doc = { ...session(), tempoMap: s.tempoMap };
+    expect(parseSession(JSON.parse(JSON.stringify(doc))).tempoMap).toEqual(s.tempoMap);
+  });
+});
+
+describe("sample instruments", () => {
+  const withSampler = () => {
+    const s = session();
+    s.sources = [...s.sources, { id: "b", name: "b", duration: 3 }];
+    s.tracks[1] = { ...s.tracks[1], instrument: { ...instrumentFromPreset("Granular cloud"), sample: "b" } };
+    return s;
+  };
+  it("keeps the sample's source in the session", () => {
+    expect(usedSources(withSampler()).has("b")).toBe(true);
+  });
+  it("saves the sample and drops one the session lacks", () => {
+    const doc = JSON.parse(JSON.stringify(withSampler()));
+    expect(parseSession(doc).tracks[1].instrument?.sample).toBe("b");
+    doc.tracks[1].instrument.sample = "gone";
+    expect(parseSession(doc).tracks[1].instrument?.sample).toBeUndefined();
+  });
+  it("follows a source to its new id", () => {
+    const { session: s, map } = remapSources(withSampler(), id);
+    expect(s.tracks[1].instrument?.sample).toBe(map.get("b"));
+  });
+  it("only keeps a sample on instruments that play one", () => {
+    expect(clampInstrument({ type: "synth", preset: "", params: {}, sample: "b" }).sample).toBeUndefined();
+    expect(clampInstrument({ type: "sampler", preset: "", params: { root: 400 }, sample: "b" })).toMatchObject({ sample: "b", params: { root: 127 } });
   });
 });
