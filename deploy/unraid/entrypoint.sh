@@ -66,9 +66,10 @@ until curl -sf --max-time 5 "http://127.0.0.1:${AUDIOTHECA_API_PORT}/api/health"
     fi
     i=$((i + 1))
     if [ "$i" -ge "$READY_TIMEOUT" ]; then
-        echo "Audiotheca API did not become ready within ${READY_TIMEOUT}s" >&2
-        stop_children
-        exit 1
+        # A slow first start (large appdata, slow disks) is not a failure: serve the UI
+        # and keep supervising. The container still stops if the API process exits.
+        echo "Audiotheca API not ready after ${READY_TIMEOUT}s; starting the web UI anyway" >&2
+        break
     fi
     sleep 1 &
     wait $!
