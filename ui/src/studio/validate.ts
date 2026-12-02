@@ -94,6 +94,7 @@ export function parseSession(raw: unknown): Session {
     if (source.kind === "video") fail("A clip points at a video.");
     return source;
   };
+  const link = (v: unknown) => (typeof v === "string" && v ? { link: v.slice(0, 80) } : {});
   const audioClip = (y: unknown): Clip => {
     const c = obj(y);
     const sourceId = str(c.sourceId, 80);
@@ -111,6 +112,8 @@ export function parseSession(raw: unknown): Session {
         fadeInShape: fade(c.fadeInShape),
         fadeOutShape: fade(c.fadeOutShape),
         ...(c.mute === true ? { mute: true } : {}),
+        ...(c.reverse === true ? { reverse: true } : {}),
+        ...link(c.link),
       },
       audioSource(sourceId),
     );
@@ -141,6 +144,7 @@ export function parseSession(raw: unknown): Session {
       fadeOutShape: "equalPower",
       notes,
       ...(c.mute === true ? { mute: true } : {}),
+      ...link(c.link),
     });
   };
   const ids = new Set<string>();
@@ -218,6 +222,7 @@ export function parseSession(raw: unknown): Session {
     tracks,
     master: {
       volume: num(m.volume ?? 1, 0, MAX_VOLUME),
+      ...(m.softClip === true ? { softClip: true } : {}),
       inserts: list(m.inserts ?? [], 16).map(effect),
       automation: lanes(m.automation),
       automationMode: mode(m.automationMode),

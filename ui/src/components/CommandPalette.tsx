@@ -153,6 +153,12 @@ export function CommandPalette() {
     const studio: [string, string, string][] = [
       ["split", "Split clips at the playhead", "cut razor separate"],
       ["duplicate", "Duplicate clips", "copy repeat"],
+      ["duplicateLinked", "Make a linked copy of the clips", "instance alias ghost shared pattern"],
+      ["unlink", "Unlink clips from their copies", "instance independent"],
+      ["reverse", "Reverse clips", "backwards flip"],
+      ["bounceTrack", "Bounce track in place", "freeze bake render print audio"],
+      ["insertBar", "Insert a bar at the playhead on every track", "gap time space shift"],
+      ["removeRange", "Remove the loop range (or the bar at the playhead) and close the gap", "delete time cut gap ripple"],
       ["crossfade", "Crossfade touching clips", "fade join"],
       ["marker", "Add marker at the playhead", "locator memory location"],
       ["loop", "Toggle loop playback", "cycle repeat"],

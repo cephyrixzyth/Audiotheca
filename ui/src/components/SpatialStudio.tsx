@@ -15,6 +15,8 @@ import {
   crossfade,
   deleteClips,
   duplicateClips,
+  insertTime,
+  removeTime,
   moveClips,
   pasteClips,
   pruneSources,
@@ -23,6 +25,7 @@ import {
 import type { Clipboard } from "../studio/edit";
 import { Transport, releaseTail, renderSession } from "../studio/engine";
 import { landRecording } from "../studio/comp";
+import { duplicateLinked, propagateLinks, unlinkClips } from "../studio/link";
 import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
 import { instrumentFromPreset } from "../studio/instrument";
 import type { Voice } from "../studio/instrument";
@@ -52,7 +55,7 @@ import {
   sessionLength,
   sessionName,
 } from "../studio/model";
-import type { GridSize, Session, Source, Track } from "../studio/model";
+import type { Clip, GridSize, Session, Source, Track } from "../studio/model";
 import { PROJECT_EXTENSION, packProject, unpackProject } from "../studio/projectFile";
 import { InputRecorder, listInputs, recordingSupport } from "../studio/recorder";
 import type { StudioRoom } from "../studio/room";
@@ -296,14 +299,14 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     if (next === current.current) return;
     if (history.inGesture) history.commit(current.current);
     history.record(current.current, label);
-    const pruned = pruneSources(next);
+    const pruned = pruneSources(propagateLinks(current.current, next));
     apply(pruned);
     persist(pruned);
     updateHistory((n) => n + 1);
   }
   function preview(next: Session, label: string) {
     history.begin(current.current, label);
-    apply(next);
+    apply(propagateLinks(current.current, next));
   }
   function commit() {
     if (!history.inGesture) return;
@@ -486,6 +489,49 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         }
         break;
       }
+      case "duplicateLinked": {
+        const { session: next, created } = duplicateLinked(s, ids, newId);
+        if (created.length) {
+          change(next, "Linked copy");
+          select(sel.current.track, created);
+        }
+        break;
+      }
+      case "unlink":
+        if (ids.length) change(unlinkClips(s, ids), "Unlink clips");
+        break;
+      case "reverse": {
+        const picked = s.tracks.flatMap((t) => (t.kind === "audio" ? t.clips : [])).filter((c) => ids.includes(c.id) && !isMidi(c));
+        if (!picked.length) return;
+        const on = !picked.every((c) => c.reverse);
+        const tracks = s.tracks.map((t) => ({
+          ...t,
+          clips: t.clips.map((c) => {
+            if (!picked.includes(c)) return c;
+            const next: Clip = { ...c, reverse: true };
+            if (!on) delete next.reverse;
+            return next;
+          }),
+        }));
+        change({ ...s, tracks }, on ? "Reverse clip" : "Play clip forwards");
+        break;
+      }
+      case "bounceTrack":
+        bounceTrack();
+        break;
+      case "insertBar": {
+        // One bar of silence at the bar line under the playhead.
+        const bar = beatSeconds(s) * s.meter[0];
+        change(insertTime(s, Math.round(at / bar) * bar, bar, newId), "Insert bar");
+        break;
+      }
+      case "removeRange": {
+        const bar = beatSeconds(s) * s.meter[0];
+        const from = s.loop.enabled ? s.loop.start : Math.floor(at / bar) * bar;
+        const length = s.loop.enabled ? s.loop.end - s.loop.start : bar;
+        change(removeTime(s, from, length, newId), s.loop.enabled ? "Remove loop range" : "Remove bar");
+        break;
+      }
       case "copy":
       case "cut": {
         const board = copyClips(s, ids);
@@ -571,6 +617,50 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     }
     change({ ...s, tracks: [...s.tracks, t] }, kind === "bus" ? "Add bus" : kind === "midi" ? "Add MIDI track" : "Add track");
     select(t.id, clipId ? [clipId] : []);
+  }
+
+  /**
+   * Renders a track (its instrument, inserts, fader and sends) to audio on a
+   * new track below it, and mutes the original so it can be edited later.
+   */
+  function bounceTrack() {
+    const s0 = current.current;
+    const t = s0.tracks.find((x) => x.id === sel.current.track);
+    if (!t || !holdsClips(t)) return;
+    const live = t.clips.filter((c) => !c.mute);
+    if (!live.length) {
+      setError("This track has no clips to bounce.");
+      return;
+    }
+    const from = Math.min(...live.map((c) => c.start));
+    const to = Math.max(...live.map((c) => c.start + c.length));
+    void task("Bouncing " + t.name + "…", async (player) => {
+      const rate = player.context.sampleRate;
+      const rendered = await renderSession({ ...s0, tracks: s0.tracks.map((x) => (x.id === t.id ? { ...x, mute: false, solo: false } : { ...x, solo: false })) }, bank.current, {
+        from,
+        to,
+        tail: Math.max(0.5, releaseTail(s0)),
+        sampleRate: rate,
+        only: new Set([t.id]),
+        bypassMaster: true,
+      });
+      if (!mounted.current) return;
+      const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
+      const source: Source = { id: newId(), name: t.name + " (bounced)", duration: rendered.duration };
+      bank.current.set(source.id, rendered);
+      assets.current.set(source.id, encodeWav(channels, rate, 24));
+      const s = current.current;
+      const index = s.tracks.findIndex((x) => x.id === t.id);
+      if (index < 0) return;
+      const printed = newTrack(newId(), source.name, s.tracks.length, "audio");
+      printed.color = t.color;
+      printed.clips = [newClip(newId(), source, from)];
+      const tracks = [...s.tracks];
+      tracks[index] = { ...tracks[index], mute: true };
+      tracks.splice(index + 1, 0, printed);
+      change({ ...s, sources: [...s.sources, source], tracks }, "Bounce track in place");
+      select(printed.id, [printed.clips[0].id]);
+    });
   }
 
   /** Opens a MIDI clip in the piano roll. */
@@ -1136,6 +1226,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (mod && k === "c") editCommand("copy");
     else if (mod && k === "x") editCommand("cut");
     else if (mod && k === "v") editCommand("paste");
+    else if (mod && e.shiftKey && k === "d") editCommand("duplicateLinked");
     else if (mod && k === "d") editCommand("duplicate");
     else if (mod && k === "a") editCommand("selectAll");
     else if (mod && k === "s") saveFile();
@@ -1168,6 +1259,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "addBus") addTrack("bus");
     else if (action === "addMidi") addTrack("midi");
     else if (action === "importVideo") videoInput.current?.click();
+    else if (["duplicateLinked", "unlink", "reverse", "bounceTrack", "insertBar", "removeRange"].includes(action)) editCommand(action);
     else if (action === "takes") {
       const t = current.current.tracks.find((x) => x.id === sel.current.track);
       if (t?.takes?.length) change(editTrack(current.current, t.id, { showTakes: !t.showTakes }), t.showTakes ? "Hide takes" : "Show takes");
@@ -1879,6 +1971,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             ["Del", "Delete clips"],
             ["Ctrl+C / X / V", "Copy, cut, paste"],
             ["Ctrl+D", "Duplicate"],
+            ["Ctrl+Shift+D", "Linked copy"],
             ["Ctrl+Z / Shift+Ctrl+Z", "Undo / redo"],
             ["← →", "Nudge by grid"],
             ["↑ ↓", "Previous / next track"],

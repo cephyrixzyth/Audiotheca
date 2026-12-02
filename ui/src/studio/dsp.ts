@@ -62,6 +62,25 @@ export function tanhCurve(driveDb: number, points = 2049) {
   return curve;
 }
 
+/** Input range the soft clipper's curve covers, as a multiple of full scale (+12 dB). */
+export const SOFT_CLIP_RANGE = 4;
+/**
+ * Master soft clipper: unity below the knee (about -3 dBFS), then a tanh
+ * shoulder that approaches a ceiling just under full scale (-0.1 dBFS). The curve spans
+ * ±SOFT_CLIP_RANGE, so the input is scaled down by that much first.
+ */
+export function softClipCurve(knee = 0.7, ceiling = 0.989, points = 8193) {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const u = ((i / (points - 1)) * 2 - 1) * SOFT_CLIP_RANGE;
+    const a = Math.abs(u);
+    curve[i] = Math.sign(u) * (a <= knee ? a : knee + (ceiling - knee) * Math.tanh((a - knee) / (ceiling - knee)));
+  }
+  return curve;
+}
+let softCurve: Float32Array | null = null;
+export const SOFT_CLIP = () => (softCurve ??= softClipCurve());
+
 function clipCurve(ceilingDb: number, points = 4097) {
   const c = db(ceilingDb);
   const curve = new Float32Array(points);
@@ -88,6 +107,36 @@ function gateCurve(rangeDb: number, points = 1025) {
   }
   return curve;
 }
+
+/** Rounds each sample to the given bit depth. */
+export function crushCurve(bits: number, points = 8193) {
+  const steps = 2 ** (Math.round(bits) - 1);
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const x = (i / (points - 1)) * 2 - 1;
+    curve[i] = Math.round(x * steps) / steps;
+  }
+  return curve;
+}
+
+/** Folds peaks back on themselves; `fold` is how far past full scale the input is pushed. */
+export function foldCurve(fold: number, points = 4097) {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const x = ((i / (points - 1)) * 2 - 1) * fold;
+    curve[i] = Math.sin((x * Math.PI) / 2);
+  }
+  return curve;
+}
+
+/** Harmonics a resonator rings at, with their levels. */
+const PARTIALS: [number, number][] = [
+  [1, 1],
+  [2, 0.5],
+  [3, 0.33],
+  [4, 0.25],
+  [5, 0.2],
+];
 
 export function delaySeconds(effect: Effect, tempo: number) {
   const sync = DELAY_SYNC[Math.round(effect.params.sync ?? 0)] ?? 0;
@@ -269,6 +318,102 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       const g = make(ctx.createGain());
       input.connect(g).connect(wetSwitch);
       targets = (key, value) => (key === "gain" ? [{ param: g.gain, value: db(value) }] : []);
+      break;
+    }
+    case "filter": {
+      const f = make(new BiquadFilterNode(ctx));
+      const lfo = make(new OscillatorNode(ctx, { type: "sine" }));
+      const depth = make(ctx.createGain());
+      lfo.connect(depth).connect(f.detune);
+      lfo.start(0);
+      scheduled.push(lfo);
+      input.connect(f).connect(wetSwitch);
+      targets = (key, value) => {
+        if (key === "cutoff") return [{ param: f.frequency, value }];
+        if (key === "resonance") return [{ param: f.Q, value }];
+        if (key === "lfoRate") return [{ param: lfo.frequency, value }];
+        if (key === "lfoDepth") return [{ param: depth.gain, value: value * 1200 }];
+        return [];
+      };
+      apply = (e) => {
+        f.type = (["lowpass", "highpass", "bandpass"] as const)[Math.round(e.params.mode ?? 0)] ?? "lowpass";
+      };
+      break;
+    }
+    case "lofi": {
+      const { direct, wet } = mixer();
+      const crush = make(new WaveShaperNode(ctx));
+      const tone = make(new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.7 }));
+      const out = make(ctx.createGain());
+      input.connect(crush).connect(tone).connect(out).connect(wet);
+      let bits = NaN;
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "tone") return [{ param: tone.frequency, value }];
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        return [];
+      };
+      apply = (e) => {
+        if (e.params.bits !== bits) {
+          bits = e.params.bits;
+          crush.curve = crushCurve(bits);
+        }
+      };
+      break;
+    }
+    case "ringmod": {
+      const { direct, wet } = mixer();
+      const vca = make(ctx.createGain());
+      vca.gain.value = 0;
+      const carrier = make(new OscillatorNode(ctx, { type: "sine" }));
+      carrier.connect(vca.gain);
+      carrier.start(0);
+      scheduled.push(carrier);
+      input.connect(vca).connect(wet);
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "frequency") return [{ param: carrier.frequency, value }];
+        return [];
+      };
+      break;
+    }
+    case "resonator": {
+      const { direct, wet } = mixer();
+      const out = make(ctx.createGain());
+      out.connect(wet);
+      const bands = PARTIALS.map(([n, level]) => {
+        const f = make(new BiquadFilterNode(ctx, { type: "bandpass" }));
+        const g = make(ctx.createGain());
+        input.connect(f).connect(g).connect(out);
+        return { f, g, n, level };
+      });
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "pitch") return bands.map((b) => ({ param: b.f.frequency, value: Math.min(ctx.sampleRate / 2.2, value * b.n) }));
+        // A narrow band passes less energy, so its level rises with Q.
+        if (key === "resonance") return bands.flatMap((b) => [{ param: b.f.Q, value }, { param: b.g.gain, value: b.level * Math.sqrt(value) * 0.5 }]);
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        return [];
+      };
+      break;
+    }
+    case "wavefold": {
+      const { direct, wet } = mixer();
+      const shaper = make(new WaveShaperNode(ctx, { oversample: "4x" }));
+      const out = make(ctx.createGain());
+      input.connect(shaper).connect(out).connect(wet);
+      let fold = NaN;
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        return [];
+      };
+      apply = (e) => {
+        if (e.params.fold !== fold) {
+          fold = e.params.fold;
+          shaper.curve = foldCurve(fold);
+        }
+      };
       break;
     }
   }

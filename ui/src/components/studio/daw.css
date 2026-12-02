@@ -1244,3 +1244,56 @@
   align-items: center;
   justify-content: space-between;
 }
+
+/* Linked and reversed clips */
+.daw-clip-badge {
+  margin-right: 3px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.daw-clip.is-linked {
+  border-style: dashed;
+}
+.daw-softclip {
+  font-size: 0.7rem;
+  justify-content: center;
+}
+
+/* Session map: an overview of the whole arrangement */
+.daw-map {
+  position: relative;
+  height: 34px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  cursor: pointer;
+  touch-action: none;
+  overflow: hidden;
+}
+.daw-map:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.daw-map svg {
+  position: absolute;
+  inset: 3px 0;
+  width: 100%;
+  height: calc(100% - 6px);
+}
+.daw-map-cursor {
+  fill: var(--accent);
+}
+.daw-map-marker {
+  fill: var(--text-muted);
+  opacity: 0.6;
+}
+.daw-map-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1.5px solid var(--text);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  pointer-events: none;
+}
