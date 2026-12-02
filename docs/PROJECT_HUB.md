@@ -16,7 +16,7 @@ or:
 python start-project-hub.py
 ```
 
-Then open <http://127.0.0.1:6129/>. Press **Ctrl+C** in the terminal to stop the server. The hub uses only Python's standard library; it does not need Codex, Node, the Audiotheca API, or a running scan.
+Then open <http://127.0.0.1:6129/>. Press **Ctrl+C** in the terminal to stop the server. The hub uses only Python's standard library; it does not need Node, the Audiotheca API, or a running scan.
 
 ## What it serves
 

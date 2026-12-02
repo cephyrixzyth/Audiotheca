@@ -53,3 +53,22 @@ deploy/unraid/HANDOFF.md
 .worktrees/
 .pytest_cache/
 ui/tsconfig.tsbuildinfo
+
+# AI assistant tooling, skills, prompts and plans: keep local only
+.claude/
+.cursor/
+.codex/
+.agents/
+.aider*
+.windsurf/
+.continue/
+.github/copilot-instructions.md
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+**/skills/
+**/SKILL.md
+*.prompt.md

@@ -1,4 +1,4 @@
-"""Start Audiotheca's local project hub without Codex or third-party packages."""
+"""Start Audiotheca's local project hub without third-party packages."""
 from project_hub.server import main
 
 
