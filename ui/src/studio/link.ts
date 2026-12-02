@@ -9,7 +9,7 @@ import type { IdFactory } from "./edit";
 import { clipEnd } from "./model";
 
 /** Fields that belong to a clip's contents rather than its place on the timeline. */
-const CONTENT = ["sourceId", "offset", "length", "gain", "fadeIn", "fadeOut", "fadeInShape", "fadeOutShape", "reverse", "notes"] as const;
+const CONTENT = ["sourceId", "offset", "length", "gain", "fadeIn", "fadeOut", "fadeInShape", "fadeOutShape", "reverse", "notes", "envelope"] as const;
 
 function sameContent(a: Clip, b: Clip) {
   return CONTENT.every((k) => a[k] === b[k]);

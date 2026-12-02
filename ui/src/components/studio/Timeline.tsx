@@ -5,6 +5,7 @@ import type { ParamInfo } from "../../studio/automation";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
 import { compRange, promoteTake, removeTake, usedRanges } from "../../studio/comp";
 import { newMidiClip } from "../../studio/midi";
+import { MAX_ENV, envelopeAt } from "../../studio/shape";
 import type { AudioBank } from "../../studio/engine";
 import {
   AUTOMATION_MODES,
@@ -349,6 +350,14 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
           <path d={path} />
         </svg>
       )}
+      {clip.envelope?.length ? (
+        <svg className="daw-clip-envelope" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline
+            vectorEffect="non-scaling-stroke"
+            points={Array.from({ length: 101 }, (_, i) => `${i * 2},${(100 - (envelopeAt(clip.envelope, clip.offset + (clip.length * i) / 100) / MAX_ENV) * 100).toFixed(1)}`).join(" ")}
+          />
+        </svg>
+      ) : null}
       <span className="daw-clip-name">
         {clip.link && <b className="daw-clip-badge" title="Linked copy">⧉</b>}
         {clip.reverse && <b className="daw-clip-badge" title="Reversed">◀</b>}

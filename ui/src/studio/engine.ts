@@ -7,6 +7,7 @@
 import { laneActive, lane, valueAt } from "./automation";
 import { SOFT_CLIP, SOFT_CLIP_RANGE, createEffect } from "./dsp";
 import { reversedBuffer } from "./link";
+import { chokeClips, chokeNotes, envelopeCurve } from "./shape";
 import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
@@ -318,19 +319,26 @@ export class MixGraph {
     for (const t of this.session.tracks) {
       const s = this.strips.get(t.id);
       if (!s || t.kind === "bus") continue;
-      for (const c of t.clips) {
+      const choked = t.choke !== undefined && t.kind === "audio" ? chokeClips(t.clips, t.choke) : t.clips;
+      const notes: PendingNote[] = [];
+      for (const c of choked) {
         if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
         if (isMidi(c)) {
           if (t.kind !== "midi") continue;
           for (const n of clipNotes(c)) {
             if (n.start < from - 1e-9 || n.start >= to) continue;
-            queued.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
+            notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
           }
           continue;
         }
         if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
         if (buffer) this.voice(c, buffer, s.input, from, to, when);
+      }
+      if (notes.length) {
+        // A choke MIDI track is monophonic: each note ends where a later one starts.
+        if (t.choke !== undefined) queued.push(...chokeNotes(notes.map((n) => ({ ...n, start: n.at }))).map(({ start, ...n }) => ({ ...n, at: start })));
+        else queued.push(...notes);
       }
     }
     if (this.ctx instanceof OfflineAudioContext) for (const n of queued) this.sound(n);
@@ -378,7 +386,11 @@ export class MixGraph {
     const buffer = c.reverse ? reversedBuffer(source) : source;
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const g = this.ctx.createGain();
-    src.connect(g).connect(dest);
+    let env: GainNode | null = null;
+    if (c.envelope?.length) {
+      env = this.ctx.createGain();
+      src.connect(env).connect(g).connect(dest);
+    } else src.connect(g).connect(dest);
     const at = when + (begin - from);
     const inClip = begin - c.start;
     // A reversed clip reads its window from the far end of the backwards buffer.
@@ -410,10 +422,16 @@ export class MixGraph {
         }
       }
     }
+    if (env && c.envelope) {
+      // The envelope follows content time, so it stays with the sound when the clip is trimmed.
+      const a = c.offset + inClip;
+      env.gain.setValueCurveAtTime(envelopeCurve(c.envelope, a, a + (end - begin)), at, end - begin);
+    }
     src.start(at, offset, Math.min(end - begin, buffer.duration - offset));
     src.onended = () => {
       src.disconnect();
       g.disconnect();
+      env?.disconnect();
     };
     this.voices.push(src);
   }

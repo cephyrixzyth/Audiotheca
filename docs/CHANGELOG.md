@@ -28,6 +28,11 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Session map** — an overview strip above the timeline to see and jump around the whole session.
 - **More effects** — a sweepable filter with an LFO, a bit crusher, a ring modulator, a resonator and a wavefolder.
 - **Master soft clipper** — on for new sessions, it keeps the output from going over 0 dBFS.
+- **Clip envelopes** — draw a volume envelope on any clip, with linear, eased, S-curve or stepped segments.
+- **Choke** — each clip on a choke track cuts off the one before it; MIDI tracks become monophonic.
+- **Warp markers** — pin moments of a recording and drag them onto the beat, with transient detection and quantize; the original is kept.
+- **MIDI learn** — map controller knobs and faders to volume, pan, mute, sends and effect settings.
+- **Custom shortcuts** — rebind any studio shortcut, and export or import your set.
 - **Compatibility** — existing sessions and `.audiotheca` project files open and convert automatically; the 3D listening room stays as the panner for tracks set to 3D.
 
 ## v1.1.1 (2026-12-01)

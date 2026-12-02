@@ -15,6 +15,7 @@ import { defaultEffect } from "./effects";
 import type { Effect } from "./effects";
 import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
+import type { EnvPoint, Warp } from "./shape";
 
 export type { Point, Voice };
 export { clamp };
@@ -60,6 +61,8 @@ export type Clip = {
    * fades, trim, reverse, audio) is made to every clip with the same link.
    */
   link?: string;
+  /** Clip volume envelope (gain over the clip's content time). */
+  envelope?: EnvPoint[];
   /** Present on MIDI clips: the notes the clip window shows. */
   notes?: Note[];
 };
@@ -73,8 +76,8 @@ export type Source = {
   voice?: Voice;
   /** "video" for an imported film; audio otherwise. */
   kind?: "video";
-  /** A time-stretched or pitch-shifted render of another source. */
-  origin?: { from: string; speed: number; semitones: number };
+  /** A time-stretched, pitch-shifted or warped render of another source. */
+  origin?: { from: string; speed: number; semitones: number; warp?: Warp };
 };
 
 /** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
@@ -140,6 +143,8 @@ export type Track = {
   automationMode: AutomationMode;
   /** MIDI tracks: the built-in instrument that plays the notes. */
   instrument?: Instrument;
+  /** Choke: each clip (or MIDI note) stops when the next starts, fading over this many seconds. */
+  choke?: number;
   /** Recorded passes for comping (audio tracks). */
   takes?: Take[];
   showTakes?: boolean;
@@ -158,6 +163,18 @@ export type MasterStrip = {
 };
 
 export type Marker = { id: string; time: number; name: string };
+
+/** A MIDI controller knob or fader bound to a mixer or effect control. */
+export type MidiMapping = {
+  id: string;
+  /** MIDI channel 0-15, or -1 for any channel. */
+  channel: number;
+  cc: number;
+  /** Strip id ("master" or a track id). */
+  strip: string;
+  /** Automation parameter name: "volume", "pan", "send:<id>" or "fx:<id>:<key>". */
+  param: string;
+};
 export type LoopRange = { start: number; end: number; enabled: boolean };
 
 export type Session = {
@@ -171,6 +188,7 @@ export type Session = {
   markers: Marker[];
   loop: LoopRange;
   video?: VideoTrack;
+  midiMap?: MidiMapping[];
 };
 
 export const MIN_CLIP = 0.01;
