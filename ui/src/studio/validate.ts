@@ -16,6 +16,7 @@ import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, clamp, emp
 import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
+import { MAX_SCRIPT } from "./clipScript";
 import type { Instrument } from "./instrument";
 import { MIN_SPEED, MAX_SPEED } from "./stretch";
 import { CURVE_SHAPES, MAX_ENV } from "./shape";
@@ -103,6 +104,7 @@ export function parseSession(raw: unknown): Session {
     const voice = s.voice;
     if (voice !== undefined && !["bass", "keys", "percussion"].includes(voice as string)) fail("Unknown demo voice.");
     const origin = s.origin ? obj(s.origin) : null;
+    const script = s.script ? obj(s.script) : null;
     return {
       id: str(s.id, 80),
       name: str(s.name, 300),
@@ -119,11 +121,15 @@ export function parseSession(raw: unknown): Session {
             },
           }
         : {}),
+      ...(script && typeof script.code === "string" && script.code.length <= MAX_SCRIPT
+        ? { script: { from: str(script.from, 80), name: typeof script.name === "string" ? script.name.slice(0, 100) : "Script", code: script.code } }
+        : {}),
     };
   });
   const sourceIds = new Set(sources.map((s) => s.id));
   if (sourceIds.size !== sources.length) fail("Duplicate source.");
   for (const x of sources) if (x.origin && (!sourceIds.has(x.origin.from) || x.origin.from === x.id)) delete x.origin;
+  for (const x of sources) if (x.script && (!sourceIds.has(x.script.from) || x.script.from === x.id)) delete x.script;
   const audioSource = (id: string) => {
     const source = sources.find((x) => x.id === id) ?? fail("Clip without audio.");
     if (source.kind === "video") fail("A clip points at a video.");
@@ -201,6 +207,11 @@ export function parseSession(raw: unknown): Session {
           })
         : [];
     const instrument: Instrument | undefined = kind === "midi" ? clampInstrument(t.instrument ? (obj(t.instrument) as Partial<Instrument>) : undefined) : undefined;
+    // A sample must be audio the session holds.
+    if (instrument?.sample) {
+      const found = sources.find((x) => x.id === instrument.sample);
+      if (!found || found.kind === "video") delete instrument.sample;
+    }
     const sends: Send[] = list(t.sends ?? [], 32).map((y) => {
       const s = obj(y);
       return { id: str(s.id, 80), target: str(s.target, 80), level: num(s.level, 0, MAX_VOLUME), pre: bool(s.pre), mute: bool(s.mute) };
@@ -261,6 +272,16 @@ export function parseSession(raw: unknown): Session {
       param: str(m.param, 200),
     };
   });
+  const tempoMap = list(d.tempoMap ?? [], 1000).map((x) => {
+    const c = obj(x);
+    const m = Array.isArray(c.meter) ? c.meter : [4, 4];
+    return {
+      bar: Math.round(num(c.bar, 1, 100000)),
+      tempo: num(c.tempo, 20, 300),
+      meter: [Math.round(num(m[0] ?? 4, 1, 32)), [2, 4, 8, 16].includes(m[1] as number) ? (m[1] as number) : 4] as [number, number],
+    };
+  });
+  tempoMap.sort((a, b) => a.bar - b.bar);
   return {
     version: 2,
     name: typeof d.name === "string" ? d.name.slice(0, 100).trim() || undefined : undefined,
@@ -279,6 +300,7 @@ export function parseSession(raw: unknown): Session {
     loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
+    ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
   };
 }
 
@@ -291,10 +313,11 @@ export function remapSources(s: Session, fresh: () => string): { session: Sessio
     map,
     session: {
       ...s,
-      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}) })),
+      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}), ...(x.script ? { script: { ...x.script, from: map.get(x.script.from)! } } : {}) })),
       tracks: s.tracks.map((t) => ({
         ...t,
         clips: t.clips.map(clip),
+        ...(t.instrument?.sample ? { instrument: { ...t.instrument, sample: map.get(t.instrument.sample) ?? t.instrument.sample } } : {}),
         ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
       })),
       ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),

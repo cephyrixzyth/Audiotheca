@@ -12,10 +12,10 @@ import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, beatSeconds, clamp, clipEnd, isMidi, sessionLength } from "./model";
+import { MASTER, audibleTracks, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
-import type { Voice } from "./instrument";
+import type { Instrument, Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
 
 export type AudioBank = Map<string, AudioBuffer>;
@@ -74,6 +74,7 @@ export function automationKey(s: Session) {
     s.master.automationMode,
     s.master.automation,
     s.tempo,
+    s.tempoMap,
   ]);
 }
 
@@ -366,7 +367,12 @@ export class MixGraph {
     const t = this.session.tracks.find((x) => x.id === n.track);
     const s = this.strips.get(n.track);
     if (!t || !s) return;
-    this.notes.push(playNote(this.ctx, t.instrument ?? defaultInstrument(), n.pitch, n.velocity, n.at, n.length, s.input));
+    const inst = t.instrument ?? defaultInstrument();
+    this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst)));
+  }
+
+  private sampleFor(inst: Instrument) {
+    return inst.sample ? this.bank.get(inst.sample) : undefined;
   }
 
   /** Starts a live note (MIDI keyboard or the piano roll) on a MIDI track. */
@@ -374,7 +380,8 @@ export class MixGraph {
     const t = this.session.tracks.find((x) => x.id === trackId);
     const s = this.strips.get(trackId);
     if (!t || !s || t.kind !== "midi") return null;
-    const v = startVoice(this.ctx, t.instrument ?? defaultInstrument(), pitch, velocity, this.ctx.currentTime + 0.005, s.input);
+    const inst = t.instrument ?? defaultInstrument();
+    const v = startVoice(this.ctx, inst, pitch, velocity, this.ctx.currentTime + 0.005, s.input, this.sampleFor(inst));
     this.notes.push(v);
     return v;
   }
@@ -438,12 +445,7 @@ export class MixGraph {
 
   /** Metronome clicks on beats inside [from, to). Not part of bounces. */
   scheduleClicks(from: number, to: number, when: number, dest: AudioNode = this.ctx.destination) {
-    const beat = beatSeconds(this.session);
-    const first = Math.ceil(from / beat - 1e-6);
-    for (let i = first; i * beat < to; i++) {
-      const at = when + (i * beat - from);
-      this.click(at, i % this.session.meter[0] === 0, dest);
-    }
+    for (const g of beatGrid(this.session, from, to)) this.click(when + (g.time - from), g.beat === 0, dest);
   }
 
   click(at: number, accent: boolean, dest: AudioNode = this.ctx.destination) {
@@ -574,11 +576,13 @@ export class Transport {
     if (loop && this.parked >= session.loop.end) this.parked = session.loop.start;
     const graph = this.ensureGraph(session);
     graph.update(session);
-    const pre = countIn ? session.meter[0] * beatSeconds(session) : 0;
+    // The count-in is one bar at the tempo and meter where recording starts.
+    const here = sectionAt(session, this.parked);
+    const pre = countIn ? here.barLen : 0;
     const when = this.context.currentTime + 0.05 + pre;
     if (countIn)
-      for (let i = 0; i < session.meter[0]; i++)
-        graph.click(when - pre + i * beatSeconds(session), i === 0, this.monitor);
+      for (let i = 0; i < here.meter[0]; i++)
+        graph.click(when - pre + i * here.beat, i === 0, this.monitor);
     this.playing = true;
     this.segments = [];
     this.keys = { clips: clipKey(session), automation: automationKey(session) };

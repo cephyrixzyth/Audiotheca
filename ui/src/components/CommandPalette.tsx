@@ -157,6 +157,7 @@ export function CommandPalette() {
       ["unlink", "Unlink clips from their copies", "instance independent"],
       ["reverse", "Reverse clips", "backwards flip"],
       ["bounceTrack", "Bounce track in place", "freeze bake render print audio"],
+      ["sampleClip", "Play the selected clip on a sampler", "instrument keys chop pitch granular midi"],
       ["insertBar", "Insert a bar at the playhead on every track", "gap time space shift"],
       ["removeRange", "Remove the loop range (or the bar at the playhead) and close the gap", "delete time cut gap ripple"],
       ["crossfade", "Crossfade touching clips", "fade join"],

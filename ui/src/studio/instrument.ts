@@ -2,11 +2,21 @@
  * Built-in instruments for MIDI tracks, made from Web Audio nodes so they play
  * the same in realtime and in offline bounces. "synth" is a two-oscillator
  * subtractive synth; "drums" is a synthesized kit mapped to General MIDI drum
- * notes (36 kick, 38 snare, 42 closed hat and so on).
+ * notes (36 kick, 38 snare, 42 closed hat and so on). "sampler" plays an
+ * audio source from the session at the note's pitch, and "granular" builds a
+ * cloud of short grains from it.
  */
 
-export type InstrumentType = "synth" | "drums";
-export type Instrument = { type: InstrumentType; preset: string; params: Record<string, number> };
+export type InstrumentType = "synth" | "drums" | "sampler" | "granular";
+export type Instrument = {
+  type: InstrumentType;
+  preset: string;
+  params: Record<string, number>;
+  /** Sampler and granular: the session source they play. */
+  sample?: string;
+};
+export const SAMPLE_INSTRUMENTS: InstrumentType[] = ["sampler", "granular"];
+export const usesSample = (inst?: Pick<Instrument, "type">) => !!inst && SAMPLE_INSTRUMENTS.includes(inst.type);
 
 export type InstrumentParam = {
   key: string;
@@ -40,6 +50,26 @@ export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
     { key: "decay", label: "Decay", min: 0.25, max: 2, step: 0.01, value: 1, unit: "×" },
     { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.7, unit: "%" },
   ],
+  sampler: [
+    { key: "root", label: "Root note", min: 0, max: 127, step: 1, value: 60, unit: "" },
+    { key: "start", label: "Start", min: 0, max: 0.99, step: 0.001, value: 0, unit: "%" },
+    { key: "loop", label: "Loop", min: 0, max: 1, step: 1, value: 0, unit: "", options: ["Off", "On"] },
+    { key: "attack", label: "Attack", min: 0.001, max: 4, step: 0.001, value: 0.002, unit: "s", log: true },
+    { key: "release", label: "Release", min: 0.01, max: 6, step: 0.01, value: 0.15, unit: "s", log: true },
+    { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.7, unit: "%" },
+  ],
+  granular: [
+    { key: "root", label: "Root note", min: 0, max: 127, step: 1, value: 60, unit: "" },
+    { key: "position", label: "Position", min: 0, max: 1, step: 0.001, value: 0.3, unit: "%" },
+    { key: "spray", label: "Spray", min: 0, max: 1, step: 0.01, value: 0.1, unit: "%" },
+    { key: "grain", label: "Grain size", min: 0.01, max: 0.5, step: 0.001, value: 0.08, unit: "s", log: true },
+    { key: "density", label: "Density", min: 2, max: 80, step: 0.1, value: 20, unit: "/s", log: true },
+    { key: "jitter", label: "Pitch jitter", min: 0, max: 100, step: 1, value: 8, unit: "cents" },
+    { key: "width", label: "Stereo width", min: 0, max: 1, step: 0.01, value: 0.6, unit: "%" },
+    { key: "attack", label: "Attack", min: 0.001, max: 4, step: 0.001, value: 0.1, unit: "s", log: true },
+    { key: "release", label: "Release", min: 0.01, max: 6, step: 0.01, value: 0.8, unit: "s", log: true },
+    { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.6, unit: "%" },
+  ],
 };
 
 type Preset = { name: string; type: InstrumentType; params: Record<string, number> };
@@ -54,6 +84,11 @@ export const INSTRUMENT_PRESETS: Preset[] = [
   { name: "Organ", type: "synth", params: { wave: 0, detune: 2, attack: 0.008, decay: 0.05, sustain: 1, release: 0.08, cutoff: 9000, resonance: 0.5, envelope: 0, gain: 0.5 } },
   { name: "Drum kit", type: "drums", params: { tone: 0.5, decay: 1, gain: 0.7 } },
   { name: "Tight kit", type: "drums", params: { tone: 0.7, decay: 0.6, gain: 0.7 } },
+  { name: "Sampler", type: "sampler", params: {} },
+  { name: "Sampler (looped)", type: "sampler", params: { loop: 1, attack: 0.02, release: 0.4 } },
+  { name: "Granular cloud", type: "granular", params: {} },
+  { name: "Granular shimmer", type: "granular", params: { spray: 0.4, grain: 0.18, density: 40, jitter: 30, width: 1, attack: 0.6, release: 2.5, gain: 0.5 } },
+  { name: "Granular stutter", type: "granular", params: { spray: 0, grain: 0.03, density: 12, jitter: 0, width: 0.2, attack: 0.002, release: 0.1, gain: 0.7 } },
 ];
 
 export function instrumentFromPreset(name: string): Instrument {
@@ -66,14 +101,15 @@ export function instrumentFromPreset(name: string): Instrument {
 export const defaultInstrument = () => instrumentFromPreset("Soft keys");
 
 export function clampInstrument(raw: Partial<Instrument> | undefined): Instrument {
-  const type: InstrumentType = raw?.type === "drums" ? "drums" : "synth";
+  const type: InstrumentType = raw?.type && raw.type in INSTRUMENT_PARAMS ? raw.type : "synth";
   const params: Record<string, number> = {};
   for (const spec of INSTRUMENT_PARAMS[type]) {
     const v = raw?.params?.[spec.key];
     params[spec.key] = typeof v === "number" && Number.isFinite(v) ? Math.min(spec.max, Math.max(spec.min, v)) : spec.value;
   }
   const preset = typeof raw?.preset === "string" ? raw.preset.slice(0, 80) : "";
-  return { type, preset, params };
+  const sample = usesSample({ type }) && typeof raw?.sample === "string" && raw.sample ? { sample: raw.sample.slice(0, 80) } : {};
+  return { type, preset, params, ...sample };
 }
 
 export const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
@@ -128,8 +164,12 @@ export function startVoice(
   velocity: number,
   at: number,
   dest: AudioNode,
+  sample?: AudioBuffer,
 ): Voice {
-  return inst.type === "drums" ? drumVoice(ctx, inst, pitch, velocity, at, dest) : synthVoice(ctx, inst, pitch, velocity, at, dest);
+  if (inst.type === "drums") return drumVoice(ctx, inst, pitch, velocity, at, dest);
+  if (inst.type === "sampler") return samplerVoice(ctx, inst, pitch, velocity, at, dest, sample);
+  if (inst.type === "granular") return granularVoice(ctx, inst, pitch, velocity, at, dest, sample);
+  return synthVoice(ctx, inst, pitch, velocity, at, dest);
 }
 
 /** Plays a note of known length (scheduled playback and bounces). */
@@ -141,15 +181,19 @@ export function playNote(
   at: number,
   length: number,
   dest: AudioNode,
+  sample?: AudioBuffer,
 ): Voice {
-  const v = startVoice(ctx, inst, pitch, velocity, at, dest);
+  const v = startVoice(ctx, inst, pitch, velocity, at, dest, sample);
   v.stop(at + Math.max(0.005, length));
   return v;
 }
 
 /** Seconds a note keeps sounding after its note-off. */
 export function releaseTime(inst: Instrument) {
-  return inst.type === "drums" ? 1.6 * (inst.params.decay ?? 1) : (inst.params.release ?? 0.25);
+  if (inst.type === "drums") return 1.6 * (inst.params.decay ?? 1);
+  // A grain that starts during the release still plays out its length.
+  if (inst.type === "granular") return (inst.params.release ?? 0.8) + (inst.params.grain ?? 0.08);
+  return inst.params.release ?? 0.25;
 }
 
 function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode): Voice {
@@ -314,4 +358,155 @@ function drumKind(pitch: number) {
   if (pitch >= 41 && pitch <= 50) return "tom";
   if (pitch === 56) return "cowbell";
   return "other";
+}
+
+const silent: Voice = { stop: () => undefined, end: () => 0, dispose: () => undefined };
+
+/** An attack and release envelope shared by the sample instruments. */
+function ampEnvelope(ctx: BaseAudioContext, peak: number, attack: number, at: number) {
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(peak, at + attack);
+  const release = (t: number, length: number) => {
+    const held = t < at + attack ? peak * Math.max(0, (t - at) / attack) : peak;
+    amp.gain.cancelScheduledValues(t);
+    amp.gain.setValueAtTime(held, t);
+    amp.gain.setTargetAtTime(0, t, length / 4);
+  };
+  return { amp, release };
+}
+
+function samplerVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer): Voice {
+  if (!sample) return silent;
+  const p = inst.params;
+  const attack = Math.max(0.001, p.attack ?? 0.002);
+  const releaseLength = Math.max(0.01, p.release ?? 0.15);
+  const src = new AudioBufferSourceNode(ctx, { buffer: sample, playbackRate: 2 ** ((pitch - (p.root ?? 60)) / 12) });
+  const offset = Math.min(sample.duration - 0.001, (p.start ?? 0) * sample.duration);
+  if (p.loop) {
+    src.loop = true;
+    src.loopStart = offset;
+    src.loopEnd = sample.duration;
+  }
+  const { amp, release } = ampEnvelope(ctx, (p.gain ?? 0.7) * (0.2 + 0.8 * velocity), attack, at);
+  src.connect(amp).connect(dest);
+  src.start(at, offset);
+  let ends = p.loop ? Infinity : at + (sample.duration - offset) / src.playbackRate.value + 0.01;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      src.stop();
+    } catch {
+      /* already stopped */
+    }
+    src.disconnect();
+    amp.disconnect();
+  };
+  src.onended = dispose;
+  return {
+    stop(when: number) {
+      const t = Math.max(when, at + 0.002);
+      release(t, releaseLength);
+      ends = Math.min(ends, t + releaseLength * 1.6 + 0.02);
+      src.stop(ends);
+    },
+    end: () => ends,
+    dispose,
+  };
+}
+
+/** A small seeded random generator, so a bounce renders the same grains every time. */
+function seeded(seed: number) {
+  let x = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return (x >>> 0) / 4294967296;
+  };
+}
+
+/** Hann window for one grain. */
+const WINDOW = (() => {
+  const w = new Float32Array(64);
+  for (let i = 0; i < w.length; i++) w[i] = Math.sin((Math.PI * i) / (w.length - 1)) ** 2;
+  return w;
+})();
+
+function granularVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer): Voice {
+  if (!sample) return silent;
+  const p = inst.params;
+  const rand = seeded(Math.round(at * 1000) * 131 + pitch);
+  const grain = Math.min(0.5, Math.max(0.01, p.grain ?? 0.08));
+  const every = 1 / Math.max(2, p.density ?? 20);
+  const rate = 2 ** ((pitch - (p.root ?? 60)) / 12);
+  const span = sample.duration;
+  const centre = (p.position ?? 0.3) * span;
+  const spray = (p.spray ?? 0.1) * span * 0.5;
+  const attack = Math.max(0.001, p.attack ?? 0.1);
+  const releaseLength = Math.max(0.01, p.release ?? 0.8);
+  // Overlapping grains add up, so their level falls as density × size rises.
+  const overlap = Math.max(1, grain / every);
+  const { amp, release } = ampEnvelope(ctx, ((p.gain ?? 0.6) * (0.2 + 0.8 * velocity)) / Math.sqrt(overlap), attack, at);
+  amp.connect(dest);
+  const live = new Set<AudioBufferSourceNode>();
+  let next = at;
+  let until = Infinity;
+  const pump = (to: number) => {
+    const limit = Math.min(to, until);
+    while (next < limit) {
+      const g = ctx.createGain();
+      const pan = new StereoPannerNode(ctx, { pan: (rand() * 2 - 1) * (p.width ?? 0.6) });
+      const src = new AudioBufferSourceNode(ctx, { buffer: sample, playbackRate: rate * 2 ** (((rand() * 2 - 1) * (p.jitter ?? 0)) / 1200) });
+      const pos = Math.min(span - 0.001, Math.max(0, centre + (rand() * 2 - 1) * spray));
+      src.connect(g).connect(pan).connect(amp);
+      g.gain.setValueCurveAtTime(WINDOW, next, grain);
+      src.start(next, pos, grain * src.playbackRate.value);
+      src.stop(next + grain + 0.005);
+      src.onended = () => {
+        live.delete(src);
+        src.disconnect();
+        g.disconnect();
+        pan.disconnect();
+      };
+      live.add(src);
+      next += every * (0.75 + rand() * 0.5);
+    }
+  };
+  // Realtime voices keep a little scheduled ahead; offline renders schedule when the note ends.
+  let timer: ReturnType<typeof setInterval> | undefined;
+  if (!(typeof OfflineAudioContext !== "undefined" && ctx instanceof OfflineAudioContext)) {
+    pump(ctx.currentTime + 0.3);
+    timer = setInterval(() => pump(ctx.currentTime + 0.3), 100);
+  }
+  let ends = Infinity;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (timer) clearInterval(timer);
+    for (const n of live) {
+      try {
+        n.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    amp.disconnect();
+  };
+  return {
+    stop(when: number) {
+      const t = Math.max(when, at + 0.002);
+      release(t, releaseLength);
+      ends = t + releaseLength * 1.6 + grain;
+      until = t + releaseLength * 1.6;
+      pump(until);
+      if (timer) clearInterval(timer);
+      timer = undefined;
+    },
+    end: () => ends,
+    dispose,
+  };
 }

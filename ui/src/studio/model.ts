@@ -77,6 +77,8 @@ export type Source = {
   kind?: "video";
   /** A time-stretched, pitch-shifted or warped render of another source. */
   origin?: { from: string; speed: number; semitones: number; warp?: Warp };
+  /** Audio made by running a clip script over another source. */
+  script?: { from: string; name: string; code: string };
 };
 
 /** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
@@ -188,7 +190,12 @@ export type Session = {
   loop: LoopRange;
   video?: VideoTrack;
   midiMap?: MidiMapping[];
+  /** Tempo and meter changes, each starting at a bar line. The session's tempo and meter apply before the first. */
+  tempoMap?: TempoChange[];
 };
+
+/** A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar. */
+export type TempoChange = { bar: number; tempo: number; meter: [number, number] };
 
 export const MIN_CLIP = 0.01;
 export const MAX_TIME = 4 * 3600;
@@ -351,15 +358,23 @@ export function sessionLength(s: Session) {
   return end;
 }
 
-/** Every source the session still needs: clips, takes, the video, and the originals of stretched audio. */
+/** Every source the session still needs: clips, takes, the video, instrument samples, and the originals of stretched audio. */
 export function usedSources(s: Session): Set<string> {
   const used = new Set<string>();
   for (const t of s.tracks) {
     for (const c of t.clips) if (!isMidi(c)) used.add(c.sourceId);
     for (const k of t.takes ?? []) for (const c of k.clips) used.add(c.sourceId);
+    if (t.instrument?.sample) used.add(t.instrument.sample);
   }
   if (s.video) used.add(s.video.sourceId);
-  for (const x of s.sources) if (used.has(x.id) && x.origin) used.add(x.origin.from);
+  // Follow each source back through its renders (stretch, warp, scripts) to the original.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const x of s.sources) {
+      if (!used.has(x.id)) continue;
+      for (const from of [x.origin?.from, x.script?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
+    }
+  }
   return used;
 }
 
@@ -467,10 +482,79 @@ export function audibleTracks(s: Session): Set<string> {
 
 /* ---- Tempo and grid ---- */
 
+type TempoSource = Pick<Session, "tempo" | "meter" | "tempoMap">;
+
+/** Length of a beat at the session's starting tempo. */
 export const beatSeconds = (s: Pick<Session, "tempo" | "meter">) =>
   (60 / s.tempo) * (4 / s.meter[1]);
 export const barSeconds = (s: Pick<Session, "tempo" | "meter">) =>
   beatSeconds(s) * s.meter[0];
+
+/** A stretch of the timeline with one tempo and meter. */
+export type TempoSection = { bar: number; time: number; tempo: number; meter: [number, number]; beat: number; barLen: number };
+
+function section(bar: number, time: number, tempo: number, meter: [number, number]): TempoSection {
+  const beat = (60 / tempo) * (4 / meter[1]);
+  return { bar, time, tempo, meter, beat, barLen: beat * meter[0] };
+}
+
+/** The tempo map as sections in time order, starting at bar 0. */
+export function tempoSections(s: TempoSource): TempoSection[] {
+  const out = [section(0, 0, s.tempo, s.meter)];
+  for (const c of [...(s.tempoMap ?? [])].sort((a, b) => a.bar - b.bar)) {
+    const last = out[out.length - 1];
+    if (c.bar <= last.bar) {
+      if (c.bar === last.bar && out.length > 1) out[out.length - 1] = section(last.bar, last.time, c.tempo, c.meter);
+      continue;
+    }
+    out.push(section(c.bar, last.time + (c.bar - last.bar) * last.barLen, c.tempo, c.meter));
+  }
+  return out;
+}
+
+export function sectionAt(s: TempoSource, time: number): TempoSection {
+  const list = tempoSections(s);
+  let k = 0;
+  while (k < list.length - 1 && list[k + 1].time <= time + 1e-9) k++;
+  return list[k];
+}
+
+export const beatSecondsAt = (s: TempoSource, time: number) => sectionAt(s, time).beat;
+export const tempoAt = (s: TempoSource, time: number) => sectionAt(s, time).tempo;
+
+/** Start time of a bar (counting from 0). */
+export function barTime(s: TempoSource, bar: number) {
+  const list = tempoSections(s);
+  let k = 0;
+  while (k < list.length - 1 && list[k + 1].bar <= bar) k++;
+  return list[k].time + (bar - list[k].bar) * list[k].barLen;
+}
+
+/** The bar a time falls in (counting from 0) and how far into it, in beats. */
+export function barAt(s: TempoSource, time: number) {
+  const sec = sectionAt(s, time);
+  const beats = (time - sec.time) / sec.beat;
+  const inSection = Math.floor(beats / sec.meter[0] + 1e-9);
+  return { bar: sec.bar + inSection, beat: beats - inSection * sec.meter[0], section: sec };
+}
+
+/** Bar lines and beats from `from` to `to`, for rulers, grids and the metronome. */
+export function beatGrid(s: TempoSource, from: number, to: number) {
+  const out: { time: number; bar: number; beat: number }[] = [];
+  const list = tempoSections(s);
+  for (let k = 0; k < list.length; k++) {
+    const sec = list[k];
+    const end = Math.min(to, list[k + 1]?.time ?? Infinity);
+    if (end < from) continue;
+    const first = Math.max(0, Math.ceil((from - sec.time) / sec.beat - 1e-6));
+    for (let i = first; sec.time + i * sec.beat < end - 1e-9; i++) {
+      out.push({ time: sec.time + i * sec.beat, bar: sec.bar + Math.floor(i / sec.meter[0]), beat: i % sec.meter[0] });
+      if (out.length > 200000) return out;
+    }
+    if (end >= to) break;
+  }
+  return out;
+}
 
 export type GridSize = "bar" | "beat" | "half" | "quarter" | "eighth" | "second" | "tenth";
 export const GRID_SIZES: { id: GridSize; label: string }[] = [
@@ -482,29 +566,35 @@ export const GRID_SIZES: { id: GridSize; label: string }[] = [
   { id: "second", label: "1 second" },
   { id: "tenth", label: "0.1 second" },
 ];
-export function gridSeconds(s: Pick<Session, "tempo" | "meter">, grid: GridSize) {
-  const beat = beatSeconds(s);
-  return {
-    bar: barSeconds(s),
-    beat,
-    half: beat / 2,
-    quarter: beat / 4,
-    eighth: beat / 8,
-    second: 1,
-    tenth: 0.1,
-  }[grid];
+const gridOf = (sec: { beat: number; barLen: number }, grid: GridSize) =>
+  ({ bar: sec.barLen, beat: sec.beat, half: sec.beat / 2, quarter: sec.beat / 4, eighth: sec.beat / 8, second: 1, tenth: 0.1 })[grid];
+/** Grid step at the start of the session (or at `time` when given). */
+export function gridSeconds(s: TempoSource, grid: GridSize, time = 0) {
+  return gridOf(sectionAt(s, time), grid);
 }
 export const snap = (time: number, step: number) =>
   step > 0 ? Math.round(time / step) * step : time;
 
-export function formatBars(s: Pick<Session, "tempo" | "meter">, time: number) {
-  const beat = beatSeconds(s);
-  const totalBeats = time / beat;
-  const bar = Math.floor(totalBeats / s.meter[0]) + 1;
-  const inBar = totalBeats - (bar - 1) * s.meter[0];
-  const b = Math.floor(inBar + 1e-9) + 1;
-  const ticks = Math.floor((inBar - (b - 1)) * 960 + 1e-6);
-  return `${bar}|${b}|${String(ticks).padStart(3, "0")}`;
+/** Snaps a time to the grid, following tempo and meter changes. */
+export function snapToGrid(s: TempoSource, time: number, grid: GridSize) {
+  if (grid === "second" || grid === "tenth") return snap(time, gridOf({ beat: 1, barLen: 1 }, grid));
+  const list = tempoSections(s);
+  let k = 0;
+  while (k < list.length - 1 && list[k + 1].time <= time + 1e-9) k++;
+  const sec = list[k];
+  const step = gridOf(sec, grid);
+  let t = sec.time + Math.round((time - sec.time) / step) * step;
+  const next = list[k + 1];
+  if (next && t > next.time) t = next.time;
+  if (next && next.time - time < Math.abs(t - time)) t = next.time;
+  return Math.max(0, t);
+}
+
+export function formatBars(s: TempoSource, time: number) {
+  const { bar, beat } = barAt(s, time);
+  const b = Math.floor(beat + 1e-9) + 1;
+  const ticks = Math.floor((beat - (b - 1)) * 960 + 1e-6);
+  return `${bar + 1}|${b}|${String(ticks).padStart(3, "0")}`;
 }
 export function formatClock(time: number) {
   const t = Math.max(0, time);
