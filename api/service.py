@@ -104,7 +104,13 @@ def startup_checks() -> dict[str, object]:
     removed = _cleanup_stale_job_artifacts(service_state.report_dir)
     if removed:
         logger.info("Removed %s stale job artifact(s)", removed)
-    engine_state = engine_lock.startup_reconcile(kill_orphans=True)
+    try:
+        engine_state = engine_lock.startup_reconcile(kill_orphans=True)
+    except OSError as exc:
+        # An unwritable lock file must not stop the API from starting: report it instead.
+        logger.exception("Engine lock check failed on startup")
+        warnings.append(f"Engine lock check failed: {exc}. Check that {service_state.report_dir} is writable.")
+        engine_state = {}
     if engine_state.get("orphans_terminated"):
         pids = ", ".join(str(pid) for pid in engine_state["orphans_terminated"])
         logger.warning("Terminated orphan engine process(es) on startup: %s", pids)
@@ -136,7 +142,11 @@ def health_payload(*, running_job: dict | None = None) -> dict[str, object]:
     from archive_peek import find_7z
 
     uptime_s = round(time.time() - service_state.started_at, 1) if service_state.started_at else 0.0
-    active_engine = engine_lock.active_engine()
+    try:
+        active_engine = engine_lock.active_engine()
+    except OSError:
+        # Unwritable lock file: startup_checks already reported it; health must still answer.
+        active_engine = None
     orphan_pids = [int(entry["pid"]) for entry in engine_lock.find_orphan_engines()]
     seven_zip = find_7z()
     env_summary: dict[str, object] | None = None

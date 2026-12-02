@@ -92,3 +92,25 @@ def test_format_exit_code_windows_kill() -> None:
     assert _format_exit_code(4294967295) == "terminated unexpectedly"
     assert _format_exit_code(-1) == "terminated unexpectedly"
     assert _format_exit_code(1) == "1"
+
+
+def test_startup_and_health_survive_unwritable_engine_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Appdata with a root-owned report folder must not stop the API from starting (Unraid 1.1.1)."""
+    from api import engine_lock
+
+    report_path = tmp_path / "reports"
+    monkeypatch.setattr(api_service, "report_dir", lambda: report_path)
+    monkeypatch.setattr(api_service, "REPORT_DIR", report_path)
+
+    def denied(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied", str(report_path / ".engine_active.json.mutex"))
+
+    monkeypatch.setattr(engine_lock, "startup_reconcile", denied)
+    monkeypatch.setattr(engine_lock, "active_engine", denied)
+
+    result = api_service.startup_checks()
+    assert any("Engine lock check failed" in w for w in result["warnings"])
+
+    payload = api_service.health_payload()
+    assert payload["status"] == "degraded"
+    assert payload["active_engine"] is None
