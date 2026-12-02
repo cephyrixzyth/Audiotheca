@@ -29,7 +29,9 @@ fi
 # ledger). Only the appdata tree is chowned; the library is never touched.
 DATA_DIR="${AUDIOTHECA_HOME:-/data}"
 mkdir -p "$DATA_DIR"
-if [ "$(stat -c '%u:%g' "$DATA_DIR")" != "$PUID:$PGID" ]; then
+# Check every entry, not just the top folder: appdata left by an older root-run
+# version can have a correctly owned top folder with root-owned files inside.
+if [ -n "$(find "$DATA_DIR" \( ! -user "$PUID" -o ! -group "$PGID" \) -print -quit 2>/dev/null)" ]; then
     chown -R "$PUID:$GROUP_NAME" "$DATA_DIR" 2>/dev/null || \
         echo "warning: could not chown $DATA_DIR to $PUID:$PGID" >&2
 fi
