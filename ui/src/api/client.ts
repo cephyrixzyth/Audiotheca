@@ -1597,7 +1597,12 @@ export function installEnvironmentDependencies(params: {
   return postJson("/environment/install", params);
 }
 
-export function fetchLibraryRoots(): Promise<{ roots: string[]; configured?: boolean }> {
+export function fetchLibraryRoots(): Promise<{
+  roots: string[];
+  configured?: boolean;
+  read_only?: string[];
+  read_only_hint?: string;
+}> {
   return getJson("/security/library-roots");
 }
 
