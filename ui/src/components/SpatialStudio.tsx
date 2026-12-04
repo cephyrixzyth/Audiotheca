@@ -97,7 +97,7 @@ import { VideoPanel } from "./studio/VideoPanel";
 import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
 import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayout";
 import type { StudioView as View } from "../studio/layout";
-import { STUDIO_COMMAND_EVENT } from "../studio/events";
+import { STUDIO_COMMAND_EVENT, takeStudioCommands } from "../studio/events";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
 
@@ -176,7 +176,9 @@ function withLane(s: Session, stripId: string, param: string, points: Automation
   return mapTrack(s, stripId, (t) => ({ ...t, automation: setPoints(t.automation, param, points, randomId(), info.min, info.max) }));
 }
 
-export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
+export function SpatialStudio({ active = true, libraryPath }: { active?: boolean; libraryPath?: string }) {
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const { activeTheme } = useTheme();
   const { search, state, pathname } = useLocation();
   const navigate = useNavigate();
@@ -378,7 +380,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     }
     try {
       await player.context.resume();
-      if (transport.current !== player) return;
+      if (transport.current !== player || !activeRef.current) return;
       player.metronome = metronome;
       player.play(current.current);
       startWritePasses();
@@ -738,7 +740,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   function noteEvent(e: NoteEvent, trackId?: string) {
     const player = transport.current;
     const target = trackId ? current.current.tracks.find((t) => t.id === trackId) : liveTrack();
-    if (!player || !target) return;
+    if (!player || !target || !activeRef.current) return;
     const prev = held.current.get(e.pitch);
     if (prev) {
       prev.stop(player.context.currentTime);
@@ -758,7 +760,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       if (!midiIn.current) midiIn.current = new MidiInput();
       const names = await midiIn.current.open();
       midiIn.current.listener = (e) => handlers.current.note(e);
-      midiIn.current.control = (e) => handlers.current.control(e);
+      midiIn.current.control = (e) => { if (activeRef.current) handlers.current.control(e); };
       setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
     } catch (e) {
       setMidiNote("");
@@ -1141,13 +1143,20 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
 
   async function ensureRecorder() {
     const player = transport.current!;
-    if (!recorder.current) recorder.current = new InputRecorder(player.context, player.monitor);
-    if (!recorder.current.ready) {
-      await recorder.current.open(inputId || undefined);
-      setInputs(await listInputs());
+    const input = recorder.current ??= new InputRecorder(player.context, player.monitor);
+    if (!input.ready) {
+      try {
+        await input.open(inputId || undefined);
+      } catch (error) {
+        if (input === recorder.current) input.close(false);
+        throw error;
+      }
+      const nextInputs = await listInputs();
+      if (activeRef.current) setInputs(nextInputs);
     }
-    recorder.current.monitor(monitoring);
-    return recorder.current;
+    if (input !== recorder.current || !activeRef.current || !input.ready) throw new Error("The recording input is inactive.");
+    input.monitor(monitoring);
+    return input;
   }
   async function startRecording() {
     const player = transport.current;
@@ -1182,6 +1191,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       }
       const rec = audioTrack ? await ensureRecorder() : null;
       if (midiTrack && !midiIn.current?.ready && !midiSupport()) await connectMidi();
+      if (transport.current !== player || !activeRef.current) return;
       player.metronome = metronome;
       const startCursor = player.cursor;
       rec?.start();
@@ -1664,21 +1674,35 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     setOpenPanel(null);
   }, [openPanel]);
   useEffect(() => {
-    const run = (e: Event) => handlers.current.palette(String((e as CustomEvent).detail));
-    window.addEventListener(STUDIO_COMMAND_EVENT, run);
-    return () => window.removeEventListener(STUDIO_COMMAND_EVENT, run);
-  }, []);
+    if (active) return;
+    if (take.current) stopRecording();
+    else if (transport.current?.playing) stop();
+    recorder.current?.close();
+    recorder.current = null;
+    setMonitoring(false);
+    const time = transport.current?.context.currentTime ?? 0;
+    held.current.forEach((voice) => voice.stop(time));
+    held.current.clear();
+  }, [active]);
   useEffect(() => {
+    if (!active || !ready) return;
+    const run = () => takeStudioCommands().forEach((action) => handlers.current.palette(action));
+    window.addEventListener(STUDIO_COMMAND_EVENT, run);
+    run();
+    return () => window.removeEventListener(STUDIO_COMMAND_EVENT, run);
+  }, [active, ready]);
+  useEffect(() => {
+    if (!active) return;
     const key = (e: KeyboardEvent) => handlers.current.key(e);
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [active]);
   useEffect(() => {
     if (transport.current) transport.current.metronome = metronome;
   }, [metronome]);
   useEffect(() => {
-    recorder.current?.monitor(monitoring);
-  }, [monitoring]);
+    recorder.current?.monitor(active && monitoring);
+  }, [active, monitoring]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1757,7 +1781,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
 
   // The 3D renderer follows its panel when it moves to a different dock.
   useEffect(() => {
-    if (!roomHost || !ready) return;
+    if (!active || !roomHost || !ready) return;
     let cancelled = false;
     setRoomError("");
     void import("../studio/room")
@@ -1800,7 +1824,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       setInVR(false);
       if (transport.current) poseListener(transport.current.context, listeningPosition);
     };
-  }, [ready, roomHost]);
+  }, [active, ready, roomHost]);
   useEffect(() => {
     room.current?.sync(roomProject(session, selection.clips), selection.track, playing, busy || error, files[fileIndex]?.name || libraryNote);
   }, [session, selection, playing, busy, error, files, fileIndex, libraryNote, roomReady]);
@@ -1979,7 +2003,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         />
         <ImportDialog
           api={{
-            open: dawImport,
+            open: active && dawImport,
             close: () => setDawImport(false),
             run: runDawImport,
             search: async (name) => (await browseSearch(name, "", 50)).entries.filter((e) => !e.is_dir).map((e) => ({ name: e.name, path: e.path })),

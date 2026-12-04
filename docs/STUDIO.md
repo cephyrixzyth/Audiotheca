@@ -244,6 +244,14 @@ Where Save writes depends on where Studio runs. The desktop app saves straight t
 
 Pro Tools, Cubase, FL Studio and Logic keep their arrangements in closed formats, so Studio recovers the audio and lays it out on separate tracks from zero, and the report names the export that would bring the full arrangement. Any folder of audio can also be imported the same way. Plug-ins and their settings never come across; volume, pan and mute do where the format stores them. Clips that would start before zero are moved to zero, and the report says so.
 
+## DJ mode
+
+Choose **DJ mode** at the top of Studio to load audio files or browse and search the library. Each deck has its own playhead, waveform, trim, three-band EQ, and sweepable filter. The crossfader blends the decks, and the master meter shows the level sent to your output and mix recording.
+
+- Studio estimates BPM when it finds a steady beat. Edit **Track BPM** if you need a different value. **Sync** matches the other deck's effective tempo by adjusting playback speed, which also changes pitch. Use the waveform and hot cues to line up beats.
+- Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a beat count and activate **Loop** to repeat from the playhead.
+- Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.
