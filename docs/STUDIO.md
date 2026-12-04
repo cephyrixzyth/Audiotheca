@@ -267,7 +267,7 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 
 - Studio estimates BPM when it finds a steady beat. Edit **Track BPM** if you need a different value. **Sync** matches the other deck's effective tempo by adjusting playback speed, which also changes pitch. Use the waveform and hot cues to line up beats.
 - Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a beat count and activate **Loop** to repeat from the playhead.
-- Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
+- Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
 
 ### Surfaces
 
