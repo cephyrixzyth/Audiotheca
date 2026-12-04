@@ -17,6 +17,7 @@ import { clipNotes } from "./midi";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
+import { StudioOutputRouter, type StudioBusOutput, type StudioOutputPatch } from "./studioOutput";
 
 export type AudioBank = Map<string, AudioBuffer>;
 
@@ -88,6 +89,7 @@ export const NOTE_LOOKAHEAD = 1.2;
 
 export class MixGraph {
   readonly strips = new Map<string, Strip>();
+  readonly busOutputs = new Map<string, StudioBusOutput>();
   readonly master: Strip;
   private voices: AudioBufferSourceNode[] = [];
   private extra: AudioScheduledSourceNode[] = [];
@@ -118,6 +120,7 @@ export class MixGraph {
       const s = this.strips.get(t.id)!;
       const target = this.strips.get(t.output) ?? this.master;
       s.out.connect(target.input);
+      if (t.kind === "bus") this.busOutputs.set(t.id, { source: s.out, mixTarget: target.input });
       for (const send of t.sends) {
         const bus = this.strips.get(send.target);
         if (!bus) continue;
@@ -530,6 +533,7 @@ export class Transport {
   private parked = 0;
   private session: Session;
   private keys = { clips: "", automation: "" };
+  private readonly outputRouter: StudioOutputRouter;
   playing = false;
   metronome = false;
   readonly touched = new Set<string>();
@@ -542,15 +546,33 @@ export class Transport {
     session: Session,
   ) {
     this.session = session;
-    this.monitor = context.createGain();
-    this.monitor.connect(context.destination);
+    this.outputRouter = new StudioOutputRouter(context, (id) =>
+      this.session.tracks.some((track) => track.id === id && track.kind === "bus"),
+    );
+    this.monitor = this.outputRouter.monitor;
   }
 
   private ensureGraph(session: Session) {
     if (this.graph && this.graph.key === structureKey(session)) return this.graph;
-    this.graph?.dispose();
-    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched });
+    this.disposeGraph();
+    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.outputRouter.master);
+    this.outputRouter.setBusOutputs(this.graph.busOutputs);
     return this.graph;
+  }
+
+  private disposeGraph() {
+    this.outputRouter.setBusOutputs();
+    this.graph?.dispose();
+    this.graph = null;
+  }
+
+  get outputState() {
+    return this.outputRouter.state;
+  }
+
+  /** Apply a host-local device patch, or restore the default mix and monitor output. */
+  setOutputPatch(patch: StudioOutputPatch | null) {
+    return this.outputRouter.setPatch(patch);
   }
 
   get cursor() {
@@ -634,10 +656,8 @@ export class Transport {
     const prev = this.session;
     this.session = session;
     if (!this.playing) {
-      if (this.graph && this.graph.key !== structureKey(session)) {
-        this.graph.dispose();
-        this.graph = null;
-      } else this.graph?.update(session);
+      if (this.graph && this.graph.key !== structureKey(session)) this.disposeGraph();
+      else this.graph?.update(session);
       return;
     }
     const restart =
@@ -698,17 +718,13 @@ export class Transport {
     this.parked = this.cursor;
     this.playing = false;
     this.segments = [];
-    this.graph?.stopSources();
-    if (this.graph) {
-      // Drop any automation ramps that were queued.
-      this.graph.dispose();
-      this.graph = null;
-    }
+    // Drop any automation ramps that were queued.
+    this.disposeGraph();
   }
 
   dispose() {
     this.pause();
-    this.monitor.disconnect();
+    this.outputRouter.dispose();
   }
 }
 
