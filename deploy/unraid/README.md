@@ -73,7 +73,7 @@ docker compose up -d --build
 | Host (Unraid) | Container | Purpose |
 |---------------|-----------|---------|
 | `/mnt/user/appdata/audiotheca` | `/data` | `AUDIOTHECA_HOME` — reports, scan cache, API token, feedback JSON |
-| `/mnt/user/.../_software/_audio` | `/library` | Audio library (read-only mount for dry-run scans) |
+| `/mnt/user/.../_software/_audio` | `/library` | Audio library. Read-only by default, which allows scans and previews; set Access Mode to Read/Write for staging, restructure, import and other live actions. The app shows a banner while the library is read-only. |
 
 The API reads `AUDIOTHECA_LIBRARY_ROOTS=/library` inside the container. The UI picks up the same path from `/api/security/library-roots`.
 

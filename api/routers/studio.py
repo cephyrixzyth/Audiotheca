@@ -59,6 +59,15 @@ async def save_bounce(
         if not roots:
             raise HTTPException(status_code=400, detail="No library root is configured")
         target_dir = security.assert_library_path(str(roots[0] / BOUNCE_FOLDER), label="folder")
+    existing = target_dir
+    while not existing.exists() and existing.parent != existing:
+        existing = existing.parent
+    if security.path_is_read_only(existing):
+        raise HTTPException(
+            status_code=409,
+            detail=f"The library folder {existing} is read-only, so the bounce cannot be saved there. "
+            + security.READ_ONLY_LIBRARY_HINT,
+        )
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > MAX_BOUNCE_BYTES:
         raise HTTPException(status_code=413, detail="Bounce is larger than 2 GB")

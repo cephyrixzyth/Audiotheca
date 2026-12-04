@@ -706,6 +706,45 @@ def parse_dry_run(value: object, *, default: bool = True) -> bool:
     raise HTTPException(status_code=400, detail="dry_run must be a JSON boolean true or false")
 
 
+def path_is_read_only(path: Path) -> bool:
+    """True when *path* sits on a read-only mount or the process cannot write it."""
+    if not hasattr(os, "statvfs"):
+        # Windows: the folder read-only attribute is ignored by Explorer but makes
+        # os.access report "not writable", so there is no reliable signal here.
+        return False
+    try:
+        if not path.exists():
+            return False
+        if os.statvfs(path).f_flag & getattr(os, "ST_RDONLY", 1):
+            return True
+        return not os.access(path, os.W_OK)
+    except OSError:
+        return False
+
+
+def read_only_library_roots() -> list[Path]:
+    return [root for root in library_roots() if path_is_read_only(root)]
+
+
+READ_ONLY_LIBRARY_HINT = (
+    "Scans and previews still work. To let Audiotheca move, stage or rename files, "
+    "mount the library read/write: on Unraid, edit the container and set the Library "
+    "path's Access Mode to Read/Write; with Docker, drop :ro (or read_only: true) from the /library volume."
+)
+
+
+def require_writable_library() -> None:
+    """Refuse a live action up front when every library root is read-only."""
+    roots = library_roots()
+    read_only = read_only_library_roots()
+    if roots and len(read_only) == len(roots):
+        names = ", ".join(str(root) for root in read_only)
+        raise HTTPException(
+            status_code=409,
+            detail=f"The library ({names}) is mounted read-only, so live actions cannot change it. {READ_ONLY_LIBRARY_HINT}",
+        )
+
+
 def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None:
     if dry_run:
         return
@@ -714,6 +753,7 @@ def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None
             status_code=400,
             detail=f"Live {action} requires confirm_live: true in request body",
         )
+    require_writable_library()
 
 
 def validate_harvest_url(url: str) -> str:
