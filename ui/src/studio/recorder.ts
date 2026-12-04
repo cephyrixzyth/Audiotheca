@@ -28,7 +28,7 @@ export async function listInputs(): Promise<MediaDeviceInfo[]> {
   }
 }
 
-const loaded = new WeakSet<BaseAudioContext>();
+const loaded = new WeakMap<BaseAudioContext, Promise<void>>();
 
 export class InputRecorder {
   private chunks: Float32Array[][] = [];
@@ -39,6 +39,7 @@ export class InputRecorder {
   private monitorGain: GainNode;
   private capturing = false;
   private peakValue = 0;
+  private generation = 0;
   channels = 1;
 
   constructor(
@@ -55,7 +56,8 @@ export class InputRecorder {
 
   async open(deviceId?: string) {
     this.close(false);
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const generation = this.generation;
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: deviceId ? { exact: deviceId } : undefined,
         echoCancellation: false,
@@ -64,6 +66,11 @@ export class InputRecorder {
         channelCount: { ideal: 2 },
       },
     });
+    if (generation !== this.generation) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    this.stream = stream;
     this.channels = Math.min(2, this.stream.getAudioTracks()[0]?.getSettings().channelCount ?? 1) || 1;
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.source.connect(this.monitorGain);
@@ -72,15 +79,17 @@ export class InputRecorder {
       if (this.capturing) this.chunks.push(data);
     };
     if (this.ctx.audioWorklet) {
-      if (!loaded.has(this.ctx)) {
+      let module = loaded.get(this.ctx);
+      if (!module) {
         const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-        try {
-          await this.ctx.audioWorklet.addModule(url);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        loaded.add(this.ctx);
+        module = this.ctx.audioWorklet.addModule(url).catch((error) => {
+          loaded.delete(this.ctx);
+          throw error;
+        }).finally(() => URL.revokeObjectURL(url));
+        loaded.set(this.ctx, module);
       }
+      await module;
+      if (generation !== this.generation) return;
       const node = new AudioWorkletNode(this.ctx, "audiotheca-recorder", {
         channelCount: this.channels,
         channelCountMode: "explicit",
@@ -150,6 +159,7 @@ export class InputRecorder {
   }
 
   close(full = true) {
+    this.generation++;
     this.capturing = false;
     this.node?.disconnect();
     this.source?.disconnect();
