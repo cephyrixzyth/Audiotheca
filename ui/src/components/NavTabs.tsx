@@ -22,7 +22,7 @@ export function NavTabs({ tab, onTabChange, scanActive }: Props) {
       if (section) onTabChange(tabForPrimaryNav(section.id, tab));
     }}
     items={sections.map(({ id, label }) => ({
-      value: id, label: <><WorkspaceIcon name={id} /><span>{label}</span>{id === "scan" && scanActive && <i className="scan-live-dot" aria-label="Scan running" />}</>,
+      value: id, title: label, label: <><WorkspaceIcon name={id} /><span>{label}</span>{id === "scan" && scanActive && <i className="scan-live-dot" aria-label="Scan running" />}</>,
     }))} />;
 }
 
