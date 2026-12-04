@@ -4,6 +4,16 @@
 
 Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (sidecar processes not terminated before file copy). Installers from that tag may report locked files. Use **v1.0.8+** or **v1.0.12**. The remote tag is retained for history; do not delete without maintainer coordination.
 
+## Unreleased
+
+### Live moves and duplicate staging
+
+- **Live runs started from the app did nothing** — the engine still asked its console questions (which copy to keep, whether to proceed), and with no console the run stopped before moving anything. Runs started from the app now take the typed STAGE LIVE confirmation as the go-ahead, stage only byte-identical copies of the suggested keeper, and apply restructure moves for sections approved in the Restructure tab. Unapproved sections are skipped and listed as "Section not approved in the Restructure tab".
+- **Stage deletes timed out** — staging verifies every copy's full contents, which on a large library or network share outlasts a single web request. Staging and restructure moves now run in the background while the page waits for the result.
+- **Every group reported as changed on Unraid** — approvals also recorded inode numbers, which Unraid's `/mnt/user` and SMB shares can reissue for unchanged files. Staging now compares contents only, and still refuses a keeper that has become a link to the copy being staged.
+- **Moves failed on network and FUSE shares** — shares that reject the exclusive rename flag now fall back to a check-then-rename instead of failing every move.
+- Stage and restructure results now show the first error when anything fails.
+
 ## v1.1.3 (2026-12-02)
 
 ### Studio

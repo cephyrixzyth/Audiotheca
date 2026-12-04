@@ -326,6 +326,7 @@ class JobManager:
             cmd,
             cwd=str(CODE_ROOT),
             env=env,
+            stdin=subprocess.DEVNULL,
             stdout=stdout_handle,
             stderr=stderr_handle,
             shell=False,

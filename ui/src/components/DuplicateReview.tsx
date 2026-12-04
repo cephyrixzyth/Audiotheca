@@ -308,7 +308,11 @@ export function DuplicateReview({ stamp }: Props) {
     setExecuteDryRun(false);
     setExecuteResults(duplicateExecuteRows(res.results ?? [], false));
     setExecuteSummary({ staged: res.staged, failed: res.failed });
-    setActionMsg(`Staged ${res.staged} copies in the configured staging folder`);
+    const firstError = res.results?.find((row) => !row.ok)?.error;
+    setActionMsg(
+      `Staged ${res.staged} copies in ${res.delete_dir ?? "the staging folder"}` +
+        (res.failed ? `. ${res.failed} failed${firstError ? `: ${firstError}` : ""}` : ""),
+    );
   }
 
   async function handleManualSubmit() {

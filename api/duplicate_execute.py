@@ -11,7 +11,7 @@ from api.execute_paths import validate_execute_path
 from api.decisions import approval_identities, decision_lock, load_plan
 from api.path_logic import logical_path_from_parts, logical_path_parts
 from audiotheca.config import IGNORE_BINS, INVESTIGATION_BUCKETS
-from audiotheca.transaction_ledger import committed_discards, guarded_move, new_batch_id
+from audiotheca.transaction_ledger import committed_discards_by_revision, guarded_move, new_batch_id
 from duplicate_feedback import ExecutedDelete, is_group_rejected, record_executed_deletes
 
 SECTION_BINS = frozenset("abcdefghijklmnopqrstuvwxyz=")
@@ -48,6 +48,17 @@ def infer_library_root(path: Path) -> Path | None:
         if part.startswith("_"):
             return logical_path_from_parts(parts[:index])
     return None
+
+
+def _content(identity) -> str | None:
+    """Content hash from an approval identity ``[st_dev, st_ino, content_hash]``."""
+    return identity[2] if identity and len(identity) == 3 else None
+
+
+def _aliased(identities) -> bool:
+    """Two members resolve to one object now, so staging a copy would take the keeper too."""
+    objects = [tuple(identity[:2]) for identity in identities if identity]
+    return len(set(objects)) < len(objects)
 
 
 def stage_approved_duplicates(
@@ -103,6 +114,7 @@ def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
     distinct = set(paths)
     if len(distinct) < len(paths) or any(parent in distinct for path in paths for parent in path.parents):
         return {"ok": False, "error": "Overlapping keeper and discard paths. Review the plan.", "staged": 0, "results": []}
+    staged_receipts = committed_discards_by_revision(stamp)
     reserved = set()
     results: list[dict] = []
     executed_rows: list[ExecutedDelete] = []
@@ -113,14 +125,14 @@ def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
         error = None
         revision = hashlib.sha256(json.dumps([decision.dedup_key, decision.identities, decision.keeper_path],
                                              sort_keys=True).encode()).hexdigest()
-        receipts = committed_discards(stamp, revision)
+        receipts = staged_receipts.get(revision, {})
         locations = {p: receipts[p]["dst"] if p in receipts and not os.path.lexists(p) else p for p in members}
         verified = approval_identities(locations.values())
-        expected = dict(decision.identities)
-        for p, location in locations.items():
-            if p != location and p in expected:
-                expected[p] = [*receipts[p]["object_id"], expected[p][2]]
-        current = {p: verified.get(location) for p, location in locations.items()}
+        # Compare contents only. Device and inode numbers are not stable on every library
+        # volume (Unraid's /mnt/user reissues them, pooled drives renumber on rename), so a
+        # group approved minutes earlier would otherwise always read as "changed".
+        expected = {p: _content(identity) for p, identity in decision.identities.items()}
+        current = {p: _content(verified.get(location)) for p, location in locations.items()}
         if is_group_rejected(decision.dedup_key, members):
             error = "Group has been rejected"
         elif any(not Path(p).resolve().is_relative_to(library_root.resolve()) or
@@ -129,6 +141,8 @@ def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
             error = "Group member outside the selected library or already staged"
         elif not decision.identities or current != expected:
             error = "Group member is missing, changed, or lacks approved identity. Review and save again."
+        elif _aliased(verified.get(location) for location in locations.values()):
+            error = "Group members are the same file on disk (a link). Review and save again."
         if error:
             results.extend({"dedup_key": decision.dedup_key, "path": p, "ok": False, "error": error}
                            for p in decision.discard_paths)
