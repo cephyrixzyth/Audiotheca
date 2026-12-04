@@ -4,6 +4,10 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { Pose } from "./audio";
 import type { Command } from "./commands";
 import { waveformPeaks } from "./waveform";
+import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAroundHead,
+  type HeadsetLocomotion } from "./roomMotion";
+import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
+import { roomNavigation, roomPreferences, saveRoomPreferences } from "./roomNavigation";
 import { clamp, isAudible } from "./session";
 import type { Point, Project, Track } from "./session";
 
@@ -345,7 +349,18 @@ const controls: [Command, string][][] = [
 export class StudioRoom {
   private scene = new THREE.Scene();
   private architecture?: THREE.Group;
-  private camera = new THREE.PerspectiveCamera(48, 1, 0.04, 45);
+  private theme?: { id: string; tokens: ThemeTokens };
+  // The viewer and controller spaces share the same virtual floor transform.
+  private rig = new THREE.Group();
+  private camera = new THREE.PerspectiveCamera(48, 1, 0.04, 62);
+  private venue: VenueProfile;
+  private locomotion: HeadsetLocomotion;
+  private navigation: ReturnType<typeof roomNavigation>;
+  private walking = false;
+  private keys = new Set<string>();
+  private frameTime = 0;
+  private snapHeld = false;
+  private entering = false;
   private renderer: THREE.WebGLRenderer;
   private speakers = new Map<string, ReturnType<typeof createSpeaker>>();
   private editor = new THREE.Group();
@@ -389,10 +404,25 @@ export class StudioRoom {
     );
     canvas.setAttribute("role", "img");
     host.appendChild(canvas);
+    this.scene.add(this.rig);
+    this.rig.add(this.camera);
+    const { venue, locomotion } = roomPreferences(this.reducedMotion.matches);
+    this.venue = STUDIO_VENUES[venue];
+    this.locomotion = locomotion;
+    this.navigation = roomNavigation(host, {
+      venue: (id) => this.setVenue(id),
+      locomotion: (mode) => this.setHeadsetLocomotion(mode),
+      toggleWalk: () => this.setDesktopWalking(!this.walking),
+      reset: () => {
+        this.resetWalk();
+        canvas.focus({ preventScroll: true });
+      },
+    });
+    this.navigation.venue.value = venue;
+    this.navigation.locomotion.value = locomotion;
     this.scene.background = new THREE.Color("#23383b");
     this.scene.fog = new THREE.FogExp2("#23383b", 0.063);
-    this.camera.position.set(0, 2.2, 2.65);
-    this.camera.lookAt(0, 1.22, -1.9);
+    this.overview();
     this.scene.add(new THREE.HemisphereLight("#f3f7ee", "#6e8d90", 2.5));
     const light = new THREE.DirectionalLight("#ffe3c2", 2.3);
     light.position.set(-2.5, 4, 2);
@@ -520,9 +550,10 @@ export class StudioRoom {
         }),
       );
       controller.add(beam);
-      this.scene.add(controller);
+      this.rig.add(controller);
       this.controllers.push(controller);
       controller.addEventListener("selectstart", () => {
+        controller.updateWorldMatrix(true, false);
         this.ray.setFromXRController(controller);
         if (this.grabs.size) return;
         const grab = this.pick();
@@ -543,22 +574,90 @@ export class StudioRoom {
     canvas.addEventListener("pointerup", this.pointerEnd);
     canvas.addEventListener("pointercancel", this.pointerEnd);
     canvas.addEventListener("lostpointercapture", this.pointerEnd);
+    canvas.addEventListener("keydown", this.keyDown);
+    canvas.addEventListener("keyup", this.keyUp);
+    canvas.addEventListener("blur", this.clearKeys);
+    window.addEventListener("blur", this.clearKeys);
     this.resize();
     this.renderer.setAnimationLoop(this.frame);
   }
   setTheme(id: string, tokens: ThemeTokens) {
+    this.theme = { id, tokens };
+    this.rebuildVenue();
+  }
+  setVenue(id: VenueId) {
+    if (this.session || this.ended || !STUDIO_VENUES[id] || this.venue.id === id) return;
+    this.venue = STUDIO_VENUES[id];
+    this.navigation.venue.value = id;
+    saveRoomPreferences(id, this.locomotion);
+    this.rebuildVenue();
+    if (this.walking) this.resetWalk();
+    else this.overview();
+  }
+  setHeadsetLocomotion(mode: HeadsetLocomotion) {
+    if (this.session || this.ended) return;
+    this.locomotion = mode;
+    this.navigation.locomotion.value = mode;
+    saveRoomPreferences(this.venue.id, mode);
+  }
+  setDesktopWalking(active: boolean) {
+    if (this.session || this.ended || this.walking === active) return;
+    this.walking = active;
+    this.navigation.setWalking(active);
+    const canvas = this.renderer.domElement;
+    if (active) {
+      canvas.tabIndex = 0;
+      canvas.dataset.walking = "";
+      canvas.setAttribute("aria-describedby", this.navigation.help.id);
+      this.resetWalk();
+      canvas.focus({ preventScroll: true });
+    } else {
+      this.clearKeys();
+      canvas.removeAttribute("tabindex");
+      canvas.removeAttribute("data-walking");
+      canvas.removeAttribute("aria-describedby");
+      this.overview();
+      this.events.listener();
+      if (document.activeElement === canvas) this.navigation.walk.focus();
+    }
+  }
+  resetWalk() {
+    if (!this.walking || this.session) return;
+    this.clearKeys();
+    this.placeAtEntrance();
+    this.camera.position.set(0, 1.6, 0);
+    this.camera.rotation.set(-Math.PI / 9, 0, 0);
+    this.publishDesktopPose();
+    this.dirty = true;
+  }
+  private placeAtEntrance() {
+    const { x, z } = this.venue.spawn;
+    this.rig.position.set(x, floorHeight(this.venue, z), z);
+    this.rig.rotation.set(0, 0, 0);
+  }
+  private overview() {
+    this.rig.position.set(0, 0, 0);
+    this.rig.rotation.set(0, 0, 0);
+    const depth = Math.max(0, this.venue.bounds.maxZ - 3.8);
+    this.camera.position.set(0, 2.2 + depth * 0.19, 2.65 + depth * 0.7);
+    this.camera.lookAt(0, 1.22, this.venue.stage?.front ?? -1.9);
+    this.dirty = true;
+  }
+  private rebuildVenue() {
+    if (!this.theme) return;
+    const { id, tokens } = this.theme;
     if (this.architecture) {
       this.scene.remove(this.architecture);
       disposeTree(this.architecture);
     }
-    this.architecture = studioArchitecture(id, tokens);
+    const control = this.venue.id === "control-room";
+    this.architecture = control ? studioArchitecture(id, tokens) : buildVenue(this.venue, tokens.accent, tokens.bgPanel);
     this.scene.add(this.architecture);
-    const haze = new THREE.Color(tokens.bgPanel).lerp(
-      new THREE.Color("#465352"),
-      0.31,
-    );
+    const haze = control
+      ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#465352"), 0.31)
+      : new THREE.Color(this.venue.background);
     this.scene.background = haze;
-    this.scene.fog = new THREE.FogExp2(haze, 0.041);
+    this.scene.fog = new THREE.FogExp2(haze, this.venue.fog);
     this.dirty = true;
   }
   private resize() {
@@ -720,6 +819,7 @@ export class StudioRoom {
   }
   private desktopRay(e: PointerEvent) {
     const rect = this.host.getBoundingClientRect();
+    this.camera.updateWorldMatrix(true, false);
     this.ray.setFromCamera(
       new THREE.Vector2(
         (2 * (e.clientX - rect.left)) / rect.width - 1,
@@ -757,8 +857,91 @@ export class StudioRoom {
     this.desktopGrab = undefined;
     this.pointerId = undefined;
   };
-  private frame = () => {
-    const now = performance.now();
+  private clearKeys = () => { this.keys.clear(); };
+  private keyDown = (event: KeyboardEvent) => {
+    if (!this.walking || this.session || event.altKey || event.ctrlKey || event.metaKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "escape") this.setDesktopWalking(false);
+    else if ([
+      "w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "pageup", "pagedown",
+    ].includes(key))
+      this.keys.add(key);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  private keyUp = (event: KeyboardEvent) => {
+    this.keys.delete(event.key.toLowerCase());
+  };
+  private publishPose(position: THREE.Vector3, orientation: THREE.Quaternion) {
+    this.events.listener({
+      position: position.toArray(),
+      forward: v(0, 0, -1).applyQuaternion(orientation).toArray(),
+      up: v(0, 1, 0).applyQuaternion(orientation).toArray(),
+    });
+  }
+  private publishDesktopPose() {
+    this.publishPose(this.camera.getWorldPosition(v(0, 0, 0)),
+      this.camera.getWorldQuaternion(new THREE.Quaternion()));
+  }
+  private translateRig(strafe: number, forward: number, yaw: number, seconds: number, head: THREE.Vector3) {
+    if (!strafe && !forward) return;
+    const target = moveOnFloor(this.venue, head, planarMovement(strafe, forward, yaw, seconds));
+    this.rig.position.x += target.x - head.x;
+    this.rig.position.z += target.z - head.z;
+    this.rig.position.y = floorHeight(this.venue, target.z);
+  }
+  private walkDesktop(seconds: number) {
+    if (!this.walking || this.desktopGrab || !this.keys.size) return;
+    const pressed = (key: string) => Number(this.keys.has(key));
+    const forward = Math.max(pressed("w"), pressed("arrowup")) - Math.max(pressed("s"), pressed("arrowdown"));
+    const strafe = pressed("d") - pressed("a");
+    const turn = pressed("arrowleft") - pressed("arrowright");
+    const look = pressed("pageup") - pressed("pagedown");
+    const angle = 1.65 * seconds;
+    this.rig.rotation.y += turn * angle;
+    this.camera.rotation.x = clamp(this.camera.rotation.x + look * angle, -1.1, 1.1);
+    this.translateRig(strafe, forward, this.rig.rotation.y, seconds, this.rig.position);
+    this.publishDesktopPose();
+    this.dirty = true;
+  }
+  private updateHeadsetListener(frame: XRFrame | undefined, seconds: number) {
+    const space = this.renderer.xr.getReferenceSpace();
+    const pose = frame && space ? frame.getViewerPose(space) : null;
+    if (!pose) return;
+    const { position, orientation } = pose.transform;
+    const head = v(position.x, position.y, position.z);
+    const rotation = new THREE.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w);
+    if (this.session && this.locomotion !== "off") {
+      const sources = Array.from(this.session.inputSources).flatMap((source) =>
+        source.gamepad && source.gamepad.axes.length >= 2 && source.targetRayMode === "tracked-pointer"
+          ? [{ handedness: source.handedness, axes: source.gamepad.axes }] : [],
+      );
+      const input = roomSticks(sources);
+      if (this.grabs.size) {
+        this.snapHeld = Math.abs(input.turn) > 0.28;
+      } else {
+        const step = snapTurn(input.turn, this.snapHeld);
+        this.snapHeld = step.held;
+        if (step.angle) {
+          const yaw = this.rig.rotation.y + step.angle;
+          const next = turnAroundHead(this.rig.position, head, this.rig.rotation.y, yaw);
+          this.rig.position.set(next.x, this.rig.position.y, next.z);
+          this.rig.rotation.y = yaw;
+        }
+        if (this.locomotion === "walk") {
+          const worldForward = v(0, 0, -1).applyQuaternion(rotation).applyQuaternion(this.rig.quaternion);
+          const heading = Math.hypot(worldForward.x, worldForward.z) > 0.04
+            ? Math.atan2(-worldForward.x, -worldForward.z) : this.rig.rotation.y;
+          this.translateRig(input.strafe, input.forward, heading, seconds, this.rig.localToWorld(head.clone()));
+        }
+      }
+    }
+    this.publishPose(this.rig.localToWorld(head), rotation.premultiply(this.rig.quaternion));
+  }
+  private frame = (now: DOMHighResTimeStamp, xrFrame?: XRFrame) => {
+    const seconds = this.frameTime ? clamp((now - this.frameTime) / 1_000, 0, 0.05) : 0;
+    this.frameTime = now;
     if (
       this.playing &&
       now - this.lastMeter >= (this.reducedMotion.matches ? 250 : 65)
@@ -769,59 +952,69 @@ export class StudioRoom {
       this.dirty = true;
     }
     if (this.renderer.xr.isPresenting) {
+      this.updateHeadsetListener(xrFrame, seconds);
       for (const [i, grab] of this.grabs) {
-        this.ray.setFromXRController(this.controllers[i]);
+        const controller = this.controllers[i];
+        controller.updateWorldMatrix(true, false);
+        this.ray.setFromXRController(controller);
         this.move(grab, this.ray.ray.at(grab.distance, new THREE.Vector3()));
       }
-      const head = this.renderer.xr.getCamera();
-      // Three's XR eye cameras use the scene camera's parent as their reference origin.
-      const position = head.getWorldPosition(new THREE.Vector3());
-      const rotation = head.getWorldQuaternion(new THREE.Quaternion());
-      this.events.listener({
-        position: position.toArray(),
-        forward: v(0, 0, -1).applyQuaternion(rotation).toArray(),
-        up: v(0, 1, 0).applyQuaternion(rotation).toArray(),
-      });
-    } else if (!this.dirty) return;
+    } else {
+      this.walkDesktop(seconds);
+      if (!this.dirty) return;
+    }
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
   };
   async enter() {
     if (!navigator.xr)
       throw new Error("This browser has no WebXR headset support.");
-    const session = await navigator.xr.requestSession("immersive-vr", {
-      requiredFeatures: ["local-floor"],
-    });
-    if (this.ended) {
-      await session.end();
-      return;
-    }
-    this.session = session;
-    const where = this.camera.position.clone(),
-      orientation = this.camera.quaternion.clone();
-    session.addEventListener(
-      "end",
-      () => {
+    if (this.ended || this.entering || this.session) return;
+    this.entering = true;
+    let session: XRSession | undefined;
+    try {
+      session = await navigator.xr.requestSession("immersive-vr", {
+        requiredFeatures: ["local-floor"],
+      });
+      if (this.ended) {
+        await session.end();
+        return;
+      }
+      const current = session;
+      this.session = current;
+      const where = this.camera.position.clone(), orientation = this.camera.quaternion.clone();
+      const rigPosition = this.rig.position.clone(), rigOrientation = this.rig.quaternion.clone();
+      this.clearKeys();
+      this.frameTime = 0;
+      this.snapHeld = true;
+      this.placeAtEntrance();
+      this.navigation.setImmersive(true);
+      current.addEventListener("end", () => {
+        if (this.session !== current) return;
+        this.session = undefined;
         for (const grab of this.grabs.values()) this.finish(grab);
         this.grabs.clear();
-        this.session = undefined;
         if (this.ended) return;
+        this.frameTime = 0;
+        this.rig.position.copy(rigPosition);
+        this.rig.quaternion.copy(rigOrientation);
         this.camera.position.copy(where);
         this.camera.quaternion.copy(orientation);
+        this.navigation.setImmersive(false);
         queueMicrotask(() => {
           if (!this.ended) this.resize();
         });
-        this.events.listener();
+        if (this.walking) this.publishDesktopPose();
+        else this.events.listener();
         this.events.immersive(false);
-      },
-      { once: true },
-    );
-    try {
-      await this.renderer.xr.setSession(session);
-      this.events.immersive(true);
+      }, { once: true });
+      await this.renderer.xr.setSession(current);
+      if (!this.ended && this.session === current) this.events.immersive(true);
     } catch (error) {
-      await session.end();
+      if (session && this.session === session) await session.end().catch(() => undefined);
       throw error;
+    } finally {
+      this.entering = false;
     }
   }
   leave() {
@@ -829,11 +1022,17 @@ export class StudioRoom {
   }
   dispose() {
     this.ended = true;
-    void this.leave();
+    if (this.session) {
+      void this.leave()?.catch(() => undefined);
+      this.events.immersive(false);
+    }
+    if (this.walking || this.session) this.events.listener();
+    window.removeEventListener("blur", this.clearKeys);
     this.observer.disconnect();
     this.renderer.setAnimationLoop(null);
     disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.navigation.root.remove();
   }
 }

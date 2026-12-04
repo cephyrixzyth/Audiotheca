@@ -1,0 +1,41 @@
+.studio-venue-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.45rem 0.8rem;
+  padding: 0.55rem 0.85rem;
+  background: var(--bg-panel);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.studio-venue-controls label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+}
+.studio-venue-controls :is(select, button) {
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--border-bright);
+  border-radius: 0.35rem;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.studio-venue-controls button:enabled {
+  cursor: pointer;
+}
+.studio-venue-controls :is(select, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.studio-venue-controls p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.studio-scene canvas[data-walking]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
