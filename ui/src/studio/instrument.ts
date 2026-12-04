@@ -4,10 +4,13 @@
  * subtractive synth; "drums" is a synthesized kit mapped to General MIDI drum
  * notes (36 kick, 38 snare, 42 closed hat and so on). "sampler" plays an
  * audio source from the session at the note's pitch, and "granular" builds a
- * cloud of short grains from it.
+ * cloud of short grains from it. Modeled voices use a bank of harmonic,
+ * envelope and articulation profiles in the same playback graph.
  */
 
-export type InstrumentType = "synth" | "drums" | "sampler" | "granular";
+import { instrumentProfile, instrumentWave, INSTRUMENT_PROFILES, modeledPresets } from "./instrumentCatalog";
+
+export type InstrumentType = "synth" | "drums" | "sampler" | "granular" | "modeled";
 export type Instrument = {
   type: InstrumentType;
   preset: string;
@@ -32,8 +35,7 @@ export type InstrumentParam = {
 
 const WAVES: OscillatorType[] = ["sine", "triangle", "sawtooth", "square"];
 
-export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
-  synth: [
+const SYNTH_PARAMETERS: InstrumentParam[] = [
     { key: "wave", label: "Wave", min: 0, max: 3, step: 1, value: 2, unit: "", options: ["Sine", "Triangle", "Saw", "Square"] },
     { key: "detune", label: "Detune", min: 0, max: 50, step: 1, value: 8, unit: "cents" },
     { key: "attack", label: "Attack", min: 0.001, max: 4, step: 0.001, value: 0.005, unit: "s", log: true },
@@ -44,6 +46,14 @@ export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
     { key: "resonance", label: "Resonance", min: 0.1, max: 18, step: 0.1, value: 1, unit: "Q" },
     { key: "envelope", label: "Filter envelope", min: 0, max: 1, step: 0.01, value: 0.3, unit: "%" },
     { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.5, unit: "%" },
+];
+
+export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
+  synth: SYNTH_PARAMETERS,
+  modeled: [
+    { key: "profile", label: "Voice", min: 0, max: INSTRUMENT_PROFILES.length - 1, step: 1, value: 0, unit: "",
+      options: INSTRUMENT_PROFILES.map((voice) => voice.name) },
+    ...SYNTH_PARAMETERS.filter((param) => param.key !== "wave"),
   ],
   drums: [
     { key: "tone", label: "Tone", min: 0, max: 1, step: 0.01, value: 0.5, unit: "%" },
@@ -72,7 +82,7 @@ export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
   ],
 };
 
-type Preset = { name: string; type: InstrumentType; params: Record<string, number> };
+type Preset = { name: string; type: InstrumentType; params: Record<string, number>; group?: string };
 
 export const INSTRUMENT_PRESETS: Preset[] = [
   { name: "Soft keys", type: "synth", params: { wave: 1, detune: 6, attack: 0.004, decay: 0.8, sustain: 0.35, release: 0.45, cutoff: 3200, resonance: 0.8, envelope: 0.35, gain: 0.55 } },
@@ -89,6 +99,7 @@ export const INSTRUMENT_PRESETS: Preset[] = [
   { name: "Granular cloud", type: "granular", params: {} },
   { name: "Granular shimmer", type: "granular", params: { spray: 0.4, grain: 0.18, density: 40, jitter: 30, width: 1, attack: 0.6, release: 2.5, gain: 0.5 } },
   { name: "Granular stutter", type: "granular", params: { spray: 0, grain: 0.03, density: 12, jitter: 0, width: 0.2, attack: 0.002, release: 0.1, gain: 0.7 } },
+  ...modeledPresets(),
 ];
 
 export function instrumentFromPreset(name: string): Instrument {
@@ -201,7 +212,37 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
   const hz = midiToHz(pitch);
   const wave = WAVES[Math.round(p.wave ?? 2)] ?? "sawtooth";
   const oscs = [-1, 1].map((sign) => new OscillatorNode(ctx, { type: wave, frequency: hz, detune: sign * (p.detune ?? 0) }));
+  const modeled = inst.type === "modeled" ? instrumentProfile(p.profile ?? 0) : null;
+  if (modeled) {
+    const periodic = instrumentWave(ctx, p.profile ?? 0);
+    for (const oscillator of oscs) oscillator.setPeriodicWave(periodic);
+  }
   const filter = new BiquadFilterNode(ctx, { type: "lowpass", Q: p.resonance ?? 1 });
+  const sources: AudioScheduledSourceNode[] = [...oscs];
+  const modulation: AudioNode[] = [];
+  if (modeled?.noise) {
+    const breath = ctx.createBufferSource();
+    breath.buffer = noise(ctx);
+    breath.loop = true;
+    const level = ctx.createGain();
+    level.gain.value = modeled.noise;
+    breath.connect(level).connect(filter);
+    breath.start(at, (pitch % 19) * 0.05);
+    sources.push(breath);
+    modulation.push(level);
+  }
+  if (modeled?.vibrato) {
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.7 + velocity;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, at);
+    depth.gain.linearRampToValueAtTime(modeled.vibrato, at + 0.17);
+    lfo.connect(depth);
+    for (const oscillator of oscs) depth.connect(oscillator.detune);
+    lfo.start(at);
+    sources.push(lfo);
+    modulation.push(depth);
+  }
   const amp = ctx.createGain();
   const peak = (p.gain ?? 0.5) * (0.15 + 0.85 * velocity) * 0.5;
   const attack = Math.max(0.001, p.attack ?? 0.005);
@@ -227,7 +268,7 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    for (const o of oscs) {
+    for (const o of sources) {
       try {
         o.stop();
       } catch {
@@ -235,6 +276,7 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
       }
       o.disconnect();
     }
+    modulation.forEach((node) => node.disconnect());
     filter.disconnect();
     amp.disconnect();
   };
@@ -249,7 +291,7 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
       amp.gain.setValueAtTime(held, t);
       amp.gain.setTargetAtTime(0, t, release / 4);
       ends = t + release * 1.6 + 0.02;
-      for (const o of oscs) o.stop(ends);
+      for (const o of sources) o.stop(ends);
     },
     end: () => ends,
     dispose,

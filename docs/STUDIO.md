@@ -28,6 +28,8 @@ A **source** is a piece of audio (an imported file, a library file, a recording,
 
 ## MIDI and instruments
 
+The preset menu includes 30 modeled voices across keys, strings, winds, brass, percussion and synthesizers. Each has a second Live variant with different attack, brightness and release. These voices play through the same channel effects, automation and export path as the sampler and the original instruments.
+
 **Add MIDI track** creates an instrument track with an empty four-bar clip and opens it in the **piano roll** under the timeline. Double-click an empty part of a MIDI track to add a one-bar clip; double-click a MIDI clip to edit it. MIDI clips move, trim, split, copy and duplicate exactly like audio clips.
 
 In the piano roll:
