@@ -314,7 +314,7 @@ test("learns device-specific CC and note mappings that operate live decks and mi
   await position.press("Home");
   await sendMidi(page, 0x92, 41, 0);
   await sendMidi(page, 0x92, 41, 127);
-  expect(Number(await position.inputValue())).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(0);
 
   await learn("Deck A loop", 0xb2, 30);
   await expect(loop).toHaveAttribute("aria-pressed", "false");
