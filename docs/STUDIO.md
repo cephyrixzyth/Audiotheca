@@ -275,6 +275,8 @@ Choose **DJ surface** above the decks. **Dual decks** places the mixer under two
 
 **Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
+**DJ audio devices** selects the monitor endpoint and can bring an interface's line input into the master and mix recording. The line input starts at zero gain. Leaving DJ mode releases the capture stream.
+
 ### MIDI controllers
 
 1. Open **MIDI controller** in DJ mode and select **Enable MIDI**. Grant MIDI access when your browser asks.

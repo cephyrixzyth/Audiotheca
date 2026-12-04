@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from audiotheca.audio_formats import AUDIO_LIBRARY_EXTS
+
 HAS_MUTAGEN = False
 try:
     import mutagen  # type: ignore[import-untyped]
@@ -15,7 +17,7 @@ except ImportError:
     mutagen = None  # type: ignore[assignment]
     MutagenFile = None  # type: ignore[assignment,misc]
 
-AUDIO_TAG_EXTS = frozenset({".wav", ".wave", ".flac", ".aiff", ".aif", ".mp3", ".ogg", ".m4a"})
+AUDIO_TAG_EXTS = AUDIO_LIBRARY_EXTS
 
 
 def _first_str(value: Any) -> str | None:

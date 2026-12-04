@@ -6,6 +6,15 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.2.0
+
+- Studio panels can be docked, resized, folded, and saved. Eight layouts include focused views for tracking, editing, mixing, mastering, sound design, podcasting, and live work. Markers, Meters, and History are available as independent panels.
+- DJ mode adds two decks with cue points, beat loops, tempo matching, filters, a crossfader, and mix recording. Choose from three surfaces, map controls from a MIDI device, or perform from a 3D booth with library access.
+- Studio Room adds six walkable venues, three console styles, rack controls, and 30 modeled instruments with a second variant for each. Perform with the room controls or a MIDI device and record to a project track.
+- Configure discrete speaker outputs and assign master, bus, and monitor feeds. Test channel order offline, audition individual outputs, or check a line return for timing, gain, polarity, and clipping. The available endpoints and channels come from the browser or desktop WebView.
+- Audiotheca has a new logo and visual themes, including a dark default.
+- Engine 11 can stream Ogg Opus files from the library to Studio and DJ mode. The explorer keeps its active folder when scan metadata refreshes.
+
 ## v1.1.4 (2026-12-04)
 
 ### Security

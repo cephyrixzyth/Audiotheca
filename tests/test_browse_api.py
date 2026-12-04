@@ -62,6 +62,16 @@ def test_browse_requires_auth(browse_client):
     assert res.status_code in (401, 403)
 
 
+def test_stream_opus_library_file_uses_audio_type_and_supports_ranges(browse_client):
+    client, _library, vendor = browse_client
+    source = vendor / "Preview.OPUS"
+    source.write_bytes(b"OggS-test-data")
+    res = client.get("/api/media/stream", params={"path": str(source)}, headers={"Range": "bytes=0-3"})
+    assert res.status_code == 206
+    assert res.headers["content-type"] == "audio/ogg"
+    assert res.content == b"OggS"
+
+
 def test_archive_list_zip(browse_client):
     client, _library, vendor = browse_client
     zpath = vendor / "sample.zip"

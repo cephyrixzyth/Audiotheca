@@ -30,6 +30,54 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("link", { name: "DJ mode", exact: true }).click();
 });
 
+test("mixes and records a live input and releases it on exit", async ({ page }) => {
+  await page.addInitScript(() => {
+    const RealContext = window.AudioContext;
+    let context: AudioContext;
+    window.AudioContext = class extends RealContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        context = this;
+      }
+    };
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      const destination = context.createMediaStreamDestination();
+      const tone = context.createOscillator();
+      const level = context.createGain();
+      tone.frequency.value = 523.25;
+      level.gain.value = 0.2;
+      tone.connect(level).connect(destination);
+      tone.start();
+      Object.assign(window, { djInputTrack: destination.stream.getAudioTracks()[0] });
+      return destination.stream;
+    } });
+  });
+  await page.reload();
+  await page.getByText("DJ audio devices", { exact: true }).click();
+  await page.getByRole("button", { name: "Connect line input" }).click();
+  const gain = page.getByRole("slider", { name: "Line input mix level" });
+  const meter = page.getByLabel("Master output level", { exact: true });
+  await expect(gain).toBeEnabled();
+  await expect(meter).toHaveAttribute("value", "0");
+  await gain.press("End");
+  await expect.poll(async () => Number(await meter.getAttribute("value"))).toBeGreaterThan(0.08);
+  const record = page.getByRole("button", { name: "Record mix" });
+  await record.click();
+  // Collect several codec frames from the steady input before finalizing.
+  await page.waitForTimeout(350);
+  await page.getByRole("button", { name: "Stop mix recording" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download mix" }).click()]);
+  const bytes = await readFile((await download.path())!);
+  const peak = await page.evaluate(async (data) => {
+    const context = new OfflineAudioContext(1, 128, 16000);
+    const samples = (await context.decodeAudioData(Uint8Array.from(data).buffer)).getChannelData(0);
+    return samples.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0);
+  }, Array.from(bytes));
+  expect(peak).toBeGreaterThan(0.08);
+  await page.getByRole("link", { name: "Workstation", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { djInputTrack: MediaStreamTrack }).djInputTrack.readyState)).toBe("ended");
+});
+
 test("loads both decks, syncs tempo, recalls a hot cue and records the master mix", async ({ page }) => {
   const a = page.getByRole("region", { name: "Deck A" });
   const b = page.getByRole("region", { name: "Deck B" });

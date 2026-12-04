@@ -21,6 +21,7 @@ from api.job_runner import SKIPPABLE_PHASES, job_manager
 from api import service as api_service
 from api.service import API_VERSION
 from api.models import RunListItem, RunSummary, ScanAuditItem, SceneRenameItem
+from audiotheca.audio_formats import AUDIO_MIME_BY_SUFFIX as MIME_BY_EXT
 from duplicate_feedback import (
     GLOBAL_FEEDBACK_PATH,
     REJECT_REASONS,
@@ -53,17 +54,6 @@ from api.deps import (
 )
 
 router = APIRouter()
-
-MIME_BY_EXT = {
-    ".wav": "audio/wav",
-    ".wave": "audio/wav",
-    ".mp3": "audio/mpeg",
-    ".flac": "audio/flac",
-    ".ogg": "audio/ogg",
-    ".aif": "audio/aiff",
-    ".aiff": "audio/aiff",
-    ".m4a": "audio/mp4",
-}
 
 @router.get("/api/browse")
 def browse_directory(
