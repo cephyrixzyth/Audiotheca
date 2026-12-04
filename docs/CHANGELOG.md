@@ -6,6 +6,29 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.1.4 (2026-12-04)
+
+### Security
+
+- **Spec catalog bypass closed** — `POST /api/spec/{code}/invoke` could run any catalog handler with the request body as arguments, including shredding files outside the library with no admin token, live confirmation or audit entry. The route now refuses codes that change files and checks path arguments against the library allowlist.
+- **Workspace bundles** are written to `AUDIOTHECA_HOME/exports` under a plain file name instead of a caller-chosen path, and now include the ledger and security audit log.
+- **react-router-dom 7.18.7** for the open security advisories.
+
+### Read-only library warning
+
+- The Unraid template and compose files mount `/library` read-only by default. Live actions on that mount (staging, restructure, import, UCS rename, quarantine, Studio bounces) now stop with a clear explanation instead of a bare OS error, and the app shows a dismissible banner while the library is read-only. Scans and dry runs are unchanged. The template and README say when Read/Write is needed.
+
+### Fixes
+
+- **RAR archives reported as damaged** — the RAR check compared the wrong signature bytes. Tar, .tar.gz and .gz archives are now read to the end, and .7z archives are tested with 7-Zip when it is installed (otherwise the result says the check was signature-only).
+- **Incremental scan cache never hit on NAS shares** — section signatures no longer include inode numbers, which Unraid, SMB and NFS reissue for unchanged files.
+- **S3 indexing stopped after 100 keys** — the connector now follows every page up to `AUDIOTHECA_S3_MAX_KEYS` (100,000 by default) and says when the cap cut the listing short.
+- **Dashboard** shows the host and library storage telemetry panel again.
+
+### Interface
+
+- **Collapsible navigation** — a button at the top of the sidebar (or `Ctrl+\` / `Cmd+\`) collapses the navigation to an icon rail; the choice is remembered in this browser.
+
 ### Live moves and duplicate staging
 
 - **Live runs started from the app did nothing** — the engine still asked its console questions (which copy to keep, whether to proceed), and with no console the run stopped before moving anything. Runs started from the app now take the typed STAGE LIVE confirmation as the go-ahead, stage only byte-identical copies of the suggested keeper, and apply restructure moves for sections approved in the Restructure tab. Unapproved sections are skipped and listed as "Section not approved in the Restructure tab".

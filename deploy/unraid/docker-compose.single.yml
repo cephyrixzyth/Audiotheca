@@ -21,7 +21,7 @@ services:
       dockerfile: deploy/unraid/Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
-        AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.3}"
+        AUDIOTHECA_VERSION: "${AUDIOTHECA_VERSION:-1.1.4}"
         ENGINE_VERSION: "10.0.0"
         VITE_DEFAULT_LIBRARY_ROOT: ${LIBRARY_CONTAINER_PATH:-/library}
     container_name: audiotheca
