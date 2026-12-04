@@ -69,7 +69,18 @@
           "y": 190
         }
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "audiotheca"
+        ],
+        "name": "Audiotheca Studio project",
+        "description": "Audiotheca Studio project",
+        "role": "Editor",
+        "mimeType": "application/x-audiotheca-studio"
+      }
+    ]
   },
   "plugins": {}
 }

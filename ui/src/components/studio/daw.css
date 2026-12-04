@@ -1569,3 +1569,10 @@
 .daw-script-help p {
   font-size: 12px;
 }
+
+/* File menu */
+.daw-file-menu { font-weight: 600; }
+.daw-menu-label { display: block; padding-top: 4px; color: var(--text-muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; }
+.daw-recent { display: grid; gap: 1px; min-width: 0; max-width: 340px; }
+.daw-recent span, .daw-recent small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daw-recent small { color: var(--text-muted); font-size: .7rem; }

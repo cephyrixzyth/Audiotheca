@@ -48,6 +48,7 @@ import {
   beatSeconds,
   clamp,
   demoSession,
+  emptySession,
   editTrack,
   findClip,
   formatBars,
@@ -69,6 +70,10 @@ import {
 } from "../studio/model";
 import type { Clip, GridSize, Session, Source, Track } from "../studio/model";
 import { PROJECT_EXTENSION, packProject, unpackProject } from "../studio/projectFile";
+import { mergeSession } from "../studio/merge";
+import { STUDIO_OPEN_EVENT, STUDIO_PROJECT, forgetRecent, hasNativeOpen, pickFile, readTarget, rememberRecent, takeQueuedOpens, writeProject } from "../studio/projectIo";
+import type { ProjectTarget, RecentProject } from "../studio/projectIo";
+import { ProjectMenu } from "./studio/ProjectMenu";
 import { InputRecorder, listInputs, recordingSupport } from "../studio/recorder";
 import type { StudioRoom } from "../studio/room";
 import { applyRoomPatch, roomBuffer, roomProject } from "../studio/roomAdapter";
@@ -90,6 +95,7 @@ import "./studio/daw.css";
 const audioName = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a|opus)$/i;
 const midiName = /\.(mid|midi|smf)$/i;
 const videoName = /\.(mp4|m4v|mov|webm|mkv|ogv)$/i;
+const projectName = /\.audiotheca$/i;
 const isVideoFile = (f: { name: string; type?: string }) => videoName.test(f.name) || !!f.type?.startsWith("video/");
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
@@ -214,6 +220,9 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [inputId, setInputId] = useState("");
   const [, updateHistory] = useState(0);
+  const [projectFile, setProjectFile] = useState<ProjectTarget | undefined>();
+  const importInput = useRef<HTMLInputElement>(null);
+  const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
   const host = useRef<HTMLDivElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
@@ -1284,24 +1293,43 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     const bytes = writeMidiFile(notes, s.tempo, s.meter, c.name, t.instrument?.type === "drums" ? 9 : 0);
     download(new Blob([bytes], { type: "audio/midi" }), (c.name.replace(/[^\p{L}\p{N} ._-]/gu, "_") || "clip") + ".mid");
   }
-  function saveFile() {
+  /** Where a project lives now: shows in the File menu, and Save writes back to it. */
+  function rememberFile(target: ProjectTarget | undefined, note: string) {
+    setProjectFile(target);
+    if (target) void rememberRecent(target);
+    setSaveNote(note);
+  }
+  function saveFile(as = false) {
+    let blob: Blob;
     try {
-      download(packProject(current.current, assets.current), sessionFilename(current.current) + PROJECT_EXTENSION);
+      blob = packProject(current.current, assets.current);
     } catch (e) {
       setError(message(e));
+      return;
     }
+    void task(as ? "Saving a copy…" : "Saving project…", async () => {
+      const where = await writeProject(blob, sessionFilename(current.current) + PROJECT_EXTENSION, as ? undefined : projectFile);
+      if (!mounted.current || !where) return;
+      if (where === "downloaded") setSaveNote("Project file downloaded");
+      else rememberFile(where, "Saved to " + where.name);
+    });
   }
-  function openFile(file: File) {
+  /** Decodes a project's audio so it can play. */
+  async function decodeProject(opened: Session, blobs: Map<string, Blob>, player: Transport) {
+    const decoded = new Map<string, AudioBuffer>();
+    for (const source of opened.sources) {
+      const raw = blobs.get(source.id);
+      if (source.kind === "video") continue;
+      const audio = source.voice ? synthesize(player.context, source.voice) : await player.context.decodeAudioData(await raw!.arrayBuffer());
+      if (Math.abs(audio.duration - source.duration) > 0.15) throw new Error("Audio duration differs for " + source.name);
+      decoded.set(source.id, audio);
+    }
+    return decoded;
+  }
+  function openFile(file: Blob, target?: ProjectTarget) {
     void task("Opening project…", async (player) => {
       const { session: opened, assets: blobs } = await unpackProject(file);
-      const decoded = new Map<string, AudioBuffer>();
-      for (const source of opened.sources) {
-        const raw = blobs.get(source.id);
-        if (source.kind === "video") continue;
-        const audio = source.voice ? synthesize(player.context, source.voice) : await player.context.decodeAudioData(await raw!.arrayBuffer());
-        if (Math.abs(audio.duration - source.duration) > 0.15) throw new Error("Audio duration differs for " + source.name);
-        decoded.set(source.id, audio);
-      }
+      const decoded = await decodeProject(opened, blobs, player);
       if (!mounted.current || transport.current !== player) return;
       for (const [id, blob] of blobs) assets.current.set(id, blob);
       for (const [id, audio] of decoded) bank.current.set(id, audio);
@@ -1311,7 +1339,49 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       change(opened, "Open project");
       const first = opened.tracks[0];
       select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
+      rememberFile(target, target ? "Opened " + target.name : "Opened project");
     });
+  }
+  /** Adds another project's tracks, sources and markers to this session at `at` (the playhead by default). */
+  function importProject(file: Blob, name: string, at?: number) {
+    void task("Importing " + name + "…", async (player) => {
+      const { session: incoming, assets: blobs } = await unpackProject(file);
+      const decoded = await decodeProject(incoming, blobs, player);
+      if (!mounted.current || transport.current !== player) return;
+      for (const [id, blob] of blobs) assets.current.set(id, blob);
+      for (const [id, audio] of decoded) bank.current.set(id, audio);
+      const merged = mergeSession(current.current, incoming, at ?? player.cursor, newId);
+      if (!merged.tracks.length) throw new Error(name + " has no tracks.");
+      change(merged.session, "Import project");
+      const first = merged.session.tracks.find((t) => t.id === merged.tracks[0])!;
+      select(first.id, first.clips[0] ? [first.clips[0].id] : []);
+      setSaveNote(`Imported ${merged.tracks.length} track${merged.tracks.length === 1 ? "" : "s"} from ${name}`);
+    });
+  }
+  function newProject() {
+    stop();
+    transport.current?.seek(0, current.current);
+    setCursor(0);
+    change({ ...emptySession(), tempo: current.current.tempo, meter: current.current.meter }, "New project");
+    setProjectFile(undefined);
+    setSaveNote("New project · Undo brings the previous session back");
+  }
+  async function chooseProject(then: (file: Blob, name: string, target?: ProjectTarget) => void, fallback: HTMLInputElement | null) {
+    if (!hasNativeOpen()) return fallback?.click();
+    try {
+      const picked = await pickFile([STUDIO_PROJECT]);
+      if (picked) then(picked.file, picked.name, picked.target);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  function openRecent(recent: RecentProject) {
+    void readTarget(recent.target)
+      .then((f) => openFile(f.file, f.target))
+      .catch((e) => {
+        void forgetRecent(recent.id);
+        setError(recent.name + " · " + message(e));
+      });
   }
 
   /* ---------------- Commands (keyboard, room, palette) ---------------- */
@@ -1412,6 +1482,12 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       case "save":
         saveFile();
         break;
+      case "saveAs":
+        saveFile(true);
+        break;
+      case "open":
+        void chooseProject((f, _n, t) => openFile(f, t), projectInput.current);
+        break;
       case "record":
         void (recording ? stopRecording() : startRecording());
         break;
@@ -1459,6 +1535,11 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "addBus") addTrack("bus");
     else if (action === "addMidi") addTrack("midi");
     else if (action === "importVideo") videoInput.current?.click();
+    else if (action === "newProject") newProject();
+    else if (action === "openProject") void chooseProject((f, _n, t) => openFile(f, t), projectInput.current);
+    else if (action === "importProject") void chooseProject((f, n) => importProject(f, n), importInput.current);
+    else if (action === "saveProject") saveFile();
+    else if (action === "saveAs") saveFile(true);
     else if (["duplicateLinked", "unlink", "reverse", "bounceTrack", "sampleClip", "insertBar", "removeRange"].includes(action)) editCommand(action);
     else if (action === "takes") {
       const t = current.current.tracks.find((x) => x.id === sel.current.track);
@@ -1478,6 +1559,21 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     }
   }
   handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
+  openRef.current = openFile;
+  useEffect(() => {
+    if (!ready) return;
+    // Projects the desktop app was asked to open (double-click, "Open with", command line).
+    const drain = () => {
+      const path = takeQueuedOpens().pop();
+      if (!path) return;
+      void readTarget({ kind: "path", path, name: path.split(/[\\/]/).pop() || path })
+        .then((f) => openRef.current(f.file, f.target))
+        .catch((e) => setError(message(e)));
+    };
+    drain();
+    window.addEventListener(STUDIO_OPEN_EVENT, drain);
+    return () => window.removeEventListener(STUDIO_OPEN_EVENT, drain);
+  }, [ready]);
   function zoomBy(factor: number) {
     setPps((p) => clamp(p * factor, 4, 2000));
   }
@@ -1663,7 +1759,24 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   /* ---------------- Render ---------------- */
 
   return (
-    <section className="spatial-studio daw" aria-label="Studio" aria-busy={!ready && !error}>
+    <section
+      className="spatial-studio daw"
+      aria-label="Studio"
+      aria-busy={!ready && !error}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        // A project dropped on the arrangement joins this session there; anywhere else it opens.
+        const project = Array.from(e.dataTransfer.files).find((f) => projectName.test(f.name));
+        if (!project || !ready) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const lanes = (e.target as HTMLElement).closest(".daw-lane-area") as HTMLElement | null;
+        if (lanes) importProject(project, project.name, Math.max(0, (e.clientX - lanes.getBoundingClientRect().left) / pps));
+        else openFile(project);
+      }}
+    >
       <div className="studio-transport daw-transport">
         <Button variant="primary" disabled={!ready || (!duration && !recording)} onClick={() => void playback()} title="Play or pause (Space)">
           {recording ? "Stop recording" : playing ? "Pause mix" : "Play mix"}
@@ -1770,11 +1883,20 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         <Button size="sm" disabled={!history.future.length} onClick={() => undo(true)} title={history.redoLabel ? "Redo " + history.redoLabel : "Nothing to redo"}>
           Redo
         </Button>
-        <Button size="sm" disabled={!ready || !!busy} onClick={saveFile}>
-          Save project file
-        </Button>
-        <Button size="sm" disabled={!ready || !!busy} onClick={() => projectInput.current?.click()}>
-          Open project file
+        <ProjectMenu
+          api={{
+            disabled: !ready || !!busy,
+            file: projectFile?.name,
+            newProject,
+            open: () => void chooseProject((f, _n, t) => openFile(f, t), projectInput.current),
+            importProject: () => void chooseProject((f, n) => importProject(f, n), importInput.current),
+            save: () => saveFile(),
+            saveAs: () => saveFile(true),
+            openRecent,
+          }}
+        />
+        <Button size="sm" disabled={!ready || !!busy} onClick={() => saveFile()} title={projectFile ? "Save to " + projectFile.name + " (Ctrl+S)" : "Save a portable .audiotheca file (Ctrl+S)"}>
+          Save
         </Button>
         <input
           className="studio-hidden"
@@ -1786,6 +1908,18 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
             if (file) openFile(file);
+          }}
+        />
+        <input
+          className="studio-hidden"
+          type="file"
+          ref={importInput}
+          aria-label="Import a project into this session"
+          accept={PROJECT_EXTENSION}
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (file) importProject(file, file.name);
           }}
         />
       </div>

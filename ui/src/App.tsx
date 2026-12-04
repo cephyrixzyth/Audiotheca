@@ -24,6 +24,7 @@ import { useTheme } from "./contexts/ThemeContext";
 import { themeArtwork } from "./themes/presets";
 import { useLibraryRoot } from "./hooks/useLibraryRoot";
 import { useDesktopCloseHandler } from "./hooks/useDesktopCloseHandler";
+import { watchDesktopOpens } from "./studio/desktopOpen";
 import type { RunListItem, RunSummary, TabId } from "./types";
 import { formatEngineLabel, formatEngineVersion } from "./utils/scanDisplay";
 import { webUiHeaderLabel } from "./utils/uiVersion";
@@ -92,6 +93,8 @@ export default function App() {
   const libraryRoot = useLibraryRoot();
   const explorerSubtree = SUBTREE_TABS.includes(tab) ? libraryRoot : null;
   const desktopClose = useDesktopCloseHandler();
+  // Desktop: a Studio project opened from the file manager switches to Studio.
+  useEffect(() => watchDesktopOpens(() => navigate(pathForTab("studio"))), [navigate]);
 
   useEffect(() => {
     if (location.pathname === "/") {
