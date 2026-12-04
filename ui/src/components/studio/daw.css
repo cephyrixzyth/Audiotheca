@@ -152,19 +152,6 @@
   gap: 0.3rem;
 }
 
-/* Arrange layout */
-.daw-arrange {
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
-}
-@media (max-width: 900px) {
-  .daw-arrange {
-    grid-template-columns: 1fr;
-  }
-}
-.daw-arrangement {
-  min-width: 0;
-}
-
 /* Timeline */
 .daw-timeline {
   position: relative;
@@ -852,14 +839,8 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: none;
 }
-.spatial-studio.daw > *,
-.daw .studio-panels > * {
+.spatial-studio.daw > * {
   grid-area: auto;
-}
-.daw .studio-panels.daw-arrange {
-  display: grid;
-  gap: 0.7rem;
-  align-items: start;
 }
 .daw .studio-inspector {
   padding: 0.8rem;
@@ -882,17 +863,6 @@
 }
 .daw .daw-timeline {
   margin-inline: 0.6rem;
-}
-.daw-bottom {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.7rem;
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .daw-bottom {
-    grid-template-columns: 1fr;
-  }
 }
 .daw .daw-hint {
   white-space: normal;

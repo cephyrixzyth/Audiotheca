@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
 import type { BrowseEntry } from "../api/client";
@@ -94,6 +94,9 @@ import type { ControlPhase } from "./studio/Mixer";
 import { Timeline } from "./studio/Timeline";
 import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
+import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
+import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayout";
+import type { StudioView as View } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT } from "../studio/events";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
@@ -107,7 +110,6 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
 const PREFS = "audiotheca.studio.prefs";
 
-type View = "arrange" | "mix" | "room";
 type EditMode = "slip" | "grid" | "shuffle";
 type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings };
 type Selection = { track: string; clips: string[] };
@@ -117,7 +119,8 @@ function readPrefs(): Prefs {
   const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE };
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS) || "{}");
-    return { ...base, ...raw, bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
+    const view = raw.view === "mix" || raw.view === "room" ? raw.view : "arrange";
+    return { ...base, ...raw, view, bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
   } catch {
     return base;
   }
@@ -215,6 +218,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     [fileIndex, setFileIndex] = useState(0);
   const [libraryNote, setLibraryNote] = useState("");
   const [view, setView] = useState<View>(initialPrefs.view);
+  const layout = useStudioLayout(view, setView);
+  const [openPanel, setOpenPanel] = useState<"piano" | "export" | null>(null);
   const [editMode, setEditMode] = useState<EditMode>(initialPrefs.editMode);
   const [grid, setGrid] = useState<GridSize>(initialPrefs.grid);
   const [rulerMode, setRulerMode] = useState<"bars" | "clock">(initialPrefs.rulerMode);
@@ -230,8 +235,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const importInput = useRef<HTMLInputElement>(null);
   const [dawImport, setDawImport] = useState(false);
   const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
-  const host = useRef<HTMLDivElement>(null),
-    fileInput = useRef<HTMLInputElement>(null),
+  const [roomHost, setRoomHost] = useState<HTMLDivElement | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
     videoInput = useRef<HTMLInputElement>(null),
     inputMeter = useRef<HTMLElement>(null);
@@ -719,8 +724,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     const owner = current.current.tracks.find((t) => t.clips.some((c) => c.id === clipId));
     if (!owner) return;
     select(owner.id, [clipId]);
-    if (view !== "arrange") setView("arrange");
-    setTimeout(() => document.querySelector(".daw-piano-roll")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
+    layout.reveal("piano", "arrange");
+    setOpenPanel("piano");
   }
 
   /* ---------------- Live MIDI (keyboards, the piano roll) ---------------- */
@@ -1524,9 +1529,14 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     if (next !== current.current) preview(next, "Room edit");
     if (done) commit();
   }
+  function showView(target: View) {
+    layout.reveal(target === "mix" ? "mixer" : target === "room" ? "room" : "arrangement", target);
+  }
   function onKey(e: KeyboardEvent) {
     if (!ready || e.defaultPrevented) return;
     const el = e.target as HTMLElement | null;
+    if (e.key === " " && el?.closest(".daw-layout-options, .daw-dock-header, [data-studio-panel=history], [data-studio-panel=markers]") &&
+      el.closest("button, summary")) return;
     if (el && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) {
       if (!(el instanceof HTMLInputElement && el.type === "range" && e.key === " ")) return;
     }
@@ -1575,13 +1585,13 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         zoomBy(1 / 1.5);
         break;
       case "viewArrange":
-        setView("arrange");
+        showView("arrange");
         break;
       case "viewMix":
-        setView("mix");
+        showView("mix");
         break;
       case "viewRoom":
-        setView("room");
+        showView("room");
         break;
       case undefined:
         handled = false;
@@ -1593,7 +1603,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   }
   function palette(action: string) {
     if (!ready) return;
-    if (action.startsWith("view:")) setView(action.slice(5) as View);
+    if (action === "view:arrange" || action === "view:mix" || action === "view:room") showView(action.slice(5) as View);
     else if (action === "record") void (recording ? stopRecording() : startRecording());
     else if (action === "addTrack") addTrack("audio");
     else if (action === "addBus") addTrack("bus");
@@ -1613,11 +1623,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "undo") undo();
     else if (action === "redo") undo(true);
     else if (action === "bounce") {
-      const panel = document.querySelector<HTMLDetailsElement>(".daw-export");
-      if (panel) {
-        panel.open = true;
-        panel.scrollIntoView({ block: "nearest" });
-      }
+      layout.reveal("export");
+      setOpenPanel("export");
     } else {
       if (view !== "arrange") setView("arrange");
       editCommand(action);
@@ -1649,6 +1656,13 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
 
   /* ---------------- Lifecycle ---------------- */
 
+  useEffect(() => {
+    if (!openPanel) return;
+    const panel = document.querySelector(openPanel === "piano" ? ".daw-piano-roll" : ".daw-export");
+    if (panel instanceof HTMLDetailsElement) panel.open = true;
+    panel?.scrollIntoView({ block: "nearest" });
+    setOpenPanel(null);
+  }, [openPanel]);
   useEffect(() => {
     const run = (e: Event) => handlers.current.palette(String((e as CustomEvent).detail));
     window.addEventListener(STUDIO_COMMAND_EVENT, run);
@@ -1741,15 +1755,15 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     };
   }, []);
 
-  // The 3D room only exists while its view is open.
+  // The 3D renderer follows its panel when it moves to a different dock.
   useEffect(() => {
-    const element = host.current;
-    if (!element || !ready || view !== "room") return;
+    if (!roomHost || !ready) return;
     let cancelled = false;
+    setRoomError("");
     void import("../studio/room")
       .then(({ StudioRoom: Room }) => {
         if (cancelled) return;
-        const instance = new Room(element, {
+        const instance = new Room(roomHost, {
           select: (id) => {
             const t = current.current.tracks.find((x) => x.id === id);
             select(id, t?.clips[0] ? [t.clips[0].id] : []);
@@ -1783,8 +1797,10 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       room.current?.dispose();
       room.current = null;
       setRoomReady(false);
+      setInVR(false);
+      if (transport.current) poseListener(transport.current.context, listeningPosition);
     };
-  }, [ready, view]);
+  }, [ready, roomHost]);
   useEffect(() => {
     room.current?.sync(roomProject(session, selection.clips), selection.track, playing, busy || error, files[fileIndex]?.name || libraryNote);
   }, [session, selection, playing, busy, error, files, fileIndex, libraryNote, roomReady]);
@@ -1817,7 +1833,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     return () => clearInterval(timer);
   }, [playing, recording]);
 
-  const level = (id: string) => transport.current?.level(id) ?? ([0, 0] as [number, number]);
+  const level = useCallback((id: string): [number, number] => transport.current?.level(id) ?? [0, 0], []);
   const recordingBlocked = recordingSupport();
   const loopOn = session.loop.enabled;
 
@@ -2017,7 +2033,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             </button>
           ))}
         </div>
-        {view === "arrange" && (
+        {layout.panels.some((panel) => panel.id === "arrangement" && !panel.hidden) && (
           <div className="daw-edit-tools">
             <label className="daw-field">
               <span>Edit mode</span>
@@ -2073,10 +2089,37 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             </span>
           </div>
         )}
+        <LayoutOptions layout={layout} />
       </div>
 
-      {view === "arrange" && (
-        <div className="studio-panels daw-arrange">
+      <input
+        className="studio-hidden"
+        ref={videoInput}
+        type="file"
+        aria-label="Import video file"
+        accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (file) void importSources([{ name: file.name, type: file.type, read: async () => file }]);
+        }}
+      />
+      <input
+        className="studio-hidden"
+        ref={fileInput}
+        type="file"
+        aria-label="Import audio files"
+        accept={supportedFiles}
+        multiple
+        onChange={(e) => {
+          const selectedFiles = Array.from(e.currentTarget.files || []);
+          e.currentTarget.value = "";
+          void importSources(selectedFiles.map((file) => ({ name: file.name, read: async () => file })));
+        }}
+      />
+
+      <StudioDocks layout={layout} content={{
+        arrangement: (
           <section className="studio-tracklist daw-arrangement" aria-label="Arrangement">
             <header>
               <div>
@@ -2102,31 +2145,6 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   Import video
                 </Button>
               </div>
-              <input
-                className="studio-hidden"
-                ref={videoInput}
-                type="file"
-                aria-label="Import video file"
-                accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
-                onChange={(e) => {
-                  const file = e.currentTarget.files?.[0];
-                  e.currentTarget.value = "";
-                  if (file) void importSources([{ name: file.name, type: file.type, read: async () => file }]);
-                }}
-              />
-              <input
-                className="studio-hidden"
-                ref={fileInput}
-                type="file"
-                aria-label="Import audio files"
-                accept={supportedFiles}
-                multiple
-                onChange={(e) => {
-                  const selectedFiles = Array.from(e.currentTarget.files || []);
-                  e.currentTarget.value = "";
-                  void importSources(selectedFiles.map((file) => ({ name: file.name, read: async () => file })));
-                }}
-              />
             </header>
             <div
               onDragOver={(e) => {
@@ -2169,29 +2187,11 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   }}
                 />
               )}
-              {ready && midiClip && track && (
-                <PianoRoll
-                  api={{
-                    session,
-                    track,
-                    clip: midiClip,
-                    snapStep,
-                    snapTime,
-                    cursor,
-                    preview,
-                    commit,
-                    change,
-                    audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
-                    exportMidi,
-                  }}
-                />
-              )}
               {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
             </div>
             <p className="daw-hint">
               Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
             </p>
-            {ready && <TempoMap session={session} cursor={cursor} change={change} />}
             <div className="studio-browse-link">
               <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
             </div>
@@ -2230,9 +2230,30 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
               )}
             </details>
           </section>
+        ),
+        piano: ready && midiClip && track ? (
+          <PianoRoll
+            api={{
+              session,
+              track,
+              clip: midiClip,
+              snapStep,
+              snapTime,
+              cursor,
+              preview,
+              commit,
+              change,
+              audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
+              exportMidi,
+            }}
+          />
+        ) : null,
+        tempo: ready ? <TempoMap session={session} cursor={cursor} change={change} /> : null,
+        video: ready && session.video && videoUrl
+          ? <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />
+          : null,
+        inspector: ready ? (
           <section className="studio-inspector">
-            {ready && session.video && videoUrl && <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />}
-            {ready && (
               <Inspector
                 api={{
                   session,
@@ -2249,7 +2270,9 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   busy: !!busy,
                 }}
               />
-            )}
+          </section>
+        ) : null,
+        recording: (
             <details className="daw-record-panel" open={recording || undefined}>
               <summary>Recording</summary>
               <div className="daw-midi-input">
@@ -2306,11 +2329,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                 </>
               )}
             </details>
-          </section>
-        </div>
-      )}
-
-      {view === "mix" && ready && (
+        ),
+        mixer: ready ? (
         <Mixer
           api={{
             session,
@@ -2326,9 +2346,8 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             level,
           }}
         />
-      )}
-
-      {view === "room" && (
+        ) : null,
+        room: (
         <section className="studio-room-panel" aria-label="Listening room">
           <div className="studio-room-top">
             <div>
@@ -2346,7 +2365,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
               {inVR ? "In headset" : "Enter VR"}
             </Button>
           </div>
-          <div className="studio-scene" ref={host}>
+          <div className="studio-scene" ref={setRoomHost}>
             {!roomReady && !roomError && (
               <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? "Preparing the 3D room…" : "Opening your studio…"}</LoadingStatus>}</div>
             )}
@@ -2358,27 +2377,30 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
           </details>
         </section>
-      )}
-
-      <div className="daw-bottom">
-      <ExportPanel
-        settings={bounceSettings}
-        set={setBounceSettings}
-        run={runBounce}
-        busy={!!busy || !ready || !duration}
-        last={lastBounce}
-        hasLoop={session.loop.end > session.loop.start}
-        save={saveBounce}
-        saved={savedBounce}
-      />
-      <KeyBindings
-        overrides={keyOverrides}
-        set={(o) => {
-          setKeyOverrides(o);
-          writeOverrides(o);
-        }}
-      />
-      </div>
+        ),
+        export: (
+          <ExportPanel settings={bounceSettings} set={setBounceSettings} run={runBounce}
+            busy={!!busy || !ready || !duration} last={lastBounce}
+            hasLoop={session.loop.end > session.loop.start} save={saveBounce} saved={savedBounce} />
+        ),
+        keys: <KeyBindings overrides={keyOverrides} set={(next) => {
+          setKeyOverrides(next);
+          writeOverrides(next);
+        }} />,
+        markers: ready ? (
+          <MarkersPanel markers={session.markers} add={() => editCommand("marker")} seek={seek}
+            rename={(id, name) => {
+              const active = current.current;
+              change({ ...active, markers: active.markers.map((marker) => marker.id === id ? { ...marker, name } : marker) }, "Rename marker");
+            }}
+            remove={(id) => {
+              const active = current.current;
+              change({ ...active, markers: active.markers.filter((marker) => marker.id !== id) }, "Delete marker");
+            }} />
+        ) : null,
+        meters: ready ? <MetersPanel session={session} level={level} /> : null,
+        history: <HistoryPanel history={history} undo={undo} />,
+      }} />
     </section>
   );
 }

@@ -10,6 +10,15 @@ Studio is Audiotheca's built-in digital audio workstation. It runs in the browse
 | **Mix** (2) | Channel strips for every track and bus plus the master: inserts, sends, output, pan, fader, meters, mute, solo, phase and automation mode |
 | **Room** (3) | The 3D listening room. Tracks set to 3D panning are speakers you can place, on desktop or in a WebXR headset |
 
+### Workspace layouts
+
+Open **Layouts** to choose Default, Tracking, Editing, Mixing, Mastering, Sound design, Podcast, or Live. Each view remembers its current arrangement. Name and save a layout to recall the same view, panel positions, and sizes later on this device.
+
+- Drag a panel title onto a dock or another panel to place it above that panel. Use the panel's dock selector to move it with a keyboard.
+- Drag the handle below a panel to resize it. With the handle focused, use ↑ or ↓ to adjust its height, Home or End to set the limits, and Delete to restore automatic height. Double-clicking the handle also restores automatic height.
+- Fold a panel at its header or use **Show panels** in **Layouts** to hide and restore it.
+- Use **Markers** to add a cue at the playhead, jump to it, rename it, or remove it. **Meters** shows the master or a selected channel. **History** lists recent project edits and offers undo and redo.
+
 ## Tracks, clips and sources
 
 A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds audio clips; a **MIDI track** holds MIDI clips and plays them on its built-in instrument; a **bus** has no clips and is fed by sends and by other tracks' outputs.
