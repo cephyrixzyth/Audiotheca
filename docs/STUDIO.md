@@ -207,6 +207,32 @@ Where Save writes depends on where Studio runs. The desktop app saves straight t
 
 **Desktop app:** installing Audiotheca registers `.audiotheca` files, so double-clicking one (or **Open with → Audiotheca**) opens it in Studio, also when the app is already running.
 
+## Importing from other DAWs
+
+**File → Import from another DAW…** opens a project made in another app. Choose the project file (or, for a Logic package or a folder of audio, the folder), then add the folder with its audio if Studio cannot find it. Studio looks for media inside the project file, in the files you add, and then in your Audiotheca library by file name. Before importing you see what was found and which files are still missing, and you choose whether the project replaces this session or is added to it at the playhead. Every import ends with a report of what came across, what was approximated and what was left out, which you can copy.
+
+| Format | Support | What comes across |
+| --- | --- | --- |
+| DAWproject (`.dawproject`) | Full | Tracks, audio and MIDI clips, mixer levels, tempo, markers; embedded audio |
+| AAF (`.aaf`) | Full | Audio tracks and clips, clip gain, fades, markers; embedded or linked audio |
+| REAPER (`.rpp`) | Full | Tracks, audio and MIDI items, volume, pan, mute, fades, tempo, markers |
+| Ardour / Mixbus (`.ardour`) | Full | Tracks, regions, gain, pan, mute, tempo, markers |
+| Adobe Audition (`.sesx`) | Full | Tracks and audio clips |
+| OpenTimelineIO (`.otio`) | Full | Audio tracks, clips, markers |
+| Standard MIDI file (`.mid`) | Full | One MIDI track per part, with tempo |
+| OMF 2.0 (`.omf`) | Partial | Audio tracks, clips, gain and fades. Prefer AAF when the other app offers it |
+| Ableton Live (`.als`) | Partial | Arrangement clips, levels, tempo, locators. Warping, devices and session clips are left out |
+| LMMS (`.mmp`, `.mmpz`) | Partial | Patterns as MIDI, sample tracks, levels, tempo |
+| Studio One (`.song`) | Partial | Audio tracks and events, best effort |
+| CMX 3600 EDL (`.edl`) | Partial | Audio events placed by timecode |
+| Pro Tools (`.ptx`, `.ptf`) | Audio only | The audio the session uses, one track per file. Export AAF for the arrangement |
+| Cubase / Nuendo (`.cpr`, `.npr`) | Audio only | The audio the project uses. Export AAF or DAWproject for the arrangement |
+| FL Studio (`.flp`) | Audio only | Tempo and the samples the project uses |
+| Logic Pro (`.logicx` folder) | Audio only | The audio in the package. Export AAF for the arrangement |
+| Bitwig, GarageBand, Reason, Audacity | Not readable | The dialog explains which export to use instead |
+
+Pro Tools, Cubase, FL Studio and Logic keep their arrangements in closed formats, so Studio recovers the audio and lays it out on separate tracks from zero, and the report names the export that would bring the full arrangement. Any folder of audio can also be imported the same way. Plug-ins and their settings never come across; volume, pan and mute do where the format stores them. Clips that would start before zero are moved to zero, and the report says so.
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.
@@ -234,6 +260,8 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
+| `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
+| `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
 
 The document, engine and commands are independent of the UI. Studio uses Web Audio, so it works wherever the web UI does.
 
