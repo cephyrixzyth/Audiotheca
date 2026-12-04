@@ -1,0 +1,107 @@
+import { clamp } from "./model";
+
+export const STUDIO_PANELS = {
+  arrangement: "Timeline",
+  mixer: "Mixer",
+  room: "3D room",
+  inspector: "Inspector",
+  piano: "Note editor",
+  tempo: "Tempo",
+  video: "Video",
+  recording: "Input and MIDI",
+  export: "Export",
+  keys: "Shortcuts",
+  markers: "Markers",
+  meters: "Meters",
+  history: "History",
+};
+
+export const STUDIO_DOCKS = { left: "Left", center: "Center", right: "Right", bottom: "Bottom" };
+export type PanelId = keyof typeof STUDIO_PANELS;
+export type Dock = keyof typeof STUDIO_DOCKS;
+export type StudioView = "arrange" | "mix" | "room";
+export type PanelPlacement = { id: PanelId; dock: Dock; folded?: boolean; hidden?: boolean; height?: number };
+export type StudioLayout = PanelPlacement[];
+export type SavedStudioLayout = { name: string; view: StudioView; panels: StudioLayout };
+export type StudioLayouts = { views: Partial<Record<StudioView, StudioLayout>>; saved: SavedStudioLayout[] };
+
+export const PANEL_MIN_HEIGHT = 100;
+export const PANEL_MAX_HEIGHT = 900;
+export const panelHeight = (value: number) => clamp(Math.round(value), PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT);
+
+export const STUDIO_LAYOUT_STORAGE = "audiotheca.studio.layouts.v1";
+const views = ["arrange", "mix", "room"] as const;
+const panelIds = Object.keys(STUDIO_PANELS) as PanelId[];
+export const studioDocks = Object.keys(STUDIO_DOCKS) as Dock[];
+
+function layout(docks: Partial<Record<Dock, readonly PanelId[]>>): StudioLayout {
+  const placed = studioDocks.flatMap((dock) => (docks[dock] ?? []).map((id) => ({ id, dock })));
+  return [
+    ...placed,
+    ...panelIds.filter((id) => !placed.some((panel) => panel.id === id))
+      .map((id): PanelPlacement => ({ id, dock: "center", hidden: true })),
+  ];
+}
+
+const bottom = ["export", "keys"] as const;
+export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
+  arrange: layout({ center: ["arrangement", "piano", "tempo"], right: ["video", "inspector", "recording"], bottom }),
+  mix: layout({ center: ["mixer"], bottom }),
+  room: layout({ center: ["room"], bottom }),
+};
+
+export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; panels: StudioLayout }[] = [
+  { id: "default", label: "Default", view: "arrange", panels: DEFAULT_LAYOUTS.arrange },
+  { id: "tracking", label: "Tracking", view: "arrange", panels: layout({ center: ["arrangement", "piano"], right: ["recording", "meters", "inspector"], bottom: ["mixer"] }) },
+  { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo"], left: ["history"], right: ["video", "inspector", "markers"], bottom }) },
+  { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement"], right: ["meters", "inspector"], bottom }) },
+  { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "export"], right: ["meters", "history"] }) },
+  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "piano", "mixer"], right: ["inspector", "history"], bottom: ["export"] }) },
+  { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }) },
+  { id: "live", label: "Live", view: "mix", panels: layout({ center: ["mixer"], left: ["markers"], right: ["meters", "recording"] }) },
+];
+
+function savedPanels(value: unknown, view: StudioView): StudioLayout {
+  const result: StudioLayout = [];
+  if (!Array.isArray(value)) return DEFAULT_LAYOUTS[view];
+  for (const raw of value) {
+    if (!raw || !panelIds.includes(raw.id) || !studioDocks.includes(raw.dock) || result.some((panel) => panel.id === raw.id)) continue;
+    result.push({
+      id: raw.id,
+      dock: raw.dock,
+      folded: raw.folded === true,
+      hidden: raw.hidden === true,
+      height: Number.isFinite(raw.height) ? panelHeight(raw.height) : undefined,
+    });
+  }
+  return [...result, ...DEFAULT_LAYOUTS[view].filter((panel) => !result.some((current) => current.id === panel.id))];
+}
+
+export function readStudioLayouts(): StudioLayouts {
+  const state: StudioLayouts = { views: {}, saved: [] };
+  try {
+    const raw = JSON.parse(localStorage.getItem(STUDIO_LAYOUT_STORAGE) ?? "{}");
+    for (const view of views) {
+      if (raw.views?.[view]) state.views[view] = savedPanels(raw.views[view], view);
+    }
+    if (Array.isArray(raw.saved)) {
+      for (const saved of raw.saved) {
+        if (saved && views.includes(saved.view) && typeof saved.name === "string" && saved.name.trim()) {
+          state.saved.push({ name: saved.name, view: saved.view, panels: savedPanels(saved.panels, saved.view) });
+        }
+      }
+    }
+  } catch {
+    // A blocked or invalid store falls back to the built-in layouts.
+  }
+  return state;
+}
+
+export function writeStudioLayouts(state: StudioLayouts): boolean {
+  try {
+    localStorage.setItem(STUDIO_LAYOUT_STORAGE, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}

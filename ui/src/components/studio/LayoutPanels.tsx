@@ -1,0 +1,74 @@
+import { useState } from "react";
+import type { History } from "../../studio/history";
+import { formatClock, MASTER, type Marker, type Session } from "../../studio/model";
+import { Meter, type MixerApi } from "./Mixer";
+
+export function MarkersPanel({ markers, add, seek, rename, remove }: {
+  markers: Marker[];
+  add: () => void;
+  seek: (time: number) => void;
+  rename: (id: string, name: string) => void;
+  remove: (id: string) => void;
+}) {
+  return (
+    <div>
+      <button type="button" className="daw-button" onClick={add}>Add marker</button>
+      {!markers.length && <p className="daw-hint">No markers yet</p>}
+      {!!markers.length && <ol className="daw-marker-list">
+        {markers.map((marker, index) => (
+          <li key={marker.id}>
+            <div className="daw-marker-row">
+              <button type="button" className="daw-button" aria-label={`Jump to ${marker.name}`} onClick={() => seek(marker.time)}>{formatClock(marker.time)}</button>
+              <input key={marker.name} aria-label={`Marker name ${index + 1}`} defaultValue={marker.name} maxLength={120}
+                onBlur={(event) => {
+                  const name = event.currentTarget.value.trim();
+                  event.currentTarget.value = name || marker.name;
+                  if (name && name !== marker.name) rename(marker.id, name);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") event.currentTarget.value = marker.name;
+                  if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+                }} />
+              <button type="button" className="daw-mini" aria-label={`Delete ${marker.name}`} onClick={() => remove(marker.id)}>×</button>
+            </div>
+          </li>
+        ))}
+      </ol>}
+    </div>
+  );
+}
+
+export function MetersPanel({ session, level }: { session: Session; level: MixerApi["level"] }) {
+  const [channel, setChannel] = useState(MASTER);
+  const selected = session.tracks.find((track) => track.id === channel);
+  return (
+    <div>
+      <div className="daw-panel-meter">
+        <span>{selected?.name ?? "Master"}</span>
+        <Meter key={selected?.id ?? MASTER} id={selected?.id ?? MASTER} level={level} />
+      </div>
+      {session.tracks.length > 0 && <label className="daw-field">
+        <span>Meter channel</span>
+        <select value={selected?.id ?? MASTER} onChange={(event) => setChannel(event.target.value)}>
+          <option value={MASTER}>Master output</option>
+          {session.tracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>)}
+        </select>
+      </label>}
+    </div>
+  );
+}
+
+export function HistoryPanel({ history, undo }: { history: History<Session>; undo: (forward?: boolean) => void }) {
+  return (
+    <div>
+      <button type="button" className="daw-button" disabled={!history.past.length} title={history.undoLabel} onClick={() => undo()}>Undo edit</button>{" "}
+      <button type="button" className="daw-button" disabled={!history.future.length} title={history.redoLabel} onClick={() => undo(true)}>Redo edit</button>
+      {history.redoLabel && <p className="daw-hint">Next redo · {history.redoLabel}</p>}
+      {history.past.length ? (
+        <ol className="daw-history-list" aria-label="Recent edits" reversed>
+          {history.past.map((step, index) => <li key={index}>{step.label}</li>).reverse()}
+        </ol>
+      ) : <p className="daw-hint">No edits yet</p>}
+    </div>
+  );
+}

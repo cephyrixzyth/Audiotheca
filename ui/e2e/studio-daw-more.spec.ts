@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 test.use({
   launchOptions: {
@@ -145,34 +146,13 @@ test("saves a bounce into the library", async ({ page }) => {
 });
 
 test("shows an imported video in sync with the playhead", async ({ page }) => {
-  // Make a short WebM in the page and hand it to the video input.
-  await page.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 160;
-    canvas.height = 90;
-    const g = canvas.getContext("2d")!;
-    const stream = canvas.captureStream(15);
-    const rec = new MediaRecorder(stream, { mimeType: "video/webm" });
-    const parts: Blob[] = [];
-    rec.ondataavailable = (e) => parts.push(e.data);
-    const done = new Promise((r) => (rec.onstop = r));
-    rec.start();
-    for (let i = 0; i < 15; i++) {
-      g.fillStyle = `hsl(${i * 20} 70% 50%)`;
-      g.fillRect(0, 0, 160, 90);
-      await new Promise((r) => setTimeout(r, 70));
-    }
-    rec.stop();
-    await done;
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="Import video file"]')!;
-    const dt = new DataTransfer();
-    dt.items.add(new File(parts, "film.webm", { type: "video/webm" }));
-    input.files = dt.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  // Fixed VP8 video with alternating colors keeps the import test independent of capture timing.
+  await page.getByLabel("Import video file", { exact: true }).setInputFiles(join(__dirname, "fixtures", "studio-video.webm"));
   await expect(page.getByRole("region", { name: "Video" })).toBeVisible();
-  await expect(page.getByRole("slider", { name: "Video film.webm start" })).toBeVisible();
-  await page.getByRole("slider", { name: "Video film.webm start" }).press("ArrowRight");
+  await expect(page.getByLabel("Video studio-video.webm", { exact: true })).toHaveJSProperty("videoWidth", 32);
+  const position = page.getByRole("slider", { name: "Video studio-video.webm start" });
+  await expect(position).toBeVisible();
+  await position.press("ArrowRight");
   await expect(page.locator(".daw-video .daw-hint")).toContainText(/starts at 0:00\.[1-9]/);
   await page.getByRole("button", { name: "Remove video" }).click();
   await expect(page.getByRole("region", { name: "Video" })).toHaveCount(0);

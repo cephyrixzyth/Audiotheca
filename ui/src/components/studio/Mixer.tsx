@@ -43,7 +43,7 @@ export type MixerApi = {
 
 const FADER_MIN = -60;
 
-function Meter({ id, level }: { id: string; level: MixerApi["level"] }) {
+export function Meter({ id, level }: { id: string; level: MixerApi["level"] }) {
   const bars = useRef<(HTMLElement | null)[]>([]);
   const hold = useRef([0, 0]);
   const holdAt = useRef([0, 0]);
