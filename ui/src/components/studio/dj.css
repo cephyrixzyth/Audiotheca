@@ -1,0 +1,266 @@
+.dj-mode {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+.dj-decks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.dj-deck,
+.dj-mixer,
+.dj-library {
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border-bright);
+  border-radius: 0.65rem;
+  background: var(--bg-panel);
+  color: var(--text);
+}
+.dj-deck {
+  --deck-accent: var(--accent);
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+  border-top: 2px solid var(--deck-accent);
+}
+.dj-deck[data-deck="B"] {
+  --deck-accent: var(--warning);
+}
+.dj-deck-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.dj-deck-header > div {
+  min-width: 0;
+}
+.dj-deck h3,
+.dj-library h3 {
+  margin: 0;
+}
+.dj-track-name,
+.dj-muted,
+.dj-path {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.dj-file {
+  position: relative;
+  flex: none;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-bright);
+  border-radius: 0.4rem;
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+.dj-file input,
+.dj-wave input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.dj-file:focus-within,
+.dj-wave:focus-within {
+  outline: 2px solid var(--deck-accent);
+  outline-offset: 2px;
+}
+.dj-wave {
+  position: relative;
+  display: grid;
+  align-items: stretch;
+  height: 4.6rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), var(--border) calc(12.5% - 1px) 12.5%),
+    var(--bg);
+  cursor: crosshair;
+}
+.dj-wave-bars {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--deck-accent);
+}
+.dj-wave-bars i {
+  flex: 1 1 0;
+  height: var(--height);
+  border-radius: 1px;
+  background: currentColor;
+}
+.dj-playhead,
+.dj-cue-line,
+.dj-loop-area {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.dj-playhead {
+  width: 2px;
+  background: var(--text);
+}
+.dj-cue-line {
+  width: 2px;
+  background: var(--deck-accent);
+}
+.dj-loop-area {
+  border: 1px solid var(--deck-accent);
+  background: color-mix(in srgb, var(--deck-accent) 18%, transparent);
+}
+.dj-clock,
+.dj-tempo {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dj-tempo {
+  margin-inline-start: auto;
+  font-weight: 650;
+  color: var(--deck-accent);
+}
+.dj-transport,
+.dj-settings,
+.dj-library-toolbar,
+.dj-mix-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.dj-transport {
+  align-items: center;
+}
+.dj-field {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.dj-field > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.dj-field output {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dj-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.dj-field :is(input[type="number"], input[type="search"], select) {
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg);
+  color: var(--text);
+}
+.dj-field input[type="range"] {
+  accent-color: var(--deck-accent, var(--accent));
+}
+.dj-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
+  gap: 0.65rem;
+}
+.dj-cues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.35rem 0.55rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  min-width: 0;
+}
+.dj-cues > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.dj-cues .dj-cue-set {
+  border-color: var(--deck-accent);
+  color: var(--deck-accent);
+}
+.dj-cues > div > button:last-child {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+.dj-cues > div > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.dj-mixer {
+  display: grid;
+  grid-template-columns: minmax(8rem, 2fr) repeat(2, minmax(5.5rem, 1fr)) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.dj-crossfade-track {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.dj-master-meter meter {
+  width: 100%;
+}
+.dj-mix-actions {
+  align-items: center;
+}
+.dj-mix-actions a {
+  color: var(--accent);
+}
+.dj-library-query {
+  flex: 1 1 14rem;
+}
+.dj-library-results {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.55rem 0;
+  padding: 0;
+  list-style: none;
+  max-height: 22rem;
+  overflow: auto;
+}
+.dj-library-results li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.35rem;
+  background: var(--bg-elevated);
+}
+.dj-library-results li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.dj-library-results li button {
+  flex: none;
+}
+.dj-error {
+  margin: 0;
+  color: var(--danger);
+}
+@media (max-width: 900px) {
+  .dj-decks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dj-mixer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

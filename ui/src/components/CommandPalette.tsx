@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { STUDIO_COMMAND_EVENT } from "../studio/events";
+import { sendStudioCommand } from "../studio/events";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchSpecCatalog } from "../api/client";
@@ -68,7 +68,11 @@ export function CommandPalette() {
   }, [open, specs.length]);
 
   const goTab = useCallback(
-    (tab: TabId) => navigate({ pathname: pathForTab(tab), search: location.search }),
+    (tab: TabId) => {
+      const params = new URLSearchParams(location.search);
+      params.delete("studioMode");
+      navigate({ pathname: pathForTab(tab), search: params.toString() });
+    },
     [navigate, location.search],
   );
 
@@ -190,8 +194,7 @@ export function CommandPalette() {
         keywords: "studio daw " + keywords,
         run: () => {
           goTab("studio");
-          // Let the studio mount before it receives the command.
-          setTimeout(() => window.dispatchEvent(new CustomEvent(STUDIO_COMMAND_EVENT, { detail: action })), 50);
+          sendStudioCommand(action);
         },
       });
     list.push({

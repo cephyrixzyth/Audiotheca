@@ -50,7 +50,7 @@ const SpaceRecovery = lazy(() => import("./components/SpaceRecovery").then(modul
 const MalwarePanel = lazy(() => import("./components/MalwarePanel").then(module => ({ default: module.MalwarePanel })));
 const ArchivePeek = lazy(() => import("./components/ArchivePeek").then(module => ({ default: module.ArchivePeek })));
 const SkippedFiles = lazy(() => import("./components/SkippedFiles").then(module => ({ default: module.SkippedFiles })));
-const SpatialStudio = lazy(() => import("./components/SpatialStudio"));
+const StudioWorkspace = lazy(() => import("./components/studio/StudioWorkspace"));
 
 const SUBTREE_TABS: TabId[] = [
   ...REVIEW_TAB_IDS.filter((id) => id !== "skipped"),
@@ -65,6 +65,10 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const tab = tabForPath(location.pathname);
+  const [studioOpened, setStudioOpened] = useState(tab === "studio");
+  useEffect(() => {
+    if (tab === "studio") setStudioOpened(true);
+  }, [tab]);
   const showUiKit = location.pathname === "/ui-kit";
   // The selected run is deep-linkable via the `?run=` query param, so it
   // survives reloads, back/forward, and can be shared as a URL.
@@ -72,7 +76,10 @@ export default function App() {
   const setTab = useCallback(
     (id: TabId) => {
       const params = new URLSearchParams(location.search);
-      if (id !== "studio") params.delete("path");
+      if (id !== "studio") {
+        params.delete("path");
+        params.delete("studioMode");
+      }
       navigate({ pathname: pathForTab(id), search: params.toString() });
     },
     [navigate, location.search],
@@ -266,10 +273,12 @@ export default function App() {
               )}
 
               {tab === "library" && <LibraryWorkspace stamp={stamp || null} />}
-              {tab === "studio" && (
-                <Suspense fallback={<LoadingStatus>Opening studio…</LoadingStatus>}>
-                  <SpatialStudio libraryPath={new URLSearchParams(location.search).get("path") || undefined} />
-                </Suspense>
+              {(tab === "studio" || studioOpened) && (
+                <div hidden={tab !== "studio"}>
+                  <Suspense fallback={<LoadingStatus>Opening studio…</LoadingStatus>}>
+                    <StudioWorkspace active={tab === "studio"} />
+                  </Suspense>
+                </div>
               )}
               {tab === "dashboard" && !showUiKit && (
                 <WorkspaceHome stamp={stamp} selectRun={setStamp}
