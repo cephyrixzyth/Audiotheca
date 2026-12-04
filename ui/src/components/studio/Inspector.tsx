@@ -59,12 +59,19 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
             set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
           }}>
           <option value="">Custom</option>
-          {INSTRUMENT_PRESETS.map((p) => (
+          {INSTRUMENT_PRESETS.filter((preset) => !preset.group).map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}
               {p.type === "drums" ? " (drums)" : ""}
               {usesSample(p) ? " (uses a sample)" : ""}
             </option>
+          ))}
+          {[...new Set(INSTRUMENT_PRESETS.flatMap((preset) => preset.group ? [preset.group] : []))].map((group) => (
+            <optgroup key={group} label={group}>
+              {INSTRUMENT_PRESETS.filter((preset) => preset.group === group).map((preset) => (
+                <option key={preset.name} value={preset.name}>{preset.name}</option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
