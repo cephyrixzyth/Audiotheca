@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import zipfile
 from pathlib import Path
 
@@ -189,13 +190,37 @@ def test_replaced_keeper_aliases_and_legacy_plan_block_discard(tmp_path, monkeyp
     plan = decisions.ApprovedPlan(stamp, "now", [row])
     decisions.save_plan(plan)
     keeper.rename(tmp_path / "original")
-    keeper.write_bytes(b"v1")
-    for change in ("replacement", "legacy", "overlap"):
+    os.link(other, keeper)  # the keeper path now aliases the copy that would be staged
+    for change in ("alias", "legacy", "overlap"):
         if change == "legacy": row.identities = {}
         if change == "overlap": row.discard_paths.append(str(keeper))
         decisions.save_plan(plan)
         assert stage_approved_duplicates(stamp, dry_run=False, root=str(tmp_path))["staged"] == 0
         assert other.read_bytes() == keeper.read_bytes() == b"v1"
+
+
+def test_staging_ignores_reissued_inode_numbers(tmp_path, monkeypatch):
+    """Unraid's /mnt/user and SMB shares can report new inode numbers for unchanged files."""
+    import api.decisions as decisions
+    from api.duplicate_execute import stage_approved_duplicates
+
+    keeper, other = tmp_path / "keep", tmp_path / "discard"
+    keeper.write_bytes(b"v1")
+    other.write_bytes(b"v1")
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    monkeypatch.setattr(decisions, "DECISIONS_DIR", tmp_path / "plans")
+    monkeypatch.setattr(ledger, "LEDGER_PATH", tmp_path / "ledger.jsonl")
+    monkeypatch.setattr("api.duplicate_execute.record_executed_deletes", lambda rows: None)
+    members = [str(keeper), str(other)]
+    stamp = "20261118_2303"
+    identities = decisions.approval_identities(members)
+    identities = {path: [dev, ino + 1000, digest] for path, (dev, ino, digest) in identities.items()}
+    decisions.save_plan(decisions.ApprovedPlan(stamp, "now", [
+        decisions.DuplicateDecision("group", members[0], members[1:], identities=identities)]))
+    result = stage_approved_duplicates(stamp, dry_run=False, root=str(tmp_path))
+    assert result["staged"] == 1 and result["failed"] == 0, result
+    assert keeper.read_bytes() == b"v1" and not other.exists()
+    assert (tmp_path / "_delete-canidates" / "discard").read_bytes() == b"v1"
 
 
 def test_undo_refuses_edited_staging_and_cross_device_failure(tmp_path, monkeypatch):

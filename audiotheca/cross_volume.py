@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 import shutil
 import stat
@@ -19,6 +20,10 @@ def object_id(path: Path) -> list[int]:
     return [info.st_dev, info.st_ino]
 
 
+# errnos meaning "this filesystem or kernel has no exclusive rename", not "the rename failed".
+_NO_EXCLUSIVE_RENAME = {errno.EINVAL, errno.ENOSYS, errno.ENOTSUP, errno.EOPNOTSUPP}
+
+
 def rename_exclusive(src: Path, dst: Path) -> None:
     """Rename without replacing an intervening directory entry."""
     if os.name == "nt":
@@ -27,13 +32,26 @@ def rename_exclusive(src: Path, dst: Path) -> None:
     libc = ctypes.CDLL(None, use_errno=True)
     if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
         result = libc.renamex_np(os.fsencode(src), os.fsencode(dst), 4)  # RENAME_EXCL
+        error = ctypes.get_errno() if result else 0
     elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
         result = libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1)  # RENAME_NOREPLACE
+        error = ctypes.get_errno() if result else 0
     else:
-        raise OSError("Filesystem lacks an exclusive rename primitive")
-    if result:
-        error = ctypes.get_errno()
+        error = errno.ENOSYS
+    if not error:
+        return
+    if error not in _NO_EXCLUSIVE_RENAME or not os.path.lexists(src):
         raise OSError(error, os.strerror(error), str(dst))
+    # Network shares (SMB/CIFS, NFS) and FUSE pools such as Unraid's /mnt/user often
+    # reject the exclusive flag. Fall back to check-then-rename; callers hold the
+    # ledger lock, so only an outside writer could slip in between.
+    _rename_if_absent(src, dst)
+
+
+def _rename_if_absent(src: Path, dst: Path) -> None:
+    if os.path.lexists(dst):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dst))
+    os.rename(src, dst)
 
 
 _STABLE_IDS: dict[int, bool] = {}
