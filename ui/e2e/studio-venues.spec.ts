@@ -2,6 +2,31 @@ import { expect, test } from "@playwright/test";
 
 test.use({ launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"] } });
 
+test("loads the room materials and switches through all six venues", async ({ page }) => {
+  const textures = new Set<string>();
+  const errors: string[] = [];
+  page.on("response", (response) => {
+    const match = new URL(response.url()).pathname.match(/\/venues\/([^/]+\.jpg)$/);
+    if (match && response.ok()) textures.add(match[1]);
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.addListener("console", (message) => {
+    if (/WebGLProgram|context lost/i.test(message.text())) errors.push(message.text());
+  });
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio");
+  await page.getByRole("tab", { name: "Room", exact: true }).click();
+  const room = page.getByRole("region", { name: "Listening room" });
+  const venue = room.getByRole("combobox", { name: "Venue", exact: true });
+  await expect.poll(() => textures.size).toBe(5);
+  for (const name of ["live-stage", "outdoor", "club", "rehearsal", "theater", "control-room"]) {
+    await venue.selectOption(name);
+    await expect(venue).toHaveValue(name);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  }
+  expect(errors).toEqual([]);
+});
+
 test("room gear edits the session and records a virtual instrument", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
   await page.goto("/#/studio");
