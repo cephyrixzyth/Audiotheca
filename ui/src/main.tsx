@@ -14,6 +14,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
 import "./index.css";
+import "./themes/workspaceThemes.css";
 
 bootstrapTheme();
 
@@ -44,6 +45,7 @@ function DesktopStartup() {
 
   if (ready) return <App />;
   return <main className="desktop-startup">
+    <img src={import.meta.env.BASE_URL + "logo.png"} alt="" width={48} height={48} />
     <h1>Audiotheca</h1>
     {error ? <><p role="alert">{error}</p><button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button></> :
       <LoadingStatus>Opening your local workspace…</LoadingStatus>}

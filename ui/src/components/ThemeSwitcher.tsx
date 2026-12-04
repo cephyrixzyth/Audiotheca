@@ -17,7 +17,7 @@ export function ThemeSwitcher() {
           <button
             type="button"
             className="theme-switcher-trigger"
-            title="UI color theme"
+            title="Workspace appearance"
             aria-label="Select UI theme"
           >
             <WorkspaceIcon name="palette" size={15} />
@@ -30,6 +30,7 @@ export function ThemeSwitcher() {
         items={themes.map((theme) => ({
           id: theme.id,
           active: theme.id === activeId,
+          title: theme.description,
           label: (
             <span className="theme-switcher-option-name">
               <img className="theme-menu-thumb" src={import.meta.env.BASE_URL + "rooms/" + themeArtwork(theme) + ".webp"} alt="" />

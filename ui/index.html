@@ -7,8 +7,9 @@
     <link rel="apple-touch-icon" href="/logo.png" />
     <title>Audiotheca</title>
     <style>
+      html { color-scheme:dark; background:#181817 }
       .boot-screen { position:fixed; inset:0; display:grid; align-content:center; justify-items:center; gap:12px; background:#181817; color:#fcf6ea; font:16px system-ui,sans-serif }
-      .boot-screen img { border-radius:12px; animation:boot-glow 1.2s ease-in-out infinite alternate }
+      .boot-screen img { animation:boot-glow 1.2s ease-in-out infinite alternate }
       .boot-screen strong { font-size:27px; letter-spacing:-.05em } .boot-screen span { color:#c7c2b7 }
       @keyframes boot-glow { to { opacity:.55 } } @media(prefers-reduced-motion:reduce) { .boot-screen img { animation:none } }
     </style>
