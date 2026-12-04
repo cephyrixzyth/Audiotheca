@@ -21,7 +21,10 @@ def tree_signature(root: Path) -> str | None:
             path = todo.pop()
             info = path.lstat()
             digest.update(os.fsencode(path.relative_to(root)) + b"\0")
-            digest.update(f"{info.st_mode}/{info.st_size}/{info.st_mtime_ns}/{info.st_ctime_ns}/{info.st_ino}\0".encode())
+            # Inode numbers are left out on purpose: Unraid's /mnt/user (FUSE), SMB
+            # and NFS reissue them for unchanged files, which made every section
+            # look changed and the incremental cache never hit.
+            digest.update(f"{info.st_mode}/{info.st_size}/{info.st_mtime_ns}/{info.st_ctime_ns}\0".encode())
             if stat.S_ISDIR(info.st_mode):
                 todo.extend(sorted(path.iterdir(), reverse=True))
     except OSError:
@@ -45,13 +48,20 @@ def section_unchanged(section_dir: Path, section_cache: dict[str, dict[str, Any]
     return cached.get("signature") == mtime
 
 
-def cached_section_items(section_dir: Path, section_cache: dict[str, dict[str, Any]]) -> list[dict] | None:
+def cached_section_items(
+    section_dir: Path,
+    section_cache: dict[str, dict[str, Any]],
+    *,
+    signature: str | None = None,
+) -> list[dict] | None:
     """Return previously scanned items for an unchanged section, or None."""
     key = str(section_dir.resolve())
     cached = section_cache.get(key)
     if not cached:
         return None
-    mtime = tree_signature(section_dir)
+    # Callers that already walked the section pass its signature so the tree is
+    # not walked twice (each walk stats every file, which is slow on a NAS).
+    mtime = signature if signature is not None else tree_signature(section_dir)
     if mtime is None or cached.get("signature") != mtime:
         return None
     items = cached.get("items")
