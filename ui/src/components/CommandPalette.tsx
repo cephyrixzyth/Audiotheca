@@ -176,6 +176,7 @@ export function CommandPalette() {
       ["newProject", "New studio project", "empty blank session start"],
       ["openProject", "Open a studio project", "load file audiotheca session"],
       ["importProject", "Import a studio project into this session", "merge combine add tracks audiotheca"],
+      ["importDaw", "Import a project from another DAW", "dawproject aaf omf reaper ableton als pro tools ptx logic cubase fl studio ardour lmms otio edl audition open"],
       ["saveProject", "Save the studio project", "write file audiotheca"],
       ["saveAs", "Save the studio project as", "copy file audiotheca rename"],
       ["undo", "Undo the last studio edit", "history"],

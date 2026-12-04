@@ -74,6 +74,12 @@ import { mergeSession } from "../studio/merge";
 import { STUDIO_OPEN_EVENT, STUDIO_PROJECT, forgetRecent, hasNativeOpen, pickFile, readTarget, rememberRecent, takeQueuedOpens, writeProject } from "../studio/projectIo";
 import type { ProjectTarget, RecentProject } from "../studio/projectIo";
 import { ProjectMenu } from "./studio/ProjectMenu";
+import { ImportDialog } from "./studio/ImportDialog";
+import type { ImportMode } from "./studio/ImportDialog";
+import { buildSession } from "../studio/import/build";
+import type { DecodedMedia } from "../studio/import/build";
+import type { ImportedProject, ReportLine } from "../studio/import/types";
+import type { MediaStatus } from "../studio/import/resolve";
 import { InputRecorder, listInputs, recordingSupport } from "../studio/recorder";
 import type { StudioRoom } from "../studio/room";
 import { applyRoomPatch, roomBuffer, roomProject } from "../studio/roomAdapter";
@@ -222,6 +228,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   const [, updateHistory] = useState(0);
   const [projectFile, setProjectFile] = useState<ProjectTarget | undefined>();
   const importInput = useRef<HTMLInputElement>(null);
+  const [dawImport, setDawImport] = useState(false);
   const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
   const host = useRef<HTMLDivElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
@@ -1375,6 +1382,63 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       setError(message(e));
     }
   }
+  /** Imports another DAW's project: decodes the audio that was found, builds a session, then opens or merges it. */
+  async function runDawImport(p: ImportedProject, statuses: MediaStatus[], mode: ImportMode): Promise<ReportLine[]> {
+    const player = transport.current;
+    if (!player || locked.current) throw new Error("Studio is busy. Try again in a moment.");
+    locked.current = true;
+    setBusy("Importing " + p.name + "…");
+    try {
+      const decoded = new Map<string, DecodedMedia>();
+      const failed: string[] = [];
+      for (const st of statuses) {
+        if (st.from === "missing") continue;
+        try {
+          let blob: Blob;
+          if (st.from === "embedded") blob = await st.ref.data!();
+          else if (st.from === "added") blob = st.file!;
+          else {
+            const response = await fetch(await mediaStreamUrl(st.libraryPath!), { credentials: "include" });
+            if (!response.ok) throw new Error("library returned HTTP " + response.status);
+            blob = await response.blob();
+          }
+          const buffer = await player.context.decodeAudioData(await blob.arrayBuffer());
+          decoded.set(st.ref.key, { source: { id: newId(), name: st.ref.name, duration: buffer.duration }, buffer, blob });
+        } catch (e) {
+          failed.push(st.ref.name + " (" + message(e) + ")");
+        }
+      }
+      const built = buildSession(p, decoded, newId);
+      const report = [...built.report];
+      if (failed.length) report.push({ level: "skipped", text: `${failed.length} audio file${failed.length === 1 ? "" : "s"} could not be decoded: ${failed.slice(0, 6).join(", ")}` });
+      if (!mounted.current || transport.current !== player) return report;
+      for (const d of decoded.values()) {
+        assets.current.set(d.source.id, d.blob);
+        bank.current.set(d.source.id, d.buffer);
+      }
+      if (mode === "open") {
+        stop();
+        player.seek(0, built.session);
+        setCursor(0);
+        change(built.session, "Import " + p.format);
+        setProjectFile(undefined);
+        const first = built.session.tracks[0];
+        select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
+      } else {
+        const merged = mergeSession(current.current, built.session, player.cursor, newId);
+        change(merged.session, "Import " + p.format);
+        if (p.tempo && Math.abs(p.tempo - current.current.tempo) > 0.01)
+          report.push({ level: "info", text: `This session keeps its tempo (${current.current.tempo} BPM); the project was at ${p.tempo} BPM.` });
+      }
+      const n = built.session.tracks.length;
+      const clipCount = built.session.tracks.reduce((k, t) => k + t.clips.length, 0);
+      report.unshift({ level: "ok", text: `Studio now has ${n} new track${n === 1 ? "" : "s"} with ${clipCount} clip${clipCount === 1 ? "" : "s"}.` });
+      return report;
+    } finally {
+      locked.current = false;
+      if (mounted.current) setBusy("");
+    }
+  }
   function openRecent(recent: RecentProject) {
     void readTarget(recent.target)
       .then((f) => openFile(f.file, f.target))
@@ -1539,6 +1603,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     else if (action === "openProject") void chooseProject((f, _n, t) => openFile(f, t), projectInput.current);
     else if (action === "importProject") void chooseProject((f, n) => importProject(f, n), importInput.current);
     else if (action === "saveProject") saveFile();
+    else if (action === "importDaw") setDawImport(true);
     else if (action === "saveAs") saveFile(true);
     else if (["duplicateLinked", "unlink", "reverse", "bounceTrack", "sampleClip", "insertBar", "removeRange"].includes(action)) editCommand(action);
     else if (action === "takes") {
@@ -1893,6 +1958,16 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
             save: () => saveFile(),
             saveAs: () => saveFile(true),
             openRecent,
+            extra: [{ id: "daw", label: "Import from another DAW…", title: "DAWproject, AAF, OMF, REAPER, Ableton, Pro Tools and more, with a report of what came across", onSelect: () => setDawImport(true) }],
+          }}
+        />
+        <ImportDialog
+          api={{
+            open: dawImport,
+            close: () => setDawImport(false),
+            run: runDawImport,
+            search: async (name) => (await browseSearch(name, "", 50)).entries.filter((e) => !e.is_dir).map((e) => ({ name: e.name, path: e.path })),
+            importMidi: (file) => void importSources([{ name: file.name, read: async () => file }]),
           }}
         />
         <Button size="sm" disabled={!ready || !!busy} onClick={() => saveFile()} title={projectFile ? "Save to " + projectFile.name + " (Ctrl+S)" : "Save a portable .audiotheca file (Ctrl+S)"}>
