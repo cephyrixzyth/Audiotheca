@@ -88,21 +88,33 @@ def connect_bucket(*, endpoint: str | None = None, bucket: str | None = None) ->
 
     prefix = cfg["prefix"]
 
-    response = client.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=100)
-
-    contents = response.get("Contents") or []
-
-    keys = [item["Key"] for item in contents if item.get("Key")]
-
+    # list_objects_v2 returns at most 1000 keys per call; follow the continuation
+    # token so the index covers the whole bucket (up to a configurable cap).
+    try:
+        max_keys = max(1, int(os.environ.get("AUDIOTHECA_S3_MAX_KEYS", "100000")))
+    except ValueError:
+        max_keys = 100000
+    keys: list[str] = []
+    token: str | None = None
+    truncated = False
+    while True:
+        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": min(1000, max_keys - len(keys))}
+        if token:
+            kwargs["ContinuationToken"] = token
+        response = client.list_objects_v2(**kwargs)
+        keys.extend(item["Key"] for item in response.get("Contents") or [] if item.get("Key"))
+        token = response.get("NextContinuationToken")
+        if not response.get("IsTruncated") or not token:
+            break
+        if len(keys) >= max_keys:
+            truncated = True
+            break
     return {
-
         "endpoint": endpoint,
-
         "bucket": bucket,
-
         "connected": True,
-
         "objects_indexed": len(keys),
+        "truncated": truncated,
 
         "sample_keys": keys[:20],
 
