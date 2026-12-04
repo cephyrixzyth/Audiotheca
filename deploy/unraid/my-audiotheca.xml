@@ -27,7 +27,7 @@
     4. Docker → Add Container → Template: Audiotheca → set API token + proxy secret → Apply[br]
   </Description>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/audiotheca" Mode="rw" Description="Reports, scan cache, API token, feedback (AUDIOTHECA_HOME)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/audiotheca</Config>
-  <Config Name="Library" Target="/library" Default="/mnt/user/media/_audio" Mode="ro" Description="Local audio library on array — not an SMB path from another PC" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/_audio</Config>
+  <Config Name="Library" Target="/library" Default="/mnt/user/media/_audio" Mode="ro" Description="Local audio library on array — not an SMB path from another PC. Read Only allows scans; set Read/Write to stage, restructure or import." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media/_audio</Config>
   <Config Name="WebUI" Target="80" Default="4210" Mode="tcp" Description="Browser UI (nginx)" Type="Port" Display="always" Required="true" Mask="false">4210</Config>
   <Config Name="AUDIOTHECA_LIBRARY_ROOT" Target="AUDIOTHECA_LIBRARY_ROOT" Default="/library" Mode="" Description="Container library root (match Library path mount)" Type="Variable" Display="advanced-hide" Required="false" Mask="false">/library</Config>
   <Config Name="AUDIOTHECA_LIBRARY_ROOTS" Target="AUDIOTHECA_LIBRARY_ROOTS" Default="/library" Mode="" Description="Comma-separated path allowlist" Type="Variable" Display="advanced-hide" Required="false" Mask="false">/library</Config>

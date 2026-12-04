@@ -17,6 +17,8 @@ def get_library_roots() -> dict[str, object]:
     return {
         "roots": [str(path) for path in security.library_roots()],
         "configured": security.library_roots_configured(),
+        "read_only": [str(path) for path in security.read_only_library_roots()],
+        "read_only_hint": security.READ_ONLY_LIBRARY_HINT,
     }
 
 @router.put("/api/security/library-roots")
@@ -87,6 +89,7 @@ async def security_quarantine(body: dict = Body(...)) -> dict[str, object]:
     _require_ctx_permission("quarantine")
     if not body.get("confirm_live"):
         raise HTTPException(status_code=400, detail="confirm_live required")
+    security.require_writable_library()
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
@@ -106,6 +109,7 @@ async def security_delete(body: dict = Body(...)) -> dict[str, object]:
     _require_ctx_permission("delete")
     if not body.get("confirm_live"):
         raise HTTPException(status_code=400, detail="confirm_live required")
+    security.require_writable_library()
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
@@ -121,6 +125,7 @@ async def security_shred(body: dict = Body(...)) -> dict[str, object]:
     _require_ctx_permission("shred")
     if not body.get("confirm_live"):
         raise HTTPException(status_code=400, detail="confirm_live required")
+    security.require_writable_library()
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
