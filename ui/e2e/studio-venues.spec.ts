@@ -28,8 +28,12 @@ test("loads the room materials and switches through all six venues", async ({ pa
 });
 
 test("room gear edits the session and records a virtual instrument", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.addInitScript(() => {
+    localStorage.setItem("audiotheca.firstRunComplete", "1");
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: () => Promise.reject(new Error("No audio input authorized")) });
+  });
   await page.goto("/#/studio");
+  await page.getByRole("button", { name: "Record-arm Low tide" }).click();
   await page.getByRole("tab", { name: "Room", exact: true }).click();
   await page.getByLabel("Console design").selectOption("live");
   const gain = page.getByLabel("Room channel gain", { exact: true });

@@ -256,6 +256,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [roomStripId, setRoomStripId] = useState(MASTER);
   const [roomTrackId, setRoomTrackId] = useState("");
   const roomTrackRef = useRef("");
+  const roomMidi = useRef(false);
   const gearActions = useRef<RoomGearActions | null>(null);
   const fileInput = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
@@ -766,7 +767,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   /** The MIDI track live notes play on: the armed one, else the selected one. */
   function liveTrack() {
     const s = current.current;
-    const roomTarget = take.current?.midiTrackId || (view === "room" ? roomTrackRef.current : "");
+    const roomTarget = take.current?.midiTrackId || (view === "room" || roomMidi.current ? roomTrackRef.current : "");
     return s.tracks.find((t) => t.kind === "midi" && t.id === roomTarget) ??
       s.tracks.find((t) => t.kind === "midi" && t.armed) ??
       s.tracks.find((t) => t.kind === "midi" && t.id === sel.current.track);
@@ -832,11 +833,12 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (take.current) stopRecording();
     else if (!startingTake.current) void startRecording(roomInstrumentTrack());
   }
-  async function connectMidi() {
+  async function connectMidi(target: "workstation" | "room" = "workstation") {
     setError("");
     try {
       if (!midiIn.current) midiIn.current = new MidiInput();
       const names = await midiIn.current.open();
+      roomMidi.current = target === "room";
       midiIn.current.listener = (e) => handlers.current.note(e);
       midiIn.current.control = (e) => { if (activeRef.current) handlers.current.control(e); };
       setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
@@ -1253,7 +1255,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       const nextInputs = await listInputs();
       if (activeRef.current) setInputs(nextInputs);
     }
-    if (input !== recorder.current || !activeRef.current || !input.ready) throw new Error("The recording input is inactive.");
+    if (input !== recorder.current || !activeRef.current || !input.ready) {
+      input.close();
+      if (input === recorder.current) recorder.current = null;
+      throw new Error("The recording input is inactive.");
+    }
     input.monitor(monitoring);
     return input;
   }
@@ -1265,8 +1271,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     setError("");
     try {
       await player.context.resume();
+      if (transport.current !== player || !activeRef.current) return;
       let s = current.current;
-      let audioTrack = s.tracks.find((t) => t.armed && t.kind === "audio");
+      let audioTrack = targetMidiId ? undefined : s.tracks.find((t) => t.armed && t.kind === "audio");
       let midiTrack = s.tracks.find((t) => t.kind === "midi" && (targetMidiId ? t.id === targetMidiId : t.armed));
       if (targetMidiId && !midiTrack) return;
       if (!audioTrack && !midiTrack) {
@@ -1302,7 +1309,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       setRecording(true);
       setPlaying(true);
     } catch (e) {
-      setError("Could not start recording. " + message(e));
+      if (activeRef.current) setError("Could not start recording. " + message(e));
     } finally {
       startingTake.current = false;
     }
@@ -2170,7 +2177,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         </p>
       )}
       {ready && transport.current && (
-        <StudioAudioSetup player={transport.current} session={session} inputId={inputId} playing={playing}
+        <StudioAudioSetup player={transport.current} session={session} inputId={inputId} active={active} playing={playing}
           chooseInput={chooseInput} recording={recording} />
       )}
       <div className="daw-viewbar">
@@ -2533,7 +2540,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             sample={usesSample(roomInstrument) ? roomInstrument?.sample ?? "" : undefined}
             samples={session.sources.filter((source) => source.kind !== "video")} setSample={changeRoomSample}
             note={(pitch, on) => roomNote(pitch, on, "room-panel")}
-            midi={() => { roomInstrumentTrack(); void connectMidi(); }} midiNote={midiNote}
+            midi={() => { roomInstrumentTrack(); void connectMidi("room"); }} midiNote={midiNote}
             recording={recording} record={recordRoomInstrument} />}
         </section>
         ),

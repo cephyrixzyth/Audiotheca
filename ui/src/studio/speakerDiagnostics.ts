@@ -89,6 +89,10 @@ export function startOutputProbe(context: BaseAudioContext, samples: Float32Arra
   }
   return { ended, stop: () => {
     if (released) return;
-    try { source.stop(); } finally { clean(); }
+    try {
+      if (context.state !== "closed") source.stop();
+    } finally {
+      clean();
+    }
   } };
 }
