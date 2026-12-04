@@ -1,6 +1,6 @@
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, themeArtwork } from "./presets";
 import type { ThemeExportBundle, ThemePreset, ThemeTokens } from "./types";
-import { THEME_TOKEN_KEYS } from "./types";
+import { THEME_TOKEN_KEYS, WORKSPACE_STYLES } from "./types";
 
 export const ACTIVE_THEME_KEY = "audiotheca.theme.active.v1";
 export const CUSTOM_THEMES_KEY = "audiotheca.theme.custom.v1";
@@ -38,6 +38,14 @@ export function applyTheme(theme: ThemePreset): void {
   for (const key of THEME_TOKEN_KEYS) {
     root.style.setProperty(CSS_VAR_MAP[key], theme.tokens[key]);
   }
+  const style = WORKSPACE_STYLES.find((style) => style === theme.workspaceStyle);
+  if (style) root.dataset.workspaceStyle = style;
+  else delete root.dataset.workspaceStyle;
+
+  // Old light presets and their exported copies predate the colorScheme field.
+  const artwork = themeArtwork(theme);
+  const legacyLight = artwork === "paper-archive" || artwork === "graphite-light";
+  root.style.colorScheme = readColorScheme(theme.colorScheme) ?? (legacyLight ? "light" : "dark");
   root.dataset.theme = theme.id;
 }
 
@@ -108,6 +116,8 @@ export function duplicateTheme(source: ThemePreset, name: string): ThemePreset {
     description: source.description ? `Based on ${source.name}` : `Custom theme based on ${source.name}`,
     builtIn: false,
     artwork: themeArtwork(source),
+    workspaceStyle: source.workspaceStyle,
+    colorScheme: source.colorScheme,
     tokens: { ...source.tokens },
   };
 }
@@ -146,8 +156,14 @@ function normalizeImportedTheme(theme: ThemePreset): ThemePreset {
     description: theme.description?.trim() || "Imported theme",
     builtIn: false,
     artwork: themeArtwork({ id: theme.id ?? "", artwork: theme.artwork }),
+    workspaceStyle: WORKSPACE_STYLES.find((style) => style === theme.workspaceStyle),
+    colorScheme: readColorScheme(theme.colorScheme),
     tokens,
   };
+}
+
+function readColorScheme(value: unknown): ThemePreset["colorScheme"] {
+  return value === "light" || value === "dark" ? value : undefined;
 }
 
 export function downloadThemeJson(theme: ThemePreset): void {

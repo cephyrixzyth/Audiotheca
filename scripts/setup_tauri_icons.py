@@ -16,6 +16,7 @@ def main():
         ("128x128@2x.png", ROOT / "deploy/unraid/icon.png"),
         ("128x128@2x.png", UI / "public/logo.png"),
         ("32x32.png", UI / "public/favicon.png"),
+        ("32x32.png", ROOT / "project_hub/site/favicon.png"),
         ("icon.ico", UI / "public/favicon.ico"),
     ):
         shutil.copyfile(icons / name, target)

@@ -1,0 +1,123 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+
+test.use({ colorScheme: "light" });
+
+async function selectTheme(page: Page, name: string) {
+  const switcher = page.getByRole("button", { name: "Select UI theme" });
+  await switcher.click();
+  const option = page.getByRole("menuitem", { name, exact: true });
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(switcher).toContainText(name);
+}
+
+async function openThemeStudio(page: Page) {
+  await page.goto("/#/system/environment");
+  await page.getByRole("tab", { name: "Workspace setup" }).click();
+  await expect(page.getByRole("heading", { name: "Theme studio", exact: true })).toBeVisible();
+}
+
+test.describe("before the app loads", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the branded boot screen is dark even on light systems", async ({ page }) => {
+    await page.goto("/");
+    const bootScreen = page.getByRole("status").filter({ hasText: "Opening workspace" });
+    await expect(bootScreen).toBeVisible();
+    await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+    await expect(bootScreen).toHaveCSS("background-color", "rgb(24, 24, 23)");
+    await expect.poll(() => bootScreen.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
+test("an unconfigured appearance starts dark even on light systems", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Tape Room");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+});
+
+test("workspace themes change the shell and restore the selected design after reload", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  const rail = page.getByRole("complementary", { name: "Workspace navigation" });
+  const station = page.getByRole("button", { name: /Sound library/ });
+  const heading = page.getByRole("heading", { name: "Library workspace" });
+  const originalRadius = await station.evaluate((element) => getComputedStyle(element).borderRadius);
+  const originalRailGap = await rail.evaluate((element) => getComputedStyle(element).gap);
+
+  await selectTheme(page, "Broadcast Desk");
+  await expect(heading).toHaveCSS("font-family", /IBM Plex Mono/);
+  await expect(station).not.toHaveCSS("border-radius", originalRadius);
+  await expect(rail).not.toHaveCSS("gap", originalRailGap);
+
+  await selectTheme(page, "Vinyl Lounge");
+  await expect(station).toHaveCSS("border-radius", "22px");
+  await expect(page.locator(".workspace-shell")).not.toHaveCSS("background-image", "none");
+
+  await selectTheme(page, "Session Ledger");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Session Ledger");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.locator(".overview-cover img")).toHaveJSProperty("complete", true);
+  expect(await page.locator(".overview-cover img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+
+  await selectTheme(page, "Tape Room");
+  await expect(station).toHaveCSS("border-radius", originalRadius);
+  await expect(rail).toHaveCSS("gap", originalRailGap);
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+});
+
+test("workspace appearance controls fit a narrow viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/#/dashboard");
+  const switcher = page.getByRole("button", { name: "Select UI theme" });
+
+  for (const name of ["Broadcast Desk", "Vinyl Lounge", "Session Ledger"]) {
+    await selectTheme(page, name);
+    await expect(switcher).toBeInViewport({ ratio: 1 });
+    expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(320);
+  }
+});
+
+test("custom copies preserve their workspace appearance through export and import", async ({ page }) => {
+  await openThemeStudio(page);
+  await selectTheme(page, "Broadcast Desk");
+  await page.getByLabel("Save copy as").fill("My Desk");
+  await page.getByRole("button", { name: "Duplicate & save" }).click();
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("My Desk");
+  await expect(page.getByRole("heading", { name: "Environment", exact: true })).toHaveCSS("font-family", /IBM Plex Mono/);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export active" }).click();
+  const exported = await download;
+  const theme = JSON.parse(await readFile(await exported.path(), "utf8"));
+  theme.theme.name = "Imported Desk";
+  delete theme.theme.id;
+
+  await selectTheme(page, "Tape Room");
+  await page.locator(".theme-file-input").setInputFiles({
+    name: "custom-theme.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(theme)),
+  });
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Imported Desk");
+  await expect(page.getByRole("heading", { name: "Environment", exact: true })).toHaveCSS("font-family", /IBM Plex Mono/);
+});
+
+test("an older color-only theme still imports with its saved colors", async ({ page }) => {
+  await openThemeStudio(page);
+  await page.locator(".theme-file-input").setInputFiles({
+    name: "legacy-theme.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      format: "audiotheca-theme",
+      version: 1,
+      theme: { name: "Legacy palette", tokens: { bg: "#211122" } },
+    })),
+  });
+
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Legacy palette");
+  await expect(page.locator("html")).toHaveCSS("background-color", "rgb(33, 17, 34)");
+  await expect(page.getByRole("heading", { name: "Environment", exact: true })).not.toHaveCSS("font-family", /IBM Plex Mono/);
+});

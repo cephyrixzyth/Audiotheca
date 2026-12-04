@@ -35,7 +35,12 @@ export interface ThemePreset {
   tokens: ThemeTokens;
   builtIn?: boolean;
   artwork?: string;
+  workspaceStyle?: WorkspaceStyle;
+  colorScheme?: "dark" | "light";
 }
+
+export const WORKSPACE_STYLES = ["broadcast-desk", "vinyl-lounge", "session-ledger"] as const;
+export type WorkspaceStyle = (typeof WORKSPACE_STYLES)[number];
 
 export interface ThemeExportBundle {
   format: "audiotheca-theme";
