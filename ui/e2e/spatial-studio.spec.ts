@@ -10,9 +10,11 @@ test("a studio edit reopens with its imported audio and renders a stereo file", 
 }) => {
   // Two clean browser contexts each decode audio, render a 3D room and export PCM.
   test.slow();
-  await page.addInitScript(() =>
-    localStorage.setItem("audiotheca.firstRunComplete", "1"),
-  );
+  await page.addInitScript(() => {
+    localStorage.setItem("audiotheca.firstRunComplete", "1");
+    // Without the File System Access picker, Save downloads the project, which the test can read.
+    Object.assign(window, { showSaveFilePicker: undefined, showOpenFilePicker: undefined });
+  });
   await page.goto("/#/studio");
   await page.getByRole("button", { name: "Play mix" }).click();
   await expect(page.getByRole("button", { name: "Pause mix" })).toBeVisible();
@@ -80,7 +82,7 @@ test("a studio edit reopens with its imported audio and renders a stereo file", 
   expect(tail).toBe(0);
   const [portable] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Save project file" }).click(),
+    page.getByRole("button", { name: "Save", exact: true }).click(),
   ]);
   const other = await browser.newContext({
     baseURL: new URL(page.url()).origin,

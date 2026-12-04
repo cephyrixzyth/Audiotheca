@@ -21,6 +21,63 @@ enum ApiProcess {
 struct ApiChild(Mutex<Option<ApiProcess>>);
 struct ApiPort(Option<u16>);
 struct AppHome(PathBuf);
+/// Studio project files the app was asked to open (command line, double-click, "Open with").
+struct PendingOpens(Mutex<Vec<String>>);
+
+/// Files Studio opens by double-click or "Open with".
+const STUDIO_OPEN_EXTENSIONS: &[&str] = &["audiotheca"];
+/// Files Studio may read by path after the person picked them in a dialog.
+const STUDIO_READ_EXTENSIONS: &[&str] = &["audiotheca"];
+const STUDIO_PROJECT_SIGNATURE: &[u8] = b"Audiotheca spatial project\n";
+const STUDIO_MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
+
+fn has_extension(path: &Path, allowed: &[&str]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| allowed.iter().any(|a| a.eq_ignore_ascii_case(e)))
+        .unwrap_or(false)
+}
+
+/// Keeps the arguments that name existing Studio project files.
+fn studio_files<I: IntoIterator<Item = String>>(args: I) -> Vec<String> {
+    args.into_iter()
+        .filter(|a| !a.starts_with('-'))
+        .filter(|a| {
+            let p = Path::new(a);
+            has_extension(p, STUDIO_OPEN_EXTENSIONS) && p.is_file()
+        })
+        .collect()
+}
+
+fn queue_opens(app: &tauri::AppHandle, files: Vec<String>) {
+    if files.is_empty() {
+        return;
+    }
+    if let Some(state) = app.try_state::<PendingOpens>() {
+        if let Ok(mut list) = state.0.lock() {
+            list.extend(files);
+        }
+    }
+    show_main_window(app);
+    let _ = app.emit("studio-open-files", ());
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = text.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
 
 fn portable_home_from_config(exe_dir: &Path) -> Option<PathBuf> {
     let config_path = exe_dir.join("portable.json");
@@ -252,6 +309,51 @@ fn quit_app(app: tauri::AppHandle, api_child: State<'_, ApiChild>) -> Result<(),
     Ok(())
 }
 
+#[tauri::command]
+fn take_pending_opens(pending: State<PendingOpens>) -> Vec<String> {
+    pending.0.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default()
+}
+
+/// Reads a Studio project (or, later, another supported file) the person chose.
+#[tauri::command]
+fn read_studio_file(path: String) -> Result<tauri::ipc::Response, String> {
+    let path = PathBuf::from(path);
+    if !has_extension(&path, STUDIO_READ_EXTENSIONS) {
+        return Err("Studio cannot open this kind of file.".into());
+    }
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if size > STUDIO_MAX_FILE {
+        return Err("This file is too large to open.".into());
+    }
+    std::fs::read(&path)
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| e.to_string())
+}
+
+/// Saves a Studio project. Only `.audiotheca` files that start with the project signature are written.
+#[tauri::command]
+fn write_studio_project(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected the project's bytes.".into());
+    };
+    let path = request
+        .headers()
+        .get("x-studio-path")
+        .and_then(|v| v.to_str().ok())
+        .and_then(percent_decode)
+        .map(PathBuf::from)
+        .ok_or("Missing the file path.")?;
+    if !has_extension(&path, &["audiotheca"]) || !bytes.starts_with(STUDIO_PROJECT_SIGNATURE) {
+        return Err("Only Studio projects can be saved here.".into());
+    }
+    let temp = path.with_extension("audiotheca.part");
+    std::fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&temp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        e.to_string()
+    })
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -318,7 +420,18 @@ fn wire_close_requested(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // A second launch (double-clicking a project while the app runs) hands its files to this one.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        let files = studio_files(argv.into_iter().skip(1));
+        if files.is_empty() {
+            show_main_window(app);
+        } else {
+            queue_opens(app, files);
+        }
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
@@ -326,7 +439,10 @@ pub fn run() {
             api_base_url,
             workspace_path,
             hide_main_window,
-            quit_app
+            quit_app,
+            take_pending_opens,
+            read_studio_file,
+            write_studio_project
         ])
         .setup(|app| {
             let root = app_home_dir(app);
@@ -335,6 +451,7 @@ pub fn run() {
             }
             append_startup_log(&root, "Audiotheca desktop starting");
             app.manage(AppHome(root.clone()));
+            app.manage(PendingOpens(Mutex::new(studio_files(std::env::args().skip(1)))));
             let api_port = pick_api_port();
             app.manage(ApiPort(api_port));
             let child = api_port.and_then(|port| spawn_api_server(app, &root, port));
@@ -360,6 +477,15 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             match event {
+                #[cfg(target_os = "macos")]
+                RunEvent::Opened { urls } => {
+                    let files = studio_files(
+                        urls.iter()
+                            .filter_map(|u| u.to_file_path().ok())
+                            .map(|p| p.display().to_string()),
+                    );
+                    queue_opens(app_handle, files);
+                }
                 RunEvent::Exit | RunEvent::ExitRequested { .. } => {
                     if let Some(state) = app_handle.try_state::<ApiChild>() {
                         stop_api_server(&state);
