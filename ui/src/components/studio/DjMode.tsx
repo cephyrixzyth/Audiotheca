@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { mediaStreamUrl } from "../../api/client";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
 import { createDjControls, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
@@ -10,6 +10,8 @@ import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
 import "./dj.css";
+
+const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
 
 type RecordingState = "idle" | "starting" | "recording" | "finishing";
 type Reading = { A: DeckFrame; B: DeckFrame; peak: number };
@@ -50,6 +52,9 @@ export default function DjMode({ active, onControls }: {
   const liveLevels = useRef(levels);
   const { crossfader, master } = levels;
   const [surface, setSurface] = useState(readSurface);
+  const [showBooth, setShowBooth] = useState(false);
+  const [libraryTracks, setLibraryTracks] = useState<BrowseEntry[]>([]);
+  const [libraryIndex, setLibraryIndex] = useState(0);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState<RecordingState>("idle");
   const [mix, setMix] = useState<{ url: string; filename: string } | null>(null);
@@ -204,6 +209,20 @@ export default function DjMode({ active, onControls }: {
   }
 
   const loaded = !!(decks.A.track || decks.B.track);
+  function toggleRecording() {
+    if (recording === "recording") {
+      setRecording("finishing");
+      engine.current?.stopRecording();
+    } else if (loaded && recording === "idle" && typeof MediaRecorder !== "undefined") void record();
+  }
+  function loadLibraryTrack(id: DeckId, entry: BrowseEntry) {
+    void load(id, entry.name, async (signal) => {
+      const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
+      if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
+      return response.arrayBuffer();
+    });
+  }
+  const boothTrack = libraryTracks[libraryIndex];
   return (
     <section className="dj-mode" aria-label="DJ mode">
       <div className="dj-toolbar">
@@ -219,6 +238,9 @@ export default function DjMode({ active, onControls }: {
           </select>
         </label>
         <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} />
+        <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
+          {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
+        </Button>
       </div>
       <div className="dj-stage" data-surface={surface}>
         {DECKS.map((id) => {
@@ -251,12 +273,9 @@ export default function DjMode({ active, onControls }: {
           </div>
           <div className="dj-mix-actions">
             {recording === "recording" ? (
-              <Button size="sm" variant="danger" onClick={() => {
-                setRecording("finishing");
-                engine.current?.stopRecording();
-              }}>Stop mix recording</Button>
+              <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
             ) : (
-              <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={() => void record()}>
+              <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
                 {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
               </Button>
             )}
@@ -264,12 +283,23 @@ export default function DjMode({ active, onControls }: {
           </div>
         </section>
       </div>
+      {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
+        <DjBoothPanel state={{ surface, crossfader, recording: recording === "recording",
+          tracks: { A: decks.A.track?.name ?? "", B: decks.B.track?.name ?? "" },
+          playing: { A: reading.A.playing, B: reading.B.playing }, librarySelection: boothTrack?.name ?? "" }}
+          actions={{
+            dispatch: controls.dispatch, record: toggleRecording,
+            libraryStep: (step) => {
+              if (libraryTracks.length) setLibraryIndex((index) => (index + step + libraryTracks.length) % libraryTracks.length);
+            },
+            libraryLoad: (deck) => { if (boothTrack) loadLibraryTrack(deck, boothTrack); },
+          }} />
+      </Suspense>}
       {error && <p className="dj-error" role="alert">{error}</p>}
-      <DjLibrary load={(id, entry) => void load(id, entry.name, async (signal) => {
-        const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
-        if (!response.ok) throw new Error(`Library returned HTTP ${response.status}.`);
-        return response.arrayBuffer();
-      })} />
+      <DjLibrary load={loadLibraryTrack} share={(tracks) => {
+        setLibraryTracks(tracks);
+        setLibraryIndex((index) => Math.min(index, Math.max(0, tracks.length - 1)));
+      }} />
     </section>
   );
 }

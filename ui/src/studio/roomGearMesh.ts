@@ -8,7 +8,7 @@ import { ROOM_CONSOLES, ROOM_RACK, roomInstrumentSurface, roomRackSetting,
 type Point = [number, number, number];
 type Write = (text: string) => void;
 type Press = () => void | (() => void);
-type Builder = {
+export type RoomMeshBuilder = {
   box: (parent: THREE.Object3D, size: Point, where: Point, color: string, radius?: number) => THREE.Mesh;
   lettering: (parent: THREE.Object3D, width: number, height: number, where: Point, content: string, color?: string) => Write;
   dispose: (group: THREE.Object3D) => void;
@@ -44,7 +44,7 @@ export class RoomGearMesh {
   private writeRecord?: Write;
   private pressedNotes = new Map<number, number>();
 
-  constructor(parent: THREE.Object3D, private draw: Builder, private actions: RoomGearActions) {
+  constructor(parent: THREE.Object3D, private draw: RoomMeshBuilder, private actions: RoomGearActions) {
     this.desk.position.set(-0.95, 0.96, -3.04);
     this.desk.rotation.x = -0.83;
     this.rack.position.set(1.62, 1.15, -2.7);

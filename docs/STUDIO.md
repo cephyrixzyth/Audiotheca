@@ -19,6 +19,23 @@ Open **Layouts** to choose Default, Tracking, Editing, Mixing, Mastering, Sound 
 - Fold a panel at its header or use **Show panels** in **Layouts** to hide and restore it.
 - Use **Markers** to add a cue at the playhead, jump to it, rename it, or remove it. **Meters** shows the master or a selected channel. **History** lists recent project edits and offers undo and redo.
 
+### Room gear and venues
+
+Choose the control room, live stage, outdoor festival, club, rehearsal room, or broadcast theater from **Venue**. Use **Walk room** and the movement keys on desktop. WebXR headsets use head tracking and, when enabled, controller thumbsticks to move and snap turn. **Return to entry** restores the venue's entrance position.
+
+The classic tracking desk, in-line studio console, and digital desk share the project's mixer. Select a channel before adjusting its gain or installing EQ, compression, and reverb in the rack. The console layouts are original designs drawn from different generations of studio hardware.
+
+Select **Virtual instrument** to play with a mouse, keyboard or VR controller. **Connect MIDI controller** lets a wired keyboard play the same instrument. **Record room instrument** writes the performance to a MIDI track in Arrange. For Sampler and Granular, choose audio already in the session, including audio brought in from the library.
+
+### Audio devices and speaker routing
+
+1. Open **Audio setup**. Select the playback and capture devices. If the browser hides device names, use **Authorize audio devices** and apply the settings. Each Studio audio context plays to one endpoint at a time. The channel limit in the panel comes from that endpoint.
+2. Choose a speaker layout or name custom speakers and assign their output slots. You can route left or right from the master, a bus, or the monitor feed. Apply the patch before playback. A direct bus assignment takes that bus out of its downstream mix path for live monitoring. The normal project mix is used when exporting. Saved routing settings load on this device for you to reapply.
+3. Select **Check speakers offline** to verify placement and silence on unused outputs. To verify cables and speaker positions, pause the mix, lower the monitor level, and use **Test** on each assigned output. The offline check does not send sound to the interface.
+4. For D/A and A/D together, connect one line output to one line input with hardware direct monitoring off. Select that capture device and output channel before choosing **Run live loopback**. The return shows gain, polarity, correlation, and clipping. The synchronized timing estimate includes software buffers. With a separately recorded file, the reported offset includes the recording lead-in.
+
+On Windows, a Babyface Pro exposes WDM endpoints such as **Speakers (RME Babyface Pro)** and the analog or ADAT pairs. The RME driver and Windows speaker configuration determine the available multichannel width. Route the playback channels to the desired physical outputs in TotalMix. Audiotheca uses the browser or WebView output path and the capture endpoint it supplies. Native ASIO is outside this path. [RME Babyface Pro manual](https://rme-audio.de/downloads/bface_pro_e.pdf)
+
 ## Tracks, clips and sources
 
 A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds audio clips; a **MIDI track** holds MIDI clips and plays them on its built-in instrument; a **bus** has no clips and is fed by sends and by other tracks' outputs.
@@ -255,6 +272,8 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 ### Surfaces
 
 Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces keeps both decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
+
+**Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
 ### MIDI controllers
 
