@@ -13,12 +13,13 @@ test("checks a surround map and retains a bus patch across reload", async ({ pag
   await expect(page.getByText(/Offline signal check passed for 12/)).toBeVisible();
   await layout.selectOption("headphones");
   await page.getByRole("button", { name: "Add bus" }).click();
-  await page.getByRole("combobox", { name: "Speaker 1 source" }).selectOption({ label: "Bus 1 · left" });
+  await page.getByRole("combobox", { name: "Speaker 1 source" }).selectOption({ label: "Bus 2 · left" });
   await page.getByRole("combobox", { name: "Speaker 2 monitor" }).selectOption("right");
   await page.getByRole("button", { name: "Apply routing" }).click();
   await expect(page.getByText("Speaker routing applied and saved.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Play test tone on output 2" })).toBeEnabled();
   const saved = await page.getByRole("combobox", { name: "Speaker 1 source" }).inputValue();
+  await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible();
   await page.reload();
   await page.getByText("Audio setup", { exact: true }).click();
   await expect(layout).toHaveValue("headphones");
@@ -42,4 +43,43 @@ test("decodes a captured return and measures offset, gain and polarity", async (
   await page.getByLabel("Captured return").setInputFiles({ name: "Return.wav", mimeType: "audio/wav", buffer: Buffer.from(payload) });
   await expect(page.getByRole("row").filter({ hasText: "50.00 ms" })).toContainText(/-6\.02 dB.*100\.0%.*inverted/);
   await expect(page.getByText("Probe not detected")).toBeVisible();
+});
+
+test("captures a synchronous software return through the AudioWorklet", async ({ page }) => {
+  await page.addInitScript(() => {
+    const RealContext = window.AudioContext;
+    let context: AudioContext;
+    let echo: MediaStreamAudioDestinationNode | undefined;
+    window.AudioContext = class extends RealContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        context = this;
+      }
+    };
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      echo = context.createMediaStreamDestination();
+      return echo.stream;
+    } });
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...args: [] | [number] | [number, number]) {
+      start.call(this, when, ...args);
+      if (echo && this.buffer && Math.abs(this.buffer.duration - 0.65) < 0.005) {
+        const copy = context.createBufferSource();
+        copy.buffer = this.buffer;
+        const invert = context.createGain();
+        invert.gain.value = -0.5;
+        copy.connect(invert).connect(echo);
+        start.call(copy, when + 0.025);
+      }
+    };
+  });
+  await page.reload();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await page.getByText("Converter loopback check", { exact: true }).click();
+  await page.getByLabel("Line cable connected and direct monitoring off").check();
+  await page.getByRole("button", { name: "Run live loopback" }).click();
+  await expect(page.getByRole("columnheader", { name: "Estimated round trip" })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "inverted" }).first();
+  await expect(row).toContainText(/-6\.0[12] dB.*100\.0%.*inverted/);
+  expect(parseFloat(await row.getByRole("cell").first().innerText())).toBeGreaterThanOrEqual(20);
 });

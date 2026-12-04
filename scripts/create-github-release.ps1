@@ -2,15 +2,16 @@
 # Requires: gh CLI (winget install GitHub.cli) OR GITHUB_TOKEN env var with repo scope.
 #
 # Usage:
-#   .\scripts\create-github-release.ps1 -Tag v1.0.12
+#   .\scripts\create-github-release.ps1 -Tag v1.2.0
 
 param(
-    [string]$Tag = "v1.0.12"
+    [string]$Tag = ""
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path | Split-Path -Parent
 $UiVersion = & "$Root\scripts\read-tauri-version.ps1"
+if (-not $Tag) { $Tag = "v$UiVersion" }
 if ($Tag -notmatch '^v') { $Tag = "v$Tag" }
 $Name = "Audiotheca $Tag"
 $WinDir = Join-Path $Root "dist\installers\windows"
@@ -23,9 +24,11 @@ Web UI / API / desktop shell **$UiVersion** (engine **11.0.0**).
 - **Audiotheca_${UiVersion}_x64-setup.exe** — NSIS setup
 - **Audiotheca-Portable-$UiVersion-win64.zip** — portable (double-click Run Audiotheca.bat)
 
-## v1.0.12
-- Fix macOS Apple Silicon launch after DMG install (Application Support data dir, ad-hoc signing, startup log)
-- See ``docs/INSTALL.md`` and ``scripts/macos_fixup_app.sh`` for Gatekeeper workarounds
+## Studio and Engine 11
+- Dockable Studio panels, eight presets, saved layouts, markers, meters, and edit history.
+- Two-deck DJ mixing, three control surfaces, MIDI learn, mix recording, and a walkable booth.
+- Discrete output routing, speaker checks, converter loopback, and 30 modeled instruments with live variants.
+- Walkable venues with console, rack, and instrument controls, plus new branding and themes.
 
 macOS ``*_aarch64.dmg`` and Linux artifacts require building on those platforms when GitHub Actions quota is unavailable.
 

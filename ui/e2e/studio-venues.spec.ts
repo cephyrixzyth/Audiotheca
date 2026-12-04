@@ -7,7 +7,7 @@ test("room gear edits the session and records a virtual instrument", async ({ pa
   await page.goto("/#/studio");
   await page.getByRole("tab", { name: "Room", exact: true }).click();
   await page.getByLabel("Console design").selectOption("live");
-  const gain = page.getByLabel("Room channel gain");
+  const gain = page.getByLabel("Room channel gain", { exact: true });
   const initial = await gain.textContent();
   await page.getByRole("button", { name: "Lower room channel gain" }).click();
   await expect(gain).not.toHaveText(initial ?? "");
@@ -27,7 +27,8 @@ test("room gear edits the session and records a virtual instrument", async ({ pa
   }
   await page.getByRole("button", { name: "Stop room recording" }).click();
   await page.getByRole("tab", { name: "Arrange", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Recorded MIDI MIDI clip/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^MIDI clip Recorded MIDI/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Piano roll · Recorded MIDI" })).toContainText("1 notes");
 });
 
 test("switches venues, walks the actual audio listener, and returns to the mixing position", async ({ page }) => {
@@ -99,4 +100,18 @@ test("switches venues, walks the actual audio listener, and returns to the mixin
   await expect.poll(depth).toBe(0);
   await roomTab.click();
   await expect(venue).toHaveValue("live-stage");
+});
+
+test("opens the walkable booth and follows the selected surface", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio?studioMode=dj");
+  await page.getByRole("button", { name: "Open 3D DJ booth" }).click();
+  const booth = page.getByRole("region", { name: "DJ booth", exact: true });
+  await expect(booth.getByLabel(/^3D DJ booth/)).toBeVisible();
+  await page.getByLabel("DJ surface").selectOption("performance-pads");
+  await expect(booth.getByLabel(/^3D DJ booth/)).toBeVisible();
+  await booth.getByRole("button", { name: "Walk room" }).click();
+  await expect(booth.locator("canvas[data-walking]")).toBeVisible();
+  await page.getByRole("button", { name: "Close 3D DJ booth" }).click();
+  await expect(booth).toHaveCount(0);
 });

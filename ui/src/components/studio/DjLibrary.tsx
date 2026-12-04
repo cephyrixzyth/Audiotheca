@@ -7,7 +7,10 @@ import type { DeckId } from "../../studio/dj/engine";
 const AUDIO_FILE = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a)$/i;
 type Listing = { entries: BrowseEntry[]; parent: string | null; cursor: string | null; path: string; query: string };
 
-export function DjLibrary({ load }: { load: (id: DeckId, entry: BrowseEntry) => void }) {
+export function DjLibrary({ load, share }: {
+  load: (id: DeckId, entry: BrowseEntry) => void;
+  share?: (tracks: BrowseEntry[]) => void;
+}) {
   const [query, setQuery] = useState("");
   const [listing, setListing] = useState<Listing | null>(null);
   const [note, setNote] = useState("");
@@ -29,6 +32,7 @@ export function DjLibrary({ load }: { load: (id: DeckId, entry: BrowseEntry) => 
         query: search,
       };
       setListing(next);
+      share?.(next.entries.filter((entry) => !entry.is_dir));
       setNote(next.entries.length ? "" : next.cursor ? "No audio on this page." : "No matching audio.");
     } catch (error) {
       if (revision.current === seq) setNote(error instanceof Error ? error.message : String(error));

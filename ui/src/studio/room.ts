@@ -9,6 +9,7 @@ import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAro
 import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
 import { roomNavigation, roomPreferences, saveRoomPreferences } from "./roomNavigation";
 import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
+import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
 import { clamp, isAudible } from "./session";
 import type { Point, Project, Track } from "./session";
 
@@ -21,6 +22,7 @@ type RoomEvents = {
   listener: (pose?: Pose) => void;
   immersive: (active: boolean) => void;
   gear?: RoomGearActions;
+  dj?: BoothActions;
 };
 type Rail = "start" | "end" | "volume";
 type Target = { rail: Rail } | { command: Command };
@@ -372,6 +374,7 @@ export class StudioRoom {
   private track?: Track;
   private controlTargets = new Map<THREE.Object3D, Target>();
   private gear?: RoomGearMesh;
+  private booth?: DjBooth;
   private releases = new Map<number, () => void>();
   private labels = new Map<Command, (s: string) => void>();
   private writeStatus: (s: string) => void;
@@ -546,6 +549,11 @@ export class StudioRoom {
     if (this.events.gear) {
       this.gear = new RoomGearMesh(this.scene, { box, lettering, dispose: disposeTree }, this.events.gear);
     }
+    if (this.events.dj) {
+      desk.visible = shelf.visible = this.editor.visible = false;
+      this.booth = new DjBooth(this.scene, { box, lettering, dispose: disposeTree }, this.events.dj);
+      canvas.setAttribute("aria-label", "3D DJ booth. Select decks, cues, loops, and crossfade positions.");
+    }
     for (let i = 0; i < 2; i++) {
       const controller = this.renderer.xr.getController(i);
       const beam = new THREE.Line(
@@ -659,7 +667,8 @@ export class StudioRoom {
       disposeTree(this.architecture);
     }
     const control = this.venue.id === "control-room";
-    this.architecture = control ? studioArchitecture(id, tokens) : buildVenue(this.venue, tokens.accent, tokens.bgPanel);
+    this.architecture = control ? studioArchitecture(id, tokens)
+      : buildVenue(this.venue, tokens.accent, tokens.bgPanel, () => { this.dirty = true; });
     this.scene.add(this.architecture);
     const haze = control
       ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#465352"), 0.31)
@@ -764,6 +773,9 @@ export class StudioRoom {
     this.gear?.update(state);
     this.dirty = true;
   }
+  setBooth(state: BoothState) {
+    if (this.booth?.setState(state)) this.dirty = true;
+  }
 
   private releaseControl(id: number) {
     const release = this.releases.get(id);
@@ -775,14 +787,14 @@ export class StudioRoom {
 
   private pick(pointer: number): Grab | undefined {
     const targets = [
-      ...this.controlTargets.keys(),
+      ...(this.booth?.targets.keys() ?? this.controlTargets.keys()),
       ...(this.gear?.targets.keys() ?? []),
       ...Array.from(this.speakers.values(), (s) => s.group),
     ];
     const hit = this.ray.intersectObjects(targets, true)[0];
     if (!hit) return;
     for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
-      const control = this.gear?.targets.get(o);
+      const control = this.booth?.targets.get(o) ?? this.gear?.targets.get(o);
       if (control) {
         this.releaseControl(pointer);
         const release = control();
