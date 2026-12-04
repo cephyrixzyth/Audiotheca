@@ -149,8 +149,9 @@ test("browses a disposable library and loads a real streamed track into a deck",
   const root = directory.path || directory.entries.find((entry: { is_dir: boolean }) => entry.is_dir)?.path;
   expect(basename(root)).toBe("library");
   expect(basename(dirname(root))).toMatch(/^audiotheca-browser-/);
-  const filename = "DJ library tone.wav";
-  await writeFile(join(root, filename), tone(330));
+  const filename = "DJ library tone.opus";
+  const clip = await readFile(join(__dirname, "fixtures", "library-tone.opus"));
+  await writeFile(join(root, filename), clip);
   const library = page.getByRole("region", { name: "DJ library" });
   await library.getByRole("searchbox", { name: "Search library audio" }).fill("DJ library tone");
   await library.getByRole("button", { name: "Search", exact: true }).click();
