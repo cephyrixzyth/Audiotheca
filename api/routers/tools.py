@@ -620,11 +620,21 @@ def orchestration_dist_scan(body: dict = Body(default_factory=dict)) -> dict[str
 async def tools_bundle_export(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from xfer_bndl import export_workspace_bundle
 
-    output = str(body.get("output", "audiotheca_bundle.zip"))
+    # Bundles are written to AUDIOTHECA_HOME/exports under a plain file name. A
+    # caller-chosen path could overwrite any file the API can write, and a
+    # relative name used to land in the API's working directory (often read-only).
+    name = Path(str(body.get("output") or "audiotheca_bundle.zip")).name.strip()
+    if not name or name in {".", ".."}:
+        name = "audiotheca_bundle.zip"
+    if not name.lower().endswith(".zip"):
+        name += ".zip"
+    from api.paths import workspace_root
+
+    exports = workspace_root() / "exports"
+    output = exports / name
     return await asyncio.to_thread(
         export_workspace_bundle,
         output,
-        home=body.get("home"),
         include_ledger=bool(body.get("include_ledger", True)),
         include_audit=bool(body.get("include_audit", True)),
     )
@@ -673,22 +683,25 @@ def tools_ucs_parse(body: dict = Body(default_factory=dict)) -> dict[str, object
 def tools_daw_side_blueprint(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from daw_side import write_blueprint
 
-    home = body.get("home")
+    # The blueprint always lives in AUDIOTHECA_HOME; a caller-chosen folder would
+    # let any API client write the plugin template anywhere on disk.
     api_base = body.get("api_base")
-    return write_blueprint(home=home, api_base=str(api_base) if api_base else None)
+    return write_blueprint(api_base=str(api_base) if api_base else None)
 
 @router.post("/api/tools/daw-side/install")
 def tools_daw_side_install(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from daw_side import install_daw_sidecar
 
-    home = body.get("home")
     dry_run = bool(body.get("dry_run", True))
     if not dry_run and not body.get("confirm_live"):
         raise HTTPException(status_code=400, detail="confirm_live required for live install")
+    if not dry_run:
+        from api.deps import require_ctx_permission
+
+        require_ctx_permission("live_execute")
     timeout_raw = body.get("timeout_sec")
     timeout_sec = int(timeout_raw) if timeout_raw is not None else 45 * 60
     return install_daw_sidecar(
-        home=home,
         dry_run=dry_run,
         copy_to_system=bool(body.get("copy_to_system", True)),
         api_base=str(body.get("api_base") or "") or None,
@@ -826,6 +839,46 @@ def spec_catalog(section: str | None = Query(default=None)) -> dict[str, object]
 
     return {"summary": catalog_summary(), "entries": list_entries(section=section)}
 
+# Spec codes that change files, settings or queues. Their own endpoints check the
+# library allowlist, live confirmation and the admin gate; the generic invoke
+# route must not become a way around those checks.
+_SPEC_HTTP_BLOCKED: dict[str, str] = {
+    "SHRED-ERASE": "POST /api/security/shred",
+    "XFER-BNDL": "POST /api/tools/bundle/export",
+    "PROP-INJ": "the tag editor",
+    "TAG-PROP": "the tag editor",
+    "DAW-SIDE": "POST /api/tools/daw-side/blueprint",
+}
+# Codes whose path arguments are only text (masking, normalizing, translating).
+_SPEC_TEXT_PATH_CODES = frozenset({"PTH-MSK", "PTH-NRM", "PATH-RLOC", "SYM-AGG", "BTQ-FPT", "MCP-LOOP"})
+_SPEC_PATH_KEYS = ("path", "root", "install_path", "staging_root", "home", "output")
+
+
+def _guard_spec_invoke(code: str, body: dict) -> dict:
+    """Apply the same path and permission rules as the dedicated endpoints."""
+    code = code.upper()
+    if code in _SPEC_HTTP_BLOCKED:
+        raise HTTPException(
+            status_code=403,
+            detail=f"{code} changes files and cannot run through the spec catalog; use {_SPEC_HTTP_BLOCKED[code]}",
+        )
+    if code == "NET-SAFE" and "paused" in body:
+        raise HTTPException(status_code=403, detail="Use POST /api/system/net-safe to pause outbound traffic")
+    if code == "DRV-COOLDWN" and not body.get("status"):
+        raise HTTPException(status_code=403, detail="DRV-COOLDWN can only report status through the spec catalog")
+    if code in _SPEC_TEXT_PATH_CODES:
+        return body
+    checked = dict(body)
+    for key in _SPEC_PATH_KEYS:
+        value = checked.get(key)
+        if value not in (None, ""):
+            checked[key] = str(security.assert_library_path(str(value), label=key))
+    paths = checked.get("paths")
+    if isinstance(paths, list):
+        checked["paths"] = [str(p) for p in security.assert_library_paths([str(p) for p in paths], label="paths")]
+    return checked
+
+
 @router.get("/api/spec/{code}")
 def spec_code_info(code: str, invoke: bool = Query(default=False)) -> dict[str, object]:
     from audiotheca.spec import get_handler_info, invoke_handler
@@ -835,6 +888,7 @@ def spec_code_info(code: str, invoke: bool = Query(default=False)) -> dict[str, 
         raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
     if invoke and info.get("invokable"):
         try:
+            _guard_spec_invoke(code, {})
             info["invoke_result"] = invoke_handler(code, {})
         except Exception as exc:
             info["invoke_error"] = str(exc)
@@ -847,8 +901,11 @@ async def spec_code_invoke(code: str, body: dict = Body(default_factory=dict)) -
     info = get_handler_info(code)
     if info is None:
         raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
+    body = _guard_spec_invoke(code, body if isinstance(body, dict) else {})
     try:
-        return await asyncio.to_thread(invoke_handler, code, body)
+        result = await asyncio.to_thread(invoke_handler, code, body)
+        security.audit("spec_invoke", code=code.upper())
+        return result
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
     except Exception as exc:
