@@ -278,7 +278,8 @@ def test_cross_volume_copy_flushes_nested_windows_files(tmp_path, monkeypatch):
     cross_volume.transfer(src, dst, identity, cross_volume.object_id(src), receipts.append)
     assert not src.exists() and content_identity(dst) == identity
     copied = dst / "Samples" / "readme.txt"
-    assert not os.access(copied, os.W_OK), "read-only attribute carried over after flushing"
+    # Check the mode bits: os.access always reports writable when tests run as root.
+    assert not copied.stat().st_mode & stat.S_IWUSR, "read-only attribute carried over after flushing"
     assert (dst / "Samples" / "Kicks" / "kick.wav").read_bytes() == b"kick"
 
     # A durability failure before publication keeps the original and reports the failure.
