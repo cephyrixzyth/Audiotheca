@@ -9,6 +9,7 @@ import { TabEmptyState } from "./components/TabEmptyState";
 import { FirstRunWizard, shouldShowFirstRunWizard } from "./components/FirstRunWizard";
 import { CloseConfirmDialog } from "./components/CloseConfirmDialog";
 import { ProcessBanner } from "./components/ProcessBanner";
+import { ReadOnlyLibraryBanner } from "./components/ReadOnlyLibraryBanner";
 import { SectionTabs, REVIEW_TAB_IDS } from "./components/NavTabs";
 import { WorkspaceBoundary } from "./components/WorkspaceBoundary";
 import { WorkspaceFrame, pageTitles } from "./components/WorkspaceFrame";
@@ -203,6 +204,7 @@ export default function App() {
         <WorkspaceFrame tab={tab} scanActive={scanActive} root={libraryRoot}
           version={`${formatEngineLabel(engineVersion ?? summary?.engine_version)} · ${webUiHeaderLabel(uiVersion)}`} onTabChange={setTab}>
           <main className="main workspace-content" id="workspace-content" tabIndex={-1} data-page={tab}>
+              <ReadOnlyLibraryBanner />
               <ProcessBanner />
               {!showUiKit && (tab === "dashboard" ? (
                 <section className="workspace-masthead overview-cover" aria-labelledby="workspace-title">
