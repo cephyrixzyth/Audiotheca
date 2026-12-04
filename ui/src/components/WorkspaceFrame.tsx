@@ -16,10 +16,28 @@ export const pageTitles: Partial<Record<TabId, string>> = {
 };
 const familyNames = { dashboard: "Workspace", scan: "Workspace", library: "Workspace", studio: "Production", review: "Review", system: "System", help: "Reference" };
 
+const COLLAPSED_KEY = "audiotheca.nav.collapsed";
+function readCollapsed() {
+  try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
+}
+
 interface Props { tab: TabId; onTabChange: (tab: TabId) => void; scanActive: boolean; version: string; root: string; children: ReactNode }
 
 export function WorkspaceFrame({ tab, onTabChange, scanActive, version, root, children }: Props) {
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggleCollapsed = () => setCollapsed(value => {
+    try { localStorage.setItem(COLLAPSED_KEY, value ? "0" : "1"); } catch { /* storage unavailable */ }
+    return !value;
+  });
+  useEffect(() => {
+    // Ctrl+\ (Cmd+\ on a Mac) shows or hides the navigation labels.
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "\\" && (event.ctrlKey || event.metaKey) && !event.altKey) { event.preventDefault(); toggleCollapsed(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const rail = useRef<HTMLElement>(null);
   const commandKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -40,10 +58,12 @@ export function WorkspaceFrame({ tab, onTabChange, scanActive, version, root, ch
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [tab]);
   const family = familyNames[primaryNavId(tab)];
   const rootName = root.split(/[/\\]/).filter(Boolean).pop();
-  return <div className={"app-shell workspace-shell" + (menu ? " menu-open" : "")}>
+  return <div className={"app-shell workspace-shell" + (menu ? " menu-open" : "") + (collapsed ? " rail-collapsed" : "")}>
     <a className="skip-link" href="#workspace-content" onClick={event => {event.preventDefault(); document.querySelector<HTMLElement>("main.main")?.focus();}}>Skip to content</a>
     <aside ref={rail} className="workspace-rail" aria-label="Workspace navigation" id="workspace-navigation">
-      <div className="rail-identity"><img src={import.meta.env.BASE_URL + "logo.png"} alt="" /><h1>Audiotheca</h1></div>
+      <div className="rail-identity"><img src={import.meta.env.BASE_URL + "logo.png"} alt="" /><h1>Audiotheca</h1>
+        <button type="button" className="rail-collapse" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} aria-controls="workspace-navigation"
+          title={(collapsed ? "Expand" : "Collapse") + ` navigation (${commandKey}+\\)`} onClick={toggleCollapsed}><WorkspaceIcon name="sidebar" size={17} /></button></div>
       <div className="rail-directory"><NavTabs tab={tab} scanActive={scanActive} onTabChange={id => { setMenu(false); onTabChange(id); }} /></div>
       <div className="rail-bottom">
         <button className="mounted-library" title={root || "Browse configured library roots"} aria-label="Browse library roots" onClick={() => { setMenu(false); openAtRoots(); }}>

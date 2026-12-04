@@ -20,6 +20,7 @@ const paths = {
   waveform: "M2 11v2 M6 7v10 M10 3v18 M14 8v8 M18 5v14 M22 10v4",
   filter: "M3 6h18 M6 12h12 M9 18h6",
   compare: "M3 4h8v16H3z M14 4h7v16h-7z",
+  sidebar: "M3 4h18v16H3z M9 4v16 M5.5 8h1.5 M5.5 11h1.5",
   palette: "M3 13a9 9 0 1 1 18-1c0 3-2 4-5 3-2-1-4 0-3 2 1 2-1 4-3 3-4-1-7-3-7-7 M7 10h.1 M11 7h.1 M16 8h.1",
 } as const;
 
