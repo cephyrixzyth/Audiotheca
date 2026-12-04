@@ -11,6 +11,6 @@ VERSION_TAG="audiotheca/unraid:${UI_VERSION}"
 echo "Building ${TAG} and ${VERSION_TAG} (UI ${UI_VERSION}) ..."
 docker build -f deploy/unraid/Dockerfile \
   --build-arg AUDIOTHECA_VERSION="${UI_VERSION}" \
-  --build-arg ENGINE_VERSION=10.0.0 \
+  --build-arg ENGINE_VERSION=11.0.0 \
   -t "$TAG" -t "$VERSION_TAG" .
 echo "Done. Images: ${TAG}, ${VERSION_TAG}"
