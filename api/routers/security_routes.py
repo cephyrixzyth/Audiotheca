@@ -145,7 +145,11 @@ def security_quarantine_analyze(body: dict = Body(default_factory=dict)) -> dict
     path = body.get("path")
     if not path:
         raise HTTPException(status_code=400, detail="path required")
-    return analyze_quarantine(str(path), root=body.get("root"))
+    # Quarantine folders live under a library root; never scan arbitrary files.
+    target = security.assert_library_path(str(path), must_exist=True, label="path")
+    root_raw = body.get("root")
+    root = str(security.assert_library_path(str(root_raw), label="root")) if root_raw else None
+    return analyze_quarantine(str(target), root=root)
 
 @router.post("/api/security/execution/evaluate")
 def security_execution_evaluate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
