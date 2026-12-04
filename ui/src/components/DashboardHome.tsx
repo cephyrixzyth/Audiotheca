@@ -5,6 +5,7 @@ import type { JobSnapshot, RunListItem, TabId } from "../types";
 import { Badge, Button } from "../ui";
 import { ReorderableSections } from "./ReorderableSections";
 import { EnvironmentSummaryWidget } from "./EnvironmentPanel";
+import { TelemetryDualPanel } from "./TelemetryDualPanel";
 import { TabEmptyState } from "./TabEmptyState";
 
 interface Props {
@@ -65,6 +66,13 @@ export function DashboardHome({ runs, onNavigate }: Props) {
         title: "Environment",
         subtitle: "Toolchain health",
         content: <EnvironmentSummaryWidget onNavigate={() => onNavigate?.("environment")} />,
+      },
+      {
+        id: "telemetry-home",
+        title: "Host and storage",
+        subtitle: "CPU, memory and library disk latency",
+        span: 2 as const,
+        content: <TelemetryDualPanel />,
       },
       {
         id: "active-job",
