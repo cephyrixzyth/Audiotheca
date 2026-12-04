@@ -63,8 +63,9 @@ describe("Studio venue profiles", () => {
       "outdoor": "Festival PA",
       "club": "DJ booth",
       "rehearsal": "Acoustic gobo",
+      "theater": "Broadcast stage",
     };
-    expect(Object.keys(STUDIO_VENUES)).toHaveLength(5);
+    expect(Object.keys(STUDIO_VENUES)).toHaveLength(6);
     for (const profile of Object.values(STUDIO_VENUES)) {
       expect(moveOnFloor(profile, profile.spawn, { x: 0.4, z: 0.4 })).toEqual({
         x: expect.closeTo(profile.spawn.x + 0.4), z: expect.closeTo(profile.spawn.z + 0.4),
