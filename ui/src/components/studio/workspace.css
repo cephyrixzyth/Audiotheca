@@ -1,0 +1,23 @@
+.studio-workspace {
+  display: grid;
+  min-width: 0;
+  gap: 0.7rem;
+}
+.studio-mode-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.studio-mode-nav a {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg-panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.studio-mode-nav a[aria-current],
+.studio-mode-nav a:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
