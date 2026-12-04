@@ -37,9 +37,11 @@ function readSurface(): Surface {
   }
 }
 
-export default function DjMode({ active, onControls }: {
+export default function DjMode({ active, onControls, onAddMix, mixImportPending }: {
   active: boolean;
   onControls?: (dispatch: DjControlDispatch | null) => void;
+  onAddMix: (file: File) => void;
+  mixImportPending: boolean;
 }) {
   const engine = useRef<DjEngine | null>(null);
   const mounted = useRef(false);
@@ -59,7 +61,7 @@ export default function DjMode({ active, onControls }: {
   const [libraryIndex, setLibraryIndex] = useState(0);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState<RecordingState>("idle");
-  const [mix, setMix] = useState<{ url: string; filename: string } | null>(null);
+  const [mix, setMix] = useState<{ url: string; file: File } | null>(null);
   const [downloaded, setDownloaded] = useState(false);
 
   const [controls] = useState(() => createDjControls({
@@ -199,7 +201,8 @@ export default function DjMode({ active, onControls }: {
         else {
           const extension = result.type.includes("ogg") ? "ogg" : result.type.includes("mp4") ? "m4a" : "webm";
           setDownloaded(false);
-          setMix({ url: URL.createObjectURL(result), filename: `Audiotheca DJ mix.${extension}` });
+          const file = new File([result], `Audiotheca DJ mix.${extension}`, { type: result.type });
+          setMix({ url: URL.createObjectURL(file), file });
         }
       });
     } catch (err) {
@@ -282,7 +285,12 @@ export default function DjMode({ active, onControls }: {
                 {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
               </Button>
             )}
-            {mix && <a href={mix.url} download={mix.filename} onClick={() => setDownloaded(true)}>Download mix</a>}
+            {mix && <>
+              <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
+                Add mix to Workstation
+              </Button>
+              <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+            </>}
           </div>
         </section>
       </div>

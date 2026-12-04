@@ -365,3 +365,38 @@ test("MIDI permission denial leaves the onscreen controls available", async ({ p
   await fader.press("End");
   await expect(fader).toHaveValue("1");
 });
+
+test("adds a recorded DJ mix to the Workstation and reopens the saved audio clip", async ({ page }) => {
+  await page.reload();
+  const dj = page.getByRole("region", { name: "DJ mode", exact: true });
+  const a = dj.getByRole("region", { name: "Deck A" });
+  const workstation = page.getByRole("link", { name: "Workstation", exact: true });
+  await expect(workstation).not.toHaveAttribute("aria-current", "page");
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "recorded tone.wav", mimeType: "audio/wav", buffer: tone(440) });
+  await dj.getByRole("button", { name: "Record mix", exact: true }).click();
+  await a.getByRole("button", { name: "Play Deck A" }).click();
+  const position = a.getByRole("slider", { name: "Deck A position" });
+  await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(0.5);
+  await dj.getByRole("button", { name: "Stop mix recording" }).click();
+
+  const send = dj.getByRole("button", { name: "Add mix to Workstation" });
+  await expect(dj.getByRole("link", { name: "Download mix" })).toBeVisible();
+  await expect(workstation).not.toHaveAttribute("aria-current", "page");
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await send.click();
+
+  const studio = page.getByRole("region", { name: "Studio", exact: true });
+  const clip = studio.getByRole("button", { name: /^Clip Audiotheca DJ mix\.(webm|m4a|ogg),/ });
+  await expect(workstation).toHaveAttribute("aria-current", "page");
+  await expect(clip).toHaveCount(1);
+  await expect(clip).toBeVisible();
+  await expect(studio.getByRole("heading", { name: /^Audiotheca DJ mix\.(webm|m4a|ogg)$/ })).toBeVisible();
+  await expect(studio.getByText("Saved on this device", { exact: true })).toBeVisible();
+  expect(downloads).toBe(0);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(clip).toHaveCount(1);
+  await expect(clip).toBeVisible();
+});
