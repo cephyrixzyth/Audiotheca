@@ -44,3 +44,51 @@ export function inspectSpeakerProbe(layout: SpeakerLayout, rendered: readonly Fl
   });
   return { status: outputs.every((output) => output.maxError <= MAX_SAMPLE_ERROR) ? "passed" : "signal-mismatch", outputs };
 }
+
+/** An audible low-level tone, with gentle ramps at both ends. */
+export function makeSpeakerTone(sampleRate: number, speaker: string) {
+  const frequency = /^(lfe|sub(?:woofer)?)$/i.test(speaker.trim()) ? 63 : 440;
+  return Float32Array.from({ length: Math.floor(sampleRate * 0.45) }, (_, frame) => {
+    const time = frame / sampleRate;
+    const edge = Math.min(1, time / 0.045, (0.45 - time) / 0.045);
+    return 0.025 * Math.sin(2 * Math.PI * frequency * time) * edge;
+  });
+}
+
+/** Add a test source to one channel without changing the sink or mixer routing. */
+export function startOutputProbe(context: BaseAudioContext, samples: Float32Array, outputChannel: number, when: number) {
+  const destination = context.destination;
+  const width = destination.channelCount;
+  if (!Number.isInteger(outputChannel) || outputChannel < 0 || outputChannel >= Math.min(width, MAX_SPEAKER_CHANNELS) ||
+      context.state === "closed") {
+    throw new RangeError("Apply a route that exposes this output channel first.");
+  }
+  const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+  buffer.getChannelData(0).set(samples);
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  const merger = context.createChannelMerger(width);
+  let done!: () => void;
+  const ended = new Promise<void>((resolve) => { done = resolve; });
+  let released = false;
+  const clean = () => {
+    if (released) return;
+    released = true;
+    source.disconnect();
+    merger.disconnect();
+    done();
+  };
+  source.onended = clean;
+  try {
+    source.connect(merger, 0, outputChannel);
+    merger.connect(destination);
+    source.start(when);
+  } catch (error) {
+    clean();
+    throw error;
+  }
+  return { ended, stop: () => {
+    if (released) return;
+    try { source.stop(); } finally { clean(); }
+  } };
+}

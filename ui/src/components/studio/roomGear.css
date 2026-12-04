@@ -1,0 +1,53 @@
+.studio-room-gear {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.7rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.studio-gear-row,
+.studio-instrument-notes {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.studio-gear-row output {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+.studio-gear-row select {
+  max-width: min(18rem, 70vw);
+}
+.studio-rack-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.5rem;
+}
+.studio-rack-slot {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  min-width: 0;
+  padding: 0.5rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+}
+.studio-instrument-controls {
+  display: grid;
+  gap: 0.4rem;
+}
+.studio-instrument-notes button {
+  min-width: 2.1rem;
+  touch-action: none;
+}
+.studio-instrument-notes button:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.studio-instrument-notes[data-instrument-surface="pads"] button {
+  min-height: 2.6rem;
+  min-width: 2.6rem;
+}

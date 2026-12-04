@@ -589,7 +589,7 @@ export class Transport {
   }
 
   /** Starts playback. With countIn, plays one bar of clicks first (for recording). */
-  play(session: Session, countIn = false): number {
+  play(session: Session, countIn = false, recording = countIn): number {
     if (this.playing) return this.context.currentTime;
     this.session = session;
     const length = sessionLength(session);
@@ -608,7 +608,7 @@ export class Transport {
     this.playing = true;
     this.segments = [];
     this.keys = { clips: clipKey(session), automation: automationKey(session) };
-    const stop = Math.max(this.end(session), this.parked + (countIn ? 3600 : 0));
+    const stop = Math.max(this.end(session), this.parked + (recording ? 3600 : 0));
     this.schedule(this.parked, loop && this.parked < session.loop.end ? session.loop.end : stop, when);
     return when;
   }
@@ -711,7 +711,7 @@ export class Transport {
   }
 
   level(id: string): [number, number] {
-    return this.playing && this.graph ? this.graph.level(id) : [0, 0];
+    return this.graph?.level(id) ?? [0, 0];
   }
 
   pause() {

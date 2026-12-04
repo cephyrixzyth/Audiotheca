@@ -1,0 +1,52 @@
+.studio-audio-setup {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: var(--bg-panel);
+}
+.studio-audio-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.studio-audio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem;
+  margin-block: 0.6rem;
+}
+.studio-audio-table,
+.studio-converter-check {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.studio-audio-table table,
+.studio-converter-results {
+  text-align: left;
+  border-collapse: collapse;
+  color: var(--text);
+}
+.studio-audio-table :is(th, td),
+.studio-converter-results :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 0.3rem 0.45rem;
+}
+.studio-audio-table :is(input, select) {
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg);
+  padding: 0.35rem;
+}
+.studio-audio-table input[type="number"] {
+  width: 4.6rem;
+}
+.studio-converter-check {
+  margin-top: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.studio-converter-results {
+  font-variant-numeric: tabular-nums;
+}

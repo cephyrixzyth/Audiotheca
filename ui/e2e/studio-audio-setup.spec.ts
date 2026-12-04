@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio");
+  await page.getByText("Audio setup", { exact: true }).click();
+});
+
+test("checks a surround map and retains a bus patch across reload", async ({ page }) => {
+  const layout = page.getByRole("combobox", { name: "Speaker layout" });
+  await layout.selectOption("7.1.4");
+  await page.getByRole("button", { name: "Check speakers offline" }).click();
+  await expect(page.getByText(/Offline signal check passed for 12/)).toBeVisible();
+  await layout.selectOption("headphones");
+  await page.getByRole("button", { name: "Add bus" }).click();
+  await page.getByRole("combobox", { name: "Speaker 1 source" }).selectOption({ label: "Bus 1 · left" });
+  await page.getByRole("combobox", { name: "Speaker 2 monitor" }).selectOption("right");
+  await page.getByRole("button", { name: "Apply routing" }).click();
+  await expect(page.getByText("Speaker routing applied and saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play test tone on output 2" })).toBeEnabled();
+  const saved = await page.getByRole("combobox", { name: "Speaker 1 source" }).inputValue();
+  await page.reload();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await expect(layout).toHaveValue("headphones");
+  await expect(page.getByRole("combobox", { name: "Speaker 1 source" })).toHaveValue(saved);
+  await page.getByRole("button", { name: "Restore system stereo" }).click();
+  await expect(page.getByText("System stereo output restored.")).toBeVisible();
+});
+
+test("decodes a captured return and measures offset, gain and polarity", async ({ page }) => {
+  const payload = await page.evaluate(async () => {
+    const { makeLoopbackProbe } = await import(new URL("/src/studio/loopback.ts", location.origin).href) as typeof import("../src/studio/loopback");
+    const { encodeWav } = await import(new URL("/src/studio/encode.ts", location.origin).href) as typeof import("../src/studio/encode");
+    const rate = 48000;
+    const signal = makeLoopbackProbe(rate);
+    const returned = new Float32Array(rate);
+    returned.set(signal.map((value) => -value / 2), 2400);
+    const blob = encodeWav([returned, new Float32Array(rate)], rate, 24);
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  await page.getByText("Converter loopback check", { exact: true }).click();
+  await page.getByLabel("Captured return").setInputFiles({ name: "Return.wav", mimeType: "audio/wav", buffer: Buffer.from(payload) });
+  await expect(page.getByRole("row").filter({ hasText: "50.00 ms" })).toContainText(/-6\.02 dB.*100\.0%.*inverted/);
+  await expect(page.getByText("Probe not detected")).toBeVisible();
+});

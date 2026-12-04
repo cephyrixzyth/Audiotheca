@@ -2,6 +2,34 @@ import { expect, test } from "@playwright/test";
 
 test.use({ launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"] } });
 
+test("room gear edits the session and records a virtual instrument", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio");
+  await page.getByRole("tab", { name: "Room", exact: true }).click();
+  await page.getByLabel("Console design").selectOption("live");
+  const gain = page.getByLabel("Room channel gain");
+  const initial = await gain.textContent();
+  await page.getByRole("button", { name: "Lower room channel gain" }).click();
+  await expect(gain).not.toHaveText(initial ?? "");
+  await page.getByRole("button", { name: "Add Compressor" }).click();
+  await page.getByRole("button", { name: "Bypass Compressor" }).click();
+  await expect(page.getByRole("button", { name: "Bypass Compressor" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Virtual instrument").selectOption("Trumpet");
+  await page.getByRole("button", { name: "Record room instrument" }).click();
+  await expect(page.getByRole("button", { name: "Stop room recording" })).toBeVisible();
+  const note = page.getByRole("button", { name: "Play C4", exact: true });
+  await note.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(page.getByRole("button", { name: "Stop room recording" })).toBeVisible();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.getByRole("button", { name: "Stop room recording" }).click();
+  await page.getByRole("tab", { name: "Arrange", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Recorded MIDI MIDI clip/ })).toBeVisible();
+});
+
 test("switches venues, walks the actual audio listener, and returns to the mixing position", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("audiotheca.firstRunComplete", "1");
