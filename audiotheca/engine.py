@@ -555,7 +555,9 @@ class DeduplicationEngine(
                 bin_progress.pulse(detail=f"Starting {category_bin.name}…")
                 if self.scan_options.incremental_scan:
                     section_signatures[category_bin] = tree_signature(category_bin)
-                    cached = cached_section_items(category_bin, section_cache)
+                    cached = cached_section_items(
+                        category_bin, section_cache, signature=section_signatures[category_bin]
+                    )
                     if cached:
                         for item in cached:
                             item["path"] = Path(item["path"])
