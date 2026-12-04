@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Push built images to GHCR"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,6 +43,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
+        if: github.event_name == 'push' || inputs.publish
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -54,20 +60,56 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
             echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE}:${VERSION},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.publish }}" == "false" ]]; then
+            VERSION=$(python3 -c "import json; print(json.load(open('ui/src-tauri/tauri.conf.json'))['version'])")
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tags=audiotheca-candidate:${{ matrix.name }}" >> "$GITHUB_OUTPUT"
           else
             echo "version=dev" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE}:dev" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build and push
+      - name: Build Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: true
+          push: ${{ github.event_name == 'push' || inputs.publish }}
+          load: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             AUDIOTHECA_VERSION=${{ steps.meta.outputs.version }}
             ENGINE_VERSION=${{ env.ENGINE_VERSION }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Smoke the local candidate image
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        env:
+          IMAGE: audiotheca-candidate:${{ matrix.name }}
+          IMAGE_KIND: ${{ matrix.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          container=$(docker run -d \
+            -e AUDIOTHECA_API_UPSTREAM=127.0.0.1:8787 \
+            -e AUDIOTHECA_API_TOKEN=local-candidate-test \
+            -e AUDIOTHECA_PROXY_SECRET=local-candidate-test "$IMAGE")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for attempt in {1..45}; do
+            if [[ "$IMAGE_KIND" == "ui" ]]; then
+              if docker exec "$container" wget -qO- http://127.0.0.1/ | grep -qi audiotheca; then
+                exit 0
+              fi
+            else
+              port=8787
+              [[ "$IMAGE_KIND" == "all-in-one" ]] && port=80
+              payload=$(docker exec "$container" curl -fsS "http://127.0.0.1:$port/api/health" 2>/dev/null) || payload=""
+              if [[ -n "$payload" ]] && jq -e --arg version "$VERSION" --arg engine "$ENGINE_VERSION" \
+                '.api_version == $version and .engine_version == $engine' <<< "$payload" >/dev/null; then
+                exit 0
+              fi
+            fi
+            sleep 2
+          done
+          docker logs --tail 70 "$container"
+          exit 1
