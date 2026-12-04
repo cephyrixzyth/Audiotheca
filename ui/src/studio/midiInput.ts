@@ -87,26 +87,27 @@ export class MidiInput {
 
 /** Collects note events against the timeline while recording. */
 export class NoteCapture {
-  private held = new Map<number, { time: number; velocity: number }>();
+  private held = new Map<string, { pitch: number; time: number; velocity: number }>();
   readonly notes: { pitch: number; velocity: number; time: number; length: number }[] = [];
 
-  event(e: NoteEvent, time: number) {
+  event(e: NoteEvent, time: number, source = "") {
+    const key = source + ":" + e.pitch;
+    this.finish(key, time);
     if (e.on) {
-      this.finish(e.pitch, time);
-      this.held.set(e.pitch, { time, velocity: e.velocity });
-    } else this.finish(e.pitch, time);
+      this.held.set(key, { pitch: e.pitch, time, velocity: e.velocity });
+    }
   }
 
-  private finish(pitch: number, time: number) {
-    const on = this.held.get(pitch);
+  private finish(key: string, time: number) {
+    const on = this.held.get(key);
     if (!on) return;
-    this.held.delete(pitch);
-    this.notes.push({ pitch, velocity: on.velocity, time: on.time, length: Math.max(0.01, time - on.time) });
+    this.held.delete(key);
+    this.notes.push({ pitch: on.pitch, velocity: on.velocity, time: on.time, length: Math.max(0.01, time - on.time) });
   }
 
   /** Ends every held note at `time`. */
   close(time: number) {
-    for (const pitch of [...this.held.keys()]) this.finish(pitch, time);
+    for (const key of this.held.keys()) this.finish(key, time);
     return this.notes;
   }
 }

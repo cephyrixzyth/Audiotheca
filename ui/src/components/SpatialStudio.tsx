@@ -27,7 +27,7 @@ import { landRecording } from "../studio/comp";
 import { duplicateLinked, propagateLinks, unlinkClips } from "../studio/link";
 import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
 import { runScriptInWorker } from "../studio/clipScript";
-import { instrumentFromPreset } from "../studio/instrument";
+import { INSTRUMENT_PRESETS, instrumentFromPreset, usesSample } from "../studio/instrument";
 import type { Voice } from "../studio/instrument";
 import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
 import type { ControlEvent, NoteEvent } from "../studio/midiInput";
@@ -83,6 +83,8 @@ import type { MediaStatus } from "../studio/import/resolve";
 import { InputRecorder, listInputs, recordingSupport } from "../studio/recorder";
 import type { StudioRoom } from "../studio/room";
 import { applyRoomPatch, roomBuffer, roomProject } from "../studio/roomAdapter";
+import { applyRoomGearEdit, ROOM_CONSOLE_IDS, roomMixStrips, type RoomConsoleId, type RoomGearEdit } from "../studio/roomGear";
+import type { RoomGearActions } from "../studio/roomGearMesh";
 import { StudioStore } from "../studio/store";
 import { useTheme } from "../contexts/ThemeContext";
 import { randomId } from "../utils/randomId";
@@ -96,6 +98,8 @@ import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
 import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
 import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayout";
+import { StudioAudioSetup } from "./studio/StudioAudioSetup";
+import { RoomGearControls } from "./studio/RoomGearControls";
 import type { StudioView as View } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT, takeStudioCommands } from "../studio/events";
 import "./SpatialStudio.css";
@@ -109,18 +113,21 @@ const isVideoFile = (f: { name: string; type?: string }) => videoName.test(f.nam
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
 const PREFS = "audiotheca.studio.prefs";
+const DEFAULT_ROOM_VOICE = "Concert grand";
 
 type EditMode = "slip" | "grid" | "shuffle";
-type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings };
+type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId };
 type Selection = { track: string; clips: string[] };
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
 function readPrefs(): Prefs {
-  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE };
+  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic" };
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS) || "{}");
     const view = raw.view === "mix" || raw.view === "room" ? raw.view : "arrange";
-    return { ...base, ...raw, view, bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
+    return { ...base, ...raw, view, inputId: typeof raw.inputId === "string" ? raw.inputId : "",
+      roomConsole: ROOM_CONSOLE_IDS.includes(raw.roomConsole) ? raw.roomConsole : base.roomConsole,
+      bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
   } catch {
     return base;
   }
@@ -231,13 +238,18 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
   const [countIn, setCountIn] = useState(true);
   const [monitoring, setMonitoring] = useState(false);
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
-  const [inputId, setInputId] = useState("");
+  const [inputId, setInputId] = useState(initialPrefs.inputId);
   const [, updateHistory] = useState(0);
   const [projectFile, setProjectFile] = useState<ProjectTarget | undefined>();
   const importInput = useRef<HTMLInputElement>(null);
   const [dawImport, setDawImport] = useState(false);
   const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
   const [roomHost, setRoomHost] = useState<HTMLDivElement | null>(null);
+  const [roomConsole, setRoomConsole] = useState(initialPrefs.roomConsole);
+  const [roomStripId, setRoomStripId] = useState(MASTER);
+  const [roomTrackId, setRoomTrackId] = useState("");
+  const roomTrackRef = useRef("");
+  const gearActions = useRef<RoomGearActions | null>(null);
   const fileInput = useRef<HTMLInputElement>(null),
     projectInput = useRef<HTMLInputElement>(null),
     videoInput = useRef<HTMLInputElement>(null),
@@ -247,7 +259,8 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     room = useRef<StudioRoom | null>(null),
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
-  const held = useRef(new Map<number, Voice>());
+  const held = useRef(new Map<string, { voice: Voice | null; trackId: string }>());
+  const startingTake = useRef(false);
   const revision = useRef(0),
     sequence = useRef(0),
     locked = useRef(false);
@@ -274,6 +287,11 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
   const learnRef = useRef<{ strip: string; param: string } | null>(null);
   const controlCommit = useRef<number | undefined>(undefined);
   const track = session.tracks.find((t) => t.id === selection.track);
+  const roomInstrument = (session.tracks.find((t) => t.kind === "midi" && t.id === roomTrackId) ??
+    (track?.kind === "midi" ? track : undefined))?.instrument;
+  const roomVoice = roomInstrument?.preset ?? DEFAULT_ROOM_VOICE;
+  const roomStrips = roomHost ? roomMixStrips(session) : [];
+  const roomStrip = roomStrips.find((strip) => strip.id === roomStripId) ?? roomStrips[0];
   const clip = track?.clips.find((c) => selection.clips.includes(c.id)) ?? undefined;
   const midiClip = track?.kind === "midi" && clip && isMidi(clip) ? clip : undefined;
   const duration = sessionLength(session);
@@ -282,11 +300,11 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings }));
+      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings, inputId, roomConsole }));
     } catch {
       /* storage unavailable */
     }
-  }, [view, editMode, grid, rulerMode, bounceSettings]);
+  }, [view, editMode, grid, rulerMode, bounceSettings, inputId, roomConsole]);
 
   // The video element plays the stored file through an object URL.
   const videoSource = session.video?.sourceId ?? "";
@@ -660,12 +678,17 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     }
   }
 
-  function addTrack(kind: Track["kind"] = "audio") {
+  function addTrack(kind: Track["kind"] = "audio", preset?: string) {
     const s = current.current;
     const count = s.tracks.filter((t) => t.kind === kind).length + 1;
     const t = newTrack(newId(), ({ bus: "Bus ", midi: "MIDI ", audio: "Audio " } as const)[kind] + count, s.tracks.length, kind);
     let clipId = "";
     if (kind === "midi") {
+      if (preset) {
+        const instrument = instrumentFromPreset(preset);
+        const sample = s.sources.find((source) => source.kind !== "video")?.id;
+        t.instrument = usesSample(instrument) && sample ? { ...instrument, sample } : instrument;
+      }
       // Start with an empty four-bar clip at the playhead, ready for the piano roll.
       const n = barAt(s, transport.current?.cursor ?? 0).bar;
       const at = barTime(s, n);
@@ -675,6 +698,7 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     }
     change({ ...s, tracks: [...s.tracks, t] }, kind === "bus" ? "Add bus" : kind === "midi" ? "Add MIDI track" : "Add track");
     select(t.id, clipId ? [clipId] : []);
+    return t;
   }
 
   /**
@@ -735,24 +759,71 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
   /** The MIDI track live notes play on: the armed one, else the selected one. */
   function liveTrack() {
     const s = current.current;
-    return s.tracks.find((t) => t.kind === "midi" && t.armed) ?? s.tracks.find((t) => t.kind === "midi" && t.id === sel.current.track);
+    const roomTarget = take.current?.midiTrackId || (view === "room" ? roomTrackRef.current : "");
+    return s.tracks.find((t) => t.kind === "midi" && t.id === roomTarget) ??
+      s.tracks.find((t) => t.kind === "midi" && t.armed) ??
+      s.tracks.find((t) => t.kind === "midi" && t.id === sel.current.track);
   }
-  function noteEvent(e: NoteEvent, trackId?: string) {
+  function noteEvent(e: NoteEvent, trackId?: string, source = "midi") {
     const player = transport.current;
-    const target = trackId ? current.current.tracks.find((t) => t.id === trackId) : liveTrack();
-    if (!player || !target || !activeRef.current) return;
-    const prev = held.current.get(e.pitch);
+    if (!player) return;
+    const key = source + ":" + e.pitch;
+    const prev = held.current.get(key);
     if (prev) {
-      prev.stop(player.context.currentTime);
-      held.current.delete(e.pitch);
-    }
-    if (e.on) {
-      void player.context.resume();
-      const v = player.liveNote(current.current, target.id, e.pitch, e.velocity);
-      if (v) held.current.set(e.pitch, v);
+      prev.voice?.stop(player.context.currentTime);
+      held.current.delete(key);
     }
     const rec = take.current;
-    if (rec?.capture && rec.midiTrackId === target.id && player.playing) rec.capture.event(e, player.cursor);
+    if (prev && rec?.capture && rec.midiTrackId === prev.trackId && player.playing) {
+      rec.capture.event({ ...e, on: false }, player.cursor, source);
+    }
+    if (!e.on || !activeRef.current) return;
+    const targetId = trackId || liveTrack()?.id;
+    if (!targetId) return;
+    void player.context.resume();
+    const voice = player.liveNote(current.current, targetId, e.pitch, e.velocity);
+    held.current.set(key, { voice, trackId: targetId });
+    if (rec?.capture && rec.midiTrackId === targetId && player.playing) rec.capture.event(e, player.cursor, source);
+  }
+
+  function roomInstrumentTrack(preset?: string) {
+    const s = current.current;
+    const find = (id: string) => s.tracks.find((t) => t.kind === "midi" && t.id === id);
+    let target = find(roomTrackRef.current) ?? find(sel.current.track);
+    if (!target) target = addTrack("midi", preset ?? DEFAULT_ROOM_VOICE);
+    else if (preset && target.instrument?.preset !== preset) {
+      const instrument = instrumentFromPreset(preset);
+      const sample = target.instrument?.sample ?? s.sources.find((source) => source.kind !== "video")?.id;
+      change(editTrack(s, target.id, { instrument: usesSample(instrument) && sample ? { ...instrument, sample } : instrument }), "Room instrument preset");
+    }
+    roomTrackRef.current = target.id;
+    if (target.id !== roomTrackId) setRoomTrackId(target.id);
+    return target.id;
+  }
+
+  function roomNote(pitch: number, on: boolean, source: string) {
+    if (on && !activeRef.current) return;
+    noteEvent({ pitch, on, velocity: on ? 0.82 : 0 }, on ? roomInstrumentTrack() : undefined, source);
+  }
+
+  function changeRoomSample(sample: string) {
+    const id = roomInstrumentTrack();
+    const s = current.current;
+    const instrument = s.tracks.find((t) => t.id === id)?.instrument;
+    if (instrument && usesSample(instrument) && (!sample || s.sources.some((source) => source.id === sample && source.kind !== "video"))) {
+      change(editTrack(s, id, { instrument: { ...instrument, sample: sample || undefined } }), "Room instrument sample");
+    }
+  }
+
+  function editRoomGear(id: string, edit: RoomGearEdit) {
+    const label = { gain: "Room channel gain", mute: "Room channel mute", solo: "Room channel solo",
+      insert: "Add room processor", bypass: "Bypass room processor", parameter: "Adjust room processor" };
+    change(applyRoomGearEdit(current.current, id, edit, newId), label[edit.kind]);
+  }
+
+  function recordRoomInstrument() {
+    if (take.current) stopRecording();
+    else if (!startingTake.current) void startRecording(roomInstrumentTrack());
   }
   async function connectMidi() {
     setError("");
@@ -1141,6 +1212,11 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
 
   /* ---------------- Recording ---------------- */
 
+  function chooseInput(deviceId: string) {
+    setInputId(deviceId);
+    recorder.current?.close(false);
+  }
+
   async function ensureRecorder() {
     const player = transport.current!;
     const input = recorder.current ??= new InputRecorder(player.context, player.monitor);
@@ -1158,16 +1234,18 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     input.monitor(monitoring);
     return input;
   }
-  async function startRecording() {
+  async function startRecording(targetMidiId?: string) {
     const player = transport.current;
-    if (!player || recording) return;
+    if (!player || take.current || startingTake.current) return;
+    startingTake.current = true;
     if (player.playing) stop();
     setError("");
     try {
       await player.context.resume();
       let s = current.current;
       let audioTrack = s.tracks.find((t) => t.armed && t.kind === "audio");
-      let midiTrack = s.tracks.find((t) => t.armed && t.kind === "midi");
+      let midiTrack = s.tracks.find((t) => t.kind === "midi" && (targetMidiId ? t.id === targetMidiId : t.armed));
+      if (targetMidiId && !midiTrack) return;
       if (!audioTrack && !midiTrack) {
         const chosen = s.tracks.find((t) => t.id === sel.current.track && holdsClips(t));
         if (chosen) {
@@ -1190,18 +1268,20 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
         }
       }
       const rec = audioTrack ? await ensureRecorder() : null;
-      if (midiTrack && !midiIn.current?.ready && !midiSupport()) await connectMidi();
+      if (midiTrack && !targetMidiId && !midiIn.current?.ready && !midiSupport()) await connectMidi();
       if (transport.current !== player || !activeRef.current) return;
       player.metronome = metronome;
       const startCursor = player.cursor;
       rec?.start();
       const captureAt = player.context.currentTime;
-      const when = player.play(current.current, countIn);
+      const when = player.play(current.current, countIn, true);
       take.current = { trackId: audioTrack?.id, midiTrackId: midiTrack?.id, capture: midiTrack ? new NoteCapture() : undefined, startCursor, when, captureAt };
       setRecording(true);
       setPlaying(true);
     } catch (e) {
       setError("Could not start recording. " + message(e));
+    } finally {
+      startingTake.current = false;
     }
   }
   function stopRecording() {
@@ -1545,7 +1625,7 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
   function onKey(e: KeyboardEvent) {
     if (!ready || e.defaultPrevented) return;
     const el = e.target as HTMLElement | null;
-    if (e.key === " " && el?.closest(".daw-layout-options, .daw-dock-header, [data-studio-panel=history], [data-studio-panel=markers]") &&
+    if (e.key === " " && el?.closest(".studio-room-gear, .studio-room-navigation, .studio-audio-setup, .daw-layout-options, .daw-dock-header, [data-studio-panel=history], [data-studio-panel=markers]") &&
       el.closest("button, summary")) return;
     if (el && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) {
       if (!(el instanceof HTMLInputElement && el.type === "range" && e.key === " ")) return;
@@ -1641,6 +1721,18 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     }
   }
   handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
+  gearActions.current = {
+    edit: editRoomGear,
+    select: setRoomStripId,
+    console: () => setRoomConsole((id) => ROOM_CONSOLE_IDS[(ROOM_CONSOLE_IDS.indexOf(id) + 1) % ROOM_CONSOLE_IDS.length]),
+    instrument: (step) => {
+      const length = INSTRUMENT_PRESETS.length;
+      const index = INSTRUMENT_PRESETS.findIndex((preset) => preset.name === roomVoice);
+      roomInstrumentTrack(INSTRUMENT_PRESETS[(index + step + length) % length].name);
+    },
+    note: (pitch, on) => roomNote(pitch, on, "room-mesh"),
+    record: recordRoomInstrument,
+  };
   openRef.current = openFile;
   useEffect(() => {
     if (!ready) return;
@@ -1681,7 +1773,7 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     recorder.current = null;
     setMonitoring(false);
     const time = transport.current?.context.currentTime ?? 0;
-    held.current.forEach((voice) => voice.stop(time));
+    held.current.forEach(({ voice }) => voice?.stop(time));
     held.current.clear();
   }, [active]);
   useEffect(() => {
@@ -1797,6 +1889,14 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
           level: (id) => Math.max(...(transport.current?.level(id) ?? [0, 0])),
           command: (cmd) => handlers.current.command(cmd),
           immersive: setInVR,
+          gear: {
+            edit: (...args) => gearActions.current?.edit(...args),
+            select: (...args) => gearActions.current?.select(...args),
+            console: () => gearActions.current?.console(),
+            instrument: (...args) => gearActions.current?.instrument(...args),
+            note: (...args) => gearActions.current?.note(...args),
+            record: () => gearActions.current?.record(),
+          },
           listener: (pose) => {
             if (transport.current) poseListener(transport.current.context, pose ?? listeningPosition);
           },
@@ -1831,6 +1931,9 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
   useEffect(() => {
     room.current?.setTheme(activeTheme.id, activeTheme.tokens);
   }, [activeTheme, roomReady]);
+  useEffect(() => {
+    room.current?.setGear({ console: roomConsole, selected: roomStripId, strips: roomMixStrips(session), instrument: roomVoice, recording });
+  }, [roomReady, roomConsole, roomStripId, session, roomVoice, recording]);
 
   // Playback clock: cursor display, loop scheduling, write passes, input meter.
   useEffect(() => {
@@ -2042,6 +2145,10 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
         <p role="alert" className="studio-error">
           {error}
         </p>
+      )}
+      {ready && transport.current && (
+        <StudioAudioSetup player={transport.current} session={session} inputId={inputId} playing={playing}
+          chooseInput={chooseInput} recording={recording} />
       )}
       <div className="daw-viewbar">
         <div role="tablist" aria-label="Studio views" className="daw-tabs">
@@ -2267,7 +2374,7 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
               preview,
               commit,
               change,
-              audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
+              audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id, "piano-roll"),
               exportMidi,
             }}
           />
@@ -2317,10 +2424,8 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
                     <select
                       aria-label="Recording input"
                       value={inputId}
-                      onChange={(e) => {
-                        setInputId(e.target.value);
-                        recorder.current?.close(false);
-                      }}
+                      disabled={recording}
+                      onChange={(e) => chooseInput(e.target.value)}
                       onFocus={() => void listInputs().then(setInputs)}
                     >
                       <option value="">Default input</option>
@@ -2397,9 +2502,16 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
           </div>
           <details className="studio-room-help">
             <summary>Room controls</summary>
-            <p>Drag a speaker to place its sound; this switches the track to 3D panning. In VR, hold the trigger to move sources or slide the trim and gain handles. Use the shelf for library audio.</p>
+            <p>Drag a source speaker to switch its track to 3D panning. Use the console and rack to mix, the playing surface to perform, and the shelf to add audio from the library. In VR, point and use the trigger to select gear or grab a source.</p>
             {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
           </details>
+          {roomStrip && <RoomGearControls consoleId={roomConsole} changeConsole={setRoomConsole} strip={roomStrip} strips={roomStrips}
+            select={setRoomStripId} edit={editRoomGear} instrument={roomVoice} selectInstrument={roomInstrumentTrack}
+            sample={usesSample(roomInstrument) ? roomInstrument?.sample ?? "" : undefined}
+            samples={session.sources.filter((source) => source.kind !== "video")} setSample={changeRoomSample}
+            note={(pitch, on) => roomNote(pitch, on, "room-panel")}
+            midi={() => { roomInstrumentTrack(); void connectMidi(); }} midiNote={midiNote}
+            recording={recording} record={recordRoomInstrument} />}
         </section>
         ),
         export: (

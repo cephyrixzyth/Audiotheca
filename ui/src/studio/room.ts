@@ -8,6 +8,7 @@ import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAro
   type HeadsetLocomotion } from "./roomMotion";
 import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
 import { roomNavigation, roomPreferences, saveRoomPreferences } from "./roomNavigation";
+import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { clamp, isAudible } from "./session";
 import type { Point, Project, Track } from "./session";
 
@@ -19,6 +20,7 @@ type RoomEvents = {
   command: (action: Command) => void;
   listener: (pose?: Pose) => void;
   immersive: (active: boolean) => void;
+  gear?: RoomGearActions;
 };
 type Rail = "start" | "end" | "volume";
 type Target = { rail: Rail } | { command: Command };
@@ -369,6 +371,8 @@ export class StudioRoom {
   private waveId = "";
   private track?: Track;
   private controlTargets = new Map<THREE.Object3D, Target>();
+  private gear?: RoomGearMesh;
+  private releases = new Map<number, () => void>();
   private labels = new Map<Command, (s: string) => void>();
   private writeStatus: (s: string) => void;
   private writeShelf: (s: string) => void;
@@ -539,6 +543,9 @@ export class StudioRoom {
     );
     lettering(saveKey, 0.295, 0.044, [0, 0, 0.014], "Save project");
     this.controlTargets.set(saveKey, { command: "saveProject" });
+    if (this.events.gear) {
+      this.gear = new RoomGearMesh(this.scene, { box, lettering, dispose: disposeTree }, this.events.gear);
+    }
     for (let i = 0; i < 2; i++) {
       const controller = this.renderer.xr.getController(i);
       const beam = new THREE.Line(
@@ -556,13 +563,14 @@ export class StudioRoom {
         controller.updateWorldMatrix(true, false);
         this.ray.setFromXRController(controller);
         if (this.grabs.size) return;
-        const grab = this.pick();
+        const grab = this.pick(i);
         if (grab) this.grabs.set(i, grab);
       });
       const release = () => {
         const grab = this.grabs.get(i);
         if (grab) this.finish(grab);
         this.grabs.delete(i);
+        this.releaseControl(i);
       };
       controller.addEventListener("selectend", release);
       controller.addEventListener("disconnected", release);
@@ -752,14 +760,36 @@ export class StudioRoom {
     this.labels.get("solo")?.(track?.solo ? "Unsolo" : "Solo");
     this.dirty = true;
   }
-  private pick(): Grab | undefined {
+  setGear(state: RoomGearState) {
+    this.gear?.update(state);
+    this.dirty = true;
+  }
+
+  private releaseControl(id: number) {
+    const release = this.releases.get(id);
+    if (!release) return;
+    this.releases.delete(id);
+    release();
+    this.dirty = true;
+  }
+
+  private pick(pointer: number): Grab | undefined {
     const targets = [
       ...this.controlTargets.keys(),
+      ...(this.gear?.targets.keys() ?? []),
       ...Array.from(this.speakers.values(), (s) => s.group),
     ];
     const hit = this.ray.intersectObjects(targets, true)[0];
     if (!hit) return;
     for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+      const control = this.gear?.targets.get(o);
+      if (control) {
+        this.releaseControl(pointer);
+        const release = control();
+        if (release) this.releases.set(pointer, release);
+        this.dirty = true;
+        return;
+      }
       const button = this.controlTargets.get(o);
       if (button && "command" in button) {
         this.events.command(button.command);
@@ -836,8 +866,8 @@ export class StudioRoom {
     )
       return;
     this.desktopRay(e);
-    this.desktopGrab = this.pick();
-    if (this.desktopGrab) {
+    this.desktopGrab = this.pick(-1);
+    if (this.desktopGrab || this.releases.has(-1)) {
       this.pointerId = e.pointerId;
       this.renderer.domElement.setPointerCapture(e.pointerId);
     }
@@ -852,8 +882,9 @@ export class StudioRoom {
     if (point) this.move(this.desktopGrab, point);
   };
   private pointerEnd = (e: PointerEvent) => {
-    if (this.pointerId !== e.pointerId || !this.desktopGrab) return;
-    this.finish(this.desktopGrab);
+    if (this.pointerId !== e.pointerId) return;
+    if (this.desktopGrab) this.finish(this.desktopGrab);
+    this.releaseControl(-1);
     this.desktopGrab = undefined;
     this.pointerId = undefined;
   };
@@ -942,14 +973,14 @@ export class StudioRoom {
   private frame = (now: DOMHighResTimeStamp, xrFrame?: XRFrame) => {
     const seconds = this.frameTime ? clamp((now - this.frameTime) / 1_000, 0, 0.05) : 0;
     this.frameTime = now;
-    if (
-      this.playing &&
-      now - this.lastMeter >= (this.reducedMotion.matches ? 250 : 65)
-    ) {
-      for (const [id, speaker] of this.speakers)
-        speaker.meter.scale.y = Math.max(0.025, this.events.level(id));
+    if (now - this.lastMeter >= (this.reducedMotion.matches ? 250 : 65)) {
       this.lastMeter = now;
-      this.dirty = true;
+      if (this.gear?.readMeters(this.events.level)) this.dirty = true;
+      if (this.playing) {
+        for (const [id, speaker] of this.speakers)
+          speaker.meter.scale.y = Math.max(0.025, this.events.level(id));
+        this.dirty = true;
+      }
     }
     if (this.renderer.xr.isPresenting) {
       this.updateHeadsetListener(xrFrame, seconds);
@@ -994,6 +1025,7 @@ export class StudioRoom {
         this.session = undefined;
         for (const grab of this.grabs.values()) this.finish(grab);
         this.grabs.clear();
+        for (const pointer of this.releases.keys()) this.releaseControl(pointer);
         if (this.ended) return;
         this.frameTime = 0;
         this.rig.position.copy(rigPosition);
@@ -1022,6 +1054,7 @@ export class StudioRoom {
   }
   dispose() {
     this.ended = true;
+    for (const pointer of this.releases.keys()) this.releaseControl(pointer);
     if (this.session) {
       void this.leave()?.catch(() => undefined);
       this.events.immersive(false);
