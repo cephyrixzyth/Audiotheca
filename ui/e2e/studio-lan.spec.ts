@@ -99,7 +99,7 @@ test("studio imports, opens library audio and reopens projects on a LAN HTTP ori
     // Portable project reopen in a clean context on the same LAN origin.
     const [portable] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save project file" }).click(),
+      page.getByRole("button", { name: "Save", exact: true }).click(),
     ]);
     const [rendered] = await Promise.all([
       page.waitForEvent("download"),

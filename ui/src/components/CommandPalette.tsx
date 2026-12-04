@@ -173,6 +173,11 @@ export function CommandPalette() {
       ["view:mix", "Show the mixer", "mix window faders inserts sends effects"],
       ["view:room", "Show the 3D listening room", "spatial vr webxr speakers"],
       ["bounce", "Bounce mix or stems", "export render wav flac stems lufs"],
+      ["newProject", "New studio project", "empty blank session start"],
+      ["openProject", "Open a studio project", "load file audiotheca session"],
+      ["importProject", "Import a studio project into this session", "merge combine add tracks audiotheca"],
+      ["saveProject", "Save the studio project", "write file audiotheca"],
+      ["saveAs", "Save the studio project as", "copy file audiotheca rename"],
       ["undo", "Undo the last studio edit", "history"],
       ["redo", "Redo the studio edit", "history"],
     ];

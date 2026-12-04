@@ -1,6 +1,6 @@
 # Studio
 
-Studio is Audiotheca's built-in digital audio workstation. It runs in the browser, in the Docker/Unraid web UI and in the desktop app, and keeps everything on your device: sessions save to browser storage as you work, and **Save project file** writes a portable `.audiotheca` file with the audio inside.
+Studio is Audiotheca's built-in digital audio workstation. It runs in the browser, in the Docker/Unraid web UI and in the desktop app, and keeps everything on your device: sessions save to browser storage as you work, and **Save** writes a portable `.audiotheca` project file with the audio inside (see [Project files](#project-files)).
 
 ## Views
 
@@ -187,6 +187,25 @@ Every shortcut can be changed: open **Keyboard shortcuts** below the studio, pre
 | ← → / ↑ ↓ | Nudge / previous or next track |
 | + − , Ctrl+wheel | Zoom |
 | 1 2 3 | Arrange, Mix, Room |
+
+## Project files
+
+Studio projects are `.audiotheca` files: the whole session with its audio inside, so a project moves between computers, browsers and the desktop app in one file. Use the **File** menu next to **Save**:
+
+| Command | What it does |
+| --- | --- |
+| **New project** | Starts an empty session with the same tempo and meter. Undo brings the previous session back |
+| **Open project…** (Ctrl+O) | Opens a project in place of this session (also undoable) |
+| **Import project into this session…** | Adds another project's tracks, busses, clips, effects, automation and markers at the playhead. This session keeps its tempo, master strip and video |
+| **Save** (Ctrl+S) | Saves to the file the project came from, or asks where the first time |
+| **Save as…** (Ctrl+Shift+S) | Saves a copy under a new name; later saves go to the copy |
+| **Recent projects** | Reopens a project you opened or saved before |
+
+Drop a `.audiotheca` file onto the arrangement to import it at the drop point, or anywhere else in Studio to open it.
+
+Where Save writes depends on where Studio runs. The desktop app saves straight to the file and remembers its path. Chrome and Edge do the same once you allow access to the file. Other browsers download the project instead (Save downloads a fresh copy each time) and do not list recent projects.
+
+**Desktop app:** installing Audiotheca registers `.audiotheca` files, so double-clicking one (or **Open with → Audiotheca**) opens it in Studio, also when the app is already running.
 
 ## Files and compatibility
 
