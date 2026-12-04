@@ -4,7 +4,7 @@ import { Button } from "../../ui";
 import type { DeckId } from "../../studio/dj/engine";
 
 // The library stream endpoint whitelists these audio formats.
-const AUDIO_FILE = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a)$/i;
+const AUDIO_FILE = /\.(wav|wave|mp3|flac|ogg|opus|aif|aiff|m4a)$/i;
 type Listing = { entries: BrowseEntry[]; parent: string | null; cursor: string | null; path: string; query: string };
 
 export function DjLibrary({ load, share }: {

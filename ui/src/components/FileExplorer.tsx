@@ -204,6 +204,8 @@ function ExplorerPane({
   const { close, panelOpen } = useFileExplorer();
   const [kindFilter, setKindFilter] = useState<AssetKind | "all">("all");
   const [currentPath, setCurrentPath] = useState(initialPath);
+  const requestedPath = useRef(initialPath);
+  const previousInitialPath = useRef(initialPath);
   const [parent, setParent] = useState<string | null>(null);
   const [entries, setEntries] = useState<BrowseEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -342,6 +344,7 @@ function ExplorerPane({
       setLoading(true);
       setError(null);
       if (!cursor) {
+        requestedPath.current = path;
         searchSequence.current += 1;
         setLibrarySearching(false);
         setSearchPage(null);
@@ -387,7 +390,9 @@ function ExplorerPane({
   );
 
   useEffect(() => {
-    void loadDir(initialPath, "", true);
+    const path = previousInitialPath.current === initialPath ? requestedPath.current : initialPath;
+    previousInitialPath.current = initialPath;
+    void loadDir(path, "", true);
   }, [initialPath, loadDir]);
 
   useEffect(() => {

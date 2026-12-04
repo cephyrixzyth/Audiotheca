@@ -9,6 +9,7 @@ import { waveformPeaks } from "../../studio/waveform";
 import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
+import { DjAudioDevices } from "./DjAudioDevices";
 import "./dj.css";
 
 const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
@@ -53,6 +54,7 @@ export default function DjMode({ active, onControls }: {
   const { crossfader, master } = levels;
   const [surface, setSurface] = useState(readSurface);
   const [showBooth, setShowBooth] = useState(false);
+  const [externalInput, setExternalInput] = useState(false);
   const [libraryTracks, setLibraryTracks] = useState<BrowseEntry[]>([]);
   const [libraryIndex, setLibraryIndex] = useState(0);
   const [error, setError] = useState("");
@@ -208,7 +210,7 @@ export default function DjMode({ active, onControls }: {
     }
   }
 
-  const loaded = !!(decks.A.track || decks.B.track);
+  const loaded = !!(decks.A.track || decks.B.track || externalInput);
   function toggleRecording() {
     if (recording === "recording") {
       setRecording("finishing");
@@ -242,6 +244,7 @@ export default function DjMode({ active, onControls }: {
           {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
         </Button>
       </div>
+      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} />
       <div className="dj-stage" data-surface={surface}>
         {DECKS.map((id) => {
           const other = decks[id === "A" ? "B" : "A"];

@@ -1,4 +1,5 @@
 import { SOFT_CLIP, SOFT_CLIP_RANGE } from "../dsp";
+import { setAudioContextOutput } from "../audioOutputs";
 import { clamp } from "../model";
 import { crossfadeGains, MAX_RATE, MIN_RATE, type Loop } from "./math";
 
@@ -148,6 +149,8 @@ export class DjEngine {
   private readonly master = this.context.createGain();
   private readonly output = this.context.createWaveShaper();
   private readonly meter = this.context.createAnalyser();
+  private readonly inputGain = this.context.createGain();
+  private input?: MediaStreamAudioSourceNode;
   private readonly samples = new Float32Array(this.meter.fftSize);
   private recording: MediaRecorder | null = null;
 
@@ -156,6 +159,8 @@ export class DjEngine {
     preClip.gain.value = 1 / SOFT_CLIP_RANGE;
     this.output.curve = SOFT_CLIP() as Float32Array<ArrayBuffer>;
     this.master.connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
+    this.inputGain.gain.value = 0;
+    this.inputGain.connect(this.master);
     this.decks = { A: new DjDeck(this.context, this.master), B: new DjDeck(this.context, this.master) };
     this.setCrossfader(0, true);
   }
@@ -167,6 +172,30 @@ export class DjEngine {
   }
 
   setMaster(gain: number) { smooth(this.master.gain, gain, this.context.currentTime); }
+
+  setOutput(deviceId: string) {
+    return setAudioContextOutput(this.context, deviceId);
+  }
+
+  connectInput(stream: MediaStream) {
+    const source = this.context.createMediaStreamSource(stream);
+    this.disconnectInput();
+    source.connect(this.inputGain);
+    this.input = source;
+  }
+
+  setInputGain(gain: number) {
+    smooth(this.inputGain.gain, clamp(gain, 0, 1), this.context.currentTime);
+  }
+
+  disconnectInput() {
+    const input = this.input;
+    this.input = undefined;
+    this.inputGain.gain.cancelScheduledValues(this.context.currentTime);
+    this.inputGain.gain.value = 0;
+    input?.disconnect();
+    input?.mediaStream.getTracks().forEach((track) => track.stop());
+  }
 
   peak() {
     this.meter.getFloatTimeDomainData(this.samples);
@@ -216,6 +245,7 @@ export class DjEngine {
   dispose() {
     this.stopRecording();
     this.pause();
+    this.disconnectInput();
     void this.context.close().catch(() => undefined);
   }
 }
