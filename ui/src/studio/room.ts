@@ -7,6 +7,9 @@ import { waveformPeaks } from "./waveform";
 import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAroundHead,
   type HeadsetLocomotion } from "./roomMotion";
 import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
+import { contactShadow, tiledBox } from "./venueGeometry";
+import { spotlight, stripLight } from "./venueLighting";
+import { venueMaterials } from "./venueMaterials";
 import { roomNavigation, roomPreferences, saveRoomPreferences } from "./roomNavigation";
 import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
@@ -169,7 +172,7 @@ function createSpeaker(track: Track) {
   return { group, ring, cabinet, meter };
 }
 
-function studioArchitecture(id: string, theme: ThemeTokens) {
+function studioArchitecture(id: string, theme: ThemeTokens, invalidate: () => void) {
   const room = new THREE.Group();
   const accent = new THREE.Color(theme.accent);
   const panel = new THREE.Color(theme.bgPanel);
@@ -177,21 +180,26 @@ function studioArchitecture(id: string, theme: ThemeTokens) {
     new THREE.Color(base).lerp(panel, tint);
   const warm = surface("#a37753", 0.23);
   const steel = surface("#41504c", 0.25);
-  const floor = box(
+  const finish = venueMaterials(invalidate);
+  const neutral = new THREE.Color("#f4e7db").lerp(panel, 0.14);
+  const oak = finish("oak", neutral);
+  const plaster = finish("concrete", neutral);
+  const treatment = finish("cloth", new THREE.Color("#dad1cc").lerp(accent, 0.22));
+  const floor = tiledBox(
     room,
     [12, 0.16, 10],
     [0, -0.1, -1],
-    surface("#42403c", 0.54),
+    oak,
+    2.8,
   );
   floor.receiveShadow = true;
-  box(room, [11.9, 4.35, 0.17], [0, 2.05, -4.6], surface("#4d5451", 0.57));
+  tiledBox(room, [11.9, 4.35, 0.17], [0, 2.05, -4.6], plaster, 2.5);
   for (const side of [-1, 1]) {
-    box(
-      room,
-      [0.12, 4.2, 10],
-      [side * 5.85, 2.1, -1],
-      surface("#363c3c", 0.65),
-    );
+    tiledBox(room, [0.12, 4.2, 10], [side * 5.85, 2.1, -1], plaster, 2.5);
+    for (const depth of [-3.43, -1.88, -0.33, 1.22, 2.77]) {
+      box(room, [0.14, 2.35, 1.18], [side * 5.72, 1.87, depth], warm, 0.03);
+      tiledBox(room, [0.13, 2.24, 1.07], [side * 5.64, 1.87, depth], treatment, 1.1);
+    }
     // Stepped pilasters create visible depth at both edges of the room.
     for (let i = 0; i < 6; i++) {
       const at: Point = [side * (2.32 + i * 0.52), 1.77, -4.27 + i * 0.035];
@@ -320,6 +328,10 @@ function studioArchitecture(id: string, theme: ThemeTokens) {
   for (const x of [-0.68, 0.68])
     box(room, [0.077, 0.81, 0.075], [x, 0.38, -1.055], steel);
   box(room, [1.58, 0.072, 0.14], [0, 0.75, -1.043], warm, 0.02);
+  contactShadow(room, [0, 0.004, -1.03], 2.4, 1.15, 0.55);
+  stripLight(room, [0, 3.83, -2.22], 3.35, "#ffe9c8");
+  spotlight(room, [-2.8, 3.6, -2.38], [0.35, 0.86, -2.55], "#ffdeb5", 148, 0.59);
+  spotlight(room, [2.8, 3.6, -2.38], [-0.35, 0.86, -2.55], "#e1f1ff", 128, 0.59);
   return room;
 }
 
@@ -667,8 +679,9 @@ export class StudioRoom {
       disposeTree(this.architecture);
     }
     const control = this.venue.id === "control-room";
-    this.architecture = control ? studioArchitecture(id, tokens)
-      : buildVenue(this.venue, tokens.accent, tokens.bgPanel, () => { this.dirty = true; });
+    const invalidate = () => { this.dirty = true; };
+    this.architecture = control ? studioArchitecture(id, tokens, invalidate)
+      : buildVenue(this.venue, tokens.accent, tokens.bgPanel, invalidate);
     this.scene.add(this.architecture);
     const haze = control
       ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#465352"), 0.31)
