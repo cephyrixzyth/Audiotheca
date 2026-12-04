@@ -2,11 +2,58 @@
   display: grid;
   min-width: 0;
   gap: 0.75rem;
+  container: dj / inline-size;
 }
-.dj-decks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.dj-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
   gap: 0.75rem;
+}
+.dj-surface-picker {
+  flex: 0 1 12rem;
+}
+.dj-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "deck-a" "deck-b" "mixer";
+  gap: 0.75rem;
+}
+.dj-deck[data-deck="A"] { grid-area: deck-a; }
+.dj-deck[data-deck="B"] { grid-area: deck-b; }
+.dj-mixer { grid-area: mixer; }
+
+.dj-midi {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--ui-radius-md);
+  background: var(--bg-panel);
+}
+.dj-midi > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text);
+}
+.dj-midi > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.dj-midi-body {
+  display: grid;
+  gap: 0.55rem;
+  padding-top: 0.6rem;
+}
+.dj-midi-actions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.dj-midi-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .dj-deck,
 .dj-mixer,
@@ -14,7 +61,7 @@
   min-width: 0;
   padding: 0.9rem;
   border: 1px solid var(--border-bright);
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-lg);
   background: var(--bg-panel);
   color: var(--text);
 }
@@ -162,7 +209,7 @@
 }
 .dj-field :is(input[type="number"], input[type="search"], select) {
   padding: 0.35rem 0.4rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-bright);
   border-radius: 0.35rem;
   background: var(--bg);
   color: var(--text);
@@ -256,11 +303,93 @@
   margin: 0;
   color: var(--danger);
 }
-@media (max-width: 900px) {
-  .dj-decks {
-    grid-template-columns: minmax(0, 1fr);
+@container dj (width >= 39rem) {
+  .dj-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "deck-a deck-b" "mixer mixer";
   }
+}
+
+.dj-stage[data-surface="club-mixer"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "deck-a" "mixer" "deck-b";
+}
+.dj-stage[data-surface="club-mixer"] .dj-mixer {
+  background: linear-gradient(150deg, var(--bg-elevated), var(--bg-panel));
+  border-block-start: 2px solid var(--accent);
+}
+
+@container dj (width >= 51rem) {
+  .dj-stage[data-surface="club-mixer"] {
+    gap: 0.5rem;
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 0.5fr) minmax(0, 1fr);
+    grid-template-areas: "deck-a mixer deck-b";
+  }
+  [data-surface="club-mixer"] .dj-deck {
+    grid-template-rows: auto minmax(5.75rem, auto);
+  }
+  [data-surface="club-mixer"] .dj-wave {
+    height: 100%;
+  }
+  [data-surface="club-mixer"] .dj-mixer {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 1rem;
+  }
+}
+
+.dj-stage[data-surface="performance-pads"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "mixer" "deck-a" "deck-b";
+}
+[data-surface="performance-pads"] .dj-deck {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "header" "wave" "transport" "cues" "loop" "tempo" "controls";
+}
+[data-surface="performance-pads"] .dj-deck-header { grid-area: header; }
+[data-surface="performance-pads"] .dj-wave { grid-area: wave; height: 6rem; }
+[data-surface="performance-pads"] .dj-transport { grid-area: transport; }
+[data-surface="performance-pads"] .dj-tempo-settings { grid-area: tempo; }
+[data-surface="performance-pads"] .dj-loop-settings { grid-area: loop; }
+[data-surface="performance-pads"] .dj-controls { grid-area: controls; }
+[data-surface="performance-pads"] .dj-cues {
+  grid-area: cues;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--bg);
+}
+[data-surface="performance-pads"] .dj-cues > div {
+  display: grid;
+}
+[data-surface="performance-pads"] .dj-cues > div > button:first-child {
+  min-height: 2.75rem;
+  border-width: 1px 1px 3px;
+  background: var(--bg-elevated);
+  font: 600 1rem var(--mono);
+}
+[data-surface="performance-pads"] .dj-cues > div > .dj-cue-set {
+  background: color-mix(in srgb, var(--deck-accent) 16%, var(--bg-elevated));
+}
+[data-surface="performance-pads"] .dj-cues > div > button:last-child {
+  min-height: 1.55rem;
+}
+
+@container dj (width >= 44rem) {
+  [data-surface="performance-pads"] .dj-deck {
+    grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+    grid-template-areas: "header header" "wave cues" "transport loop" "tempo controls";
+  }
+  [data-surface="performance-pads"] .dj-wave {
+    height: 100%;
+    min-height: 6rem;
+  }
+}
+
+@container dj (width < 44rem) {
   .dj-mixer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dj-crossfade {
+    grid-column: 1 / -1;
   }
 }
