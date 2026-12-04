@@ -110,25 +110,21 @@ test("time-stretches a clip without losing the original", async ({ page }) => {
 test("records loop passes as takes and comps them", async ({ page }) => {
   await page.getByRole("button", { name: "Add track" }).click();
   await page.getByRole("button", { name: "Record-arm Audio 4" }).click();
-  // Loop the first 1.5 seconds.
-  await page.getByRole("combobox", { name: "Edit mode" }).selectOption("slip");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.locator(".daw-timeline").evaluate((el) => {
-    el.scrollLeft = 0;
-    el.scrollTop = 0;
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  const trim = page.getByRole("slider", { name: "Trim out", exact: true });
+  await trim.focus();
+  await trim.evaluate((el: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(el, "1.5");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const ruler = page.getByRole("slider", { name: "Timeline ruler" });
-  const r = (await ruler.boundingBox())!;
-  await page.keyboard.down("Shift");
-  await page.mouse.move(r.x + 8, r.y + r.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(r.x + 98, r.y + r.height / 2, { steps: 5 });
-  await page.mouse.up();
-  await page.keyboard.up("Shift");
+  await expect(page.getByRole("button", { name: /^Clip Glass keys, 0:00\.000 to 0:01\.500/ })).toBeVisible();
+  await page.getByRole("button", { name: "Loop selection", exact: true }).click();
   await expect(page.getByRole("button", { name: "Loop", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByText("Recording", { exact: true }).click();
   await page.getByLabel("One-bar count-in").uncheck();
   await page.getByRole("button", { name: "● Record" }).click();
+  await expect(page.getByRole("button", { name: "Stop recording" })).toBeVisible();
   await page.waitForTimeout(3600);
   await page.getByRole("button", { name: "Stop recording" }).click();
   const takes = page.getByRole("group", { name: /^Take \d+ on Audio 4/ });

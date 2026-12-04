@@ -168,7 +168,7 @@ jobs:
         shell: bash
         run: |
           sidecar=$(ls ui/src-tauri/binaries/api-server-${{ matrix.sidecar_target }}* | head -1)
-          python scripts/smoke_sidecar.py "$sidecar" --timeout 120
+          python scripts/smoke_sidecar.py "$sidecar" --timeout 120 --version "$VERSION"
 
       # Build only. Publication happens once, in the publish job, from verified artifacts.
       - uses: tauri-apps/tauri-action@v0
