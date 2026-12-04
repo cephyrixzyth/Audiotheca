@@ -424,7 +424,46 @@ export function executeRestructure(
   stamp: string,
   payload: { dry_run?: boolean; root?: string; confirm_live?: boolean },
 ): Promise<RestructureExecuteResponse> {
-  return postJson(`/runs/${stamp}/restructure/execute`, payload);
+  return runExecuteTask(`/runs/${stamp}/restructure/execute`, payload);
+}
+
+interface ExecuteTask<T> {
+  task_id: string;
+  status: "running" | "done" | "failed";
+  result: T | null;
+  error: string | null;
+  elapsed_s: number;
+}
+
+const EXECUTE_POLL_MS = 2000;
+const EXECUTE_POLL_MAX_MISSES = 15;
+
+/**
+ * Start a long file operation on the service and wait for its result.
+ * Staging hashes every copy, which can outlast what a browser or proxy keeps one
+ * request open for, so the service runs it as a task and this polls it.
+ */
+async function runExecuteTask<T>(path: string, payload: object): Promise<T> {
+  const started = await postJson<T & { pending?: boolean; task_id?: string }>(path, {
+    ...payload,
+    background: true,
+  });
+  if (!started.pending || !started.task_id) return started;
+  let misses = 0;
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, EXECUTE_POLL_MS));
+    let task: ExecuteTask<T>;
+    try {
+      task = await getJson<ExecuteTask<T>>(`/execute-tasks/${started.task_id}`);
+      misses = 0;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes("Task not found") || ++misses >= EXECUTE_POLL_MAX_MISSES) throw err;
+      continue;
+    }
+    if (task.status === "done" && task.result) return task.result;
+    if (task.status === "failed") throw new Error(task.error || "The operation failed on the service.");
+  }
 }
 
 export function fetchSceneRenames(stamp: string): Promise<SceneRenameItem[]> {
@@ -680,7 +719,7 @@ export function executeDuplicateStaging(
   stamp: string,
   payload: { dry_run?: boolean; root?: string; confirm_live?: boolean },
 ): Promise<DuplicateExecuteResponse> {
-  return postJson(`/runs/${stamp}/duplicates/execute`, payload);
+  return runExecuteTask(`/runs/${stamp}/duplicates/execute`, payload);
 }
 
 export async function downloadDecisionsDownload(stamp: string): Promise<void> {

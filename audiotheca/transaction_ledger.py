@@ -108,10 +108,17 @@ def _move(src: Path, dst: Path, identity: str, src_id: list[int], status: dict, 
     return transfer(src, dst, identity, src_id, record)
 
 
-def committed_discards(stamp: str, revision: str) -> dict[str, dict]:
-    return {row["src"]: row for row in _load_entries()
-            if row.get("status") == "committed" and row.get("op") == "stage_duplicate"
-            and row.get("stamp") == stamp and row.get("plan_revision") == revision}
+def committed_discards_by_revision(stamp: str) -> dict[str, dict[str, dict]]:
+    """Committed duplicate stagings for a run, keyed by plan revision then source path.
+
+    Read once per staging request: the ledger grows with every move ever made.
+    """
+    by_revision: dict[str, dict[str, dict]] = {}
+    for row in _load_entries():
+        if (row.get("status") == "committed" and row.get("op") == "stage_duplicate"
+                and row.get("stamp") == stamp):
+            by_revision.setdefault(str(row.get("plan_revision")), {})[row["src"]] = row
+    return by_revision
 
 
 def rollback_batch(batch_id: str, *, dry_run: bool = False, entry_ids: set[str] | None = None) -> dict[str, Any]:

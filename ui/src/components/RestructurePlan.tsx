@@ -120,7 +120,8 @@ export function RestructurePlan({ stamp }: Props) {
     setMsg(
       dryRun
         ? `Dry run: ${res.moved} move(s) in sections ${res.approved_sections?.join(", ")}`
-        : `Live: ${res.moved} move(s) applied (${res.failed} failed)`,
+        : `Live: ${res.moved} move(s) applied (${res.failed} failed)` +
+            (res.failed ? `: ${res.results?.find((row) => !row.ok)?.error ?? "see the rows below"}` : ""),
     );
   }
 
