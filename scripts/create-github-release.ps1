@@ -16,7 +16,7 @@ $Name = "Audiotheca $Tag"
 $WinDir = Join-Path $Root "dist\installers\windows"
 
 $Body = @"
-Web UI / API / desktop shell **$UiVersion** (engine **10.0.0**).
+Web UI / API / desktop shell **$UiVersion** (engine **11.0.0**).
 
 ## Windows downloads
 - **Audiotheca_${UiVersion}_x64_en-US.msi** — recommended installer

@@ -10,6 +10,6 @@ $VersionTag = "audiotheca/unraid:$UiVersion"
 Write-Host "Building $Tag and $VersionTag (UI $UiVersion) ..."
 docker build -f deploy/unraid/Dockerfile `
   --build-arg AUDIOTHECA_VERSION=$UiVersion `
-  --build-arg ENGINE_VERSION=10.0.0 `
+  --build-arg ENGINE_VERSION=11.0.0 `
   -t $Tag -t $VersionTag .
 Write-Host "Done. Images: $Tag, $VersionTag"

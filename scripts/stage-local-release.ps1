@@ -56,7 +56,7 @@ if ($total -eq 0) {
 $builtAt = Get-Date -Format 'yyyy-MM-dd HH:mm'
 $listed = (Get-ChildItem $ReleaseDir -File | ForEach-Object { "  * $($_.Name)" }) -join [Environment]::NewLine
 @(
-    "Audiotheca $Tag (desktop shell $UiVersion, engine 10.0.0)"
+    "Audiotheca $Tag (desktop shell $UiVersion, engine 11.0.0)"
     "Staged locally on $builtAt."
     ""
     "Artifacts:"
