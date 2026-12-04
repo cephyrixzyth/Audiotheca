@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import shutil
+import sys
 import threading
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -79,6 +80,16 @@ if tqdm is None:
 if not HAS_FUZZ:
     print("WARNING: 'rapidfuzz' not installed. Falling back to token-overlap similarity.")
 
+def _stdin_is_interactive() -> bool:
+    """Engines started by the app (``AUDIOTHECA_JOB_ID``) or without a terminal cannot answer prompts."""
+    if os.environ.get("AUDIOTHECA_JOB_ID"):
+        return False
+    try:
+        return bool(sys.stdin) and sys.stdin.isatty()
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 class DeduplicationEngine(
     ScanMixin,
     IdentifyMixin,
@@ -91,6 +102,7 @@ class DeduplicationEngine(
         self.root_dir = Path(root_dir)
         self.dry_run = dry_run
         self.max_workers = max_workers
+        self.interactive = _stdin_is_interactive()
         self._lock = threading.Lock()
         self._paths: dict[str, Path] | None = None
         self.routes = self._compile_routes()
@@ -179,6 +191,11 @@ class DeduplicationEngine(
     def _confirm(self, prompt: str) -> bool:
         if self.dry_run:
             return True
+        if not self.interactive:
+            # Started from the app: the operator already typed the live-run confirmation.
+            print(f"{prompt} [y/n]: y (approved by the live-run confirmation)")
+            self.logger.info("Auto-approved without a console: %s", prompt)
+            return True
         while True:
             choice = input(f"{prompt} [y/n]: ").strip().lower()
             if choice in {"y", "yes"}:
@@ -186,9 +203,13 @@ class DeduplicationEngine(
             if choice in {"n", "no"}:
                 return False
 
-    @staticmethod
-    def _prompt_choice(prompt: str, options: dict[str, str]) -> str:
+    def _prompt_choice(self, prompt: str, options: dict[str, str], *, default: str) -> str:
+        """Ask on the console. Without one (app-started runs) take ``default``, never block."""
         keys = "/".join(options)
+        if not self.interactive:
+            print(f"{prompt} [{keys}]: {default} (no console; {options[default]})")
+            self.logger.info("No console for prompt, chose %r: %s", default, prompt)
+            return default
         while True:
             selection = input(f"{prompt} [{keys}]: ").strip().lower()
             if selection in options:
@@ -233,6 +254,7 @@ class DeduplicationEngine(
                 "i": "item — confirm every single move/stage action",
                 "a": "auto — run all planned actions without prompts",
             },
+            default="s",
         )
         self.action_mode = {"s": "section", "i": "item", "a": "auto"}[choice]
         print(f"  Using action mode: {self.action_mode}")
@@ -282,6 +304,7 @@ class DeduplicationEngine(
             choice = self._prompt_choice(
                 describe_one(item),
                 {"y": "yes", "n": "no", "s": "skip remaining"},
+                default="s",
             )
             if choice == "y":
                 execute_one(item, dry_run=False)
@@ -998,11 +1021,21 @@ class DeduplicationEngine(
                             f"Stage duplicate '{candidate['original_name']}' ({size_mb:.1f} MB) "
                             f"to {self.delete_candidates_dir.name}?",
                             {"y": "yes", "n": "no", "s": "skip remaining in group"},
+                            default="s",
                         )
                         if choice == "y":
                             items_to_delete.append(candidate)
                         elif choice == "s":
                             skip_group = True
+                    continue
+
+                if not self.interactive:
+                    # No console to pick a keeper: stage only byte-identical copies of the
+                    # suggested keeper (verified again before each move), as auto mode does.
+                    if assessment.get("content_check") == "MATCH":
+                        for candidate in candidates:
+                            automatic_keepers[Path(candidate["path"])] = keep["path"]
+                            items_to_delete.append(candidate)
                     continue
 
                 items_sorted = assessment["items"]
@@ -1353,6 +1386,7 @@ class DeduplicationEngine(
                 selection = self._prompt_choice(
                     f"Approve {len(entries)} moves for section '{section}'?",
                     {"a": "approve", "s": "skip section", "q": "skip this and all remaining"},
+                    default="s",
                 )
                 if selection == "q":
                     skip_remaining = True
@@ -1369,7 +1403,7 @@ class DeduplicationEngine(
                             entry["original_name"],
                             entry["source_bin"],
                             entry["relative_dest"],
-                            "Section not approved",
+                            "Section not approved" if self.interactive else "Section not approved in the Restructure tab",
                             entry["vendor"],
                         ]
                     )

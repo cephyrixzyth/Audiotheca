@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from api import decisions, duplicate_execute, report_loader
+from api import decisions, duplicate_execute, execute_tasks, report_loader
 from api import security, skipped_actions
 from api import space_recovery_api, underscore_actions
 from api.archive_execute import stage_confirmed_archives
@@ -735,7 +735,24 @@ async def execute_archive_staging(stamp: str, body: dict = Body(default_factory=
 async def execute_restructure(stamp: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
     dry_run, root = _parse_live_execute(body, action="restructure")
     security.audit("execute_restructure", stamp=stamp, dry_run=dry_run, root=root)
+    if body.get("background") is True:
+        return _started("restructure", stamp, lambda: execute_approved_sections(stamp, dry_run=dry_run, root=root))
     return await asyncio.to_thread(execute_approved_sections, stamp, dry_run=dry_run, root=root)
+
+def _started(kind: str, stamp: str, work) -> dict[str, object]:
+    task = execute_tasks.start(kind, stamp, work)
+    return {"ok": True, "pending": True, "task_id": task["task_id"], "task": task}
+
+
+@router.get("/api/execute-tasks/{task_id}")
+def get_execute_task(task_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[0-9a-f]{16}", task_id):
+        raise HTTPException(status_code=400, detail="Invalid task id")
+    task = execute_tasks.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found. The service may have restarted.")
+    return task
+
 
 @router.get("/api/runs/{stamp}/decisions")
 def get_decisions(stamp: str) -> dict[str, object]:
@@ -803,6 +820,9 @@ def add_manual_duplicate(stamp: str, body: dict = Body(...)) -> dict[str, object
 async def execute_duplicate_staging(stamp: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
     dry_run, root = _parse_live_execute(body, action="duplicate staging")
     security.audit("execute_duplicate_staging", stamp=stamp, dry_run=dry_run, root=root)
+    if body.get("background") is True:
+        return _started("duplicates", stamp, lambda: duplicate_execute.stage_approved_duplicates(
+            stamp, dry_run=dry_run, root=root))
     return await asyncio.to_thread(
         duplicate_execute.stage_approved_duplicates,
         stamp,
