@@ -24,6 +24,13 @@ test("checks a surround map and retains a bus patch across reload", async ({ pag
   await page.getByText("Audio setup", { exact: true }).click();
   await expect(layout).toHaveValue("headphones");
   await expect(page.getByRole("combobox", { name: "Speaker 1 source" })).toHaveValue(saved);
+  await page.getByRole("button", { name: "Apply routing" }).click();
+  await expect(page.getByText("Speaker routing applied and saved.")).toBeVisible();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await page.getByRole("button", { name: "File menu" }).click();
+  await page.getByRole("menuitem", { name: "New project", exact: true }).click();
+  await expect(page.getByText("A routed bus is missing", { exact: false })).toBeVisible();
+  await page.getByText("Audio setup", { exact: true }).click();
   await page.getByRole("button", { name: "Restore system stereo" }).click();
   await expect(page.getByText("System stereo output restored.")).toBeVisible();
 });
@@ -82,4 +89,46 @@ test("captures a synchronous software return through the AudioWorklet", async ({
   const row = page.getByRole("row").filter({ hasText: "inverted" }).first();
   await expect(row).toContainText(/-6\.0[12] dB.*100\.0%.*inverted/);
   expect(parseFloat(await row.getByRole("cell").first().innerText())).toBeGreaterThanOrEqual(20);
+});
+
+test("cancels pending speaker and loopback checks before they access the device", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = { release: undefined as undefined | (() => void), inputs: 0, tones: 0 };
+    Object.assign(window, { diagnosticAudio: state });
+    AudioContext.prototype.resume = () => new Promise<void>((resolve) => { state.release = resolve; });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: () => {
+      state.inputs++;
+      return Promise.reject(new Error("Unexpected input permission request."));
+    } });
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0) {
+      if (this.buffer && Math.abs(this.buffer.duration - 0.45) < 0.005) state.tones++;
+      start.call(this, when);
+    };
+  });
+  await page.reload();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await page.getByText("Converter loopback check", { exact: true }).click();
+  await page.getByLabel("Line cable connected and direct monitoring off").check();
+  const releaseAudio = () => page.evaluate(async () => {
+    const state = (window as Window & { diagnosticAudio: { release?: () => void; inputs: number; tones: number } }).diagnosticAudio;
+    state.release?.();
+    state.release = undefined;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { inputs: state.inputs, tones: state.tones };
+  });
+  await page.getByRole("button", { name: "Run live loopback" }).click();
+  await page.getByRole("button", { name: "Cancel loopback" }).click();
+  expect(await releaseAudio()).toEqual({ inputs: 0, tones: 0 });
+
+  await page.getByRole("button", { name: "Run live loopback" }).click();
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  await expect(page.getByRole("region", { name: "DJ mode", exact: true })).toBeVisible();
+  expect(await releaseAudio()).toEqual({ inputs: 0, tones: 0 });
+
+  await page.getByRole("link", { name: "Workstation", exact: true }).click();
+  await page.getByRole("button", { name: "Play test tone on output 1" }).click();
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  await expect(page.getByRole("region", { name: "DJ mode", exact: true })).toBeVisible();
+  expect(await releaseAudio()).toEqual({ inputs: 0, tones: 0 });
 });

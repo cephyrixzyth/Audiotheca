@@ -83,10 +83,16 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
     let probe: ReturnType<typeof startOutputProbe> | undefined;
     let timer: number | undefined;
     const cancel = () => {
+      if (halt.signal.aborted) return;
       halt.abort();
       window.clearTimeout(timer);
       probe?.stop();
       recorder.close();
+      if (live.current === cancel) {
+        live.current = null;
+        setWorking(false);
+        onCapture(false);
+      }
     };
     live.current = cancel;
     setWorking(true);
@@ -95,6 +101,7 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
     setError("");
     try {
       await context.resume();
+      if (halt.signal.aborted) return;
       await recorder.open(inputId || undefined);
       if (halt.signal.aborted || player.playing) return;
       if (!recorder.ready) throw new Error("The capture device could not be opened.");
@@ -115,10 +122,7 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
     } catch (err) {
       if (!halt.signal.aborted) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (!halt.signal.aborted) cancel();
-      live.current = null;
-      setWorking(false);
-      onCapture(false);
+      cancel();
     }
   }
 

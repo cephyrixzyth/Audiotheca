@@ -69,12 +69,13 @@ const messages: Record<StudioOutputFailureReason, string> = {
   closed: "The Studio audio engine is closed.",
 };
 
-export function StudioAudioSetup({ player, session, inputId, chooseInput, recording, playing }: {
+export function StudioAudioSetup({ player, session, inputId, chooseInput, recording, active, playing }: {
   player: Transport;
   session: Session;
   inputId: string;
   chooseInput: (deviceId: string) => void;
   recording: boolean;
+  active: boolean;
   playing: boolean;
 }) {
   const [draft, setDraft] = useState(savedDraft);
@@ -88,7 +89,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   const [testingChannel, setTestingChannel] = useState<number | null>(null);
   const [converterBusy, setConverterBusy] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
-  const probe = useRef<ReturnType<typeof startOutputProbe> | null>(null);
+  const cancelProbe = useRef<(() => void) | null>(null);
   const support = browserAudioOutputSupport();
   const feeds: { id: string; label: string; route: Source }[] = [
     ...["master", "monitor"].flatMap((source) => (["left", "right"] as const).map((channel) => ({
@@ -128,7 +129,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
     return () => media?.removeEventListener("devicechange", refresh);
   }, [open, player]);
 
-  useEffect(() => () => probe.current?.stop(), [open, playing, recording, player]);
+  useEffect(() => () => cancelProbe.current?.(), [open, active, playing, recording, player]);
 
   async function authorizeDevices() {
     setAuthorizing(true);
@@ -158,22 +159,30 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   }
 
   async function hearSpeaker(row: Row) {
-    if (player.playing || !canTest(row)) return;
-    if (probe.current) probe.current.stop();
+    if (!active || player.playing || !canTest(row) || cancelProbe.current) return;
+    const halt = new AbortController();
+    let probe: ReturnType<typeof startOutputProbe> | undefined;
+    const cancel = () => {
+      halt.abort();
+      probe?.stop();
+      if (cancelProbe.current === cancel) {
+        cancelProbe.current = null;
+        setTestingChannel(null);
+      }
+    };
+    cancelProbe.current = cancel;
     setTestingChannel(row.slot);
     setNotice("");
     try {
       await player.context.resume();
-      if (player.playing || !canTest(row)) return;
-      const play = startOutputProbe(player.context, makeSpeakerTone(player.context.sampleRate, row.speaker),
+      if (halt.signal.aborted || player.playing || !canTest(row)) return;
+      probe = startOutputProbe(player.context, makeSpeakerTone(player.context.sampleRate, row.speaker),
         row.slot - 1, player.context.currentTime);
-      probe.current = play;
-      await play.ended;
-      if (probe.current === play) probe.current = null;
+      await probe.ended;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
+      if (!halt.signal.aborted) setNotice(error instanceof Error ? error.message : String(error));
     } finally {
-      setTestingChannel(null);
+      cancel();
     }
   }
 
@@ -258,11 +267,17 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
 
   const busy = recording || working || converterBusy || testingChannel !== null;
   const savedOutputMissing = !!draft.deviceId && !outputs.some((device) => device.deviceId === draft.deviceId);
+  const missingBus = output.patch?.routes.some(({ source }) => typeof source === "object" &&
+    !session.tracks.some((track) => track.kind === "bus" && track.id === source.busId));
   const audibleOutputs = (output.patch?.layout ?? SPEAKER_PRESETS.stereo).channels
     .filter((channel) => output.active && channel.outputChannel < player.context.destination.channelCount);
   return (
     <details className="studio-audio-setup" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Audio setup</summary>
+      <summary>
+        <span>Audio setup</span>
+        {missingBus && <span role="status"> · A routed bus is missing</span>}
+      </summary>
+      {missingBus && <p role="status">An active route uses a bus absent from this project. Restore system stereo or choose another source and apply routing.</p>}
       <div className="studio-audio-actions">
         <label className="daw-field">
           <span>Playback device</span>
@@ -341,7 +356,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
       <p className="daw-hint">Pause the session to hear one output at a time. Start with speaker levels low.</p>
       {notice && <p role="status">{notice}</p>}
       <ConverterCheck player={player} inputId={inputId} outputs={audibleOutputs} onCapture={setConverterBusy}
-        disabled={!open || playing || recording || working || testingChannel !== null} />
+        disabled={!active || !open || playing || recording || working || testingChannel !== null} />
     </details>
   );
 }
