@@ -2,7 +2,7 @@
 
 Concrete build order after v10 / Web UI 1.0. Each phase lists **what exists today**, **what we add**, and **how it maps to reports + API**.
 
-**Status (2026-07-06):** All phases below are **complete** in tree, including the **94-code spec catalog** (waves A–R). See [Spec catalog](docs/SPEC_CATALOG.md) and [CHANGELOG](docs/CHANGELOG.md#web-ui--api-102).
+**Status (2026-07-06):** All phases below are **complete** in tree, including the **94-code spec catalog** (waves A–R). See [Spec catalog](SPEC_CATALOG.md) and [CHANGELOG](CHANGELOG.md#web-ui--api-102).
 
 ---
 
