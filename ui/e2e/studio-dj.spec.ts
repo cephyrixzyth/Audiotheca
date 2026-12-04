@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -121,4 +121,198 @@ test("runs a Workstation command when DJ mode was opened directly", async ({ pag
   await page.getByRole("option", { name: "Add audio track Studio", exact: true }).click();
   await expect(page.getByRole("link", { name: "Workstation", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: /^Audio \d+ ·/ })).toBeVisible();
+});
+
+test("DJ surface layouts rearrange the live controls without resetting the decks", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const surface = page.getByLabel("DJ surface");
+  const a = page.getByRole("region", { name: "Deck A" });
+  const b = page.getByRole("region", { name: "Deck B" });
+  const mixer = page.getByRole("region", { name: "DJ mixer" });
+  const crossfader = mixer.getByRole("slider", { name: "Crossfader" });
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "surface.wav", mimeType: "audio/wav", buffer: tone(440) });
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeEnabled();
+  await a.getByRole("button", { name: "Set cue 1" }).click();
+  await crossfader.press("Home");
+
+  await expect(surface).toHaveValue("dual-decks");
+  expect((await mixer.boundingBox())!.y).toBeGreaterThan((await a.boundingBox())!.y);
+  expect((await b.boundingBox())!.x).toBeGreaterThan((await a.boundingBox())!.x);
+
+  await surface.selectOption("club-mixer");
+  const clubMixer = (await mixer.boundingBox())!;
+  expect(clubMixer.y).toBeCloseTo((await a.boundingBox())!.y, 0);
+  expect(clubMixer.x).toBeGreaterThan((await a.boundingBox())!.x);
+  expect(clubMixer.x).toBeLessThan((await b.boundingBox())!.x);
+
+  await surface.selectOption("performance-pads");
+  expect((await mixer.boundingBox())!.y).toBeLessThan((await a.boundingBox())!.y);
+  expect((await b.boundingBox())!.y).toBeGreaterThan((await a.boundingBox())!.y);
+  await expect(a.getByText("surface.wav")).toBeVisible();
+  await expect(a.getByRole("button", { name: "Jump to cue 1" })).toBeVisible();
+  await expect(crossfader).toHaveValue("-1");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(surface).toBeInViewport();
+  expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(390);
+  await page.reload();
+  await expect(page.getByLabel("DJ surface")).toHaveValue("performance-pads");
+});
+
+type MidiFixture = {
+  send: (status: number, number: number, value: number, spare?: boolean) => void;
+  disconnect: () => void;
+  reconnect: () => void;
+  requests: () => number;
+};
+
+async function fakeMidi(page: Page, denied = false) {
+  await page.addInitScript((reject) => {
+    type Port = {
+      id: string;
+      name: string;
+      state: string;
+      onmidimessage: ((event: { data: Uint8Array }) => void) | null;
+    };
+    const main: Port = { id: "main", name: "Main controller", state: "connected", onmidimessage: null };
+    const spare: Port = { id: "spare", name: "Other controller", state: "connected", onmidimessage: null };
+    const access = { inputs: new Map([[main.id, main], [spare.id, spare]]), onstatechange: null as null | (() => void) };
+    let requestCount = 0;
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      configurable: true,
+      value: async () => {
+        requestCount++;
+        if (reject) throw new DOMException("MIDI permission denied", "NotAllowedError");
+        return access;
+      },
+    });
+    const fixture: MidiFixture = {
+      send: (status, number, value, fromSpare) => {
+        (fromSpare ? spare : main).onmidimessage?.({ data: Uint8Array.of(status, number, value) });
+      },
+      disconnect: () => {
+        main.state = spare.state = "disconnected";
+        access.inputs.delete(main.id);
+        access.onstatechange?.();
+      },
+      reconnect: () => {
+        main.state = "connected";
+        access.inputs.set(main.id, main);
+        access.onstatechange?.();
+      },
+      requests: () => requestCount,
+    };
+    (window as Window & { djMidiFixture: MidiFixture }).djMidiFixture = fixture;
+  }, denied);
+  await page.reload();
+  await page.getByText("MIDI controller", { exact: true }).click();
+}
+
+const sendMidi = (page: Page, status: number, control: number, value: number, spare = false) =>
+  page.evaluate(([status, control, value, spare]) => {
+    (window as Window & { djMidiFixture: MidiFixture }).djMidiFixture.send(status, control, value, !!spare);
+  }, [status, control, value, spare ? 1 : 0]);
+
+test("learns device-specific CC and note mappings that operate live decks and mix audio", async ({ page }) => {
+  await fakeMidi(page);
+  const midi = page.locator(".dj-midi");
+  const deck = page.getByRole("region", { name: "Deck A" });
+  const fader = page.getByRole("slider", { name: "Crossfader" });
+  const meter = page.getByRole("meter", { name: "Master output level" });
+  const position = deck.getByRole("slider", { name: "Deck A position" });
+  const loop = deck.getByRole("button", { name: "Loop Deck A" });
+  expect(await page.evaluate(() => (window as Window & { djMidiFixture: MidiFixture }).djMidiFixture.requests())).toBe(0);
+  await midi.getByRole("button", { name: "Enable MIDI" }).click();
+  await expect(midi.getByRole("status")).toContainText("Main controller");
+
+  async function learn(target: string, status: number, control: number, value = 127) {
+    await midi.getByLabel("Control to map").selectOption({ label: target });
+    await midi.getByRole("button", { name: "Learn control", exact: true }).click();
+    await sendMidi(page, status, control, value);
+    await expect(midi.getByText(/Main controller · Channel/)).toBeVisible();
+    await sendMidi(page, status, control, 0);
+  }
+
+  await deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "mapped.wav", mimeType: "audio/wav", buffer: tone(440) });
+  await expect(deck.getByRole("button", { name: "Play Deck A" })).toBeEnabled();
+  await deck.getByLabel("Deck A track BPM").fill("120");
+  await deck.getByLabel("Deck A track BPM").press("Enter");
+
+  await learn("Crossfader", 0xb1, 27, 0);
+  await sendMidi(page, 0xb1, 27, 127, true);
+  await expect(fader).toHaveValue("-1");
+  await sendMidi(page, 0xb0, 27, 127);
+  await expect(fader).toHaveValue("-1");
+
+  await learn("Deck A play/pause", 0x92, 40);
+  await expect(deck.getByRole("button", { name: "Play Deck A" })).toBeEnabled();
+  await sendMidi(page, 0x92, 40, 127);
+  await expect(deck.getByRole("button", { name: "Pause Deck A" })).toBeEnabled();
+  await expect.poll(() => meter.evaluate((element: HTMLMeterElement) => element.value)).toBeGreaterThan(0.05);
+  await sendMidi(page, 0xb1, 27, 127);
+  await expect(fader).toHaveValue("1");
+  await expect.poll(() => meter.evaluate((element: HTMLMeterElement) => element.value)).toBeLessThan(0.005);
+  await sendMidi(page, 0x82, 40, 31);
+  await sendMidi(page, 0x92, 40, 127);
+  await expect(deck.getByRole("button", { name: "Play Deck A" })).toBeEnabled();
+
+  await learn("Deck A cue 1", 0x92, 41);
+  await position.press("Home");
+  await position.press("ArrowRight");
+  await expect(deck.getByRole("button", { name: "Set cue 1" })).toBeEnabled();
+  await sendMidi(page, 0x92, 41, 127);
+  await expect(deck.getByRole("button", { name: "Jump to cue 1" })).toBeEnabled();
+  await position.press("Home");
+  await sendMidi(page, 0x92, 41, 0);
+  await sendMidi(page, 0x92, 41, 127);
+  expect(Number(await position.inputValue())).toBeGreaterThan(0);
+
+  await learn("Deck A loop", 0xb2, 30);
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+  await sendMidi(page, 0xb2, 30, 127);
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await sendMidi(page, 0xb2, 30, 127);
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await sendMidi(page, 0xb2, 30, 0);
+  await sendMidi(page, 0xb2, 30, 127);
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+
+  await page.evaluate(() => (window as Window & { djMidiFixture: MidiFixture }).djMidiFixture.disconnect());
+  await expect(midi.getByRole("status")).toContainText("Connect a MIDI controller");
+  await sendMidi(page, 0xb1, 27, 0);
+  await expect(fader).toHaveValue("1");
+  await page.evaluate(() => (window as Window & { djMidiFixture: MidiFixture }).djMidiFixture.reconnect());
+  await expect(midi.getByRole("status")).toContainText("Main controller");
+  await sendMidi(page, 0xb1, 27, 64);
+  await expect(fader).toHaveValue("0");
+
+  await page.getByRole("link", { name: "Workstation", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Workstation", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(midi).toBeHidden();
+  await sendMidi(page, 0xb1, 27, 127);
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  await expect(fader).toHaveValue("0");
+  await expect(midi.getByRole("button", { name: "Enable MIDI" })).toBeEnabled();
+
+  await page.reload();
+  await page.getByText("MIDI controller", { exact: true }).click();
+  await expect(midi.getByText("Main controller · Channel 2 · CC 27")).toBeVisible();
+  await midi.getByRole("button", { name: "Enable MIDI" }).click();
+  await expect(midi.getByRole("status")).toContainText("Main controller");
+  await sendMidi(page, 0xb1, 27, 0);
+  await expect(fader).toHaveValue("-1");
+  await midi.getByRole("button", { name: "Remove mapping" }).click();
+  await sendMidi(page, 0xb1, 27, 127);
+  await expect(fader).toHaveValue("-1");
+});
+
+test("MIDI permission denial leaves the onscreen controls available", async ({ page }) => {
+  await fakeMidi(page, true);
+  const midi = page.locator(".dj-midi");
+  await midi.getByRole("button", { name: "Enable MIDI" }).click();
+  await expect(midi.getByRole("status")).toContainText("MIDI permission denied");
+  await expect(midi.getByRole("button", { name: "Learn control" })).toBeDisabled();
+  const fader = page.getByRole("slider", { name: "Crossfader" });
+  await fader.press("End");
+  await expect(fader).toHaveValue("1");
 });

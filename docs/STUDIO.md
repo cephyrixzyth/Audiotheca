@@ -252,6 +252,21 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 - Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a beat count and activate **Loop** to repeat from the playhead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
 
+### Surfaces
+
+Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces keeps both decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
+
+### MIDI controllers
+
+1. Open **MIDI controller** in DJ mode and select **Enable MIDI**. Grant MIDI access when your browser asks.
+2. Select a **Control to map** and choose **Learn control**. Move a fader or knob to map the crossfader or master level. Press a pad or button to map deck playback, a hot cue or the loop toggle.
+3. Release the button after learning it, then press again to use it. The controller triggers the same action as the corresponding onscreen control. Select **Remove mapping** to clear the chosen binding.
+
+Faders use MIDI CC values 0–127. Buttons and pads can send notes or CC values of 64–127 for press and 0–63 for release. Each binding remembers the input port, channel and control number in this browser profile. A disconnected input can resume its bindings when it returns with the same port ID. If the platform gives it a new ID, learn the binding again. Leaving DJ mode disables its MIDI input until you enable it again.
+
+MIDI setup requires a browser or desktop WebView that exposes Web MIDI on a secure origin, such as HTTPS or localhost. [Web MIDI API](https://webaudio.github.io/web-midi-api/)
+
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.
@@ -276,11 +291,14 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `link.ts` | Linked clips and reversed playback |
 | `shape.ts` | Clip envelopes, choke, warp marker maps and transient detection |
 | `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
+| `dj/controls.ts`, `dj/midi.ts` | Typed commands for the live DJ deck and mixer, plus controller learn and routing |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
 | `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
+
+The optional `onControls` callback on `DjMode` receives a `DjControlDispatch` while DJ mode is active. Use this dispatcher for another surface so the same engine and state handle transport, seeking, cues, loops, tempo, crossfader and master level. Cue slots are numbered 1 through 4. The callback receives `null` when DJ mode is deactivated.
 
 The document, engine and commands are independent of the UI. Studio uses Web Audio, so it works wherever the web UI does.
 

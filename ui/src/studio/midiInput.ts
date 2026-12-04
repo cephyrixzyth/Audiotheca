@@ -14,20 +14,38 @@ export function decodeControl(data: ArrayLike<number>): ControlEvent | null {
   return { channel: data[0] & 0x0f, cc: data[1] & 0x7f, value: data[2] & 0x7f };
 }
 
+export type MidiPortInfo = { id: string; name: string };
+export type MidiInputEvent = {
+  port: MidiPortInfo;
+  channel: number;
+  kind: "note" | "cc";
+  number: number;
+  value: number;
+};
+
+type MidiMessageHandler = (event: { data: Uint8Array | null }) => void;
 type MidiAccess = {
   inputs: Map<string, MidiPort>;
-  onstatechange: ((e: unknown) => void) | null;
+  onstatechange: (() => void) | null;
 };
 type MidiPort = {
   id: string;
   name?: string | null;
-  onmidimessage: ((e: { data: Uint8Array }) => void) | null;
+  state?: string;
+  close?: () => Promise<unknown>;
+  onmidimessage: MidiMessageHandler | null;
+  addEventListener?: (type: "midimessage", listener: MidiMessageHandler) => void;
+  removeEventListener?: (type: "midimessage", listener: MidiMessageHandler) => void;
 };
 
+function portInfo(port: MidiPort): MidiPortInfo {
+  return { id: port.id, name: port.name || "MIDI input" };
+}
+
 export function midiSupport(): string | null {
-  if (typeof navigator === "undefined" || !("requestMIDIAccess" in navigator))
-    return "This browser has no MIDI keyboard support. Use Chrome, Edge, Firefox or the desktop app.";
-  if (!window.isSecureContext) return "MIDI keyboards need HTTPS or localhost.";
+  if (typeof window !== "undefined" && !window.isSecureContext) return "MIDI input needs HTTPS or localhost.";
+  if (typeof navigator === "undefined" || typeof navigator.requestMIDIAccess !== "function")
+    return "This browser does not provide MIDI input.";
   return null;
 }
 
@@ -42,34 +60,69 @@ export function decodeMessage(data: ArrayLike<number>): NoteEvent | null {
 
 export class MidiInput {
   private access: MidiAccess | null = null;
-  listener: ((e: NoteEvent) => void) | null = null;
-  control: ((e: ControlEvent) => void) | null = null;
+  private generation = 0;
+  private readonly bound = new Map<MidiPort, () => void>();
+  listener: ((event: NoteEvent) => void) | null = null;
+  control: ((event: ControlEvent) => void) | null = null;
+  message: ((event: MidiInputEvent) => void) | null = null;
+  portsChanged: ((ports: MidiPortInfo[]) => void) | null = null;
 
   async open(): Promise<string[]> {
+    if (this.access) return this.names();
     const why = midiSupport();
     if (why) throw new Error(why);
-    const request = (navigator as unknown as { requestMIDIAccess: () => Promise<MidiAccess> }).requestMIDIAccess;
-    this.access = await request.call(navigator);
+    const generation = ++this.generation;
+    const access = await navigator.requestMIDIAccess({ sysex: false }) as unknown as MidiAccess;
+    if (generation !== this.generation) return [];
+    this.access = access;
     this.bind();
-    this.access.onstatechange = () => this.bind();
+    access.onstatechange = () => {
+      if (this.access !== access) return;
+      this.bind();
+      this.portsChanged?.(this.ports());
+    };
     return this.names();
   }
 
-  names() {
-    return this.access ? [...this.access.inputs.values()].map((p) => p.name || "MIDI input") : [];
+  ports(): MidiPortInfo[] {
+    return [...this.bound.keys()].map(portInfo);
+  }
+
+  names(): string[] {
+    return this.ports().map((port) => port.name);
   }
 
   private bind() {
     if (!this.access) return;
-    for (const port of this.access.inputs.values()) {
-      port.onmidimessage = (e) => {
-        const event = decodeMessage(e.data);
-        if (event) this.listener?.(event);
-        else {
-          const cc = decodeControl(e.data);
-          if (cc) this.control?.(cc);
+    const connected = new Set([...this.access.inputs.values()].filter((port) => port.state !== "disconnected"));
+    for (const [port, detach] of this.bound) {
+      if (connected.has(port)) continue;
+      detach();
+      this.bound.delete(port);
+    }
+    for (const port of connected) {
+      if (this.bound.has(port)) continue;
+      const receive: MidiMessageHandler = ({ data }) => {
+        if (!data || !this.bound.has(port) || port.state === "disconnected") return;
+        const note = decodeMessage(data);
+        if (note) {
+          this.listener?.(note);
+          this.message?.({ port: portInfo(port), channel: data[0] & 0x0f, kind: "note", number: note.pitch, value: note.on ? data[2] & 0x7f : 0 });
+        } else {
+          const cc = decodeControl(data);
+          if (!cc) return;
+          this.control?.(cc);
+          this.message?.({ port: portInfo(port), channel: cc.channel, kind: "cc", number: cc.cc, value: cc.value });
         }
       };
+
+      if (port.addEventListener && port.removeEventListener) {
+        port.addEventListener("midimessage", receive);
+        this.bound.set(port, () => port.removeEventListener?.("midimessage", receive));
+      } else {
+        port.onmidimessage = receive;
+        this.bound.set(port, () => { if (port.onmidimessage === receive) port.onmidimessage = null; });
+      }
     }
   }
 
@@ -78,9 +131,13 @@ export class MidiInput {
   }
 
   close() {
-    if (!this.access) return;
-    for (const port of this.access.inputs.values()) port.onmidimessage = null;
-    this.access.onstatechange = null;
+    this.generation++;
+    if (this.access) this.access.onstatechange = null;
+    for (const [port, detach] of this.bound) {
+      detach();
+      void port.close?.().catch(() => undefined);
+    }
+    this.bound.clear();
     this.access = null;
   }
 }
