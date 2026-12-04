@@ -183,13 +183,20 @@ function withLane(s: Session, stripId: string, param: string, points: Automation
   return mapTrack(s, stripId, (t) => ({ ...t, automation: setPoints(t.automation, param, points, randomId(), info.min, info.max) }));
 }
 
-export function SpatialStudio({ active = true, libraryPath }: { active?: boolean; libraryPath?: string }) {
+export type StudioMixImport = { file: File; settled: () => void };
+
+export function SpatialStudio({ active = true, libraryPath, mixImport }: {
+  active?: boolean;
+  libraryPath?: string;
+  mixImport?: StudioMixImport;
+}) {
   const activeRef = useRef(active);
   activeRef.current = active;
   const { activeTheme } = useTheme();
   const { search, state, pathname } = useLocation();
   const navigate = useNavigate();
   const handledImport = useRef("");
+  const handledMix = useRef<StudioMixImport | undefined>(undefined);
   const suppliedPath = libraryPath || new URLSearchParams(search).get("path") || "";
   const initialPrefs = useRef(readPrefs()).current;
   const [session, setSession] = useState<Session>(demoSession);
@@ -1081,7 +1088,11 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     select(target!, [c.id]);
   }
 
-  async function importSources(items: { name: string; type?: string; trim?: readonly [number, number]; read: () => Promise<Blob> }[], at?: number, trackId?: string) {
+  async function importSources(
+    items: { name: string; type?: string; knownAudio?: boolean; trim?: readonly [number, number]; read: () => Promise<Blob> }[],
+    at?: number,
+    trackId?: string,
+  ) {
     await task("Importing…", async (player) => {
       let place = at ?? player.cursor;
       for (const item of items) {
@@ -1096,7 +1107,7 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
             select(created[0].id, created[0].clips.map((c) => c.id));
             continue;
           }
-          if (isVideoFile(item)) {
+          if (!item.knownAudio && isVideoFile(item)) {
             await importVideo(item.name, await item.read(), player);
             continue;
           }
@@ -1188,6 +1199,18 @@ export function SpatialStudio({ active = true, libraryPath }: { active?: boolean
     navigate({ pathname, search }, { replace: true, state: null });
     addLibrary(suppliedPath, trim);
   }, [ready, suppliedPath, state, pathname, search, navigate]);
+  useEffect(() => {
+    if (!mixImport) {
+      handledMix.current = undefined;
+      return;
+    }
+    if (!active || !ready || busy || locked.current || handledMix.current === mixImport) return;
+    handledMix.current = mixImport;
+    showView("arrange");
+    const { file } = mixImport;
+    // A DJ recording can use the WebM container even though it contains audio only.
+    void importSources([{ name: file.name, knownAudio: true, read: async () => file }]).finally(mixImport.settled);
+  }, [active, ready, busy, mixImport]);
   async function searchLibrary(term: string) {
     if (term.trim().length < 2) {
       setLibraryNote("Enter at least two characters.");
