@@ -41,8 +41,9 @@ test("jumps around the session from the map", async ({ page }) => {
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();
-  const box = (await map.boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
+  await map.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const size = await map.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }));
+  await map.click({ position: { x: Math.floor(size.width * 0.8), y: Math.floor(size.height / 2) } });
   await expect.poll(() => page.locator(".daw-timeline").evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await map.focus();
   await page.keyboard.press("Home");

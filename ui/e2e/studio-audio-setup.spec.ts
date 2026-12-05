@@ -87,8 +87,14 @@ test("captures a synchronous software return through the AudioWorklet", async ({
   await page.getByRole("button", { name: "Run live loopback" }).click();
   await expect(page.getByRole("columnheader", { name: "Estimated round trip" })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "inverted" }).first();
-  await expect(row).toContainText(/-6\.0[12] dB.*100\.0%.*inverted/);
-  expect(parseFloat(await row.getByRole("cell").first().innerText())).toBeGreaterThanOrEqual(20);
+  await expect(row).toBeVisible();
+  const [offset, gain, correlation, polarity, clipped] = await row.getByRole("cell").allTextContents();
+  // Chromium's MediaStream buffers and resamples the return on some hosts.
+  expect(parseFloat(offset)).toBeGreaterThanOrEqual(20);
+  expect(Math.abs(parseFloat(gain) + 6.02)).toBeLessThan(0.35);
+  expect(parseFloat(correlation)).toBeGreaterThan(98);
+  expect(polarity).toBe("inverted");
+  expect(clipped).toBe("0");
 });
 
 test("cancels pending speaker and loopback checks before they access the device", async ({ page }) => {
