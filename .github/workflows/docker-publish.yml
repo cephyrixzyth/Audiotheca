@@ -113,3 +113,10 @@ jobs:
           done
           docker logs --tail 70 "$container"
           exit 1
+
+  docker-hub:
+    needs: build-and-push
+    if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish)
+    uses: ./.github/workflows/dockerhub-mirror.yml
+    with:
+      release: ${{ github.ref_name }}
