@@ -15,6 +15,12 @@ Because that repo is already in CA, a template merged to its `main` branch is pi
   Check: `docker logout ghcr.io; docker pull ghcr.io/cephyrixzyth/audiotheca:latest`.
 - The template uses `ghcr.io/cephyrixzyth/audiotheca:latest`. `.github/workflows/docker-publish.yml` moves `latest` on every `v*` tag, so releases reach CA users through Unraid's normal update check with no template change.
 
+## Docker Hub mirror
+
+The Docker Hub mirror of the all-in-one image is `docker.io/cephyrixzyth/audiotheca`. It copies the versioned GHCR image and verifies the manifest digest. The mirror advances `latest` when the copied image is also current on GHCR. The Community Applications template pulls from GHCR.
+
+Configure the repository variable `DOCKERHUB_USERNAME` and add `DOCKERHUB_TOKEN` as a secret in the `DOCKERHUB` GitHub Actions environment. The token needs write access to the Audiotheca repository. To retry after configuring access, run **Docker Hub Mirror** from the default branch and provide the published release tag.
+
 ## Changing the template
 
 Edit `audiotheca/audiotheca.xml` in the templates repo through a PR. `my-audiotheca.xml` in this folder stays as the self-build template (local image `audiotheca/unraid:latest`).
