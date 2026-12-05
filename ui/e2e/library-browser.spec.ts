@@ -20,6 +20,8 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("audiotheca.firstRunComplete", "1"),
   );
   await page.goto("/#/dashboard");
+  // Wait for the demo run selection before leaving the dashboard.
+  await expect(page).toHaveURL(/#\/dashboard\?run=/);
 });
 
 test("browse beyond one page, search again, and route pasted paths and browser drops", async ({
@@ -148,6 +150,8 @@ test("the Tauri webview drop event opens the dropped folder", async ({
     }).toPass({ timeout: 10000 });
   }
   const workspace = page.getByRole("region", { name: "Library explorer" });
+  await expect(workspace.getByRole("navigation", { name: "Current path" })
+    .getByRole("button", { name: "Open " + root, exact: true })).toBeVisible();
   await expectNativeDrop(droppedFolder, workspace);
   await workspace.getByRole("button", { name: "Open as panel" }).click();
   const dialog = page.getByRole("dialog", { name: "Library explorer" });
