@@ -6,6 +6,13 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.2.1
+
+- Save named Studio audio-device profiles, preview speaker signal paths, and recover from missing endpoints.
+- Audition DJ decks through a separate headphone output. Find MIDI learn, capture the master mix, and add the recording directly to the Workstation timeline.
+- Search instrument variants and audition presets through the Studio monitor.
+- Explore the updated control room with clearer equipment labels, seated or standing desktop eye height, and a gentler walk pace.
+
 ## v1.2.0
 
 - Studio panels can be docked, resized, folded, and saved. Eight layouts include focused views for tracking, editing, mixing, mastering, sound design, podcasting, and live work. Markers, Meters, and History are available as independent panels.

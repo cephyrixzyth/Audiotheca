@@ -1,6 +1,6 @@
 [package]
 name = "audiotheca"
-version = "1.2.0"
+version = "1.2.1"
 description = "Audiotheca desktop shell"
 authors = ["Audiotheca"]
 edition = "2021"
