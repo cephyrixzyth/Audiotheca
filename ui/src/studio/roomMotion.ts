@@ -11,15 +11,19 @@ export type RoomFloor = {
 export type HeadsetLocomotion = "walk" | "snap" | "off";
 
 const clearance = 0.22;
-const walkSpeed = 1.8;
+export type WalkPace = "normal" | "gentle";
+
+const walkSpeed: Record<WalkPace, number> = { normal: 1.8, gentle: 0.9 };
 
 export function floorHeight(floor: RoomFloor, z: number) {
   const stage = floor.stage;
   return stage ? stage.height * clamp((stage.front + stage.ramp - z) / stage.ramp, 0, 1) : 0;
 }
 
-export function planarMovement(strafe: number, forward: number, yaw: number, seconds: number): FloorPoint {
-  const distance = walkSpeed * clamp(seconds, 0, 0.05) / Math.max(1, Math.hypot(strafe, forward));
+export function planarMovement(
+  strafe: number, forward: number, yaw: number, seconds: number, pace: WalkPace = "normal",
+): FloorPoint {
+  const distance = walkSpeed[pace] * clamp(seconds, 0, 0.05) / Math.max(1, Math.hypot(strafe, forward));
   return rotate({ x: strafe * distance, z: -forward * distance }, yaw);
 }
 

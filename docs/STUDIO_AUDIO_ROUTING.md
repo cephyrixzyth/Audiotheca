@@ -9,6 +9,17 @@ The speaker router takes an already-rendered multichannel bus. Each input positi
 - Use output enumeration and chooser feature checks in a secure context. Availability of media-element sink selection and AudioContext sink selection can differ. Use a user-initiated action for a sink change. [Chrome Web Audio output documentation](https://developer.chrome.com/blog/audiocontext-setsinkid)
 - An offline probe verifies the assigned sample sequence and silence on all unused slots. The browser or native endpoint still needs separate hardware qualification before certifying physical jack assignments.
 
+## Physical acceptance
+
+Use the same checklist for the RME Babyface Pro and a second audio interface or OS endpoint. Record the runtime, interface and driver, sample rate, playback and capture endpoint names, channel map, and buffer size when the host reports it.
+
+| Check | Record the result |
+| --- | --- |
+| Speaker identity | Compare each Test tone to its mapped physical speaker. Note inactive or unexpectedly active outputs. |
+| Analog converter loopback | Use the live check on a cabled line pair. Record offset, gain, polarity, correlation, and clipping for each return. Repeat for a separate pair when available. |
+| Digital return | Qualify ADAT or another clocked digital route separately. State whether the return used an external cable or an internal driver loopback. |
+| Endpoint recovery | While idle, disconnect the selected interface and verify that tests refuse an unavailable endpoint. Reconnect it, reload the profile, apply routing, and repeat one output test. |
+
 ## Native Windows qualification
 
 1. Query native driver channels, sample rates and buffer sizes before building a route. Start with full-duplex ASIO where available. For the Babyface Pro, RME documents the Fireface USB driver and the optical channel count changing from eight at single speed to four at double speed and two at quad speed. Refresh the channel map whenever the sample-rate range changes. An exact-format WASAPI endpoint gives a separate fallback to qualify. [RME Babyface Pro guide, ASIO](https://rme-audio.de/downloads/bface_pro_e.pdf#page=24), [Microsoft device formats](https://learn.microsoft.com/windows/win32/coreaudio/device-formats)

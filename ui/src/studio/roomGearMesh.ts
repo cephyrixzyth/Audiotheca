@@ -39,7 +39,7 @@ export class RoomGearMesh {
   private state?: RoomGearState;
   private stripOffset = 0;
   private stripControls: { label: Write; cap: THREE.Mesh; meter: THREE.Mesh }[] = [];
-  private channelLabels: Write[] = [];
+  private rackDisplays: { write: Write; lamp: THREE.Color }[] = [];
   private writeInstrument?: Write;
   private writeRecord?: Write;
   private pressedNotes = new Map<number, number>();
@@ -68,11 +68,16 @@ export class RoomGearMesh {
       label(strip ? strip.name.slice(0, 16) + (strip.mute ? " · M" : strip.solo ? " · S" : "") : "");
       cap.position.y = -0.25 + 0.39 * clamp((toDb(strip?.volume ?? 0) + 48) / 54, 0, 1);
     });
-    this.channelLabels.forEach((write, index) => {
+    this.rackDisplays.forEach(({ write, lamp }, index) => {
       const item = ROOM_RACK[index];
       const strip = this.selectedStrip();
-      if (!strip) return;
+      if (!strip) {
+        lamp.set("#222a2b");
+        write("");
+        return;
+      }
       const setting = roomRackSetting(strip, item);
+      lamp.set(setting.effect ? setting.effect.bypass ? "#d8a064" : "#a8eac2" : "#2e3b38");
       const value = setting.unit === "%" ? Math.round(setting.value * 100) : Math.round(setting.value * 10) / 10;
       write(setting.effect
         ? setting.effect.bypass ? `${strip.name} · Bypass` : `${setting.name} ${value}${setting.unit}`
@@ -124,9 +129,15 @@ export class RoomGearMesh {
     }
     this.draw.lettering(base, span * 0.56, 0.06, [-span * 0.145, 0.43, 0.049], console.name, console.fader);
     this.key(this.desk, span / 2 - 0.30, 0.40, 0.45, "Change console", () => this.actions.console());
+    const marks: number[] = [];
     for (let i = 0; i < console.strips; i++) {
       const x = (i - (console.strips - 1) / 2) * 0.24;
-      const label = this.draw.lettering(this.desk, 0.23, 0.058, [x, 0.295, 0.053], "");
+      const display = this.draw.box(this.desk, [0.22, 0.062, 0.013], [x, 0.296, 0.055], "#11191c", 0.005);
+      const label = this.draw.lettering(display, 0.205, 0.047, [0, 0, 0.008], "", "#e3f6ed");
+      for (let tick = 0; tick < 7; tick++) {
+        const y = 0.151 - tick * 0.065;
+        marks.push(x - 0.057, y, 0.05, x - (tick % 3 === 0 ? 0.024 : 0.037), y, 0.05);
+      }
       this.draw.box(this.desk, [0.017, 0.42, 0.008], [x, -0.043, 0.048], "#151719");
       this.draw.box(this.desk, [0.025, 0.36, 0.006], [x + 0.067, -0.06, 0.047], "#182123");
       const meter = this.draw.box(this.desk, [0.014, 0.36, 0.010], [x + 0.067, -0.06, 0.054], "#6de39a");
@@ -135,7 +146,7 @@ export class RoomGearMesh {
         const strip = this.strip(i);
         if (strip) this.actions.edit(strip.id, action);
       };
-      this.key(this.desk, x, 0.218, 0.19, "Channel", () => {
+      this.key(this.desk, x, 0.218, 0.19, "Select", () => {
         const strip = this.strip(i);
         if (strip) this.actions.select(strip.id);
       });
@@ -144,7 +155,10 @@ export class RoomGearMesh {
       this.key(this.desk, x + 0.052, -0.393, 0.093, "+", () => edit({ kind: "gain", delta: 1 }));
       this.stripControls.push({ label, cap, meter });
     }
-    this.key(this.desk, 0, -0.492, 0.47, "Next channels", () => {
+    const scale = new THREE.BufferGeometry();
+    scale.setAttribute("position", new THREE.Float32BufferAttribute(marks, 3));
+    this.desk.add(new THREE.LineSegments(scale, new THREE.LineBasicMaterial({ color: "#9fa7a6" })));
+    this.key(this.desk, 0, -0.492, 0.47, "Next bank", () => {
       if (!this.state) return;
       this.stripOffset = (this.stripOffset + console.strips) % Math.max(1, this.state.strips.length);
       this.update(this.state);
@@ -153,11 +167,16 @@ export class RoomGearMesh {
 
   private buildRack() {
     this.draw.box(this.rack, [1.12, 0.82, 0.18], [0, 0, -0.04], "#302720", 0.01);
-    this.channelLabels = ROOM_RACK.map((item, index) => {
+    this.rackDisplays = ROOM_RACK.map((item, index) => {
       const y = 0.24 - index * 0.245;
       const panel = this.draw.box(this.rack, [1.01, 0.223, 0.06], [0, y, 0.054], ["#404951", "#484249", "#384a45"][index], 0.01);
-      this.draw.lettering(panel, 0.44, 0.052, [-0.26, 0.067, 0.036], EFFECTS[item.type].label);
-      const read = this.draw.lettering(panel, 0.44, 0.052, [-0.26, 0.008, 0.036], "");
+      this.draw.lettering(panel, 0.45, 0.06, [-0.24, 0.067, 0.036], EFFECTS[item.type].label);
+      const display = this.draw.box(panel, [0.45, 0.067, 0.016], [-0.24, -0.01, 0.039], "#10191b", 0.009);
+      const write = this.draw.lettering(display, 0.427, 0.052, [0, 0, 0.009], "", "#c5f4d9");
+      const lamp = new THREE.MeshBasicMaterial({ color: "#2e3b38" });
+      const indicator = new THREE.Mesh(new THREE.CircleGeometry(0.013, 12), lamp);
+      indicator.position.set(0.36, 0.061, 0.034);
+      panel.add(indicator);
       const adjust = (step: number) => {
         const strip = this.selectedStrip();
         if (!strip) return;
@@ -173,7 +192,7 @@ export class RoomGearMesh {
         const setting = roomRackSetting(strip, item);
         this.actions.edit(strip.id, setting.effect ? { kind: "bypass", id: setting.effect.id } : { kind: "insert", type: item.type });
       });
-      return read;
+      return { write, lamp: lamp.color };
     });
   }
 

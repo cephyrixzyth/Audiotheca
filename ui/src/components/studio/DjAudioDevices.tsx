@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
 import { browserAudioOutputSupport, listBrowserAudioOutputs } from "../../studio/audioOutputs";
-import type { DjEngine } from "../../studio/dj/engine";
+import { DECKS, type DeckId, type DjEngine } from "../../studio/dj/engine";
 import { listInputs, recordingSupport } from "../../studio/recorder";
 
 type Device = { deviceId: string; label: string };
@@ -15,18 +15,43 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
   const [devices, setDevices] = useState<{ inputs: Device[]; outputs: Device[] }>({ inputs: [], outputs: [] });
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
+  const [appliedOutput, setAppliedOutput] = useState("");
+  const [cueDevice, setCueDevice] = useState("");
+  const [cueEnabled, setCueEnabled] = useState(false);
+  const [cuePending, setCuePending] = useState(false);
+  const [cueDecks, setCueDecks] = useState({ A: false, B: false });
+  const [cueLevel, setCueLevel] = useState(0.25);
+  const [cueMessage, setCueMessage] = useState("");
   const [source, setSource] = useState(false);
   const [volume, setVolume] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const current = useRef<DjEngine | null>(null);
   const request = useRef<AbortController | null>(null);
+  const cueRoute = useRef<{ engine: DjEngine; deviceId: string; masterDeviceId: string } | null>(null);
+  const refreshGeneration = useRef(0);
   const allowed = browserAudioOutputSupport();
+  const cueSupported = allowed.mediaElementSink && allowed.contextSink;
+  const explicitMaster = !!appliedOutput && appliedOutput !== "communications";
+  const cueOutputs = devices.outputs.filter(({ deviceId }) => deviceId !== appliedOutput && deviceId !== "communications");
 
   async function refresh() {
+    const generation = ++refreshGeneration.current;
     const [inputs, outputs] = await Promise.all([listInputs(), listBrowserAudioOutputs()]);
+    if (refreshGeneration.current !== generation) return;
     const named = (list: Device[]) => list.filter(({ deviceId }) => deviceId && deviceId !== "default");
-    setDevices({ inputs: named(inputs), outputs: named(outputs.devices) });
+    const outputDevices = named(outputs.devices);
+    setDevices({ inputs: named(inputs), outputs: outputDevices });
+    if (outputs.status !== "available") return;
+    const hasOutput = (id: string) => outputDevices.some(({ deviceId }) => deviceId === id);
+    setAppliedOutput((id) => hasOutput(id) ? id : "");
+    setOutput((id) => hasOutput(id) ? id : "");
+    setCueDevice((id) => hasOutput(id) ? id : "");
+    const route = cueRoute.current;
+    if (route && (!hasOutput(route.deviceId) || !hasOutput(route.masterDeviceId))) {
+      closeCue();
+      setCueMessage("An output disconnected. Apply a master and select headphones to resume cueing.");
+    }
   }
 
   function closeInput() {
@@ -38,17 +63,58 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
     onInput(false);
   }
 
+  function closeCue() {
+    cueRoute.current?.engine.stopCueOutput();
+    cueRoute.current = null;
+    setCueEnabled(false);
+    setCuePending(false);
+    setCueDecks({ A: false, B: false });
+  }
+
+  async function enableCue() {
+    setCuePending(true);
+    setCueMessage("");
+    let route: NonNullable<typeof cueRoute.current> | undefined;
+    try {
+      route = { engine: getPlayer(), deviceId: cueDevice, masterDeviceId: appliedOutput };
+      cueRoute.current = route;
+      route.engine.setCueLevel(cueLevel);
+      await route.engine.startCueOutput(cueDevice);
+      if (cueRoute.current === route) setCueEnabled(true);
+    } catch (error) {
+      if (!route || cueRoute.current === route) {
+        closeCue();
+        setCueMessage(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (cueRoute.current === route) setCuePending(false);
+    }
+  }
+
+  function toggleCue(deck: DeckId) {
+    const next = !cueDecks[deck];
+    cueRoute.current?.engine.decks[deck].setCue(next);
+    setCueDecks({ ...cueDecks, [deck]: next });
+  }
+
   useEffect(() => {
     if (!active) closeInput();
     return closeInput;
   }, [active]);
   useEffect(() => {
-    if (!open || !active) return;
-    void refresh();
+    if (!active) setCueMessage("");
+    return closeCue;
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    if (open) void refresh();
     const media = navigator.mediaDevices;
-    const update = () => { void refresh(); };
+    const update = () => { if (open || cueRoute.current) void refresh(); };
     media?.addEventListener("devicechange", update);
-    return () => media?.removeEventListener("devicechange", update);
+    return () => {
+      ++refreshGeneration.current;
+      media?.removeEventListener("devicechange", update);
+    };
   }, [open, active]);
 
   async function enableInput() {
@@ -89,6 +155,10 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
     setPending(true);
     try {
       const result = await getPlayer().setOutput(output);
+      if (result.status === "selected") {
+        setAppliedOutput(result.deviceId);
+        if (result.deviceId === cueDevice) setCueDevice("");
+      }
       setMessage(result.status === "selected" ? "DJ output applied." : "The browser could not select that DJ output.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -99,16 +169,19 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
 
   return (
     <details className="dj-audio-devices" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>DJ audio devices</summary>
+      <summary>
+        <span>DJ audio devices</span>
+        <span className="dj-device-summary">{cueEnabled ? "Headphone cue active" : "Headphone cue and line input"}</span>
+      </summary>
       <div className="dj-toolbar">
         <label className="dj-field">
           <span>DJ playback device</span>
-          <select value={output} disabled={!allowed.contextSink || pending} onChange={(event) => setOutput(event.target.value)}>
+          <select value={output} disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onChange={(event) => setOutput(event.target.value)}>
             <option value="">System default</option>
             {devices.outputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
           </select>
         </label>
-        <Button size="sm" disabled={!allowed.contextSink || pending} onClick={() => void chooseOutput()}>Apply DJ output</Button>
+        <Button size="sm" disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onClick={() => void chooseOutput()}>Apply DJ output</Button>
         <label className="dj-field">
           <span>DJ line input</span>
           <select value={input} disabled={pending || source} onChange={(event) => setInput(event.target.value)}>
@@ -130,6 +203,48 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
         <Button size="sm" onClick={() => void refresh()}>Refresh DJ devices</Button>
       </div>
       <p className="dj-muted">Line input starts muted. Use headphones or a dedicated line source before raising its level.</p>
+      <fieldset className="dj-monitor">
+        <legend>Headphone cue</legend>
+        <p className="dj-muted">
+          {cueSupported
+            ? "Apply a named master output, then choose a separate headphone device. Cue a playing deck to hear it before the crossfader. Headphone cue stays out of the master and recording."
+            : "This browser cannot route the master and headphone cue to separate outputs."}
+        </p>
+        {cueSupported && (
+          <div className="dj-toolbar dj-monitor-controls">
+            <label className="dj-field">
+              <span>Headphone cue device</span>
+              <select value={cueDevice} disabled={!explicitMaster || cueEnabled || cuePending} onChange={(event) => {
+                setCueDevice(event.target.value);
+                setCueMessage("");
+              }}>
+                <option value="">Choose an output</option>
+                {cueOutputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
+              </select>
+            </label>
+            {cueEnabled || cuePending
+              ? <Button size="sm" onClick={closeCue}>{cueEnabled ? "Disable headphone cue" : "Cancel headphone connection"}</Button>
+              : <Button size="sm" disabled={!explicitMaster || !cueOutputs.some(({ deviceId }) => deviceId === cueDevice) || pending} onClick={() => void enableCue()}>Enable headphone cue</Button>}
+            {DECKS.map((deck) => (
+              <Button key={deck} size="sm" disabled={!cueEnabled} aria-pressed={cueDecks[deck]}
+                onClick={() => toggleCue(deck)}>Cue Deck {deck}</Button>
+            ))}
+            <label className="dj-field">
+              <span>Headphone cue level <output>{Math.round(cueLevel * 100)}%</output></span>
+              <input aria-label="Headphone cue level" type="range" min={0} max={1} step={0.01} value={cueLevel}
+                disabled={!cueEnabled} onChange={(event) => {
+                  const level = Number(event.target.value);
+                  setCueLevel(level);
+                  cueRoute.current?.engine.setCueLevel(level);
+                }} />
+            </label>
+          </div>
+        )}
+        {cueSupported && !cueOutputs.length && (
+          <p className="dj-muted">No separate output is listed. Connect headphones or an interface and refresh DJ devices.</p>
+        )}
+        {cueMessage && <p role="status">{cueMessage}</p>}
+      </fieldset>
       {message && <p role="status">{message}</p>}
     </details>
   );

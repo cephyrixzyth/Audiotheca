@@ -21,7 +21,7 @@ Open **Layouts** to choose Default, Tracking, Editing, Mixing, Mastering, Sound 
 
 ### Room gear and venues
 
-Choose the control room, live stage, outdoor festival, club, rehearsal room, or broadcast theater from **Venue**. Use **Walk room** and the movement keys on desktop. WebXR headsets use head tracking and, when enabled, controller thumbsticks to move and snap turn. **Return to entry** restores the venue's entrance position.
+Choose the control room, live stage, outdoor festival, club, rehearsal room, or broadcast theater from **Venue**. Use **Walk room** and the movement keys on desktop. Set **Walk pace** to Gentle for slower movement and choose seated or standing **Desktop eye height**. WebXR headsets use head tracking and, when enabled, controller thumbsticks to move and snap turn. **Return to entry** restores the venue's entrance position.
 
 The classic tracking desk, in-line studio console, and digital desk share the project's mixer. Select a channel before adjusting its gain or installing EQ, compression, and reverb in the rack. The console layouts are original designs drawn from different generations of studio hardware.
 
@@ -30,9 +30,11 @@ Select **Virtual instrument** to play with a mouse, keyboard or VR controller. *
 ### Audio devices and speaker routing
 
 1. Open **Audio setup**. Select the playback and capture devices. If the browser hides device names, use **Authorize audio devices** and apply the settings. Each Studio audio context plays to one endpoint at a time. The channel limit in the panel comes from that endpoint.
-2. Choose a speaker layout or name custom speakers and assign their output slots. You can route left or right from the master, a bus, or the monitor feed. Apply the patch before playback. A direct bus assignment takes that bus out of its downstream mix path for live monitoring. The normal project mix is used when exporting. Saved routing settings load on this device for you to reapply. If a project lacks one of the routed buses, Audio setup marks the patch. Restore system stereo or choose a source from the current project.
+2. Choose a speaker layout or name custom speakers and assign their output slots. **Preview the draft signal path** shows the source and physical output number for each speaker. Apply the patch before playback. A direct bus assignment takes that bus out of its downstream mix path for live monitoring. The normal project mix is used when exporting.
 3. Select **Check speakers offline** to verify placement and silence on unused outputs. To verify cables and speaker positions, pause the mix, lower the monitor level, and use **Test** on each assigned output. The offline check does not send sound to the interface.
 4. For D/A and A/D together, connect one line output to one line input with hardware direct monitoring off. Select that capture device and output channel before choosing **Run live loopback**. The return shows gain, polarity, correlation, and clipping. The synchronized timing estimate includes software buffers. With a separately recorded file, the reported offset includes the recording lead-in.
+
+Use **Device profiles** to save named playback and capture selections and speaker maps in this browser. Load a profile, check that its sources are available, then apply routing. If a device disappears, reconnect it and refresh, or use the system default recovery controls. If a project lacks a routed bus, choose a source from the current project or restore system stereo.
 
 On Windows, a Babyface Pro exposes WDM endpoints such as **Speakers (RME Babyface Pro)** and the analog or ADAT pairs. The RME driver and Windows speaker configuration determine the available multichannel width. Route the playback channels to the desired physical outputs in TotalMix. Audiotheca uses the browser or WebView output path and the capture endpoint it supplies. Native ASIO is outside this path. [RME Babyface Pro manual](https://rme-audio.de/downloads/bface_pro_e.pdf)
 
@@ -45,7 +47,7 @@ A **source** is a piece of audio (an imported file, a library file, a recording,
 
 ## MIDI and instruments
 
-The preset menu includes 30 modeled voices across keys, strings, winds, brass, percussion and synthesizers. Each has a second Live variant with different attack, brightness and release. These voices play through the same channel effects, automation and export path as the sampler and the original instruments.
+The preset menu includes 30 modeled voices across keys, strings, winds, brass, percussion and synthesizers. Search by name, family, or variant. **Close** and **Live** distinguish each modeled voice's two variants. **Preview instrument** plays a short phrase through the Studio monitor without adding notes to the session. Sampler and Granular need a loaded sample for preview.
 
 **Add MIDI track** creates an instrument track with an empty four-bar clip and opens it in the **piano roll** under the timeline. Double-click an empty part of a MIDI track to add a one-bar clip; double-click a MIDI clip to edit it. MIDI clips move, trim, split, copy and duplicate exactly like audio clips.
 
@@ -267,7 +269,7 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 
 - Studio estimates BPM when it finds a steady beat. Edit **Track BPM** if you need a different value. **Sync** matches the other deck's effective tempo by adjusting playback speed, which also changes pitch. Use the waveform and hot cues to line up beats.
 - Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a beat count and activate **Loop** to repeat from the playhead.
-- Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
+- Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
 
 ### Surfaces
 
@@ -275,7 +277,9 @@ Choose **DJ surface** above the decks. **Dual decks** places the mixer under two
 
 **Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
-**DJ audio devices** selects the monitor endpoint and can bring an interface's line input into the master and mix recording. The line input starts at zero gain. Leaving DJ mode releases the capture stream.
+In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B** audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
+
+The same panel can bring an interface's line input into the master and mix recording. The line input starts at zero gain. Leaving DJ mode releases the capture stream and headphone cue.
 
 ### MIDI controllers
 

@@ -83,17 +83,22 @@ test("switches venues, walks the actual audio listener, and returns to the mixin
   await expect(venue).toHaveValue("control-room");
   await venue.selectOption("live-stage");
   await expect(venue).toHaveValue("live-stage");
-  const listener = (axis: "positionZ" | "forwardX" | "forwardY") => page.evaluate((param) =>
+  const listener = (axis: "positionY" | "positionZ" | "forwardX" | "forwardY") => page.evaluate((param) =>
     (window as Window & { testStudioListener: AudioListener }).testStudioListener[param].value,
     axis,
   );
   const depth = () => listener("positionZ");
   const pitch = () => listener("forwardY");
+  const eyeHeight = room.getByRole("combobox", { name: "Desktop eye height" });
+  const pace = room.getByRole("combobox", { name: "Walk pace" });
+  await eyeHeight.selectOption("seated");
+  await pace.selectOption("gentle");
 
   await page.getByRole("button", { name: "Play mix" }).click();
   await expect(page.getByRole("button", { name: "Pause mix" })).toBeVisible();
   await walk.click();
   await expect.poll(depth).toBeCloseTo(1.2);
+  await expect.poll(() => listener("positionY")).toBeCloseTo(1.2);
   await expect.poll(pitch).toBeLessThan(-0.25);
   const entryPitch = await pitch();
   await page.keyboard.down("w");
@@ -129,6 +134,12 @@ test("switches venues, walks the actual audio listener, and returns to the mixin
   await expect.poll(depth).toBe(0);
   await roomTab.click();
   await expect(venue).toHaveValue("live-stage");
+  await expect(eyeHeight).toHaveValue("seated");
+  await expect(pace).toHaveValue("gentle");
+  await page.reload();
+  await roomTab.click();
+  await expect(eyeHeight).toHaveValue("seated");
+  await expect(pace).toHaveValue("gentle");
 });
 
 test("opens the walkable booth and follows the selected surface", async ({ page }) => {

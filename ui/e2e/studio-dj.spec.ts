@@ -78,6 +78,74 @@ test("mixes and records a live input and releases it on exit", async ({ page }) 
   await expect.poll(() => page.evaluate(() => (window as Window & { djInputTrack: MediaStreamTrack }).djInputTrack.readyState)).toBe("ended");
 });
 
+test("previews a deck on a separate headphone output without sending it to the master", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "enumerateDevices", { value: async () => [
+      { kind: "audiooutput", deviceId: "speakers", label: "Studio speakers" },
+      { kind: "audiooutput", deviceId: "phones", label: "Studio headphones" },
+    ] });
+    Object.defineProperty(AudioContext.prototype, "setSinkId", { value: async () => {} });
+    Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", { value: async function (this: HTMLMediaElement, deviceId: string) {
+      Object.assign(window, { cueDevice: deviceId, cueStream: this.srcObject });
+    } });
+  });
+  await page.reload();
+  const deck = page.getByRole("region", { name: "Deck A" });
+  await deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "cue.wav", mimeType: "audio/wav", buffer: tone(440) });
+  await page.getByRole("slider", { name: "Crossfader", exact: true }).press("End");
+  await page.getByText("DJ audio devices", { exact: true }).click();
+  await expect(page.getByLabel("Headphone cue device")).toBeDisabled();
+  await page.getByLabel("DJ playback device").selectOption("speakers");
+  await page.getByRole("button", { name: "Apply DJ output" }).click();
+  await expect(page.getByLabel("Headphone cue device").locator('option[value="speakers"]')).toHaveCount(0);
+  await page.getByLabel("Headphone cue device").selectOption("phones");
+  await page.getByRole("button", { name: "Enable headphone cue" }).click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toBeEnabled();
+  await expect(page.getByLabel("DJ playback device")).toBeDisabled();
+  await page.getByRole("button", { name: "Cue Deck A", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("slider", { name: "Headphone cue level" }).press("End");
+  await deck.getByRole("button", { name: "Play Deck A" }).click();
+  const cuePeak = await page.evaluate(async () => {
+    const { cueDevice, cueStream } = window as Window & { cueDevice: string; cueStream: MediaStream };
+    if (cueDevice !== "phones") throw new Error("Unexpected headphone output " + cueDevice);
+    const context = new AudioContext();
+    await context.resume();
+    const meter = context.createAnalyser();
+    context.createMediaStreamSource(cueStream).connect(meter);
+    const frame = new Float32Array(meter.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 20 && peak < 0.01; ++i) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      meter.getFloatTimeDomainData(frame);
+      peak = frame.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), peak);
+    }
+    await context.close();
+    return peak;
+  });
+  expect(cuePeak).toBeGreaterThan(0.08);
+  const master = page.getByLabel("Master output level", { exact: true });
+  await expect.poll(async () => Number(await master.getAttribute("value"))).toBeLessThan(0.001);
+  await page.getByRole("button", { name: "Record mix", exact: true }).click();
+  const stop = page.getByRole("button", { name: "Stop mix recording" });
+  await expect(stop).toBeEnabled();
+  const position = deck.getByRole("slider", { name: "Deck A position" });
+  const recordingStarted = Number(await position.inputValue());
+  await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(recordingStarted + 0.3);
+  await stop.click();
+  const mix = page.getByRole("link", { name: "Download mix" });
+  await expect(mix).toBeVisible();
+  const recordedPeak = await mix.evaluate(async (element: HTMLAnchorElement) => {
+    const context = new OfflineAudioContext(1, 128, 16000);
+    const data = await (await fetch(element.href)).arrayBuffer();
+    const samples = (await context.decodeAudioData(data)).getChannelData(0);
+    return samples.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
+  });
+  expect(recordedPeak).toBeLessThan(0.001);
+  await page.getByRole("link", { name: "Workstation", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as Window & { cueStream: MediaStream }).cueStream.getAudioTracks()[0].readyState)).toBe("ended");
+});
+
 test("loads both decks, syncs tempo, recalls a hot cue and records the master mix", async ({ page }) => {
   const a = page.getByRole("region", { name: "Deck A" });
   const b = page.getByRole("region", { name: "Deck B" });
@@ -277,7 +345,9 @@ test("learns device-specific CC and note mappings that operate live decks and mi
   async function learn(target: string, status: number, control: number, value = 127) {
     await midi.getByLabel("Control to map").selectOption({ label: target });
     await midi.getByRole("button", { name: "Learn control", exact: true }).click();
+    await expect(midi.getByText("Learning " + target)).toBeVisible();
     await sendMidi(page, status, control, value);
+    await expect(midi.getByText("Mapping set for " + target + ".")).toBeVisible();
     await expect(midi.getByText(/Main controller · Channel/)).toBeVisible();
     await sendMidi(page, status, control, 0);
   }
@@ -379,7 +449,8 @@ test("adds a recorded DJ mix to the Workstation and reopens the saved audio clip
   await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(0.5);
   await dj.getByRole("button", { name: "Stop mix recording" }).click();
 
-  const send = dj.getByRole("button", { name: "Add mix to Workstation" });
+  const send = dj.getByRole("button", { name: "Add mix to Workstation timeline" });
+  await expect(dj.getByText(/The recording is ready to add to the Workstation/)).toBeVisible();
   await expect(dj.getByRole("link", { name: "Download mix" })).toBeVisible();
   await expect(workstation).not.toHaveAttribute("aria-current", "page");
   let downloads = 0;

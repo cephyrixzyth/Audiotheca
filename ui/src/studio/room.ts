@@ -5,12 +5,14 @@ import type { Pose } from "./audio";
 import type { Command } from "./commands";
 import { waveformPeaks } from "./waveform";
 import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAroundHead,
-  type HeadsetLocomotion } from "./roomMotion";
+  type HeadsetLocomotion, type WalkPace } from "./roomMotion";
+import { fitRoomLabel } from "./roomLabels";
 import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
-import { contactShadow, tiledBox } from "./venueGeometry";
+import { contactShadow, glow, paint, section, tiledBox } from "./venueGeometry";
+import { amplifier, drumKit } from "./venueEquipment";
 import { spotlight, stripLight } from "./venueLighting";
 import { venueMaterials } from "./venueMaterials";
-import { roomNavigation, roomPreferences, saveRoomPreferences } from "./roomNavigation";
+import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
 import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
 import { clamp, isAudible } from "./session";
@@ -85,17 +87,19 @@ function lettering(
   color = "#e3f2ea",
 ) {
   const canvas = document.createElement("canvas");
-  canvas.width = 768;
-  canvas.height = Math.max(72, Math.round((768 * h) / w));
+  canvas.width = 384;
+  canvas.height = Math.max(40, Math.round(canvas.width * h / w));
   const ctx = canvas.getContext("2d")!;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
       depthWrite: false,
+      toneMapped: false,
     }),
   );
   mesh.position.set(...at);
@@ -107,14 +111,14 @@ function lettering(
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "600 " + Math.round(canvas.height * 0.72) + "px system-ui";
+    const setFont = (font: number) => { ctx.font = `650 ${font}px system-ui`; };
+    const fitted = fitRoomLabel(value, canvas.width * 0.94, Math.round(canvas.height * 0.72), (text, font) => {
+      setFont(font);
+      return ctx.measureText(text).width;
+    });
+    setFont(fitted.font);
     ctx.fillStyle = color;
-    ctx.fillText(
-      value,
-      canvas.width / 2,
-      canvas.height / 2,
-      canvas.width * 0.94,
-    );
+    ctx.fillText(fitted.text, canvas.width / 2, canvas.height / 2);
     texture.needsUpdate = true;
   };
   write(text);
@@ -188,14 +192,42 @@ function studioArchitecture(id: string, theme: ThemeTokens, invalidate: () => vo
   const floor = tiledBox(
     room,
     [12, 0.16, 10],
-    [0, -0.1, -1],
+    [0, -0.08, -0.325],
     oak,
     2.8,
   );
   floor.receiveShadow = true;
-  tiledBox(room, [11.9, 4.35, 0.17], [0, 2.05, -4.6], plaster, 2.5);
+  // Frame an actual view into the tracking room instead of putting gear against a flat wall.
+  for (const x of [-4.13, 4.13])
+    tiledBox(room, [3.65, 4.2, 0.17], [x, 2.08, -4.6], plaster, 2.5);
+  tiledBox(room, [4.64, 0.97, 0.17], [0, 0.48, -4.6], plaster, 2.5);
+  tiledBox(room, [4.64, 0.92, 0.17], [0, 3.71, -4.6], plaster, 2.5);
+  tiledBox(room, [11.9, 4.2, 0.17], [0, 2.08, 3.97], plaster, 2.5);
+  tiledBox(room, [11.9, 0.16, 8.64], [0, 4.16, -0.32], plaster, 2.5);
+  const ceiling = section(room, "Suspended acoustic cloud", [0, 3.84, -0.62]);
+  for (const x of [-2.24, 0, 2.24]) {
+    const cloud = box(ceiling, [2.05, 0.14, 3.86], [x, 0, 0], warm, 0.026);
+    tiledBox(cloud, [1.98, 0.026, 3.79], [0, -0.075, 0], treatment, 1.15);
+    for (const z of [-1.55, 1.55]) box(cloud, [0.035, 0.24, 0.035], [0, 0.17, z], steel);
+  }
+  for (const x of [-1.1, 1.1]) {
+    box(ceiling, [0.105, 0.06, 3.65], [x, 0.009, 0], steel, 0.012);
+    tiledBox(ceiling, [0.071, 0.014, 3.54], [x, -0.028, 0], glow("#ffdfb5"), 1);
+  }
+
+  const diffuser = section(room, "Rear-wall acoustic diffuser", [0, 1.73, 3.77]);
+  for (const x of [-2.45, 0, 2.45]) {
+    box(diffuser, [2.18, 2.67, 0.14], [x, 0, 0], warm, 0.028);
+    tiledBox(diffuser, [2.08, 2.57, 0.065], [x, 0, -0.078], treatment, 1.4);
+    for (let i = 0; i < 9; i++) {
+      const depth = [0.045, 0.112, 0.079, 0.141, 0.063][i % 5];
+      box(diffuser, [0.18, 2.62, depth], [x + (i - 4) * 0.23, 0, -0.1 - depth / 2], warm, 0.009);
+    }
+  }
   for (const side of [-1, 1]) {
-    tiledBox(room, [0.12, 4.2, 10], [side * 5.85, 2.1, -1], plaster, 2.5);
+    tiledBox(room, [0.12, 4.2, 8.65], [side * 5.85, 2.1, -0.32], plaster, 2.5);
+    box(room, [0.052, 0.11, 8.5], [side * 5.76, 0.07, -0.32], steel);
+    box(room, [0.07, 0.22, 8.5], [side * 5.74, 0.32, -0.32], warm);
     for (const depth of [-3.43, -1.88, -0.33, 1.22, 2.77]) {
       box(room, [0.14, 2.35, 1.18], [side * 5.72, 1.87, depth], warm, 0.03);
       tiledBox(room, [0.13, 2.24, 1.07], [side * 5.64, 1.87, depth], treatment, 1.1);
@@ -218,120 +250,53 @@ function studioArchitecture(id: string, theme: ThemeTokens, invalidate: () => vo
       );
     }
   }
-  const chamber = box(room, [4.24, 2.38, 0.21], [0, 1.95, -4.38], steel, 0.105);
-  const inset = box(
-    chamber,
-    [3.95, 2.08, 0.08],
-    [0, 0, 0.13],
-    surface("#29332e", 0.6),
-    0.08,
-  );
-  const faceZ = 0.053;
-  if (id === "tape-room" || id.includes("amber") || id.includes("walnut")) {
-    for (const x of [-0.94, 0.94]) {
-      face(inset, x, 0.12, faceZ, 0.73, "#c69c72");
-      face(inset, x, 0.12, faceZ + 0.004, 0.69, "#6c503c");
-      face(inset, x, 0.12, faceZ + 0.008, 0.55, "#bc9979");
-      face(inset, x, 0.12, faceZ + 0.012, 0.112, "#3b3936");
-      for (let i = 0; i < 3; i++) {
-        const angle = (i * 2 * Math.PI) / 3 + 0.32;
-        face(
-          inset,
-          x + Math.cos(angle) * 0.332,
-          0.12 + Math.sin(angle) * 0.332,
-          faceZ + 0.013,
-          0.132,
-          "#413e39",
-        );
-      }
-    }
-    box(inset, [1.92, 0.021, 0.032], [0, -0.562, 0.066], warm);
-    for (const x of [-0.62, 0.62])
-      face(inset, x, -0.72, 0.061, 0.081, "#967457");
-  } else if (id === "patch-bay" || id.includes("green")) {
-    for (let row = 0; row < 3; row++)
-      for (let col = 0; col < 7; col++)
-        face(
-          inset,
-          (col - 3) * 0.46,
-          0.52 - row * 0.51,
-          faceZ,
-          0.075,
-          "#87968a",
-          0.042,
-        );
-    const cables: [number, number, string][] = [
-      [-1.38, 0.46, "#d9a066"],
-      [-0.46, 1.38, "#79b5a0"],
-      [0, -0.92, "#af87b4"],
-    ];
-    for (const [a, b, color] of cables) {
-      const cable = new THREE.CubicBezierCurve3(
-        v(a, 0.52, 0.08),
-        v(a, -0.9, 0.4),
-        v(b, -1.05, 0.31),
-        v(b, -0.5, 0.08),
-      );
-      inset.add(
-        new THREE.Mesh(
-          new THREE.TubeGeometry(cable, 28, 0.029, 7, false),
-          matte(color),
-        ),
-      );
-    }
-  } else if (id === "paper-archive" || id.includes("light")) {
-    for (let i = 0; i < 7; i++) {
-      const card = box(
-        inset,
-        [0.49, 1.32, 0.055],
-        [(i - 3) * 0.495, 0, 0.064],
-        i % 2 ? "#dfcfb4" : "#ebe1cd",
-        0.025,
-      );
-      box(card, [0.31, 0.078, 0.025], [-0.04, 0.48, 0.04], accent);
-      for (let j = 0; j < 3; j++)
-        box(
-          card,
-          [0.28 - j * 0.035, 0.022, 0.01],
-          [0, 0.27 - j * 0.14, 0.037],
-          "#9a8b75",
-        );
-    }
-  } else {
-    for (let i = 0; i < 35; i++) {
-      const size =
-        0.2 +
-        1.34 * (0.3 + 0.7 * Math.abs(Math.sin(i * 0.35) * Math.cos(i * 0.093)));
-      box(
-        inset,
-        [0.066, size, 0.09],
-        [(i - 17) * 0.1, 0, 0.073],
-        accent.clone().lerp(steel, Math.abs(i - 17) / 38),
-        0.02,
-      );
-    }
+  const tracking = section(room, "Tracking room", [0, 0.61, -6.92]);
+  const panelColor = id === "tape-room" ? "#8b5642" : "#5c6a71";
+  const trackingWall = finish("cloth", panelColor);
+  tiledBox(tracking, [4.68, 0.12, 4.66], [0, -0.065, 0.035], oak, 2.8);
+  tiledBox(tracking, [4.7, 2.9, 0.14], [0, 1.45, -2.24], trackingWall, 1.25);
+  for (const x of [-2.3, 2.3]) {
+    tiledBox(tracking, [0.14, 2.9, 4.66], [x, 1.45, 0.025], trackingWall, 1.25);
+    box(tracking, [0.062, 0.092, 4.42], [x * 0.966, 0.05, 0.025], steel);
   }
-  for (const r of [1.3, 2.36, 3.53]) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(r - 0.009, r, 90),
-      matte(accent.clone().lerp(steel, 0.68)),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0, -1.3);
-    room.add(ring);
+  for (const x of [-1.45, 0, 1.45]) {
+    box(tracking, [1.24, 1.74, 0.07], [x, 1.57, -2.13], warm, 0.02);
+    tiledBox(tracking, [1.16, 1.66, 0.04], [x, 1.57, -2.07], treatment, 0.94);
   }
-  for (const x of [-1.8, 1.8]) {
-    box(room, [0.24, 0.065, 2.8], [x, 0, -1.6], steel, 0.025);
-    box(room, [0.015, 0.005, 2.6], [x, 0.036, -1.6], accent);
+  drumKit(tracking, "Tracking-room drum kit", [-0.51, 0, -0.36], "#813f36", finish("cloth", "#846b62"));
+  amplifier(tracking, [1.42, 0, -0.81], finish("cloth"));
+  spotlight(tracking, [-1.4, 2.51, 0.72], [-0.7, 0.46, -0.42], "#ffc998", 170, 0.66);
+
+  const window = section(room, "Control-room observation window", [0, 2.12, -4.49]);
+  for (const x of [-2.31, 2.31])
+    box(window, [0.15, 2.35, 0.18], [x, 0, 0], warm, 0.022);
+  for (const y of [-1.16, 1.16])
+    box(window, [4.74, 0.15, 0.22], [0, y, 0], warm, 0.022);
+  box(window, [4.44, 0.045, 0.09], [0, -1.062, 0.045], steel, 0.014);
+  const glazing = paint("#8ca8aa", 0.18, 0.25);
+  glazing.transparent = true;
+  glazing.opacity = 0.095;
+  glazing.depthWrite = false;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(4.49, 2.15), glazing);
+  window.add(glass);
+  const sign = box(window, [0.83, 0.13, 0.043], [0, 1.279, 0.13], "#312520", 0.013);
+  lettering(sign, 0.71, 0.078, [0, 0, 0.025], "LIVE ROOM", "#eac8a6");
+  // Inset carpet and short cable troughs anchor the working area.
+  const carpet = finish("cloth", "#737b7a", 0.89);
+  tiledBox(room, [4.85, 0.021, 4.68], [0, 0.005, -1.29], carpet, 1.38);
+  for (const x of [-2.5, 2.5]) {
+    box(room, [0.106, 0.022, 2.88], [x, 0.01, -1.82], steel, 0.009);
   }
   // The console legs and under-desk lip make workstation distances readable in stereo.
   for (const x of [-0.68, 0.68])
     box(room, [0.077, 0.81, 0.075], [x, 0.38, -1.055], steel);
   box(room, [1.58, 0.072, 0.14], [0, 0.75, -1.043], warm, 0.02);
   contactShadow(room, [0, 0.004, -1.03], 2.4, 1.15, 0.55);
-  stripLight(room, [0, 3.83, -2.22], 3.35, "#ffe9c8");
-  spotlight(room, [-2.8, 3.6, -2.38], [0.35, 0.86, -2.55], "#ffdeb5", 148, 0.59);
-  spotlight(room, [2.8, 3.6, -2.38], [-0.35, 0.86, -2.55], "#e1f1ff", 128, 0.59);
+  contactShadow(room, [-0.95, 0.017, -3.04], 2.67, 1.38, 0.65);
+  contactShadow(room, [1.62, 0.017, -2.7], 1.52, 1.19, 0.63);
+  stripLight(room, [0, 3.89, -3.73], 3.35, "#ffe9c8");
+  spotlight(room, [-2.8, 3.6, -2.38], [-0.95, 0.96, -3.04], "#ffddae", 280, 0.66);
+  spotlight(room, [2.8, 3.6, -2.38], [1.62, 1.15, -2.7], "#e1f1ff", 220, 0.62);
   return room;
 }
 
@@ -371,6 +336,10 @@ export class StudioRoom {
   private camera = new THREE.PerspectiveCamera(48, 1, 0.04, 62);
   private venue: VenueProfile;
   private locomotion: HeadsetLocomotion;
+  private pace: WalkPace;
+  private eyeHeight: DesktopEyeHeight;
+  private readonly roomFill = new THREE.HemisphereLight("#f3f7ee", "#6e8d90", 2.5);
+  private readonly roomKey = new THREE.DirectionalLight("#ffe3c2", 2.3);
   private navigation: ReturnType<typeof roomNavigation>;
   private walking = false;
   private keys = new Set<string>();
@@ -425,12 +394,27 @@ export class StudioRoom {
     host.appendChild(canvas);
     this.scene.add(this.rig);
     this.rig.add(this.camera);
-    const { venue, locomotion } = roomPreferences(this.reducedMotion.matches);
+    const { venue, locomotion, pace, eyeHeight } = roomPreferences(this.reducedMotion.matches);
     this.venue = STUDIO_VENUES[venue];
     this.locomotion = locomotion;
+    this.pace = pace;
+    this.eyeHeight = eyeHeight;
     this.navigation = roomNavigation(host, {
       venue: (id) => this.setVenue(id),
       locomotion: (mode) => this.setHeadsetLocomotion(mode),
+      pace: (next) => {
+        this.pace = next;
+        this.savePreferences();
+      },
+      eyeHeight: (next) => {
+        this.eyeHeight = next;
+        this.savePreferences();
+        if (this.walking) {
+          this.setDesktopHeight();
+          this.publishDesktopPose();
+          this.dirty = true;
+        }
+      },
       toggleWalk: () => this.setDesktopWalking(!this.walking),
       reset: () => {
         this.resetWalk();
@@ -439,13 +423,13 @@ export class StudioRoom {
     });
     this.navigation.venue.value = venue;
     this.navigation.locomotion.value = locomotion;
+    this.navigation.pace.value = pace;
+    this.navigation.eyeHeight.value = eyeHeight;
     this.scene.background = new THREE.Color("#23383b");
     this.scene.fog = new THREE.FogExp2("#23383b", 0.063);
     this.overview();
-    this.scene.add(new THREE.HemisphereLight("#f3f7ee", "#6e8d90", 2.5));
-    const light = new THREE.DirectionalLight("#ffe3c2", 2.3);
-    light.position.set(-2.5, 4, 2);
-    this.scene.add(light);
+    this.roomKey.position.set(-2.5, 4, 2);
+    this.scene.add(this.roomFill, this.roomKey);
 
     const desk = new THREE.Group();
     desk.position.set(0, 0.86, -0.99);
@@ -617,7 +601,7 @@ export class StudioRoom {
     if (this.session || this.ended || !STUDIO_VENUES[id] || this.venue.id === id) return;
     this.venue = STUDIO_VENUES[id];
     this.navigation.venue.value = id;
-    saveRoomPreferences(id, this.locomotion);
+    this.savePreferences();
     this.rebuildVenue();
     if (this.walking) this.resetWalk();
     else this.overview();
@@ -626,7 +610,15 @@ export class StudioRoom {
     if (this.session || this.ended) return;
     this.locomotion = mode;
     this.navigation.locomotion.value = mode;
-    saveRoomPreferences(this.venue.id, mode);
+    this.savePreferences();
+  }
+  private savePreferences() {
+    saveRoomPreferences({
+      venue: this.venue.id, locomotion: this.locomotion, pace: this.pace, eyeHeight: this.eyeHeight,
+    });
+  }
+  private setDesktopHeight() {
+    this.camera.position.set(0, this.eyeHeight === "seated" ? 1.2 : 1.6, 0);
   }
   setDesktopWalking(active: boolean) {
     if (this.session || this.ended || this.walking === active) return;
@@ -653,7 +645,7 @@ export class StudioRoom {
     if (!this.walking || this.session) return;
     this.clearKeys();
     this.placeAtEntrance();
-    this.camera.position.set(0, 1.6, 0);
+    this.setDesktopHeight();
     this.camera.rotation.set(-Math.PI / 9, 0, 0);
     this.publishDesktopPose();
     this.dirty = true;
@@ -679,6 +671,8 @@ export class StudioRoom {
       disposeTree(this.architecture);
     }
     const control = this.venue.id === "control-room";
+    this.roomFill.intensity = control ? 1.58 : 2.5;
+    this.roomKey.intensity = control ? 1.25 : 2.3;
     const invalidate = () => { this.dirty = true; };
     this.architecture = control ? studioArchitecture(id, tokens, invalidate)
       : buildVenue(this.venue, tokens.accent, tokens.bgPanel, invalidate);
@@ -942,7 +936,7 @@ export class StudioRoom {
   }
   private translateRig(strafe: number, forward: number, yaw: number, seconds: number, head: THREE.Vector3) {
     if (!strafe && !forward) return;
-    const target = moveOnFloor(this.venue, head, planarMovement(strafe, forward, yaw, seconds));
+    const target = moveOnFloor(this.venue, head, planarMovement(strafe, forward, yaw, seconds, this.pace));
     this.rig.position.x += target.x - head.x;
     this.rig.position.z += target.z - head.z;
     this.rig.position.y = floorHeight(this.venue, target.z);
@@ -954,7 +948,7 @@ export class StudioRoom {
     const strafe = pressed("d") - pressed("a");
     const turn = pressed("arrowleft") - pressed("arrowright");
     const look = pressed("pageup") - pressed("pagedown");
-    const angle = 1.65 * seconds;
+    const angle = (this.pace === "gentle" ? 0.95 : 1.65) * seconds;
     this.rig.rotation.y += turn * angle;
     this.camera.rotation.x = clamp(this.camera.rotation.x + look * angle, -1.1, 1.1);
     this.translateRig(strafe, forward, this.rig.rotation.y, seconds, this.rig.position);

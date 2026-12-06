@@ -1,21 +1,24 @@
 import { useEffect, useRef } from "react";
 import { Button } from "../../ui";
-import { INSTRUMENT_PRESETS, noteName } from "../../studio/instrument";
+import { noteName, type Instrument } from "../../studio/instrument";
 import { formatDb, MASTER } from "../../studio/model";
 import { ROOM_CONSOLE_IDS, ROOM_CONSOLES, ROOM_RACK, roomInstrumentSurface, roomRackSetting,
   type RoomConsoleId, type RoomGearEdit, type RoomMixStrip } from "../../studio/roomGear";
 import { formatParam } from "./Mixer";
 import { EFFECTS } from "../../studio/effects";
+import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
 import "./roomGear.css";
 
-export function RoomGearControls({ consoleId, changeConsole, strip, strips, select, edit, instrument, selectInstrument, sample, samples, setSample, note, midi, midiNote, recording, record }: {
+export function RoomGearControls({ consoleId, changeConsole, strip, strips, select, edit, instrument, selectInstrument, instrumentMonitor, active, sample, samples, setSample, note, midi, midiNote, recording, record }: {
   consoleId: RoomConsoleId;
   changeConsole: (id: RoomConsoleId) => void;
   strip: RoomMixStrip;
   strips: RoomMixStrip[];
   select: (id: string) => void;
   edit: (id: string, event: RoomGearEdit) => void;
-  instrument: string;
+  instrument: Instrument;
+  instrumentMonitor: InstrumentMonitor;
+  active: boolean;
   selectInstrument: (preset: string) => void;
   sample?: string;
   samples: { id: string; name: string }[];
@@ -27,7 +30,7 @@ export function RoomGearControls({ consoleId, changeConsole, strip, strips, sele
   record: () => void;
 }) {
   const voices = useRef(new Set<number>());
-  const surface = roomInstrumentSurface(instrument);
+  const surface = roomInstrumentSurface(instrument.preset);
   const release = useRef(note);
   release.current = note;
   useEffect(() => {
@@ -36,7 +39,7 @@ export function RoomGearControls({ consoleId, changeConsole, strip, strips, sele
       active.forEach((pitch) => release.current(pitch, false));
       active.clear();
     };
-  }, [instrument]);
+  }, [instrument.preset]);
 
   function key(pitch: number, on: boolean) {
     if (voices.current.has(pitch) === on) return;
@@ -93,14 +96,9 @@ export function RoomGearControls({ consoleId, changeConsole, strip, strips, sele
         })}
       </section>
       <section aria-label="Room instrument" className="studio-instrument-controls">
+        <InstrumentBrowser label="Virtual instrument" instrument={instrument} select={selectInstrument}
+          active={active} getMonitor={instrumentMonitor} />
         <div className="studio-gear-row">
-          <label className="daw-field">
-            <span>Virtual instrument</span>
-            <select value={instrument} onChange={(event) => selectInstrument(event.target.value)}>
-              {!INSTRUMENT_PRESETS.some((preset) => preset.name === instrument) && <option value={instrument}>Custom</option>}
-              {INSTRUMENT_PRESETS.map((preset) => <option key={preset.name}>{preset.name}</option>)}
-            </select>
-          </label>
           {sample !== undefined && <label className="daw-field">
             <span>Session audio sample</span>
             <select value={sample} onChange={(event) => setSample(event.target.value)}>

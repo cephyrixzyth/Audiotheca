@@ -267,6 +267,32 @@
 .dj-master-meter meter {
   width: 100%;
 }
+.dj-recording {
+  display: grid;
+  gap: 0.4rem;
+}
+.dj-recording p {
+  margin: 0;
+}
+.dj-device-summary {
+  margin-inline-start: 0.55rem;
+  color: var(--text-muted);
+}
+.dj-monitor {
+  min-width: 0;
+  margin: 0.6rem 0 0;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+}
+.dj-monitor-controls {
+  align-items: end;
+  margin-top: 0.5rem;
+}
+.dj-monitor-controls [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .dj-mix-actions {
   align-items: center;
 }

@@ -1,5 +1,5 @@
 import { FADE_SHAPES, clipEnd, editClip, editTrack, formatClock, fromDb, isMidi, sourceOf, toDb } from "../../studio/model";
-import { INSTRUMENT_PARAMS, INSTRUMENT_PRESETS, instrumentFromPreset, noteName, usesSample } from "../../studio/instrument";
+import { INSTRUMENT_PARAMS, instrumentFromPreset, noteName, usesSample } from "../../studio/instrument";
 import type { Instrument } from "../../studio/instrument";
 import { MAX_SPEED, MIN_SPEED } from "../../studio/stretch";
 import { useState } from "react";
@@ -12,10 +12,15 @@ import { waveformPeaks } from "../../studio/waveform";
 import { linkCount } from "../../studio/link";
 import { EnvelopeEditor, ScriptEditor, WarpEditor } from "./ClipTools";
 import type { Warp } from "../../studio/shape";
+import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
+
+const DEFAULT_TRACK_INSTRUMENT = instrumentFromPreset("Soft keys");
 
 export type InspectorApi = {
   session: Session;
   bank: AudioBank;
+  instrumentMonitor: InstrumentMonitor;
+  active: boolean;
   track?: Track;
   clip?: Clip;
   /** Live edit inside a gesture (slider drag); commit() files one undo step. */
@@ -35,7 +40,7 @@ export type InspectorApi = {
 /** Built-in instrument for a MIDI track. */
 function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
   const s = api.session;
-  const inst = track.instrument ?? instrumentFromPreset("Soft keys");
+  const inst = track.instrument ?? DEFAULT_TRACK_INSTRUMENT;
   const audio = s.sources.filter((x) => x.kind !== "video");
   const firstAudio = audio[0]?.id;
   const set = (next: Instrument, label: string, gesture = false) => {
@@ -49,32 +54,13 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
         <i style={{ background: track.color }} />
         Instrument
       </div>
-      <label className="daw-field">
-        <span>Preset</span>
-        <select aria-label="Instrument preset" value={INSTRUMENT_PRESETS.some((p) => p.name === inst.preset) ? inst.preset : ""} onChange={(e) => {
-            if (!e.target.value) return;
-            const next = instrumentFromPreset(e.target.value);
-            // Switching between sample presets keeps the chosen sample.
-            const sample = inst.sample ?? firstAudio;
-            set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
-          }}>
-          <option value="">Custom</option>
-          {INSTRUMENT_PRESETS.filter((preset) => !preset.group).map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name}
-              {p.type === "drums" ? " (drums)" : ""}
-              {usesSample(p) ? " (uses a sample)" : ""}
-            </option>
-          ))}
-          {[...new Set(INSTRUMENT_PRESETS.flatMap((preset) => preset.group ? [preset.group] : []))].map((group) => (
-            <optgroup key={group} label={group}>
-              {INSTRUMENT_PRESETS.filter((preset) => preset.group === group).map((preset) => (
-                <option key={preset.name} value={preset.name}>{preset.name}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <InstrumentBrowser label="Instrument preset" instrument={inst} active={api.active} getMonitor={api.instrumentMonitor}
+        select={(preset) => {
+          const next = instrumentFromPreset(preset);
+          // Switching between sample presets keeps the chosen sample.
+          const sample = inst.sample ?? firstAudio;
+          set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
+        }} />
       {usesSample(inst) && (
         <label className="daw-field">
           <span>Sample</span>
