@@ -138,3 +138,46 @@ test("cancels pending speaker and loopback checks before they access the device"
   await expect(page.getByRole("region", { name: "DJ mode", exact: true })).toBeVisible();
   expect(await releaseAudio()).toEqual({ inputs: 0, tones: 0 });
 });
+
+test("saves named device profiles and restores their signal path after reload", async ({ page }) => {
+  const layout = page.getByRole("combobox", { name: "Speaker layout" });
+  await layout.selectOption("headphones");
+  await page.getByRole("textbox", { name: "Device profile name" }).fill("Headphone desk");
+  await page.getByRole("button", { name: "Save device profile" }).click();
+  await page.reload();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await layout.selectOption("quad");
+  await page.getByRole("combobox", { name: "Saved device profiles" }).selectOption({ label: "Headphone desk" });
+  await page.getByRole("button", { name: "Load device profile" }).click();
+  await expect(layout).toHaveValue("headphones");
+  await page.getByText("Preview the draft signal path", { exact: true }).click();
+  const path = page.getByRole("list", { name: "Draft signal path" });
+  await expect(path.getByRole("listitem").first()).toHaveText("Master left → Output 1 · Front left (FL)");
+  await page.getByRole("button", { name: "Remove device profile" }).click();
+  await expect(page.getByRole("combobox", { name: "Saved device profiles" }).getByRole("option", { name: "Headphone desk" })).toHaveCount(0);
+});
+
+test("recovers from a missing playback device and confirms a changed loopback path", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("audiotheca.studio.audio-routing.v1", JSON.stringify({
+      preset: "stereo", deviceId: "disconnected",
+      rows: [
+        { speaker: "FL", slot: 1, feed: "master:left" },
+        { speaker: "FR", slot: 2, feed: "master:right" },
+      ],
+    }));
+    Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+      value: async () => [{ kind: "audioinput", deviceId: "line", label: "Line input" }],
+    });
+  });
+  await page.reload();
+  await page.getByText("Audio setup", { exact: true }).click();
+  await page.getByRole("button", { name: "Switch playback to system stereo" }).click();
+  await expect(page.getByRole("combobox", { name: "Playback device" })).toHaveValue("");
+  await page.getByText("Converter loopback check", { exact: true }).click();
+  const confirmed = page.getByLabel("Line cable connected and direct monitoring off");
+  await confirmed.check();
+  await page.getByRole("combobox", { name: "Capture device" }).selectOption("line");
+  await expect(confirmed).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Run live loopback" })).toBeDisabled();
+});

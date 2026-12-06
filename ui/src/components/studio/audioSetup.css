@@ -16,6 +16,28 @@
   gap: 0.55rem;
   margin-block: 0.6rem;
 }
+.studio-audio-step {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.9rem;
+}
+.studio-audio-signal {
+  margin-block: 0.6rem;
+}
+.studio-audio-signal ul {
+  margin-block: 0.45rem 0;
+  padding-inline-start: 1.25rem;
+}
+.studio-audio-recovery {
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+}
+.studio-audio-profiles {
+  min-width: 0;
+  margin: 0.65rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+}
 .studio-audio-table,
 .studio-converter-check {
   max-width: 100%;

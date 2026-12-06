@@ -24,8 +24,9 @@ export class DjDeck {
   private readonly lowPass: BiquadFilterNode;
   private readonly trim: GainNode;
   private readonly crossfade: GainNode;
+  private readonly cue: GainNode;
 
-  constructor(private readonly context: AudioContext, output: AudioNode) {
+  constructor(private readonly context: AudioContext, output: AudioNode, cueOutput: AudioNode) {
     const low = context.createBiquadFilter();
     low.type = "lowshelf";
     low.frequency.value = 220;
@@ -46,6 +47,9 @@ export class DjDeck {
     this.lowPass.Q.value = 0;
     this.trim = context.createGain();
     this.crossfade = context.createGain();
+    this.cue = context.createGain();
+    this.cue.gain.value = 0;
+    this.trim.connect(this.cue).connect(cueOutput);
     low.connect(mid).connect(high).connect(this.highPass).connect(this.lowPass).connect(this.trim).connect(this.crossfade).connect(output);
   }
 
@@ -134,6 +138,15 @@ export class DjDeck {
     smooth(this.lowPass.frequency, value < 0 ? nyquist * Math.pow(nyquist / 70, value) : nyquist, this.context.currentTime);
   }
 
+  setCue(enabled: boolean) {
+    const gain = this.cue.gain;
+    const time = this.context.currentTime;
+    if (enabled) smooth(gain, 0.5, time);
+    else {
+      gain.cancelScheduledValues(time);
+      gain.value = 0;
+    }
+  }
   setTrim(gain: number) { smooth(this.trim.gain, gain, this.context.currentTime); }
   setCrossfade(gain: number, immediate: boolean) {
     if (immediate) this.crossfade.gain.value = gain;
@@ -150,6 +163,10 @@ export class DjEngine {
   private readonly output = this.context.createWaveShaper();
   private readonly meter = this.context.createAnalyser();
   private readonly inputGain = this.context.createGain();
+  private readonly cueMix = this.context.createGain();
+  private cueOutput?: { element: HTMLAudioElement; target: MediaStreamAudioDestinationNode; deviceId: string };
+  private masterDevice = "";
+  private settingMaster = false;
   private input?: MediaStreamAudioSourceNode;
   private readonly samples = new Float32Array(this.meter.fftSize);
   private recording: MediaRecorder | null = null;
@@ -161,7 +178,11 @@ export class DjEngine {
     this.master.connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
     this.inputGain.gain.value = 0;
     this.inputGain.connect(this.master);
-    this.decks = { A: new DjDeck(this.context, this.master), B: new DjDeck(this.context, this.master) };
+    this.cueMix.gain.value = 0.25;
+    this.decks = {
+      A: new DjDeck(this.context, this.master, this.cueMix),
+      B: new DjDeck(this.context, this.master, this.cueMix),
+    };
     this.setCrossfader(0, true);
   }
 
@@ -173,8 +194,57 @@ export class DjEngine {
 
   setMaster(gain: number) { smooth(this.master.gain, gain, this.context.currentTime); }
 
-  setOutput(deviceId: string) {
-    return setAudioContextOutput(this.context, deviceId);
+  async setOutput(deviceId: string) {
+    if (this.settingMaster) throw new Error("A master output change is already in progress.");
+    if (this.cueOutput) throw new Error("Disable headphone cue before changing the master output.");
+    this.settingMaster = true;
+    try {
+      const result = await setAudioContextOutput(this.context, deviceId);
+      if (result.status === "selected") this.masterDevice = deviceId;
+      return result;
+    } finally {
+      this.settingMaster = false;
+    }
+  }
+
+  async startCueOutput(deviceId: string) {
+    if (this.settingMaster) throw new Error("Wait for the master output change to finish.");
+    if (!this.masterDevice || this.masterDevice === "default" || this.masterDevice === "communications") {
+      throw new Error("Apply an explicit master device before enabling headphone cue.");
+    }
+    if (!deviceId || deviceId === "default" || deviceId === "communications" || deviceId === this.masterDevice) {
+      throw new Error("Choose a headphone device separate from the master output.");
+    }
+    this.stopCueOutput();
+    const element = new Audio();
+    const target = this.context.createMediaStreamDestination();
+    const route = { element, target, deviceId };
+    this.cueOutput = route;
+    this.cueMix.connect(target);
+    element.srcObject = target.stream;
+    try {
+      await Promise.all([this.context.resume(), element.setSinkId(deviceId)]);
+      if (this.cueOutput !== route) return;
+      await element.play();
+    } catch (error) {
+      if (this.cueOutput === route) this.stopCueOutput();
+      throw error;
+    }
+  }
+
+  stopCueOutput() {
+    const route = this.cueOutput;
+    if (!route) return;
+    this.cueOutput = undefined;
+    DECKS.forEach((deck) => this.decks[deck].setCue(false));
+    route.element.pause();
+    route.element.srcObject = null;
+    this.cueMix.disconnect(route.target);
+    route.target.stream.getTracks().forEach((track) => track.stop());
+  }
+
+  setCueLevel(level: number) {
+    smooth(this.cueMix.gain, clamp(level, 0, 1), this.context.currentTime);
   }
 
   connectInput(stream: MediaStream) {
@@ -246,6 +316,7 @@ export class DjEngine {
     this.stopRecording();
     this.pause();
     this.disconnectInput();
+    this.stopCueOutput();
     void this.context.close().catch(() => undefined);
   }
 }

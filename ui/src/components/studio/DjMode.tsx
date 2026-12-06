@@ -277,20 +277,33 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             <span>Output <output>{reading.peak > 0.001 ? `${toDb(reading.peak).toFixed(0)} dBFS` : "−∞"}</output></span>
             <meter aria-label="Master output level" min={0} max={1} value={Math.min(reading.peak, 1)} />
           </div>
-          <div className="dj-mix-actions">
-            {recording === "recording" ? (
-              <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
-            ) : (
-              <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
-                {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
-              </Button>
-            )}
-            {mix && <>
-              <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
-                Add mix to Workstation
-              </Button>
-              <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
-            </>}
+          <div className="dj-recording">
+            <p className="dj-muted" aria-live="polite">
+              {recording === "recording"
+                ? "Recording the master mix."
+                : recording === "finishing" || recording === "starting"
+                  ? ""
+                  : mix
+                    ? "The recording is ready to add to the Workstation as an editable audio clip."
+                    : loaded
+                      ? "Record the master mix to add it to the Workstation timeline or download it."
+                      : "Load a deck or connect a line input to record a mix."}
+            </p>
+            <div className="dj-mix-actions">
+              {recording === "recording" ? (
+                <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
+              ) : (
+                <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
+                  {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
+                </Button>
+              )}
+              {mix && <>
+                <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
+                  {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
+                </Button>
+                <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+              </>}
+            </div>
           </div>
         </section>
       </div>

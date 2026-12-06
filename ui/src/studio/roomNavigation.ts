@@ -1,5 +1,5 @@
 import { STUDIO_VENUES, VENUE_IDS, type VenueId } from "./roomVenues";
-import type { HeadsetLocomotion } from "./roomMotion";
+import type { HeadsetLocomotion, WalkPace } from "./roomMotion";
 import "./roomNavigation.css";
 
 const preferencesKey = "audiotheca.studio.room.v1";
@@ -9,22 +9,36 @@ const locomotionOptions: [HeadsetLocomotion, string][] = [
   ["off", "Physical movement only"],
 ];
 
-export function roomPreferences(reducedMotion: boolean) {
-  const defaults = { venue: "control-room" as VenueId, locomotion: reducedMotion ? "snap" : "walk" } as const;
+export type DesktopEyeHeight = "standing" | "seated";
+
+type RoomPreferences = {
+  venue: VenueId;
+  locomotion: HeadsetLocomotion;
+  pace: WalkPace;
+  eyeHeight: DesktopEyeHeight;
+};
+
+export function roomPreferences(reducedMotion: boolean): RoomPreferences {
+  const defaults: RoomPreferences = {
+    venue: "control-room", locomotion: reducedMotion ? "snap" : "walk",
+    pace: reducedMotion ? "gentle" : "normal", eyeHeight: "standing",
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? "null");
     return {
       venue: VENUE_IDS.find((id) => id === saved?.venue) ?? defaults.venue,
       locomotion: locomotionOptions.find(([id]) => id === saved?.locomotion)?.[0] ?? defaults.locomotion,
+      pace: saved?.pace === "normal" || saved?.pace === "gentle" ? saved.pace : defaults.pace,
+      eyeHeight: saved?.eyeHeight === "seated" ? "seated" : defaults.eyeHeight,
     };
   } catch {
     return defaults;
   }
 }
 
-export function saveRoomPreferences(venue: VenueId, locomotion: HeadsetLocomotion) {
+export function saveRoomPreferences(preferences: RoomPreferences) {
   try {
-    localStorage.setItem(preferencesKey, JSON.stringify({ venue, locomotion }));
+    localStorage.setItem(preferencesKey, JSON.stringify(preferences));
   } catch {
     // The room remains usable if browser storage is unavailable.
   }
@@ -35,6 +49,8 @@ let nextLabelId = 0;
 export function roomNavigation(host: HTMLElement, actions: {
   venue: (id: VenueId) => void;
   locomotion: (mode: HeadsetLocomotion) => void;
+  pace: (pace: WalkPace) => void;
+  eyeHeight: (height: DesktopEyeHeight) => void;
   toggleWalk: () => void;
   reset: () => void;
 }) {
@@ -65,6 +81,8 @@ export function roomNavigation(host: HTMLElement, actions: {
 
   const venue = select("Venue", VENUE_IDS.map((id) => [id, STUDIO_VENUES[id].label] as const), actions.venue);
   const locomotion = select("Headset locomotion", locomotionOptions, actions.locomotion);
+  const pace = select<WalkPace>("Walk pace", [["normal", "Normal"], ["gentle", "Gentle"]], actions.pace);
+  const eyeHeight = select<DesktopEyeHeight>("Desktop eye height", [["standing", "Standing"], ["seated", "Seated"]], actions.eyeHeight);
   const walk = button("Walk room", actions.toggleWalk);
   const reset = button("Return to entry", actions.reset);
   reset.hidden = true;
@@ -76,14 +94,14 @@ export function roomNavigation(host: HTMLElement, actions: {
   host.before(root);
 
   return {
-    root, venue, locomotion, walk, help,
+    root, venue, locomotion, pace, eyeHeight, walk, help,
     setWalking(active: boolean) {
       walk.textContent = active ? "Exit walk mode" : "Walk room";
       reset.hidden = !active;
       help.hidden = !active;
     },
     setImmersive(active: boolean) {
-      for (const input of [venue, locomotion, walk, reset]) input.disabled = active;
+      for (const input of [venue, locomotion, pace, eyeHeight, walk, reset]) input.disabled = active;
     },
   };
 }

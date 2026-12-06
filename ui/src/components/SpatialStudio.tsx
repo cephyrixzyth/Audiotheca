@@ -114,6 +114,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
 const PREFS = "audiotheca.studio.prefs";
 const DEFAULT_ROOM_VOICE = "Concert grand";
+const DEFAULT_ROOM_INSTRUMENT = instrumentFromPreset(DEFAULT_ROOM_VOICE);
 
 type EditMode = "slip" | "grid" | "shuffle";
 type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId };
@@ -2419,6 +2420,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 api={{
                   session,
                   bank: bank.current,
+                  instrumentMonitor: () => transport.current,
+                  active,
                   track,
                   clip,
                   preview,
@@ -2536,7 +2539,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
           </details>
           {roomStrip && <RoomGearControls consoleId={roomConsole} changeConsole={setRoomConsole} strip={roomStrip} strips={roomStrips}
-            select={setRoomStripId} edit={editRoomGear} instrument={roomVoice} selectInstrument={roomInstrumentTrack}
+            select={setRoomStripId} edit={editRoomGear} instrument={roomInstrument ?? DEFAULT_ROOM_INSTRUMENT} selectInstrument={roomInstrumentTrack}
+            instrumentMonitor={() => transport.current} active={active && ready}
             sample={usesSample(roomInstrument) ? roomInstrument?.sample ?? "" : undefined}
             samples={session.sources.filter((source) => source.kind !== "video")} setSample={changeRoomSample}
             note={(pitch, on) => roomNote(pitch, on, "room-panel")}

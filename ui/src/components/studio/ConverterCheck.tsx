@@ -25,9 +25,10 @@ function analyze(buffer: AudioBuffer): Promise<Measurement["channels"]> {
   }).finally(() => worker.terminate());
 }
 
-export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }: {
+export function ConverterCheck({ player, inputId, playbackId, outputs, onCapture, disabled }: {
   player: Transport;
   inputId: string;
+  playbackId: string;
   outputs: readonly SpeakerChannel[];
   onCapture: (active: boolean) => void;
   disabled: boolean;
@@ -37,13 +38,18 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedPath, setConfirmedPath] = useState<string | null>(null);
   const live = useRef<(() => void) | null>(null);
   const output = outputs.find((channel) => channel.outputChannel === selectedSlot) ?? outputs[0];
+  const path = JSON.stringify([inputId, playbackId, output?.outputChannel, output?.speaker]);
+  const confirmed = confirmedPath === path;
+  useEffect(() => {
+    setConfirmedPath(null);
+  }, [path]);
   useEffect(() => {
     if (disabled) live.current?.();
     return () => live.current?.();
-  }, [disabled, player, inputId]);
+  }, [disabled, player, path]);
 
   function downloadProbe() {
     const blob = encodeWav([makeLoopbackProbe(rate)], rate, 24);
@@ -129,15 +135,16 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
   return (
     <details className="studio-converter-check">
       <summary>Converter loopback check</summary>
-      <p className="daw-hint">
-        Patch a line output to a line input and keep hardware direct monitoring off. Select the capture device above.
-        The live check sends a low-level signal to just the chosen output and captures the return.
-      </p>
+      <ol className="daw-hint">
+        <li>Select the capture device above and apply playback routing.</li>
+        <li>Patch the selected line output to a line input. Keep direct monitoring off and start with levels low.</li>
+        <li>Confirm the cable and run the check. It sends a low-level probe to the selected output and finds the return on each captured input.</li>
+      </ol>
       <div className="studio-audio-actions">
         <label className="daw-field">
           <span>Loopback playback channel</span>
           <select value={output?.outputChannel ?? ""} disabled={working || !outputs.length}
-            onChange={(event) => { setSelectedSlot(Number(event.target.value)); setConfirmed(false); }}>
+            onChange={(event) => setSelectedSlot(Number(event.target.value))}>
             {!outputs.length && <option value="">No active output</option>}
             {outputs.map((channel) => <option key={channel.outputChannel} value={channel.outputChannel}>
               {channel.outputChannel + 1} · {channel.speaker}
@@ -145,7 +152,7 @@ export function ConverterCheck({ player, inputId, outputs, onCapture, disabled }
           </select>
         </label>
         <label><input type="checkbox" checked={confirmed} disabled={working}
-          onChange={(event) => setConfirmed(event.target.checked)} /> Line cable connected and direct monitoring off</label>
+          onChange={(event) => setConfirmedPath(event.target.checked ? path : null)} /> Line cable connected and direct monitoring off</label>
         <Button size="sm" disabled={disabled || working || !confirmed || !output} onClick={() => void measureLive()}>Run live loopback</Button>
         {working && live.current && <Button size="sm" onClick={() => live.current?.()}>Cancel loopback</Button>}
       </div>

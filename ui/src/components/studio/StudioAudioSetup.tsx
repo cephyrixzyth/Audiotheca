@@ -11,9 +11,18 @@ import { ConverterCheck } from "./ConverterCheck";
 import "./audioSetup.css";
 
 const DRAFT_STORAGE = "audiotheca.studio.audio-routing.v1";
+const PROFILE_STORAGE = "audiotheca.studio.device-profiles.v1";
 type Source = Pick<StudioOutputRoute, "source" | "channel">;
 type Row = { speaker: string; slot: number; feed: string; monitor: "" | "left" | "right" };
 type Draft = { preset: string; deviceId: string; rows: Row[] };
+type DeviceProfile = { name: string; draft: Draft; inputId: string };
+
+const speakerNames: Record<string, string> = {
+  FL: "Front left", FR: "Front right", FC: "Front center", LFE: "Subwoofer",
+  SL: "Side left", SR: "Side right", BL: "Back left", BR: "Back right",
+  TML: "Top middle left", TMR: "Top middle right", TFL: "Top front left",
+  TFR: "Top front right", TBL: "Top back left", TBR: "Top back right",
+};
 
 const PRESETS: Record<string, SpeakerLayout> = {
   mono: SPEAKER_PRESETS.mono,
@@ -38,19 +47,35 @@ function rowsFor(layout: SpeakerLayout): Row[] {
 function savedDraft(): Draft {
   const initial = { preset: "stereo", deviceId: "", rows: rowsFor(SPEAKER_PRESETS.stereo) };
   try {
-    const parsed = JSON.parse(localStorage.getItem(DRAFT_STORAGE) ?? "null");
-    if (!parsed || typeof parsed.deviceId !== "string" || !Array.isArray(parsed.rows) ||
-      !parsed.rows.length || parsed.rows.length > MAX_SPEAKER_CHANNELS) return initial;
-    const rows = parsed.rows.filter((row: Row) => row && typeof row.speaker === "string" &&
-      Number.isInteger(row.slot) && typeof row.feed === "string");
-    if (rows.length !== parsed.rows.length) return initial;
-    return {
-      preset: Object.hasOwn(PRESETS, parsed.preset) ? parsed.preset : "custom",
-      deviceId: parsed.deviceId,
-      rows: rows.map((row: Row) => ({ ...row, monitor: row.monitor === "left" || row.monitor === "right" ? row.monitor : "" })),
-    };
+    return parseDraft(JSON.parse(localStorage.getItem(DRAFT_STORAGE) ?? "null")) ?? initial;
   } catch {
     return initial;
+  }
+}
+
+function parseDraft(parsed: Partial<Draft> | null): Draft | null {
+  if (!parsed || typeof parsed.deviceId !== "string" || !Array.isArray(parsed.rows) ||
+    !parsed.rows.length || parsed.rows.length > MAX_SPEAKER_CHANNELS) return null;
+  if (!parsed.rows.every((row) => row && typeof row.speaker === "string" &&
+    Number.isInteger(row.slot) && typeof row.feed === "string")) return null;
+  return {
+    preset: parsed.preset && Object.hasOwn(PRESETS, parsed.preset) ? parsed.preset : "custom",
+    deviceId: parsed.deviceId,
+    rows: parsed.rows.map((row) => ({ ...row, monitor: row.monitor === "left" || row.monitor === "right" ? row.monitor : "" })),
+  };
+}
+
+function loadProfiles(): DeviceProfile[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROFILE_STORAGE) ?? "[]");
+    if (!Array.isArray(stored)) return [];
+    return stored.flatMap((profile: Partial<DeviceProfile> | null) => {
+      if (!profile || typeof profile.name !== "string" || typeof profile.inputId !== "string") return [];
+      const draft = parseDraft(profile.draft ?? null);
+      return draft ? [{ name: profile.name, inputId: profile.inputId, draft }] : [];
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -79,10 +104,14 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   playing: boolean;
 }) {
   const [draft, setDraft] = useState(savedDraft);
+  const [profiles, setProfiles] = useState(loadProfiles);
+  const [selectedProfile, setSelectedProfile] = useState("");
+  const [profileName, setProfileName] = useState("");
   const [output, setOutput] = useState(() => player.outputState);
   const [outputs, setOutputs] = useState<{ deviceId: string; label: string }[]>([]);
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [deviceNote, setDeviceNote] = useState("");
+  const [outputListAvailable, setOutputListAvailable] = useState(false);
   const [notice, setNotice] = useState("");
   const [working, setWorking] = useState(false);
   const [open, setOpen] = useState(false);
@@ -90,6 +119,9 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   const [converterBusy, setConverterBusy] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const cancelProbe = useRef<(() => void) | null>(null);
+  const deviceScan = useRef(0);
+  const activeOutputMissing = outputListAvailable && !!output.deviceId &&
+    !outputs.some((device) => device.deviceId === output.deviceId);
   const support = browserAudioOutputSupport();
   const feeds: { id: string; label: string; route: Source }[] = [
     ...["master", "monitor"].flatMap((source) => (["left", "right"] as const).map((channel) => ({
@@ -107,14 +139,48 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
     name: PRESETS[draft.preset]?.name ?? "Custom",
     channels: draft.rows.map((row) => ({ speaker: row.speaker, outputChannel: row.slot - 1 })),
   };
+  const currentProfile = profiles.find((profile) => profile.name === selectedProfile);
+
+  function writeProfiles(next: DeviceProfile[]) {
+    try {
+      localStorage.setItem(PROFILE_STORAGE, JSON.stringify(next));
+      setProfiles(next);
+      return true;
+    } catch {
+      setNotice("The profile could not be saved. Check your browser storage settings.");
+      return false;
+    }
+  }
+
+  function saveProfile() {
+    const name = profileName.trim();
+    const plan = planSpeakerRouting(layout, MAX_SPEAKER_CHANNELS);
+    if (plan.status === "unsupported") {
+      setNotice(messages[plan.reason]);
+      return;
+    }
+    if (writeProfiles([...profiles.filter((profile) => profile.name !== name), { name, draft, inputId }])) {
+      setSelectedProfile(name);
+      setNotice(`Saved device profile “${name}”.`);
+    }
+  }
+
+  function loadProfile(profile: DeviceProfile) {
+    setDraft(profile.draft);
+    chooseInput(profile.inputId);
+    setProfileName(profile.name);
+    setNotice(`Loaded “${profile.name}”. Apply routing to switch playback.`);
+  }
 
   async function refreshDevices() {
+    const scan = ++deviceScan.current;
     const [found, capture] = await Promise.all([listBrowserAudioOutputs(), listInputs()]);
-    setDevices(found, capture);
+    if (scan === deviceScan.current) setDevices(found, capture);
   }
 
   function setDevices(found: Awaited<ReturnType<typeof listBrowserAudioOutputs>>, capture: MediaDeviceInfo[]) {
     setOutputs(found.devices.filter((device) => device.deviceId !== "default"));
+    setOutputListAvailable(found.status === "available");
     setInputs(capture.filter((device) => device.deviceId !== "" && device.deviceId !== "default"));
     setOutput(player.outputState);
     setDeviceNote(found.status === "available" ? "" : "Use the operating system to choose the default output for this browser.");
@@ -126,10 +192,13 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
     const media = navigator.mediaDevices;
     const refresh = () => { void refreshDevices(); };
     media?.addEventListener("devicechange", refresh);
-    return () => media?.removeEventListener("devicechange", refresh);
+    return () => {
+      deviceScan.current++;
+      media?.removeEventListener("devicechange", refresh);
+    };
   }, [open, player]);
 
-  useEffect(() => () => cancelProbe.current?.(), [open, active, playing, recording, player]);
+  useEffect(() => () => cancelProbe.current?.(), [open, active, playing, recording, activeOutputMissing, player]);
 
   async function authorizeDevices() {
     setAuthorizing(true);
@@ -153,7 +222,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   }
 
   function canTest(row: Row) {
-    return output.active && draft.deviceId === output.deviceId && Number.isInteger(row.slot) &&
+    return output.active && !activeOutputMissing && draft.deviceId === output.deviceId && Number.isInteger(row.slot) &&
       row.slot > 0 && row.slot <= player.context.destination.channelCount &&
       (!output.patch || output.patch.layout.channels.some((channel) => channel.outputChannel === row.slot - 1));
   }
@@ -218,6 +287,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
         setNotice(messages[result.reason] + (needed ? ` Required ${needed}, available ${result.maxOutputChannels ?? 0}.` : ""));
         return;
       }
+      if (reset) setDraft((current) => ({ ...current, deviceId: "" }));
       try {
         if (reset) localStorage.removeItem(DRAFT_STORAGE);
         else localStorage.setItem(DRAFT_STORAGE, JSON.stringify(draft));
@@ -267,6 +337,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
 
   const busy = recording || working || converterBusy || testingChannel !== null;
   const savedOutputMissing = !!draft.deviceId && !outputs.some((device) => device.deviceId === draft.deviceId);
+  const savedInputMissing = !!inputId && !inputs.some((device) => device.deviceId === inputId);
   const missingBus = output.patch?.routes.some(({ source }) => typeof source === "object" &&
     !session.tracks.some((track) => track.kind === "bus" && track.id === source.busId));
   const audibleOutputs = (output.patch?.layout ?? SPEAKER_PRESETS.stereo).channels
@@ -276,8 +347,10 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
       <summary>
         <span>Audio setup</span>
         {missingBus && <span role="status"> · A routed bus is missing</span>}
+        {activeOutputMissing && <span role="status"> · Playback device unavailable</span>}
       </summary>
       {missingBus && <p role="status">An active route uses a bus absent from this project. Restore system stereo or choose another source and apply routing.</p>}
+      <h3 className="studio-audio-step">Choose playback and capture</h3>
       <div className="studio-audio-actions">
         <label className="daw-field">
           <span>Playback device</span>
@@ -293,7 +366,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
           <span>Capture device</span>
           <select disabled={recording || converterBusy} value={inputId} onChange={(event) => chooseInput(event.target.value)}>
             <option value="">System default input</option>
-            {!!inputId && !inputs.some((device) => device.deviceId === inputId) && <option value={inputId}>Saved input device</option>}
+            {savedInputMissing && <option value={inputId}>Saved input device</option>}
             {inputs.map(({ deviceId, label }, index) => <option key={deviceId} value={deviceId}>{label || `Input ${index + 1}`}</option>)}
           </select>
         </label>
@@ -313,7 +386,14 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
         </label>
       </div>
       {deviceNote && <p className="daw-hint">{deviceNote}</p>}
+      {(savedOutputMissing || savedInputMissing || activeOutputMissing) && <div className="studio-audio-recovery" role="status">
+        <p>A selected audio device was not found. Reconnect it and refresh devices, or switch to system defaults.</p>
+        {(savedOutputMissing || activeOutputMissing) && <Button size="sm" disabled={busy} onClick={() => void apply(true)}>Switch playback to system stereo</Button>}
+        {savedInputMissing && <Button size="sm" disabled={busy} onClick={() => chooseInput("")}>Switch capture to system default</Button>}
+      </div>}
       <p className="daw-hint">{output.maxOutputChannels} output channels reported · {player.context.sampleRate} Hz · {output.patch?.layout.name ?? "System stereo"}</p>
+      <h3 className="studio-audio-step">Map speakers and check each output</h3>
+      <p className="daw-hint">Match the output numbers to your interface or mixer. Assign a Studio source to each speaker, then apply routing before playing test tones.</p>
       <div className="studio-audio-table">
         <table>
           <thead><tr><th>Speaker</th><th>Output channel</th><th>Source</th><th>Add monitor</th><th>Listen</th><th /></tr></thead>
@@ -353,10 +433,45 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply(false)}>Apply routing</Button>
         <Button size="sm" disabled={busy} onClick={() => void apply(true)}>Restore system stereo</Button>
       </div>
+      <details className="studio-audio-signal">
+        <summary>Preview the draft signal path</summary>
+        <ul aria-label="Draft signal path">
+          {draft.rows.map((row, index) => {
+            const source = feeds.find((feed) => feed.id === row.feed)?.label ?? (row.feed ? "Source unavailable" : "Silence");
+            const monitor = row.monitor && row.feed !== "monitor:" + row.monitor ? " + Monitor " + row.monitor : "";
+            const speaker = Object.hasOwn(speakerNames, row.speaker) ? `${speakerNames[row.speaker]} (${row.speaker})` : row.speaker;
+            return <li key={index}>{row.feed || !monitor ? source + monitor : "Monitor " + row.monitor} → Output {row.slot || "—"} · {speaker || "Unnamed speaker"}</li>;
+          })}
+        </ul>
+      </details>
       <p className="daw-hint">Pause the session to hear one output at a time. Start with speaker levels low.</p>
+      <fieldset className="studio-audio-profiles" disabled={busy}>
+        <legend>Device profiles</legend>
+        <p className="daw-hint">Profiles save device selections and the draft speaker map in this browser. Project bus assignments require the original buses.</p>
+        <div className="studio-audio-actions">
+          <label className="daw-field">
+            <span>Saved device profiles</span>
+            <select value={selectedProfile} onChange={(event) => setSelectedProfile(event.target.value)}>
+              <option value="">Choose a profile</option>
+              {profiles.map(({ name }) => <option key={name}>{name}</option>)}
+            </select>
+          </label>
+          <Button size="sm" disabled={!currentProfile} onClick={() => currentProfile && loadProfile(currentProfile)}>Load device profile</Button>
+          <Button size="sm" disabled={!currentProfile} onClick={() => {
+            if (writeProfiles(profiles.filter((profile) => profile.name !== selectedProfile))) setSelectedProfile("");
+          }}>Remove device profile</Button>
+          <label className="daw-field">
+            <span>Device profile name</span>
+            <input value={profileName} maxLength={64} onChange={(event) => setProfileName(event.target.value)} />
+          </label>
+          <Button size="sm" disabled={!profileName.trim()} onClick={saveProfile}>
+            {profiles.some(({ name }) => name === profileName.trim()) ? "Update device profile" : "Save device profile"}
+          </Button>
+        </div>
+      </fieldset>
       {notice && <p role="status">{notice}</p>}
-      <ConverterCheck player={player} inputId={inputId} outputs={audibleOutputs} onCapture={setConverterBusy}
-        disabled={!active || !open || playing || recording || working || testingChannel !== null} />
+      <ConverterCheck player={player} inputId={inputId} playbackId={output.deviceId} outputs={audibleOutputs} onCapture={setConverterBusy}
+        disabled={!active || !open || playing || recording || working || testingChannel !== null || activeOutputMissing} />
     </details>
   );
 }

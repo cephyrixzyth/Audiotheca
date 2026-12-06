@@ -20,6 +20,13 @@ describe("studio room locomotion", () => {
     expect(planarMovement(0, 1, 0, 4)).toEqual({ x: 0, z: expect.closeTo(-0.09) });
   });
 
+  it("reduces translation at a gentle pace with the same diagonal cap", () => {
+    const normal = planarMovement(1, 1, 0, 0.05, "normal");
+    const gentle = planarMovement(1, 1, 0, 0.05, "gentle");
+    expect(Math.hypot(gentle.x, gentle.z)).toBeCloseTo(Math.hypot(normal.x, normal.z) / 2);
+    expect(planarMovement(0, 1, 0, 5, "gentle").z).toBeCloseTo(-0.045);
+  });
+
   it("stops at gear and walls, slides along gear, and lets someone step out of a prop", () => {
     const stopped = moveOnFloor(floor, { x: 0, z: 0 }, { x: 0, z: -3 });
     expect(stopped.z).toBeGreaterThanOrEqual(-0.28);
@@ -57,6 +64,13 @@ describe("studio room locomotion", () => {
 });
 
 describe("Studio venue profiles", () => {
+  it("blocks the control-room console and lets listeners pass to either side", () => {
+    const room = STUDIO_VENUES["control-room"];
+    expect(moveOnFloor(room, { x: -0.95, z: -1.9 }, { x: 0, z: -1.5 }).z).toBeGreaterThan(-2.55);
+    expect(moveOnFloor(room, { x: -3, z: -1.9 }, { x: 0, z: -1.5 }).z).toBeCloseTo(-3.4);
+    expect(moveOnFloor(room, { x: 3, z: -1.9 }, { x: 0, z: -1.5 }).z).toBeCloseTo(-3.4);
+  });
+
   it("builds distinct original geometry and leaves each entry walkable", () => {
     const landmark: Record<Exclude<keyof typeof STUDIO_VENUES, "control-room">, string> = {
       "live-stage": "Live drum kit",

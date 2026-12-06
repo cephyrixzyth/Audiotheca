@@ -19,15 +19,18 @@ export function DjMidiPanel({ active, dispatch, unlockAudio }: {
   const [target, setTarget] = useState("crossfader");
   const learning = useRef<string | null>(null);
   const [learningTarget, setLearningTarget] = useState<string | null>(null);
+  const [lastMapped, setLastMapped] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>("off");
   const [ports, setPorts] = useState<MidiPortInfo[]>([]);
   const [error, setError] = useState("");
   const unsupported = midiSupport();
   const binding = mappings.find((mapping) => mapping.target === target);
+  const targetLabel = DJ_MIDI_TARGETS.find((option) => option.id === target)?.label ?? target;
 
   function learn(next: string | null) {
     learning.current = next;
     setLearningTarget(next);
+    setLastMapped(null);
   }
 
   function updateMappings() {
@@ -72,6 +75,7 @@ export function DjMidiPanel({ active, dispatch, unlockAudio }: {
         if (bindings.learn(selected, event)) {
           learn(null);
           updateMappings();
+          setLastMapped(selected);
         }
         return;
       }
@@ -133,9 +137,18 @@ export function DjMidiPanel({ active, dispatch, unlockAudio }: {
             updateMappings();
           }}>Remove mapping</Button>
         </div>
-        {learningTarget && <p className="dj-muted" aria-live="polite">
-          {isDjMidiFader(learningTarget) ? "Move a fader or knob that sends MIDI CC." : "Press a pad or a button that sends a MIDI note or CC."}
-        </p>}
+        <p className="dj-muted" aria-live="polite">
+          {learningTarget ? (
+            <>
+              <strong>Learning {targetLabel}</strong>{" · "}
+              {isDjMidiFader(learningTarget) ? "Move a fader or knob that sends MIDI CC." : "Press a pad or button that sends a MIDI note or CC."}
+            </>
+          ) : lastMapped === target ? (
+            "Mapping set for " + targetLabel + "."
+          ) : (
+            "Enable MIDI, choose a control, then select Learn control and use it on your hardware."
+          )}
+        </p>
         <p className="dj-muted" aria-live="polite">
           {binding
             ? binding.port.name + " · Channel " + (binding.channel + 1) + " · " + (binding.kind === "cc" ? "CC " : "Note ") + binding.number

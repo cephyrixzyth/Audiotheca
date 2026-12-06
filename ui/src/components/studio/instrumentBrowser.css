@@ -1,0 +1,18 @@
+.studio-instrument-browser {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.studio-instrument-browser-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+.studio-instrument-browser .daw-field {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.studio-instrument-browser .daw-field > :is(input, select) {
+  width: 100%;
+}

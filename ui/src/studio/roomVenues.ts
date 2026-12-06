@@ -28,7 +28,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
   "control-room": {
     id: "control-room", label: "Control room", spawn: { x: 0, z: 0 },
     bounds: { minX: -5.65, maxX: 5.65, minZ: -4.45, maxZ: 3.8 },
-    obstacles: [consoleFootprint], background: "#32413c", fog: 0.041,
+    obstacles: [consoleFootprint, footprint(-0.95, -3.04, 2.36, 0.78),
+      footprint(1.62, -2.7, 1.21, 0.57), footprint(0.28, -4.25, 1.71, 0.58)], background: "#32413c", fog: 0.041,
   },
   "live-stage": {
     id: "live-stage", label: "Live-band stage", spawn: { x: 0, z: 1.2 },
