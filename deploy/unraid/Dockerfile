@@ -1,9 +1,9 @@
 # Audiotheca all-in-one — API + nginx UI (Unraid Add Container)
-# Web UI / API 1.2.2 · Engine 11.0.0
+# Web UI / API 1.2.3 · Engine 11.0.0
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.13
-ARG AUDIOTHECA_VERSION=1.2.2
+ARG AUDIOTHECA_VERSION=1.2.3
 ARG ENGINE_VERSION=11.0.0
 FROM node:24-alpine AS ui-build
 
@@ -19,7 +19,7 @@ RUN npm run build
 
 FROM python:${PYTHON_VERSION}-slim-bookworm
 
-ARG AUDIOTHECA_VERSION=1.2.2
+ARG AUDIOTHECA_VERSION=1.2.3
 ARG ENGINE_VERSION=11.0.0
 
 RUN apt-get update \
