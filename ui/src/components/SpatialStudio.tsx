@@ -94,6 +94,10 @@ import type { ControlPhase } from "./studio/Mixer";
 import { Timeline } from "./studio/Timeline";
 import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
+import { LayoutMenu, Workspace } from "./studio/Workspace";
+import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/ToolPanels";
+import { PANELS, PRESETS, dockOf, movePanel, readLayout, readSavedLayouts, showPanel, toggleCollapsed, writeLayout, writeSavedLayouts } from "../studio/layout";
+import type { Layout, NamedLayout, PanelId } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT } from "../studio/events";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
@@ -108,6 +112,9 @@ const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,
 const PREFS = "audiotheca.studio.prefs";
 
 type View = "arrange" | "mix" | "room";
+const VIEW_KEYS: View[] = ["arrange", "mix", "room"];
+const PANEL_OF: Record<View, PanelId> = { arrange: "arrange", mix: "mixer", room: "room" };
+const VIEW_OF: Partial<Record<PanelId, View>> & Record<"arrange" | "mixer" | "room", View> = { arrange: "arrange", mixer: "mix", room: "room" };
 type EditMode = "slip" | "grid" | "shuffle";
 type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings };
 type Selection = { track: string; clips: string[] };
@@ -214,7 +221,39 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     [files, setFiles] = useState<BrowseEntry[]>([]),
     [fileIndex, setFileIndex] = useState(0);
   const [libraryNote, setLibraryNote] = useState("");
-  const [view, setView] = useState<View>(initialPrefs.view);
+  const [view, setViewState] = useState<View>(initialPrefs.view);
+  const [layout, setLayoutState] = useState<Layout>(readLayout);
+  const [savedLayouts, setSavedLayoutsState] = useState<NamedLayout[]>(readSavedLayouts);
+  const setLayout = (next: Layout) => {
+    setLayoutState(next);
+    writeLayout(next);
+  };
+  const setSavedLayouts = (list: NamedLayout[]) => {
+    setSavedLayoutsState(list);
+    writeSavedLayouts(list);
+  };
+  /** Switches to a whole layout and shows its first centre tab. */
+  function applyLayout(next: Layout) {
+    setLayout(next);
+    const first = next.docks.center[0];
+    if (first && VIEW_OF[first]) setViewState(VIEW_OF[first]!);
+  }
+  const centerTabs = layout.docks.center.filter((id): id is "arrange" | "mixer" | "room" => id in VIEW_OF);
+  const activeView: View = centerTabs.includes(PANEL_OF[view] as "arrange") ? view : VIEW_OF[centerTabs[0] ?? "arrange"];
+  /** Shows a view: its tab when it is in the centre, otherwise its docked panel (shown and unfolded). */
+  function setView(next: View) {
+    const id = PANEL_OF[next];
+    const dock = dockOf(layout, id);
+    if (dock === "center") return setViewState(next);
+    revealPanel(id);
+  }
+  function revealPanel(id: PanelId) {
+    let next = dockOf(layout, id) ? layout : id === "room" || id === "mixer" ? movePanel(layout, id, "center") : showPanel(layout, id);
+    next = toggleCollapsed(next, id, false);
+    if (next !== layout) setLayout(next);
+    if (dockOf(next, id) === "center" && VIEW_OF[id]) setViewState(VIEW_OF[id]!);
+    else requestAnimationFrame(() => document.querySelector(`[data-panel="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+  }
   const [editMode, setEditMode] = useState<EditMode>(initialPrefs.editMode);
   const [grid, setGrid] = useState<GridSize>(initialPrefs.grid);
   const [rulerMode, setRulerMode] = useState<"bars" | "clock">(initialPrefs.rulerMode);
@@ -355,6 +394,10 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     apply(step.doc);
     persist(step.doc);
     updateHistory((n) => n + 1);
+  }
+  /** Undoes (negative) or redoes (positive) several steps at once, from the History panel. */
+  function stepHistory(by: number) {
+    for (let i = 0; i < Math.abs(by); i++) undo(by > 0);
   }
   const newId = () => randomId();
 
@@ -719,7 +762,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     const owner = current.current.tracks.find((t) => t.clips.some((c) => c.id === clipId));
     if (!owner) return;
     select(owner.id, [clipId]);
-    if (view !== "arrange") setView("arrange");
+    if (activeView !== "arrange") setView("arrange");
     setTimeout(() => document.querySelector(".daw-piano-roll")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
   }
 
@@ -1612,14 +1655,20 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
     }
     else if (action === "undo") undo();
     else if (action === "redo") undo(true);
-    else if (action === "bounce") {
-      const panel = document.querySelector<HTMLDetailsElement>(".daw-export");
-      if (panel) {
-        panel.open = true;
-        panel.scrollIntoView({ block: "nearest" });
-      }
+    else if (action.startsWith("layout:")) {
+      const preset = PRESETS.find((p) => p.id === action.slice(7)) ?? savedLayouts.find((p) => p.id === action.slice(7));
+      if (preset) applyLayout(preset.layout);
+    } else if (action === "bounce") {
+      revealPanel("export");
+      setTimeout(() => {
+        const panel = document.querySelector<HTMLDetailsElement>(".daw-export");
+        if (panel) {
+          panel.open = true;
+          panel.scrollIntoView({ block: "nearest" });
+        }
+      }, 30);
     } else {
-      if (view !== "arrange") setView("arrange");
+      if (activeView !== "arrange") setView("arrange");
       editCommand(action);
     }
   }
@@ -1744,7 +1793,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   // The 3D room only exists while its view is open.
   useEffect(() => {
     const element = host.current;
-    if (!element || !ready || view !== "room") return;
+    if (!element || !ready || activeView !== "room") return;
     let cancelled = false;
     void import("../studio/room")
       .then(({ StudioRoom: Room }) => {
@@ -1784,7 +1833,7 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       room.current = null;
       setRoomReady(false);
     };
-  }, [ready, view]);
+  }, [ready, activeView]);
   useEffect(() => {
     room.current?.sync(roomProject(session, selection.clips), selection.track, playing, busy || error, files[fileIndex]?.name || libraryNote);
   }, [session, selection, playing, busy, error, files, fileIndex, libraryNote, roomReady]);
@@ -2005,19 +2054,17 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
       )}
       <div className="daw-viewbar">
         <div role="tablist" aria-label="Studio views" className="daw-tabs">
-          {(
-            [
-              ["arrange", "Arrange"],
-              ["mix", "Mix"],
-              ["room", "Room"],
-            ] as const
-          ).map(([id, label], i) => (
-            <button key={id} type="button" role="tab" aria-selected={view === id} className={view === id ? "is-on" : ""} onClick={() => setView(id)} title={`${label} (${i + 1})`}>
-              {label}
-            </button>
-          ))}
+          {centerTabs.map((id) => {
+            const v = VIEW_OF[id];
+            return (
+              <button key={id} type="button" role="tab" aria-selected={activeView === v} className={activeView === v ? "is-on" : ""} onClick={() => setView(v)} title={`${PANELS[id].title} (${VIEW_KEYS.indexOf(v) + 1})`}>
+                {PANELS[id].title}
+              </button>
+            );
+          })}
         </div>
-        {view === "arrange" && (
+        <LayoutMenu layout={layout} setLayout={setLayout} apply={applyLayout} saved={savedLayouts} setSaved={setSavedLayouts} />
+        {activeView === "arrange" && (
           <div className="daw-edit-tools">
             <label className="daw-field">
               <span>Edit mode</span>
@@ -2075,183 +2122,205 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         )}
       </div>
 
-      {view === "arrange" && (
-        <div className="studio-panels daw-arrange">
-          <section className="studio-tracklist daw-arrangement" aria-label="Arrangement">
-            <header>
-              <div>
-                <h3>Arrangement</h3>
-                <small>
-                  {session.tracks.length} tracks · {formatClock(duration)} · {session.tempo} BPM
-                </small>
+      <Workspace
+        layout={layout}
+        setLayout={setLayout}
+        active={PANEL_OF[activeView]}
+        forceOpen={[...(recording ? (["recording"] as const) : []), ...(suppliedPath ? (["library"] as const) : [])]}
+        panels={{
+          arrange: (
+            <section className="studio-tracklist daw-arrangement" aria-label="Arrangement">
+              <header>
+                <div>
+                  <h3>Arrangement</h3>
+                  <small>
+                    {session.tracks.length} tracks · {formatClock(duration)} · {session.tempo} BPM
+                  </small>
+                </div>
+                <div className="daw-track-actions">
+                  <Button size="sm" disabled={!ready} onClick={() => addTrack("audio")}>
+                    Add track
+                  </Button>
+                  <Button size="sm" disabled={!ready} onClick={() => addTrack("midi")}>
+                    Add MIDI track
+                  </Button>
+                  <Button size="sm" disabled={!ready} onClick={() => addTrack("bus")}>
+                    Add bus
+                  </Button>
+                  <Button disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
+                    Import audio
+                  </Button>
+                  <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title="A film to score; its sound lands on an audio track">
+                    Import video
+                  </Button>
+                </div>
+                <input
+                  className="studio-hidden"
+                  ref={videoInput}
+                  type="file"
+                  aria-label="Import video file"
+                  accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0];
+                    e.currentTarget.value = "";
+                    if (file) void importSources([{ name: file.name, type: file.type, read: async () => file }]);
+                  }}
+                />
+                <input
+                  className="studio-hidden"
+                  ref={fileInput}
+                  type="file"
+                  aria-label="Import audio files"
+                  accept={supportedFiles}
+                  multiple
+                  onChange={(e) => {
+                    const selectedFiles = Array.from(e.currentTarget.files || []);
+                    e.currentTarget.value = "";
+                    void importSources(selectedFiles.map((file) => ({ name: file.name, read: async () => file })));
+                  }}
+                />
+              </header>
+              <div
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const dropped = Array.from(e.dataTransfer.files).filter((f) => audioName.test(f.name) || midiName.test(f.name) || isVideoFile(f) || f.type.startsWith("audio/"));
+                  if (!dropped.length) return;
+                  e.preventDefault();
+                  const row = (e.target as HTMLElement).closest("[data-track]") as HTMLElement | null;
+                  const lanes = (e.target as HTMLElement).closest(".daw-lane-area") as HTMLElement | null;
+                  const at = lanes ? Math.max(0, (e.clientX - lanes.getBoundingClientRect().left) / pps) : undefined;
+                  void importSources(
+                    dropped.map((file) => ({ name: file.name, type: file.type, read: async () => file })),
+                    at,
+                    row?.dataset.track,
+                  );
+                }}
+              >
+                {ready && (
+                  <Timeline
+                    api={{
+                      session,
+                      bank: bank.current,
+                      selection: selection.clips,
+                      track: selection.track,
+                      cursor,
+                      playing,
+                      pps,
+                      snapStep,
+                      snapTime,
+                      rulerMode,
+                      select,
+                      seek,
+                      preview,
+                      commit,
+                      change,
+                      zoomBy: (f) => zoomBy(f),
+                      openClip,
+                    }}
+                  />
+                )}
+                {ready && midiClip && track && (
+                  <PianoRoll
+                    api={{
+                      session,
+                      track,
+                      clip: midiClip,
+                      snapStep,
+                      snapTime,
+                      cursor,
+                      preview,
+                      commit,
+                      change,
+                      audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
+                      exportMidi,
+                    }}
+                  />
+                )}
+                {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
               </div>
-              <div className="daw-track-actions">
-                <Button size="sm" disabled={!ready} onClick={() => addTrack("audio")}>
-                  Add track
-                </Button>
-                <Button size="sm" disabled={!ready} onClick={() => addTrack("midi")}>
-                  Add MIDI track
-                </Button>
-                <Button size="sm" disabled={!ready} onClick={() => addTrack("bus")}>
-                  Add bus
-                </Button>
-                <Button disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
-                  Import audio
-                </Button>
-                <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title="A film to score; its sound lands on an audio track">
-                  Import video
-                </Button>
-              </div>
-              <input
-                className="studio-hidden"
-                ref={videoInput}
-                type="file"
-                aria-label="Import video file"
-                accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
-                onChange={(e) => {
-                  const file = e.currentTarget.files?.[0];
-                  e.currentTarget.value = "";
-                  if (file) void importSources([{ name: file.name, type: file.type, read: async () => file }]);
+              {!layout.compact && (
+                  <p className="daw-hint">
+                    Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
+                  </p>
+              )}
+            </section>
+          ),
+          mixer: (
+            ready ? (
+              <Mixer
+                api={{
+                  session,
+                  cursor,
+                  playing,
+                  track: selection.track,
+                  select: (id) => {
+                    const t = current.current.tracks.find((x) => x.id === id);
+                    select(id, t?.clips[0] ? [t.clips[0].id] : []);
+                  },
+                  change,
+                  control,
+                  level,
                 }}
               />
-              <input
-                className="studio-hidden"
-                ref={fileInput}
-                type="file"
-                aria-label="Import audio files"
-                accept={supportedFiles}
-                multiple
-                onChange={(e) => {
-                  const selectedFiles = Array.from(e.currentTarget.files || []);
-                  e.currentTarget.value = "";
-                  void importSources(selectedFiles.map((file) => ({ name: file.name, read: async () => file })));
-                }}
-              />
-            </header>
-            <div
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                const dropped = Array.from(e.dataTransfer.files).filter((f) => audioName.test(f.name) || midiName.test(f.name) || isVideoFile(f) || f.type.startsWith("audio/"));
-                if (!dropped.length) return;
-                e.preventDefault();
-                const row = (e.target as HTMLElement).closest("[data-track]") as HTMLElement | null;
-                const lanes = (e.target as HTMLElement).closest(".daw-lane-area") as HTMLElement | null;
-                const at = lanes ? Math.max(0, (e.clientX - lanes.getBoundingClientRect().left) / pps) : undefined;
-                void importSources(
-                  dropped.map((file) => ({ name: file.name, type: file.type, read: async () => file })),
-                  at,
-                  row?.dataset.track,
-                );
-              }}
-            >
-              {ready && (
-                <Timeline
+            ) : null
+          ),
+          room: (
+            <section className="studio-room-panel" aria-label="Listening room">
+              <div className="studio-room-top">
+                <div>
+                  <h3>Listening room</h3>
+                  <span>{session.tracks.filter((t) => t.kind === "audio").length} sources · tracks set to 3D are placed here</span>
+                </div>{" "}
+                <Button
+                  variant="primary"
+                  disabled={!canEnter || !ready || inVR}
+                  onClick={() => {
+                    setError("");
+                    void room.current?.enter().catch((e) => setError(message(e)));
+                  }}
+                >
+                  {inVR ? "In headset" : "Enter VR"}
+                </Button>
+              </div>
+              <div className="studio-scene" ref={host}>
+                {!roomReady && !roomError && (
+                  <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? "Preparing the 3D room…" : "Opening your studio…"}</LoadingStatus>}</div>
+                )}
+                {roomError && <p className="studio-scene-message">{roomError}</p>}
+              </div>
+              <details className="studio-room-help">
+                <summary>Room controls</summary>
+                <p>Drag a speaker to place its sound; this switches the track to 3D panning. In VR, hold the trigger to move sources or slide the trim and gain handles. Use the shelf for library audio.</p>
+                {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
+              </details>
+            </section>
+          ),
+          inspector: (
+            ready ? (
+              <div className="studio-inspector">
+                <Inspector
                   api={{
                     session,
                     bank: bank.current,
-                    selection: selection.clips,
-                    track: selection.track,
-                    cursor,
-                    playing,
-                    pps,
-                    snapStep,
-                    snapTime,
-                    rulerMode,
-                    select,
-                    seek,
-                    preview,
-                    commit,
-                    change,
-                    zoomBy: (f) => zoomBy(f),
-                    openClip,
-                  }}
-                />
-              )}
-              {ready && midiClip && track && (
-                <PianoRoll
-                  api={{
-                    session,
                     track,
-                    clip: midiClip,
-                    snapStep,
-                    snapTime,
-                    cursor,
+                    clip,
                     preview,
                     commit,
                     change,
-                    audition: (pitch, velocity, on) => noteEvent({ on, pitch, velocity }, track.id),
-                    exportMidi,
+                    command: (name) => editCommand(name),
+                    stretch: stretchClip,
+                    warp: warpClip,
+                    script: scriptClip,
+                    busy: !!busy,
                   }}
                 />
-              )}
-              {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
-            </div>
-            <p className="daw-hint">
-              Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
-            </p>
-            {ready && <TempoMap session={session} cursor={cursor} change={change} />}
-            <div className="studio-browse-link">
-              <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
-            </div>
-            <details className="studio-library" open={suppliedPath ? true : undefined}>
-              <summary>Add from library</summary>
-              {suppliedPath && (
-                <Button disabled={!ready || !!busy} onClick={() => addLibrary(suppliedPath)}>
-                  Add {suppliedPath.split(/[\\/]/).pop()}
-                </Button>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void searchLibrary(query);
-                }}
-              >
-                <input type="search" aria-label="Search library audio" placeholder="Name or extension" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-                <Button type="submit" disabled={!ready || query.trim().length < 2}>
-                  Search
-                </Button>
-              </form>
-              <p role="status">{libraryNote}</p>
-              {files.length > 0 && (
-                <>
-                  <select aria-label="Library audio results" value={fileIndex} onChange={(e) => setFileIndex(Number(e.currentTarget.value))}>
-                    {files.map((f, i) => (
-                      <option key={f.path} value={i}>
-                        {f.path}
-                      </option>
-                    ))}
-                  </select>
-                  <Button disabled={!ready || !!busy} onClick={() => addLibrary(files[fileIndex].path)}>
-                    Add selected audio
-                  </Button>
-                </>
-              )}
-            </details>
-          </section>
-          <section className="studio-inspector">
-            {ready && session.video && videoUrl && <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />}
-            {ready && (
-              <Inspector
-                api={{
-                  session,
-                  bank: bank.current,
-                  track,
-                  clip,
-                  preview,
-                  commit,
-                  change,
-                  command: (name) => editCommand(name),
-                  stretch: stretchClip,
-                  warp: warpClip,
-                  script: scriptClip,
-                  busy: !!busy,
-                }}
-              />
-            )}
-            <details className="daw-record-panel" open={recording || undefined}>
-              <summary>Recording</summary>
+              </div>
+            ) : null
+          ),
+          recording: (
+            <div className="daw-record-panel">
               <div className="daw-midi-input">
                 <Button size="sm" disabled={!ready || !!midiSupport()} onClick={() => void connectMidi()} title={midiSupport() ?? "Play and record MIDI tracks from a keyboard"}>
                   {midiNote ? "Reconnect MIDI keyboard" : "Connect MIDI keyboard"}
@@ -2305,80 +2374,76 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
                   <p className="daw-hint">Arm a track with R in its header, then press Record. Audio lands on the first armed audio track and MIDI on the first armed MIDI track. Record with the loop on to capture one take per pass, then show the takes (T) and swipe across them to comp.</p>
                 </>
               )}
-            </details>
-          </section>
-        </div>
-      )}
-
-      {view === "mix" && ready && (
-        <Mixer
-          api={{
-            session,
-            cursor,
-            playing,
-            track: selection.track,
-            select: (id) => {
-              const t = current.current.tracks.find((x) => x.id === id);
-              select(id, t?.clips[0] ? [t.clips[0].id] : []);
-            },
-            change,
-            control,
-            level,
-          }}
-        />
-      )}
-
-      {view === "room" && (
-        <section className="studio-room-panel" aria-label="Listening room">
-          <div className="studio-room-top">
-            <div>
-              <h3>Listening room</h3>
-              <span>{session.tracks.filter((t) => t.kind === "audio").length} sources · tracks set to 3D are placed here</span>
-            </div>{" "}
-            <Button
-              variant="primary"
-              disabled={!canEnter || !ready || inVR}
-              onClick={() => {
-                setError("");
-                void room.current?.enter().catch((e) => setError(message(e)));
+            </div>
+          ),
+          library: (
+            <>
+              <div className="studio-browse-link">
+                <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
+              </div>
+              <div className="studio-library">
+                {suppliedPath && (
+                  <Button disabled={!ready || !!busy} onClick={() => addLibrary(suppliedPath)}>
+                    Add {suppliedPath.split(/[\\/]/).pop()}
+                  </Button>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void searchLibrary(query);
+                  }}
+                >
+                  <input type="search" aria-label="Search library audio" placeholder="Name or extension" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+                  <Button type="submit" disabled={!ready || query.trim().length < 2}>
+                    Search
+                  </Button>
+                </form>
+                <p role="status">{libraryNote}</p>
+                {files.length > 0 && (
+                  <>
+                    <select aria-label="Library audio results" value={fileIndex} onChange={(e) => setFileIndex(Number(e.currentTarget.value))}>
+                      {files.map((f, i) => (
+                        <option key={f.path} value={i}>
+                          {f.path}
+                        </option>
+                      ))}
+                    </select>
+                    <Button disabled={!ready || !!busy} onClick={() => addLibrary(files[fileIndex].path)}>
+                      Add selected audio
+                    </Button>
+                  </>
+                )}
+              </div>
+            </>
+          ),
+          video: ready && session.video && videoUrl ? <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} /> : null,
+          tempo: ready ? <TempoMap session={session} cursor={cursor} change={change} /> : null,
+          markers: ready ? <MarkersPanel session={session} cursor={cursor} seek={seek} change={change} addMarker={() => editCommand("marker")} /> : null,
+          meters: ready ? <MetersPanel session={session} level={level} playing={playing} /> : null,
+          history: <HistoryPanel past={history.past.map((h) => h.label)} future={history.future.map((h) => h.label)} step={stepHistory} />,
+          export: (
+            <ExportPanel
+              settings={bounceSettings}
+              set={setBounceSettings}
+              run={runBounce}
+              busy={!!busy || !ready || !duration}
+              last={lastBounce}
+              hasLoop={session.loop.end > session.loop.start}
+              save={saveBounce}
+              saved={savedBounce}
+            />
+          ),
+          shortcuts: (
+            <KeyBindings
+              overrides={keyOverrides}
+              set={(o) => {
+                setKeyOverrides(o);
+                writeOverrides(o);
               }}
-            >
-              {inVR ? "In headset" : "Enter VR"}
-            </Button>
-          </div>
-          <div className="studio-scene" ref={host}>
-            {!roomReady && !roomError && (
-              <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? "Preparing the 3D room…" : "Opening your studio…"}</LoadingStatus>}</div>
-            )}
-            {roomError && <p className="studio-scene-message">{roomError}</p>}
-          </div>
-          <details className="studio-room-help">
-            <summary>Room controls</summary>
-            <p>Drag a speaker to place its sound; this switches the track to 3D panning. In VR, hold the trigger to move sources or slide the trim and gain handles. Use the shelf for library audio.</p>
-            {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
-          </details>
-        </section>
-      )}
-
-      <div className="daw-bottom">
-      <ExportPanel
-        settings={bounceSettings}
-        set={setBounceSettings}
-        run={runBounce}
-        busy={!!busy || !ready || !duration}
-        last={lastBounce}
-        hasLoop={session.loop.end > session.loop.start}
-        save={saveBounce}
-        saved={savedBounce}
-      />
-      <KeyBindings
-        overrides={keyOverrides}
-        set={(o) => {
-          setKeyOverrides(o);
-          writeOverrides(o);
+            />
+          ),
         }}
       />
-      </div>
     </section>
   );
 }

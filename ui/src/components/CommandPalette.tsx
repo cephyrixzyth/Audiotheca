@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STUDIO_COMMAND_EVENT } from "../studio/events";
+import { PRESETS } from "../studio/layout";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchSpecCatalog } from "../api/client";
@@ -181,6 +182,7 @@ export function CommandPalette() {
       ["saveAs", "Save the studio project as", "copy file audiotheca rename"],
       ["undo", "Undo the last studio edit", "history"],
       ["redo", "Redo the studio edit", "history"],
+      ...PRESETS.map((p): [string, string, string] => ["layout:" + p.id, `Studio layout: ${p.name}`, "workspace panels arrange " + (p.description ?? "").toLowerCase()]),
     ];
     for (const [action, label, keywords] of studio)
       list.push({
