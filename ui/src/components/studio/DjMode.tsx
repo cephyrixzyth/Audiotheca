@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
 import { createDjControls, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
+import { recallTrack, rememberTrack } from "../../studio/dj/trackMemory";
 import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
 import { estimateBpm } from "../../studio/dj/math";
 import { toDb } from "../../studio/model";
@@ -90,8 +91,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
 
   function updateDeck(id: DeckId, patch: Partial<DeckState>) {
     const current = liveDecks.current;
-    liveDecks.current = { ...current, [id]: { ...current[id], ...patch } };
+    const next = { ...current[id], ...patch };
+    liveDecks.current = { ...current, [id]: next };
     setDecks(liveDecks.current);
+    if (!patch.track && next.track && (patch.cues || "bpm" in patch || "beatOrigin" in patch)) {
+      rememberTrack(next.track.key, next.cues, next.bpm ? { bpm: next.bpm, firstBeat: next.beatOrigin ?? 0 } : undefined);
+    }
   }
 
   function refresh() {
@@ -145,7 +150,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     return () => window.removeEventListener("beforeunload", protectRecording);
   }, [downloaded, mix, recording]);
 
-  async function load(id: DeckId, name: string, read: (signal: AbortSignal) => Promise<ArrayBuffer>) {
+  async function load(id: DeckId, key: string, name: string, read: (signal: AbortSignal) => Promise<ArrayBuffer>) {
     requests.current[id]?.abort();
     const request = new AbortController();
     requests.current[id] = request;
@@ -158,12 +163,15 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const audio = await player.context.decodeAudioData(bytes);
       if (request.signal.aborted || !mounted.current) return;
       const bpm = estimateBpm(audio.getChannelData(0), audio.sampleRate);
+      const saved = recallTrack(key, audio.duration);
       player.decks[id].load(audio);
       updateDeck(id, {
         ...newDeckState(),
         loopBeats: liveDecks.current[id].loopBeats,
-        track: { name, duration: audio.duration, peaks: waveformPeaks(audio, 110) },
-        bpm,
+        track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))) },
+        bpm: saved.grid?.bpm ?? bpm,
+        beatOrigin: saved.grid?.firstBeat ?? null,
+        cues: saved.cues,
       });
       refresh();
     } catch (err) {
@@ -222,7 +230,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     } else if (loaded && recording === "idle" && typeof MediaRecorder !== "undefined") void record();
   }
   function loadLibraryTrack(id: DeckId, entry: BrowseEntry) {
-    void load(id, entry.name, async (signal) => {
+    void load(id, "lib:" + entry.path, entry.name, async (signal) => {
       const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
       if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
       return response.arrayBuffer();
@@ -255,7 +263,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           return (
             <DjDeckPanel key={id} id={id} state={decks[id]} frame={reading[id]} deck={engine.current?.decks[id]}
               otherBpm={other.bpm ? other.bpm * other.speed : null}
-              load={(file) => void load(id, file.name, () => file.arrayBuffer())}
+              load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, () => file.arrayBuffer())}
               dispatch={controls.dispatch} />
           );
         })}

@@ -6,13 +6,14 @@ export const CUE_SLOTS = [1, 2, 3, 4] as const;
 export const LOOP_LENGTHS = [1, 2, 4, 8, 16] as const;
 export type CueSlot = typeof CUE_SLOTS[number];
 export type LoopLength = typeof LOOP_LENGTHS[number];
-export type DeckTrack = { name: string; duration: number; peaks: Float32Array };
+export type DeckTrack = { key: string; name: string; duration: number; peaks: Float32Array };
 export type DeckState = {
   track: DeckTrack | null;
   loading: boolean;
   bpm: number | null;
   beatOrigin: number | null;
   speed: number;
+  cuePoint: number;
   cues: (number | null)[];
   loop: Loop | null;
   loopBeats: LoopLength;
@@ -25,6 +26,7 @@ export const newDeckState = (): DeckState => ({
   bpm: null,
   beatOrigin: null,
   speed: 1,
+  cuePoint: 0,
   cues: CUE_SLOTS.map(() => null),
   loop: null,
   loopBeats: 4,
@@ -34,6 +36,8 @@ export type DjControlCommand =
   | { type: "crossfader" | "master"; value: number }
   | { type: "play" | "pause" | "toggle-play"; deck: DeckId }
   | { type: "seek"; deck: DeckId; seconds: number }
+  | { type: "beat-jump"; deck: DeckId; direction: -1 | 1 }
+  | { type: "transport-cue"; deck: DeckId }
   | { type: "hot-cue" | "clear-cue"; deck: DeckId; slot: CueSlot }
   | { type: "toggle-loop"; deck: DeckId }
   | { type: "shift-loop"; deck: DeckId; direction: -1 | 1 }
@@ -114,10 +118,25 @@ export function createDjControls(host: DjControlHost) {
 
     try {
       switch (command.type) {
+        case "transport-cue":
         case "play":
         case "pause":
         case "toggle-play": {
           host.report("");
+          if (command.type === "transport-cue") {
+            if (deck.playing || starting.has(id)) {
+              starting.delete(id);
+              deck.pause();
+              seek(state.cuePoint);
+              break;
+            }
+            if (Math.abs(deck.position - state.cuePoint) >= 0.02) {
+              const cuePoint = snap(deck.position);
+              host.updateDeck(id, { cuePoint });
+              seek(cuePoint);
+              break;
+            }
+          }
           if (command.type === "pause" || (command.type === "toggle-play" && (deck.playing || starting.has(id)))) {
             starting.delete(id);
             deck.pause();
@@ -137,6 +156,9 @@ export function createDjControls(host: DjControlHost) {
         }
         case "seek":
           seek(command.seconds);
+          break;
+        case "beat-jump":
+          if (state.bpm) seek(deck.position + command.direction * 4 * 60 / state.bpm);
           break;
         case "hot-cue":
         case "clear-cue": {
