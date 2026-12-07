@@ -1,5 +1,7 @@
+import { Link, useLocation } from "react-router-dom";
+import type { MouseEventHandler } from "react";
 import type { TabId } from "../types";
-import { Tabs } from "../ui";
+import { pathForTab, workspaceLocation } from "../routes";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { REVIEW_TAB_IDS, SYSTEM_TAB_IDS, primaryNavId, tabDef, tabForPrimaryNav, type PrimaryNavId } from "../utils/navTabs";
 
@@ -12,26 +14,30 @@ const sections: Array<{ id: PrimaryNavId; label: string }> = [
   { id: "studio", label: "Studio" }, { id: "system", label: "System" }, { id: "help", label: "Help" },
 ];
 
-interface Props { tab: TabId; onTabChange: (id: TabId) => void; scanActive?: boolean }
+interface Props { tab: TabId; scanActive?: boolean; onNavigate?: MouseEventHandler<HTMLAnchorElement> }
 
-export function NavTabs({ tab, onTabChange, scanActive }: Props) {
-  return <Tabs aria-label="Main sections" orientation="vertical" rootClassName="primary-directory" listClassName="directory-list"
-    triggerClassName="directory-link" value={primaryNavId(tab)}
-    onValueChange={value => {
-      const section = sections.find(item => item.id === value);
-      if (section) onTabChange(tabForPrimaryNav(section.id, tab));
-    }}
-    items={sections.map(({ id, label }) => ({
-      value: id, title: label, label: <><WorkspaceIcon name={id} /><span>{label}</span>{id === "scan" && scanActive && <i className="scan-live-dot" aria-label="Scan running" />}</>,
-    }))} />;
+export function NavTabs({ tab, onNavigate, scanActive }: Props) {
+  const { search } = useLocation();
+  return <nav aria-label="Main sections" className="directory-list">
+    {sections.map(({ id, label }) => {
+      const active = primaryNavId(tab) === id;
+      return <Link key={id} to={workspaceLocation(pathForTab(tabForPrimaryNav(id, tab)), search)}
+        className="directory-link" aria-current={active ? "page" : undefined}
+        data-state={active ? "active" : "inactive"} title={label} onClick={onNavigate}>
+        <WorkspaceIcon name={id} /><span>{label}</span>{id === "scan" && scanActive && <i className="scan-live-dot" aria-label="Scan running" />}
+      </Link>;
+    })}
+  </nav>;
 }
 
-export function SectionTabs({ tab, onTabChange }: Props) {
+export function SectionTabs({ tab }: Props) {
+  const { search } = useLocation();
   const family = primaryNavId(tab);
   const ids = family === "review" ? REVIEW_TAB_IDS : family === "system" ? SYSTEM_TAB_IDS : [];
   if (!ids.length) return null;
-  return <Tabs aria-label={family === "review" ? "Review sections" : "System sections"} listClassName="workspace-sections"
-    triggerClassName="workspace-section" value={tab}
-    onValueChange={value => { const next = ids.find(id => id === value); if (next) onTabChange(next); }}
-    items={ids.map(id => ({ value: id, label: tabDef(id).label, title: tabDef(id).title }))} />;
+  return <nav aria-label={family === "review" ? "Review sections" : "System sections"} className="workspace-sections">
+    {ids.map(id => <Link key={id} to={workspaceLocation(pathForTab(id), search)} className="workspace-section"
+      aria-current={tab === id ? "page" : undefined} data-state={tab === id ? "active" : "inactive"}
+      title={tabDef(id).title}>{tabDef(id).label}</Link>)}
+  </nav>;
 }

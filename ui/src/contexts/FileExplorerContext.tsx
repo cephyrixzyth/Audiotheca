@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -25,7 +26,7 @@ export type OpenPathOptions = {
 
 type Ctx = {
   openPath: (path: string, opts?: OpenPathOptions) => void;
-  openAtRoots: () => void;
+  openAtRoots: (opener?: HTMLElement | null) => void;
   openDualPane: (left: string, right: string) => void;
   close: () => void;
   togglePin: () => void;
@@ -81,6 +82,7 @@ export function FileExplorerProvider({
   const [dualPane, setDualPane] = useState(false);
   const [pinned, setPinned] = useState(loadPinned);
   const [popOut, setPopOut] = useState(false);
+  const rootsOpener = useRef<HTMLElement | null>(null);
 
   const openPath = useCallback((next: string, opts?: OpenPathOptions) => {
     const trimmed = next?.trim();
@@ -99,8 +101,9 @@ export function FileExplorerProvider({
     }
   }, []);
 
-  const openAtRoots = useCallback(() => {
+  const openAtRoots = useCallback((opener?: HTMLElement | null) => {
     const last = loadLastPath();
+    rootsOpener.current = opener ?? null;
     setPath(last ?? "");
     setDualPane(false);
     setSecondaryPath(null);
@@ -114,6 +117,7 @@ export function FileExplorerProvider({
   );
 
   const close = useCallback(() => {
+    rootsOpener.current = null;
     setPath(null);
     setSecondaryPath(null);
     setDualPane(false);
@@ -178,6 +182,7 @@ export function FileExplorerProvider({
             onTogglePopOut={() => setPopOut((v) => !v)}
             onTogglePin={togglePin}
             onClose={close}
+            returnFocusTo={rootsOpener.current}
           />
         </Suspense>
       )}

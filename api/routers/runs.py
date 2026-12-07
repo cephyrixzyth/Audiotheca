@@ -736,11 +736,15 @@ async def execute_restructure(stamp: str, body: dict = Body(default_factory=dict
     dry_run, root = _parse_live_execute(body, action="restructure")
     security.audit("execute_restructure", stamp=stamp, dry_run=dry_run, root=root)
     if body.get("background") is True:
-        return _started("restructure", stamp, lambda: execute_approved_sections(stamp, dry_run=dry_run, root=root))
+        return _started("restructure", stamp, lambda: execute_approved_sections(stamp, dry_run=dry_run, root=root),
+                        dry_run=dry_run, root=root)
     return await asyncio.to_thread(execute_approved_sections, stamp, dry_run=dry_run, root=root)
 
-def _started(kind: str, stamp: str, work) -> dict[str, object]:
-    task = execute_tasks.start(kind, stamp, work)
+def _started(kind: str, stamp: str, work, *, dry_run: bool, root: str | None) -> dict[str, object]:
+    try:
+        task = execute_tasks.start(kind, stamp, work, dry_run=dry_run, root=root)
+    except execute_tasks.TaskConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"ok": True, "pending": True, "task_id": task["task_id"], "task": task}
 
 
@@ -822,7 +826,7 @@ async def execute_duplicate_staging(stamp: str, body: dict = Body(default_factor
     security.audit("execute_duplicate_staging", stamp=stamp, dry_run=dry_run, root=root)
     if body.get("background") is True:
         return _started("duplicates", stamp, lambda: duplicate_execute.stage_approved_duplicates(
-            stamp, dry_run=dry_run, root=root))
+            stamp, dry_run=dry_run, root=root), dry_run=dry_run, root=root)
     return await asyncio.to_thread(
         duplicate_execute.stage_approved_duplicates,
         stamp,

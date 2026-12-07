@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { NameDialog } from "./NameDialog";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
@@ -31,7 +32,7 @@ import {
 import type { AutomationMode, Clip, Session, StripView, Take, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
 
-export const ROW = 76;
+export const TRACK_HEIGHTS = { compact: 60, standard: 76, large: 116, expanded: 164 } as const;
 export const LANE_ROW = 64;
 export const TAKE_ROW = 46;
 export const VIDEO_ROW = 34;
@@ -49,6 +50,8 @@ export type TimelineApi = {
   /** Snaps a time to the grid (following tempo changes); returns it unchanged when the grid is off. */
   snapTime: (t: number) => number;
   rulerMode: "bars" | "clock";
+  rowHeight: number;
+  showWaveforms: boolean;
   select: (trackId: string, clips: string[]) => void;
   seek: (time: number) => void;
   preview: (next: Session, label: string) => void;
@@ -83,7 +86,7 @@ function peaks(buffer: AudioBuffer) {
   return p;
 }
 
-function ClipWave({ clip, buffer, color, width }: { clip: Clip; buffer?: AudioBuffer; color: string; width: number }) {
+function ClipWave({ clip, buffer, color, width, rowHeight }: { clip: Clip; buffer?: AudioBuffer; color: string; width: number; rowHeight: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current,
@@ -112,7 +115,7 @@ function ClipWave({ clip, buffer, color, width }: { clip: Clip; buffer?: AudioBu
       const y = Math.max(0.5, Math.min(1, m * g) * h * 0.46);
       ctx.fillRect(x, h / 2 - y, 1, y * 2);
     }
-  }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, clip.reverse, color, width]);
+  }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, clip.reverse, color, width, rowHeight]);
   return <canvas ref={ref} className="daw-clip-wave" aria-hidden="true" />;
 }
 
@@ -168,6 +171,8 @@ function niceStep(minSeconds: number) {
 
 function Ruler({ api, width }: { api: TimelineApi; width: number }) {
   const { session: s, pps } = api;
+  const [rename, setRename] = useState<{ id: string; trigger: HTMLButtonElement } | null>(null);
+  const marker = s.markers.find(({ id }) => id === rename?.id);
   const drag = useRef<{ mode: "seek" | "loop"; from: number } | null>(null);
   const ticks = useMemo(() => {
     const out: { x: number; label: string; major: boolean }[] = [];
@@ -196,6 +201,7 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
   };
   const loop = s.loop;
   return (
+    <>
     <div
       className="daw-ruler"
       style={{ width }}
@@ -258,23 +264,35 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
           key={m.id}
           className="daw-marker"
           style={{ left: m.time * pps }}
-          title={(m.name || "Marker") + " · " + formatBars(s, m.time) + ". Alt-click to remove."}
+          title={(m.name || "Marker") + " · " + formatBars(s, m.time) + ". Double-click or F2 to rename. Alt-click to remove."}
           aria-label={"Marker " + (m.name || formatClock(m.time))}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             if (e.altKey) api.change({ ...s, markers: s.markers.filter((x) => x.id !== m.id) }, "Remove marker");
             else api.seek(m.time);
           }}
-          onDoubleClick={() => {
-            const name = window.prompt("Marker name", m.name);
-            if (name !== null)
-              api.change({ ...s, markers: s.markers.map((x) => (x.id === m.id ? { ...x, name: name.slice(0, 100) } : x)) }, "Rename marker");
+          onDoubleClick={(event) => setRename({ id: m.id, trigger: event.currentTarget })}
+          onKeyDown={(event) => {
+            if (event.key !== "F2") return;
+            event.preventDefault();
+            setRename({ id: m.id, trigger: event.currentTarget });
           }}
         >
           {m.name || "◆"}
         </button>
       ))}
     </div>
+    {rename && marker && <NameDialog title="Rename marker" label="Marker name" action="Rename marker"
+      initial={marker.name} limit={100}
+      close={() => {
+        setRename(null);
+        requestAnimationFrame(() => rename.trigger.focus());
+      }}
+      save={(name) => {
+        if (name !== marker.name)
+          api.change({ ...s, markers: s.markers.map((item) => item.id === marker.id ? { ...item, name } : item) }, "Rename marker");
+      }} />}
+    </>
   );
 }
 
@@ -313,7 +331,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       if (!d.ids.length) return;
       let delta = dt;
       if (step && !e.altKey) delta = api.snapTime(d.anchor.start + dt) - d.anchor.start;
-      const rows = Math.round((e.clientY - d.y) / ROW);
+      const rows = Math.round((e.clientY - d.y) / api.rowHeight);
       if (Math.abs(e.clientX - d.x) < 3 && !rows) return;
       api.preview(moveClips(d.origin, d.ids, delta, rows), "Move clips");
       return;
@@ -355,7 +373,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       onPointerUp={end}
       onPointerCancel={end}
     >
-      {midi ? <ClipNotes clip={clip} width={width} /> : <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} />}
+      {midi ? <ClipNotes clip={clip} width={width} /> : api.showWaveforms &&
+        <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} rowHeight={api.rowHeight} />}
       {path && (
         <svg className="daw-clip-fades" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} />
@@ -701,7 +720,7 @@ function TakeRow({ api, track, take, index, width }: { api: TimelineApi; track: 
       >
         {take.clips.map((c) => (
           <div key={c.id} className="daw-take-clip" style={{ left: c.start * pps, width: Math.max(2, c.length * pps), "--clip-color": track.color } as CSSProperties}>
-            <ClipWave clip={c} buffer={api.bank.get(c.sourceId)} color={track.color} width={Math.max(2, c.length * pps)} />
+            {api.showWaveforms && <ClipWave clip={c} buffer={api.bank.get(c.sourceId)} color={track.color} width={Math.max(2, c.length * pps)} rowHeight={TAKE_ROW} />}
             {usedRanges(track, c).map(([a, b], i) => (
               <i key={i} className="daw-take-used" style={{ left: (a - c.start) * pps, width: (b - a) * pps }} />
             ))}
@@ -945,7 +964,7 @@ export function Timeline({ api }: { api: TimelineApi }) {
           const strip = stripOf(s, t.id)!;
           return (
             <div key={t.id} className="daw-row-group" data-track={t.id}>
-              <div className="daw-row" style={{ height: ROW }}>
+              <div className="daw-row" style={{ height: api.rowHeight }}>
                 <TrackHeader api={api} track={t} />
                 <div
                   className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : t.kind === "midi" ? " is-midi" : "")}

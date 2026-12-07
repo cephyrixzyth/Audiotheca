@@ -105,6 +105,7 @@ def _move(src: Path, dst: Path, identity: str, src_id: list[int], status: dict, 
             raise
     def record(receipt):
         _append({**status, direction: receipt})
+        status[direction] = receipt.copy()
     return transfer(src, dst, identity, src_id, record)
 
 
@@ -221,12 +222,17 @@ def guarded_move(
             return False, str(exc)
         receipt = {**(meta or {}), "identity": identity, "object_id": object_id}
         entry_id = log_move(batch_id=batch_id, src=src, dst=dst, op=op, meta=receipt)
+        status = {"id": entry_id, "batch_id": batch_id, "status": "pending", "ts": _now_iso()}
         try:
             dst.parent.mkdir(parents=True, exist_ok=True)
-            status = {"id": entry_id, "batch_id": batch_id, "status": "pending", "ts": _now_iso()}
             new_id = _move(src, dst, identity, object_id, status, "forward_transfer")
         except (OSError, ValueError) as exc:
-            fail_move(entry_id, batch_id=batch_id, error=str(exc))
+            forward = status.get("forward_transfer")
+            if forward and os.path.lexists(forward["held"]):
+                # The source could not be put back. Keep its receipt eligible for recovery.
+                _append({**status, "error": str(exc)})
+            else:
+                fail_move(entry_id, batch_id=batch_id, error=str(exc))
             return False, str(exc)
         commit_move(entry_id, batch_id=batch_id, object_id=new_id)
     return True, None

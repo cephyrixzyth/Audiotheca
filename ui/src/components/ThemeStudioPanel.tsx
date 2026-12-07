@@ -1,16 +1,30 @@
+import { useState } from "react";
 import { useTheme } from "../contexts/ThemeContext";
 import { ThemePanel } from "./ThemePanel";
 import { Button } from "../ui";
 
 function ThemePreview() {
   const { activeTheme } = useTheme();
-  const { bg, text, warning, danger, border } = activeTheme.tokens;
+  const { bg, text, textMuted, accent, warning, danger, border } = activeTheme.tokens;
+  const [contrastPreview, setContrastPreview] = useState(100);
 
   return (
     <div className="theme-studio-preview" style={{ background: bg, color: text, borderColor: border }}>
       <div className="theme-studio-preview-header" style={{ borderColor: border }}>
         <strong>Live preview</strong>
         <span className="theme-studio-preview-name">{activeTheme.name}</span>
+      </div>
+      <div className="theme-contrast-preview">
+        <div className="theme-contrast-swatch" style={{ background: bg, color: text, borderColor: border, filter: `contrast(${contrastPreview / 100})` }}>
+          <span style={{ color: accent }}>Accent</span>
+          <span style={{ color: textMuted }}>Muted</span>
+        </div>
+        <label className="theme-contrast-slider">
+          <span className="context-label">Preview contrast</span>
+          <input type="range" min={70} max={140} value={contrastPreview}
+            onChange={(event) => setContrastPreview(event.currentTarget.valueAsNumber)} />
+          <span className="count-muted" aria-hidden="true">{contrastPreview}%</span>
+        </label>
       </div>
       <div className="theme-studio-preview-body">
         <Button variant="primary" className="theme-studio-sample-btn">

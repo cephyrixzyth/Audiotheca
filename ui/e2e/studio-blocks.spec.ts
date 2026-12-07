@@ -56,6 +56,11 @@ test("adds the new effects and toggles the master soft clipper", async ({ page }
   await expect(page.getByRole("region", { name: "Filter (sweepable) settings" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Filter (sweepable) settings" })).toContainText("Low-pass");
   await page.getByRole("combobox", { name: "Preset" }).selectOption({ label: "Wobble" });
+  await page.getByRole("button", { name: "Save preset", exact: true }).click();
+  const savePreset = page.getByRole("dialog", { name: "Save effect preset" });
+  await savePreset.getByRole("textbox", { name: "Preset name" }).fill("Slow sweep");
+  await savePreset.getByRole("button", { name: "Save preset", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Preset" }).getByRole("option", { name: "★ Slow sweep", exact: true })).toHaveCount(1);
   await page.getByRole("combobox", { name: "Add insert to Glass keys" }).selectOption("resonator");
   await expect(page.getByRole("region", { name: "Resonator settings" })).toBeVisible();
   const soft = page.getByLabel("Soft clip");

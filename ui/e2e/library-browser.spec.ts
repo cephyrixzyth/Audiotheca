@@ -11,7 +11,7 @@ async function openLibrary(page: Page) {
       response.ok()
     );
   });
-  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
   return (await (await roots).json()).entries[0].path as string;
 }
 

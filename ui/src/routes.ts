@@ -42,6 +42,16 @@ export function pathForTab(tab: TabId): string {
   return TAB_TO_PATH[tab];
 }
 
+/** Studio's media and mode parameters apply only to the Studio route. */
+export function workspaceLocation(pathname: string, search: string) {
+  const params = new URLSearchParams(search);
+  if (pathname !== pathForTab("studio")) {
+    params.delete("path");
+    params.delete("studioMode");
+  }
+  return { pathname, search: params.toString() };
+}
+
 /** Resolve a router pathname to a TabId, tolerating trailing slashes and unknown paths. */
 export function tabForPath(pathname: string): TabId {
   const normalized =

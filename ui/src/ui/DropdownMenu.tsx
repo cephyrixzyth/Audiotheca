@@ -32,7 +32,7 @@ function itemToneClass(tone: DropdownTone = "default"): string {
 export interface DropdownMenuProps {
   trigger: ReactNode;
   items: DropdownItem[];
-  footer?: ReactNode;
+  portalContainer?: HTMLElement | null;
   align?: "start" | "center" | "end";
   side?: "top" | "right" | "bottom" | "left";
   ariaLabel?: string;
@@ -43,7 +43,7 @@ export interface DropdownMenuProps {
 export function DropdownMenu({
   trigger,
   items,
-  footer,
+  portalContainer,
   align = "end",
   side = "bottom",
   ariaLabel,
@@ -53,7 +53,7 @@ export function DropdownMenu({
   return (
     <RadixDropdown.Root open={open} onOpenChange={onOpenChange}>
       <RadixDropdown.Trigger asChild>{trigger}</RadixDropdown.Trigger>
-      <RadixDropdown.Portal>
+      <RadixDropdown.Portal container={portalContainer}>
         <RadixDropdown.Content
           className={styles.content}
           align={align}
@@ -78,11 +78,6 @@ export function DropdownMenu({
               </RadixDropdown.Item>
             ))}
           </div>
-          {footer ? (
-            <div className={styles.footer} onPointerDown={(event) => event.stopPropagation()}>
-              {footer}
-            </div>
-          ) : null}
         </RadixDropdown.Content>
       </RadixDropdown.Portal>
     </RadixDropdown.Root>

@@ -31,12 +31,12 @@
   border-radius: var(--ui-radius-md);
   background: var(--bg-panel);
 }
-.dj-midi > summary {
+:is(.dj-midi, .dj-audio-devices) > summary {
   width: fit-content;
   cursor: pointer;
   color: var(--text);
 }
-.dj-midi > summary:focus-visible {
+:is(.dj-midi, .dj-audio-devices) > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

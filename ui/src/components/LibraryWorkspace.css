@@ -677,3 +677,30 @@
     max-height: 9rem;
   }
 }
+dialog:is(.file-explorer-backdrop, .file-explorer-dock) {
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
+dialog.file-explorer-backdrop {
+  width: 100%;
+  height: 100%;
+}
+
+dialog.file-explorer-backdrop::backdrop {
+  background: transparent;
+}
+
+dialog.file-explorer-backdrop.popout-mode {
+  padding: 1rem 0;
+}
+
+dialog.file-explorer-dock {
+  left: auto;
+  height: auto;
+  background: transparent;
+}

@@ -121,3 +121,40 @@ test("an older color-only theme still imports with its saved colors", async ({ p
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(33, 17, 34)");
   await expect(page.getByRole("heading", { name: "Environment", exact: true })).not.toHaveCSS("font-family", /IBM Plex Mono/);
 });
+
+test("built-in palettes keep text and status colors legible on workspace surfaces", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  const violations = await page.evaluate(async () => {
+    const presetsModule = "/src/themes/presets.ts";
+    const engineModule = "/src/themes/themeEngine.ts";
+    const { BUILTIN_THEMES } = await import(presetsModule) as typeof import("../src/themes/presets");
+    const { applyTheme } = await import(engineModule) as typeof import("../src/themes/themeEngine");
+    const sample = document.createElement("span");
+    document.body.append(sample);
+    const context = document.createElement("canvas").getContext("2d")!;
+    const luminance = (token: string) => {
+      sample.style.color = `var(--${token})`;
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = getComputedStyle(sample).color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const pairs = ["text", "text-muted", "text-dim", "success", "warning", "danger", "ready", "review"]
+      .flatMap((text) => ["bg", "bg-panel"].map((surface) => [text, surface]));
+    pairs.push(["accent-contrast", "accent"]);
+    return BUILTIN_THEMES.flatMap((theme) => {
+      applyTheme(theme);
+      return pairs.flatMap(([text, surface]) => {
+        const a = luminance(text);
+        const b = luminance(surface);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        return ratio < 4.5 ? [`${theme.id} ${text}/${surface} ${ratio.toFixed(2)}`] : [];
+      });
+    });
+  });
+  expect(violations).toEqual([]);
+});

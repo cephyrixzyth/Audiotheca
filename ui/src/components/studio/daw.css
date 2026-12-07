@@ -336,6 +336,13 @@
 .daw-clip.is-muted {
   opacity: 0.4;
 }
+.daw-waveform-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  color: var(--text-muted);
+  font-size: .78rem;
+}
 .daw-clip-wave {
   position: absolute;
   inset: 14px 0 0 0;
