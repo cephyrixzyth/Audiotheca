@@ -6,6 +6,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.2.2
+
+- Resize Studio tracks and toggle waveform drawings. These display settings are saved locally.
+- Improve keyboard navigation, theme contrast, and custom theme validation. Review and System navigation wraps on narrow displays.
+- Keep Review filters usable when no results match, and preserve Environment manifest drafts during refresh.
+- Safely handle concurrent desktop project saves and interrupted file moves. Refuse a live background request that conflicts with an active preview.
+- Cancel pending DJ audio capture and name Studio markers and effect presets in themed dialogs.
+
 ## v1.2.1
 
 - Save named Studio audio-device profiles, preview speaker signal paths, and recover from missing endpoints.
