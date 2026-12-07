@@ -92,13 +92,16 @@ def test_run_harvest_saves_candidates(tmp_path: Path, monkeypatch: pytest.Monkey
     # Keep the outbound URL guard offline-safe: resolve example.com to a public test address.
     import socket
 
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
-        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 443))],
-    )
+    resolved = []
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        resolved.append((host, port))
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 443))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
     result = vh.run_harvest(["https://example.com"], default_category="Stems_Multitracks")
+    assert resolved == [("example.com", 443)]
     assert result["added"] == 1
     data = json.loads(store_path.read_text(encoding="utf-8"))
     assert data["candidates"][0]["company"] == "Test Vendor"

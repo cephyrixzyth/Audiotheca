@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import "./HelpPanel.css";
 
+const sourceRepository = "https://github.com/cephyrixzyth/Audiotheca";
+const sourceRevision: string | undefined = import.meta.env.VITE_AUDIOTHECA_SOURCE_REVISION;
+const audiothecaSourceUrl = sourceRevision && /^[a-f0-9]{40}$/.test(sourceRevision)
+  ? `${sourceRepository}/tree/${sourceRevision}`
+  : sourceRepository;
+
 interface Lesson {
   id: string;
   group: string;
@@ -528,6 +534,9 @@ export function HelpPanel() {
               Clear search
             </button>
           )}
+          <p className="manual-source">
+            <a href={audiothecaSourceUrl} target="_blank" rel="noreferrer">Audiotheca source and license</a>
+          </p>
         </nav>
         <article className="manual-reader" aria-labelledby="manual-title">
           <p className="manual-group">{active.group}</p>

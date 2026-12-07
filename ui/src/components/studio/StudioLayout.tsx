@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DEFAULT_LAYOUTS, PANEL_MAX_HEIGHT, PANEL_MIN_HEIGHT, STUDIO_DOCKS, STUDIO_LAYOUT_STORAGE, STUDIO_PANELS, STUDIO_PRESETS,
-  panelHeight, readStudioLayouts, studioDocks, writeStudioLayouts,
-  type Dock, type PanelId, type PanelPlacement, type StudioLayout, type StudioLayouts, type StudioView,
+  SIDE_DOCK_DEFAULTS, SIDE_DOCK_MAX, SIDE_DOCK_MIN, panelHeight, readStudioLayouts, sideDockWidth, studioDocks, writeStudioLayouts,
+  type Dock, type PanelId, type PanelPlacement, type SavedStudioLayout, type SideDock, type StudioLayout, type StudioLayouts, type StudioView,
 } from "../../studio/layout";
 import "./layout.css";
 
@@ -48,15 +48,31 @@ export function useStudioLayout(view: StudioView, setView: (view: StudioView) =>
     edit(() => next, nextView);
     setView(nextView);
   }
+  function load(saved: SavedStudioLayout) {
+    persist((current) => ({
+      ...current,
+      sideWidths: saved.sideWidths ?? current.sideWidths,
+      showTips: saved.showTips ?? current.showTips,
+      views: { ...current.views, [saved.view]: saved.panels },
+    }));
+    setView(saved.view);
+  }
   function reveal(id: PanelId, target = view) {
     edit((items) => items.map((panel) => panel.id === id ? { ...panel, hidden: false, folded: false } : panel), target);
     setView(target);
   }
   return {
-    panels, update, move, apply, reveal, saved: state.saved,
+    panels, update, move, apply, load, reveal, saved: state.saved, sideWidths: state.sideWidths ?? {},
+    showTips: state.showTips !== false,
+    setShowTips: (showTips: boolean) => persist((current) => ({ ...current, showTips })),
+    resizeDock: (dock: SideDock, width: number) => persist((current) => ({
+      ...current, sideWidths: { ...current.sideWidths, [dock]: sideDockWidth(width) },
+    })),
     save: (name: string) => persist((current) => ({
       ...current,
-      saved: [...current.saved.filter((item) => item.name !== name), { name, view, panels }],
+      saved: [...current.saved.filter((item) => item.name !== name), {
+        name, view, panels, sideWidths: current.sideWidths, showTips: current.showTips,
+      }],
     })),
     remove: (name: string) => persist((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) })),
   };
@@ -104,7 +120,7 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
             {layout.saved.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
           </select>
         </label>
-        <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.apply(saved.view, saved.panels)}>Load layout</button>
+        <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.load(saved)}>Load layout</button>
         <button type="button" className="daw-button" disabled={!saved} onClick={() => {
           if (!saved) return;
           layout.remove(saved.name);
@@ -121,18 +137,24 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
           </label>
         ))}
       </fieldset>
+      <label className="daw-check">
+        <input type="checkbox" checked={layout.showTips} onChange={(event) => layout.setShowTips(event.target.checked)} />
+        Show timeline editing tips
+      </label>
       {status && <p role="status" className="daw-hint">{status}</p>}
     </details>
   );
 }
 
-function DockedPanel({ panel, layout, children, drag, drop, moveFocus }: {
+function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, later }: {
   panel: PanelPlacement;
   layout: Controller;
   children: ReactNode;
   drag: (panel: PanelId | null) => void;
   drop: (dock: Dock, before: PanelId) => void;
   moveFocus: (id: PanelId, dock: Dock) => void;
+  earlier?: () => void;
+  later?: () => void;
 }) {
   const { id, dock, folded, height } = panel;
   const title = STUDIO_PANELS[id];
@@ -157,6 +179,8 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus }: {
         <select aria-label={`Dock ${title}`} value={dock} onChange={(event) => moveFocus(id, event.target.value as Dock)}>
           {studioDocks.map((item) => <option key={item} value={item}>{STUDIO_DOCKS[item]}</option>)}
         </select>
+        <button type="button" className="daw-mini" aria-label={`Move ${title} up`} disabled={!earlier} onClick={earlier}>↑</button>
+        <button type="button" className="daw-mini" aria-label={`Move ${title} down`} disabled={!later} onClick={later}>↓</button>
         <button type="button" className="daw-mini" aria-label={`${folded ? "Unfold" : "Fold"} ${title}`} aria-expanded={!folded}
           aria-controls={`studio-panel-${id}`} onClick={() => layout.update(id, { folded: !folded })}>{folded ? "+" : "−"}</button>
       </div>
@@ -192,6 +216,35 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus }: {
   );
 }
 
+function DockWidthHandle({ dock, width, resize }: { dock: SideDock; width: number; resize: (width: number) => void }) {
+  const origin = useRef<{ x: number; width: number } | null>(null);
+  const direction = dock === "left" ? 1 : -1;
+  return <div className="daw-dock-width" role="separator" tabIndex={0} aria-orientation="vertical"
+    aria-label={`Resize ${dock} dock`} aria-valuemin={SIDE_DOCK_MIN} aria-valuemax={SIDE_DOCK_MAX} aria-valuenow={width}
+    onPointerDown={(event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      origin.current = { x: event.clientX, width };
+    }}
+    onPointerMove={(event) => {
+      if (origin.current) resize(origin.current.width + (event.clientX - origin.current.x) * direction);
+    }}
+    onLostPointerCapture={() => { origin.current = null; }}
+    onKeyDown={(event) => {
+      const step = event.shiftKey ? 64 : 16;
+      switch (event.key) {
+        case "ArrowLeft": resize(width - step * direction); break;
+        case "ArrowRight": resize(width + step * direction); break;
+        case "Home": resize(SIDE_DOCK_MIN); break;
+        case "End": resize(SIDE_DOCK_MAX); break;
+        case "Delete": resize(SIDE_DOCK_DEFAULTS[dock]); break;
+        default: return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    }} />;
+}
+
 export function StudioDocks({ layout, content }: { layout: Controller; content: Record<PanelId, ReactNode> }) {
   const [dragging, setDragging] = useState<PanelId | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -202,12 +255,15 @@ export function StudioDocks({ layout, content }: { layout: Controller; content: 
     focus.current = null;
   }, [layout.panels]);
   const visible = layout.panels.filter(({ hidden, id }) => !hidden && content[id] != null);
+  const bothSides = visible.some((p) => p.dock === "left") && visible.some((p) => p.dock === "right");
+  const leftWidth = layout.sideWidths.left ?? (bothSides ? 192 : SIDE_DOCK_DEFAULTS.left);
+  const rightWidth = layout.sideWidths.right ?? (bothSides ? 272 : SIDE_DOCK_DEFAULTS.right);
   const drop = (dock: Dock, before?: PanelId) => {
     if (dragging) layout.move(dragging, dock, before);
     setDragging(null);
   };
   return (
-    <div ref={workspace} className="daw-docks" data-left={visible.some((p) => p.dock === "left") || !!dragging}
+    <div ref={workspace} className="daw-docks" style={{ "--left-dock-width": leftWidth + "px", "--right-dock-width": rightWidth + "px" } as CSSProperties} data-left={visible.some((p) => p.dock === "left") || !!dragging}
       data-right={visible.some((p) => p.dock === "right") || !!dragging}>
       {(["center", "left", "right", "bottom"] as const).map((dock) => {
         const panels = visible.filter((panel) => panel.dock === dock);
@@ -225,8 +281,12 @@ export function StudioDocks({ layout, content }: { layout: Controller; content: 
               drop(dock);
             }}>
             {dragging && <div className="daw-dock-target">Dock {STUDIO_DOCKS[dock].toLowerCase()}</div>}
-            {panels.map((panel) => (
+            {panels.length > 0 && (dock === "left" || dock === "right") &&
+              <DockWidthHandle dock={dock} width={dock === "left" ? leftWidth : rightWidth} resize={(width) => layout.resizeDock(dock, width)} />}
+            {panels.map((panel, index) => (
               <DockedPanel key={panel.id} panel={panel} layout={layout} drag={setDragging} drop={drop}
+                earlier={index > 0 ? () => layout.move(panel.id, dock, panels[index - 1].id) : undefined}
+                later={index + 1 < panels.length ? () => layout.move(panel.id, dock, panels[index + 2]?.id) : undefined}
                 moveFocus={(id, dock) => { focus.current = id; layout.move(id, dock); }}>{content[panel.id]}</DockedPanel>
             ))}
           </div>

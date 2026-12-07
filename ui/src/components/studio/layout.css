@@ -36,13 +36,13 @@
   row-gap: 0.65rem;
 }
 .daw-docks[data-left="true"] {
-  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) 0;
+  grid-template-columns: min(var(--left-dock-width), 37%) minmax(0, 1fr) 0;
 }
 .daw-docks[data-right="true"] {
-  grid-template-columns: 0 minmax(0, 1fr) minmax(0, 19rem);
+  grid-template-columns: 0 minmax(0, 1fr) min(var(--right-dock-width), 37%);
 }
 .daw-docks[data-left="true"][data-right="true"] {
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(0, 17rem);
+  grid-template-columns: min(var(--left-dock-width), 33%) minmax(0, 1fr) min(var(--right-dock-width), 33%);
 }
 .daw-dock-column {
   position: relative;
@@ -126,6 +126,17 @@
 .daw-dock-resize:hover {
   background: var(--accent-soft);
 }
+.daw-dock-width {
+  position: absolute;
+  inset-block: 0;
+  width: .65rem;
+  cursor: ew-resize;
+  touch-action: none;
+  border-radius: .2rem;
+}
+[data-studio-dock="left"] > .daw-dock-width { inset-inline-end: -.65rem; }
+[data-studio-dock="right"] > .daw-dock-width { inset-inline-start: -.65rem; }
+.daw-dock-width:is(:focus-visible, :hover) { background: var(--accent-soft); }
 .daw-dock-target {
   position: absolute;
   inset: 0;
@@ -176,5 +187,8 @@
   }
   .daw-dock-column[data-studio-dock] {
     margin-inline: 0;
+  }
+  .daw-dock-width {
+    display: none;
   }
 }

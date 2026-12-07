@@ -54,6 +54,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [levels, setLevels] = useState({ crossfader: 0, master: 1 });
   const liveLevels = useRef(levels);
   const { crossfader, master } = levels;
+  const [sharpCrossfade, setSharpCrossfade] = useState(false);
   const [surface, setSurface] = useState(readSurface);
   const [showBooth, setShowBooth] = useState(false);
   const [externalInput, setExternalInput] = useState(false);
@@ -80,7 +81,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   function currentEngine() {
     if (!engine.current) {
       const player = new DjEngine();
-      player.setCrossfader(liveLevels.current.crossfader, true);
+      player.setCrossfader(liveLevels.current.crossfader, true, sharpCrossfade);
       player.setMaster(liveLevels.current.master);
       engine.current = player;
     }
@@ -267,6 +268,17 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
                 onChange={(event) => void controls.dispatch({ type: "crossfader", value: Number(event.target.value) })} />
               <span>B</span>
             </div>
+          </label>
+          <label className="dj-field">
+            <span>Crossfader curve</span>
+            <select value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => {
+              const sharp = event.target.value === "sharp";
+              setSharpCrossfade(sharp);
+              engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
+            }}>
+              <option value="smooth">Equal power</option>
+              <option value="sharp">Sharp cuts</option>
+            </select>
           </label>
           <label className="dj-field">
             <span>Master <output>{Math.round(master * 100)}%</output></span>

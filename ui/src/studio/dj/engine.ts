@@ -186,8 +186,11 @@ export class DjEngine {
     this.setCrossfader(0, true);
   }
 
-  setCrossfader(position: number, immediate = false) {
-    const [a, b] = crossfadeGains(position);
+  private sharpCrossfade = false;
+
+  setCrossfader(position: number, immediate = false, sharp = this.sharpCrossfade) {
+    this.sharpCrossfade = sharp;
+    const [a, b] = crossfadeGains(position, sharp);
     this.decks.A.setCrossfade(a, immediate);
     this.decks.B.setCrossfade(b, immediate);
   }

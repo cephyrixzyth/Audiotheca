@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -13,8 +14,18 @@ from audiotheca.config import ENGINE_VERSION, REPORT_DIR
 
 logger = logging.getLogger("audiotheca.api")
 
-API_VERSION = "1.2.3"
-UI_VERSION = "1.2.3"
+def _product_version() -> str:
+    fallback = "1.2.4"
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        try:
+            return (Path(bundle) / "product-version.txt").read_text(encoding="utf-8").strip() or fallback
+        except OSError:
+            pass
+    return fallback
+
+
+API_VERSION = UI_VERSION = _product_version()
 
 MAX_RETAINED_JOBS = 32
 STALE_PROGRESS_AGE_S = 6 * 3600  # 6 hours

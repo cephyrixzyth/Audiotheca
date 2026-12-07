@@ -11,12 +11,14 @@ Requires: pip install pyinstaller
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "sidecars"
@@ -155,6 +157,7 @@ def run_pyinstaller(
     *,
     console: bool = True,
     darwin_arch: str | None = None,
+    data_file: Path | None = None,
 ) -> Path:
     BUILD.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
@@ -181,6 +184,8 @@ def run_pyinstaller(
     ]
     if console:
         cmd.append("--console")
+    if data_file is not None:
+        cmd.extend(["--add-data", f"{data_file}:."])
     for module in hidden:
         cmd.extend(["--hidden-import", module])
 
@@ -239,12 +244,15 @@ def main() -> int:
     else:
         print(f"Building sidecars for target {triple}")
 
-    api_built = run_pyinstaller(
-        "api-server",
-        ROOT / "scripts/api_server_entry.py",
-        API_HIDDEN,
-        darwin_arch=darwin_arch,
-    )
+    config = ROOT / "ui" / "src-tauri" / "tauri.conf.json"
+    version = json.loads(config.read_text(encoding="utf-8"))["version"]
+    with TemporaryDirectory(prefix="audiotheca-sidecar-") as directory:
+        product_version = Path(directory) / "product-version.txt"
+        product_version.write_text(version, encoding="utf-8")
+        api_built = run_pyinstaller(
+            "api-server", ROOT / "scripts/api_server_entry.py", API_HIDDEN,
+            darwin_arch=darwin_arch, data_file=product_version,
+        )
     engine_built = run_pyinstaller(
         "audiotheca-engine",
         ROOT / "scripts/engine_entry.py",

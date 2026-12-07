@@ -9,6 +9,7 @@ export const STUDIO_PANELS = {
   tempo: "Tempo",
   video: "Video",
   recording: "Input and MIDI",
+  library: "Library",
   export: "Export",
   keys: "Shortcuts",
   markers: "Markers",
@@ -22,12 +23,18 @@ export type Dock = keyof typeof STUDIO_DOCKS;
 export type StudioView = "arrange" | "mix" | "room";
 export type PanelPlacement = { id: PanelId; dock: Dock; folded?: boolean; hidden?: boolean; height?: number };
 export type StudioLayout = PanelPlacement[];
-export type SavedStudioLayout = { name: string; view: StudioView; panels: StudioLayout };
-export type StudioLayouts = { views: Partial<Record<StudioView, StudioLayout>>; saved: SavedStudioLayout[] };
+export type SideDock = "left" | "right";
+type LayoutDisplay = { sideWidths?: Partial<Record<SideDock, number>>; showTips?: boolean };
+export type SavedStudioLayout = { name: string; view: StudioView; panels: StudioLayout } & LayoutDisplay;
+export type StudioLayouts = { views: Partial<Record<StudioView, StudioLayout>>; saved: SavedStudioLayout[] } & LayoutDisplay;
 
 export const PANEL_MIN_HEIGHT = 100;
 export const PANEL_MAX_HEIGHT = 900;
 export const panelHeight = (value: number) => clamp(Math.round(value), PANEL_MIN_HEIGHT, PANEL_MAX_HEIGHT);
+export const SIDE_DOCK_MIN = 180;
+export const SIDE_DOCK_MAX = 640;
+export const SIDE_DOCK_DEFAULTS = { left: 224, right: 304 };
+export const sideDockWidth = (value: number) => clamp(Math.round(value), SIDE_DOCK_MIN, SIDE_DOCK_MAX);
 
 export const STUDIO_LAYOUT_STORAGE = "audiotheca.studio.layouts.v1";
 const views = ["arrange", "mix", "room"] as const;
@@ -45,7 +52,7 @@ function layout(docks: Partial<Record<Dock, readonly PanelId[]>>): StudioLayout 
 
 const bottom = ["export", "keys"] as const;
 export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
-  arrange: layout({ center: ["arrangement", "piano", "tempo"], right: ["video", "inspector", "recording"], bottom }),
+  arrange: layout({ center: ["arrangement", "library", "piano", "tempo"], right: ["video", "inspector", "recording"], bottom }),
   mix: layout({ center: ["mixer"], bottom }),
   room: layout({ center: ["room"], bottom }),
 };
@@ -56,7 +63,7 @@ export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; pane
   { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo"], left: ["history"], right: ["video", "inspector", "markers"], bottom }) },
   { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement"], right: ["meters", "inspector"], bottom }) },
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "export"], right: ["meters", "history"] }) },
-  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "piano", "mixer"], right: ["inspector", "history"], bottom: ["export"] }) },
+  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
   { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }) },
   { id: "live", label: "Live", view: "mix", panels: layout({ center: ["mixer"], left: ["markers"], right: ["meters", "recording"] }) },
 ];
@@ -77,17 +84,29 @@ function savedPanels(value: unknown, view: StudioView): StudioLayout {
   return [...result, ...DEFAULT_LAYOUTS[view].filter((panel) => !result.some((current) => current.id === panel.id))];
 }
 
+function displaySettings(value: LayoutDisplay): LayoutDisplay {
+  const widths = value.sideWidths;
+  return {
+    sideWidths: {
+      left: typeof widths?.left === "number" && Number.isFinite(widths.left) ? sideDockWidth(widths.left) : undefined,
+      right: typeof widths?.right === "number" && Number.isFinite(widths.right) ? sideDockWidth(widths.right) : undefined,
+    },
+    showTips: typeof value.showTips === "boolean" ? value.showTips : undefined,
+  };
+}
+
 export function readStudioLayouts(): StudioLayouts {
   const state: StudioLayouts = { views: {}, saved: [] };
   try {
     const raw = JSON.parse(localStorage.getItem(STUDIO_LAYOUT_STORAGE) ?? "{}");
+    Object.assign(state, displaySettings(raw));
     for (const view of views) {
       if (raw.views?.[view]) state.views[view] = savedPanels(raw.views[view], view);
     }
     if (Array.isArray(raw.saved)) {
       for (const saved of raw.saved) {
         if (saved && views.includes(saved.view) && typeof saved.name === "string" && saved.name.trim()) {
-          state.saved.push({ name: saved.name, view: saved.view, panels: savedPanels(saved.panels, saved.view) });
+          state.saved.push({ name: saved.name, view: saved.view, panels: savedPanels(saved.panels, saved.view), ...displaySettings(saved) });
         }
       }
     }

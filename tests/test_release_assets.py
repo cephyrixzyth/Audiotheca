@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -16,6 +17,21 @@ import release_assets as ra  # noqa: E402
 
 VERSION = "1.2.0"
 SHA = "a" * 40
+
+
+def test_checked_in_release_versions_and_npm_manifest_agree():
+    from api.service import API_VERSION, UI_VERSION
+
+    ui = ROOT / "ui"
+    manifest = json.loads((ui / "package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ui / "package-lock.json").read_text(encoding="utf-8"))
+    tauri = json.loads((ui / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    cargo = tomllib.loads((ui / "src-tauri/Cargo.toml").read_text(encoding="utf-8"))
+    version = tauri["version"]
+    assert version == API_VERSION == UI_VERSION == cargo["package"]["version"]
+    assert version == manifest["version"] == lock["version"] == lock["packages"][""]["version"]
+    for group in ("dependencies", "devDependencies", "optionalDependencies"):
+        assert manifest.get(group, {}) == lock["packages"][""].get(group, {})
 
 
 def _bundle(folder: Path, platform: str) -> Path:
