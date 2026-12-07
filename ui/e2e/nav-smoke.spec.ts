@@ -139,3 +139,16 @@ test("mobile navigation keeps keyboard focus in the drawer and restores it on cl
   await expect(page).toHaveURL(/#\/scan(\?|$)/);
   await expect(page.getByRole("main")).toBeFocused();
 });
+
+test("Review and System section links fit without horizontal scrolling on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const [path, label, lastLink] of [
+    ["/review/investigation", "Review sections", "Skipped"],
+    ["/system/space-recovery", "System sections", "Vendors"],
+  ]) {
+    await page.goto(`/#${path}`);
+    const nav = page.getByRole("navigation", { name: label });
+    await expect(nav.getByRole("link", { name: lastLink })).toBeInViewport({ ratio: 1 });
+    expect(await nav.evaluate((element) => element.scrollWidth)).toBe(await nav.evaluate((element) => element.clientWidth));
+  }
+});

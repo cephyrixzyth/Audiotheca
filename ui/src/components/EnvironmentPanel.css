@@ -1,0 +1,27 @@
+.environment-panel .env-health-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.env-workspace-path {
+  margin: .75rem 0;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+  color: var(--text-muted);
+}
+
+.env-workspace-path strong {
+  margin-inline-end: .35rem;
+  color: var(--text);
+}
+
+.env-health-note {
+  margin-top: .65rem;
+}
+
+.env-dep-table {
+  overflow-x: auto;
+}
+
+.env-dep-table .data-table {
+  min-width: 36rem;
+}

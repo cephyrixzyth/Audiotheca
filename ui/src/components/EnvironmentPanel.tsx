@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { WorkIssue, useReviewDecision } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   compareNodeSyncManifest,
   evaluateExecutionPolicy,
@@ -32,6 +32,7 @@ import { VirtualPathsPanel } from "./VirtualPathsPanel";
 import { DawSidecarPanel } from "./DawSidecarPanel";
 import { DesktopCloseBehaviorPanel } from "./DesktopCloseBehaviorPanel";
 import { isTauri } from "../platform";
+import "./EnvironmentPanel.css";
 
 function StatusBadge({ status }: { status: EnvironmentDependency["status"] }) {
   return <span className={`env-badge env-${status}`}>{status}</span>;
@@ -48,11 +49,14 @@ export function EnvironmentPanel() {
   const group = groups.find(item => item.value === params.get("workspace")) ?? groups[0];
   const { ask, dialog } = useReviewDecision();
   const [env, setEnv] = useState<EnvironmentPayload | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const healthRequest = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [installLog, setInstallLog] = useState<string[]>([]);
-  const [manifestJson, setManifestJson] = useState("");
+  const [manifestDraft, setManifestDraft] = useState<string | null>(null);
+  const manifestJson = manifestDraft ?? (env ? JSON.stringify(env.manifest, null, 2) : "");
   const [execPath, setExecPath] = useState("C:\\Program Files\\Demo\\run.exe");
   const [execPolicy, setExecPolicy] = useState<{ allowed: boolean; reasons: string[] } | null>(null);
   const [hostsPreview, setHostsPreview] = useState("");
@@ -64,13 +68,16 @@ export function EnvironmentPanel() {
   const [watcherMeta, setWatcherMeta] = useState<{ active?: boolean; enabled?: boolean }>({});
 
   const reload = useCallback(() => {
+    const request = ++healthRequest.current;
     fetchEnvironment()
       .then((payload) => {
+        if (request !== healthRequest.current) return;
         setEnv(payload);
-        setManifestJson(JSON.stringify(payload.manifest, null, 2));
-        setError(null);
+        setHealthError(null);
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => {
+        if (request === healthRequest.current) setHealthError(err.message);
+      });
   }, []);
 
   useEffect(() => {
@@ -86,6 +93,7 @@ export function EnvironmentPanel() {
         .catch(() => undefined);
     }, 15_000);
     return () => {
+      healthRequest.current++;
       window.clearInterval(timer);
       window.clearInterval(watcherTimer);
     };
@@ -138,14 +146,12 @@ export function EnvironmentPanel() {
     }
   }
 
-  const hasInstallableGaps =
-    env != null &&
-    env.dependencies.some(
-      (dep) =>
-        dep.status !== "ok" &&
-        dep.repair_action &&
-        (dep.repair_action.startsWith("pip_") || dep.repair_action === "bundle_7zip_win"),
-    );
+  const repairable = env?.dependencies.filter(
+    (dep) => dep.status !== "ok" && dep.repair_action,
+  ) ?? [];
+  const installable = repairable.filter(
+    (dep) => dep.repair_action?.startsWith("pip_") || dep.repair_action === "bundle_7zip_win",
+  );
 
   async function handleRepairAll(live: boolean) {
     setBusy("repair-all");
@@ -188,6 +194,7 @@ export function EnvironmentPanel() {
       ask({title: "Import environment manifest?", detail: "Apply the settings shown in this preview to the local environment.", action: "Import manifest",
         scope: <pre>{JSON.stringify(preview.would_import ?? parsed, null, 2)}</pre>, accept: async () => {
           await importEnvironmentManifest({ manifest: parsed, dry_run: false, confirm_live: true });
+          setManifestDraft((current) => current === manifestJson ? null : current);
           setMsg("Manifest imported"); reload();
         }});
     } catch (err) {
@@ -428,11 +435,11 @@ export function EnvironmentPanel() {
     {
       id: "summary",
       title: "Toolchain health",
-      subtitle: env ? `Checked ${new Date(env.checked_at).toLocaleString()} · ${env.platform}` : "Loading…",
-      span: 2,
+      subtitle: env ? `Checked ${new Date(env.checked_at).toLocaleString()} · ${env.platform}` : "Dependency checks and available repairs",
+      span: 4,
       content: env ? (
         <>
-          <div className="stat-grid compact">
+          <div className="stat-grid env-health-grid">
             <div className={`stat-tile ${env.summary.healthy ? "tone-accent" : "tone-danger"}`}>
               <div className="stat-label">Overall</div>
               <div className="stat-value">{env.summary.healthy ? "Healthy" : "Needs attention"}</div>
@@ -448,67 +455,61 @@ export function EnvironmentPanel() {
               <div className="stat-label">Recommended missing</div>
               <div className="stat-value">{env.summary.recommended_missing}</div>
             </div>
-            <div className="stat-tile">
-              <div className="stat-label">Workspace</div>
-              <div className="stat-value env-path-value" title={env.workspace}>
-                …{env.workspace.slice(-28)}
-              </div>
-            </div>
-            {"isolation" in env && env.isolation && (
-              <div className={`stat-tile ${(env.isolation as { isolated?: boolean }).isolated ? "tone-accent" : "tone-warning"}`}>
-                <div className="stat-label">ISO-ENV</div>
-                <div className="stat-value">{(env.isolation as { isolated?: boolean }).isolated ? "venv" : "system"}</div>
-                <div className="stat-sub" title={String((env.isolation as { detail?: string }).detail ?? "")}>
-                  {(env.isolation as { detail?: string }).detail?.slice(0, 48)}
-                </div>
+            {env.isolation && (
+              <div className="stat-tile">
+                <div className="stat-label">Python environment</div>
+                <div className="stat-value">{env.isolation.isolated ? "Isolated" : "System"}</div>
+                {env.isolation.detail && <div className="stat-sub">{env.isolation.detail}</div>}
               </div>
             )}
           </div>
-          <div className="env-actions" style={{ marginTop: "0.75rem" }}>
-            {hasInstallableGaps && (
+          <p className="env-workspace-path"><strong>Workspace</strong> <code>{env.workspace}</code></p>
+          <div className="env-actions">
+            {installable.length > 0 && (
               <>
                 <Button variant="ghost" disabled={!!busy} onClick={() => void handleInstall(false)}>
                   Preview install
                 </Button>
                 <Button variant="primary" disabled={!!busy} onClick={() => ask({
                   title: "Install missing dependencies?", detail: "The installer will change tools on this computer. Preview install to inspect the proposed steps.",
-                  scope: env.dependencies.filter(dep => dep.status !== "ok" && (dep.repair_action?.startsWith("pip_") || dep.repair_action === "bundle_7zip_win")).map(dep => dep.name).join(", "),
+                  scope: installable.map(dep => dep.name).join(", "),
                   action: "Confirm install", accept: () => handleInstall(true)
                 })}>Install missing dependencies</Button>
               </>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => void handleRepairAll(false)}>
-              Preview repair-all
-            </Button>
-            <Button variant="primary" disabled={!!busy} onClick={() => ask({
-              title: "Repair environment dependencies?", detail: "Apply eligible repairs on this computer.",
-              scope: env.dependencies.filter(dep => dep.status !== "ok" && dep.repair_action).map(dep => dep.name).join(", "),
-              action: "Confirm live repair-all", accept: () => handleRepairAll(true)
-            })}>Repair all (live)</Button>
+            {repairable.length > 0 && (
+              <>
+                <Button variant="ghost" disabled={!!busy} onClick={() => void handleRepairAll(false)}>
+                  Preview repair-all
+                </Button>
+                <Button variant="primary" disabled={!!busy} onClick={() => ask({
+                  title: "Repair environment dependencies?", detail: "Apply eligible repairs on this computer.",
+                  scope: repairable.map(dep => dep.name).join(", "),
+                  action: "Confirm live repair-all", accept: () => handleRepairAll(true)
+                })}>Repair all (live)</Button>
+              </>
+            )}
             <Button variant="ghost" onClick={reload}>
               Refresh
             </Button>
           </div>
           {installLog.length > 0 && <pre className="env-install-log">{installLog.join("\n")}</pre>}
-          {hasInstallableGaps && (
-            <p className="count-muted" style={{ marginTop: "0.5rem" }}>
-              Or install manually — see hints in the table below (e.g. <code>pip install -r requirements.txt</code>, 7-Zip
-              from 7-zip.org).
-            </p>
-          )}
+          {repairable.length === 0 && <p className="work-neutral env-health-note">No automatic repairs are available.</p>}
+          {installable.length > 0 && <p className="work-neutral env-health-note">For manual installation, see the hints in Dependencies.</p>}
         </>
       ) : (
-        <LoadingStatus>Loading environment…</LoadingStatus>
+        healthError ? <p className="work-neutral">Refresh the health report to view available repairs.</p> :
+          <LoadingStatus>Loading environment…</LoadingStatus>
       ),
     },
     {
       id: "dependencies",
       title: "Dependencies",
       subtitle: "7-Zip, Python packages, optional tools",
-      span: 2,
-      content: env ? (
-        <div className="env-dep-table">
-          <table className="data-table compact">
+      span: 4,
+      content: env?.dependencies.length ? (
+        <div className="env-dep-table" role="region" aria-label="Dependency results" tabIndex={0}>
+          <table className="data-table compact" aria-label="Dependencies">
             <thead>
               <tr>
                 <th>Tool</th>
@@ -552,7 +553,7 @@ export function EnvironmentPanel() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={busy === dep.id}
+                          disabled={!!busy}
                           onClick={() => void handleRepair(dep, true)}
                         >
                           Preview
@@ -560,7 +561,7 @@ export function EnvironmentPanel() {
                         <Button
                           variant="primary"
                           size="sm"
-                          disabled={busy === dep.id}
+                          disabled={!!busy}
                           onClick={() => ask({title: "Repair " + dep.name + "?", detail: dep.repair_action ?? dep.name, action: "Apply repair", accept: () => handleRepair(dep, false)})}
                         >
                           Repair
@@ -573,7 +574,11 @@ export function EnvironmentPanel() {
             </tbody>
           </table>
         </div>
-      ) : null,
+      ) : env ? (
+        <p className="work-neutral">No dependency checks were reported. Refresh toolchain health to check again.</p>
+      ) : (
+        <p className="work-neutral">Dependency results appear after the health check.</p>
+      ),
     },
     {
       id: "manifest",
@@ -582,21 +587,25 @@ export function EnvironmentPanel() {
       content: (
         <>
           <p className="count-muted">
-            Export saves roots, tool preferences, and a health snapshot. Import applies library roots and FPCALC_PATH.
+            Export saves library roots, tool preferences, and a health snapshot. Preview an import before applying changes.
           </p>
           <div className="env-actions">
             <Button variant="ghost" onClick={() => void handleExport()}>
               Export JSON
             </Button>
-            <Button variant="primary" onClick={() => void handleImport()}>
-              Import JSON
+            <Button variant="primary" disabled={!manifestJson.trim()} onClick={() => void handleImport()}>
+              Preview import
             </Button>
+            {manifestDraft !== null && (
+              <Button variant="ghost" onClick={() => setManifestDraft(null)}>Discard edits</Button>
+            )}
           </div>
           <textarea
             className="field-input env-manifest-editor"
+            aria-label="Manifest JSON"
             rows={12}
             value={manifestJson}
-            onChange={(e) => setManifestJson(e.target.value)}
+            onChange={(e) => setManifestDraft(e.target.value)}
             spellCheck={false}
           />
         </>
@@ -622,7 +631,7 @@ export function EnvironmentPanel() {
             ))}
         </ul>
       ) : (
-        <p className="count-muted">No operations logged yet.</p>
+        <p className="work-neutral">{env ? "Repair and manifest import events appear here after an operation runs." : "The operation history appears after the health check."}</p>
       ),
     },
   ];
@@ -634,7 +643,8 @@ export function EnvironmentPanel() {
         setParams(current => { const next = new URLSearchParams(current); next.set("workspace", value); return next; });
       }} />
       {group.value === "policy" && <p className="work-neutral">Mount watcher {watcherMeta.active ? "active" : watcherMeta.enabled ? "idle" : "off"}</p>}
-      {error && <WorkIssue message={error} retry={reload} />}
+      {healthError && <WorkIssue message={env ? `Toolchain health could not refresh. ${healthError}` : healthError} retry={reload} />}
+      {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
       <ReorderableSections key={group.value} layoutId={`environment-${group.value}`} layout="stack"
         sections={group.ids.flatMap(id => sections.filter(section => section.id === id))} />

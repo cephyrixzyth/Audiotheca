@@ -158,3 +158,34 @@ test("built-in palettes keep text and status colors legible on workspace surface
   });
   expect(violations).toEqual([]);
 });
+
+test("rejects malformed theme palettes and keeps the active workspace readable", async ({ page }) => {
+  await openThemeStudio(page);
+  await page.locator(".theme-file-input").setInputFiles({
+    name: "invalid-theme.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ name: "Invalid palette", tokens: { bg: "not-a-color" } })),
+  });
+  await expect(page.getByRole("alert")).toContainText("Invalid theme token: bg");
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Tape Room");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+});
+
+test("custom theme edits apply only valid CSS values", async ({ page }) => {
+  await openThemeStudio(page);
+  await page.getByLabel("Save copy as").fill("Studio test colors");
+  await page.getByRole("button", { name: "Duplicate & save" }).click();
+  const bg = page.getByRole("textbox", { name: "bg", exact: true });
+  const applied = () => page.locator("html").evaluate((root) => root.style.getPropertyValue("--bg"));
+  const original = await applied();
+  await bg.fill("invalid-color");
+  await bg.press("Tab");
+  await expect(bg).toHaveAttribute("aria-invalid", "true");
+  expect(await applied()).toBe(original);
+  await bg.fill("#273348");
+  await bg.press("Enter");
+  await expect(bg).not.toHaveAttribute("aria-invalid", "true");
+  expect(await applied()).toBe("#273348");
+  await page.reload();
+  expect(await applied()).toBe("#273348");
+});

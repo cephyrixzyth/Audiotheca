@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { EDITABLE_TOKEN_GROUPS, useTheme } from "../contexts/ThemeContext";
 import { themeArtwork } from "../themes/presets";
-import type { ThemePreset } from "../themes/types";
+import { isThemeTokenValue } from "../themes/themeEngine";
+import type { ThemePreset, ThemeTokens } from "../themes/types";
 import { Button } from "../ui";
 
 function ThemeSwatch({ theme }: { theme: ThemePreset }) {
@@ -105,6 +106,7 @@ export function ThemePanel() {
   }
 
   function handleFileImport(file: File) {
+    setErr(null);
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result ?? "");
@@ -123,7 +125,7 @@ export function ThemePanel() {
   return (
     <div className="theme-panel">
       {msg && <div className="banner dry">{msg}</div>}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
 
       <div className="theme-panel-toolbar">
         <label className="context-field theme-name-field">
@@ -213,24 +215,8 @@ export function ThemePanel() {
                 <legend>{group.label}</legend>
                 <div className="theme-token-grid">
                   {group.keys.map((key) => (
-                    <label key={key} className="theme-token-field">
-                      <span className="theme-token-label">{key}</span>
-                      <input
-                        type="text"
-                        className="field-input theme-token-input"
-                        value={editorTheme.tokens[key]}
-                        disabled={!isCustomEditor}
-                        onChange={(e) => updateToken(editorTheme.id, key, e.target.value)}
-                      />
-                      <input
-                        type="color"
-                        className="theme-color-picker"
-                        value={toHexColor(editorTheme.tokens[key])}
-                        disabled={!isCustomEditor || !isHexable(editorTheme.tokens[key])}
-                        onChange={(e) => updateToken(editorTheme.id, key, e.target.value)}
-                        title={`Pick color for ${key}`}
-                      />
-                    </label>
+                    <ThemeTokenField key={editorTheme.id + ":" + key} token={key} value={editorTheme.tokens[key]}
+                      disabled={!isCustomEditor} save={(value) => updateToken(editorTheme.id, key, value)} />
                   ))}
                 </div>
               </fieldset>
@@ -258,6 +244,42 @@ export function ThemePanel() {
           {customThemes.length} custom theme{customThemes.length === 1 ? "" : "s"} saved locally.
         </p>
       )}
+    </div>
+  );
+}
+
+function ThemeTokenField({ token, value, disabled, save }: {
+  token: keyof ThemeTokens; value: string; disabled: boolean; save: (value: string) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+
+  function commit() {
+    if (draft === null) return;
+    if (!isThemeTokenValue(token, draft)) {
+      setInvalid(true);
+      return;
+    }
+    save(draft.trim());
+    setDraft(null);
+    setInvalid(false);
+  }
+
+  return (
+    <div className="theme-token-field">
+      <label htmlFor={id} className="theme-token-label">{token}</label>
+      <input id={id} type="text" className="field-input theme-token-input" value={draft ?? value} disabled={disabled}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? id + "-error" : undefined}
+        onChange={(event) => { setDraft(event.target.value); setInvalid(false); }} onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); commit(); }
+          if (event.key === "Escape") { setDraft(null); setInvalid(false); }
+        }} />
+      <input type="color" className="theme-color-picker" value={toHexColor(value)}
+        disabled={disabled || !isHexable(value)} aria-label={`Pick color for ${token}`}
+        onChange={(event) => { save(event.target.value); setDraft(null); setInvalid(false); }} />
+      {invalid && <small id={id + "-error"} className="theme-token-error">Enter a valid CSS value.</small>}
     </div>
   );
 }

@@ -131,31 +131,47 @@ export function exportThemeBundle(theme: ThemePreset): ThemeExportBundle {
 }
 
 export function parseThemeImport(raw: string): ThemePreset {
-  const parsed = JSON.parse(raw) as ThemeExportBundle | ThemePreset;
-  if ("format" in parsed && parsed.format === "audiotheca-theme" && parsed.theme) {
-    return normalizeImportedTheme(parsed.theme);
-  }
-  if ("tokens" in parsed && "name" in parsed) {
-    return normalizeImportedTheme(parsed as ThemePreset);
+  const parsed: unknown = JSON.parse(raw);
+  if (isRecord(parsed)) {
+    if (parsed.format === "audiotheca-theme" && isRecord(parsed.theme)) {
+      if (parsed.version !== undefined && parsed.version !== 1) throw new Error("Unsupported theme file version.");
+      return normalizeImportedTheme(parsed.theme);
+    }
+    if ("tokens" in parsed && "name" in parsed) return normalizeImportedTheme(parsed);
   }
   throw new Error("Unrecognized theme file — expected audiotheca-theme JSON");
 }
 
-function normalizeImportedTheme(theme: ThemePreset): ThemePreset {
-  if (!theme.name?.trim()) throw new Error("Theme name is required");
-  const base = BUILTIN_THEMES[0]?.tokens;
-  if (!base) throw new Error("No base theme available");
-  const tokens = { ...base, ...theme.tokens } as ThemeTokens;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isThemeTokenValue(key: keyof ThemeTokens, value: unknown): value is string {
+  const property = key === "mono" || key === "sans" ? "font-family" : "color";
+  return typeof value === "string" && !!value.trim() &&
+    (typeof CSS === "undefined" || CSS.supports(property, value));
+}
+
+function normalizeImportedTheme(theme: Record<string, unknown>): ThemePreset {
+  if (typeof theme.name !== "string" || !theme.name.trim()) throw new Error("Theme name is required");
+  if (!isRecord(theme.tokens)) throw new Error("Theme tokens must be an object.");
+  const tokens = { ...BUILTIN_THEMES[0].tokens };
   for (const key of THEME_TOKEN_KEYS) {
-    if (!tokens[key]) throw new Error(`Missing token: ${key}`);
+    if (!Object.hasOwn(theme.tokens, key)) continue;
+    const value = theme.tokens[key];
+    if (!isThemeTokenValue(key, value)) {
+      throw new Error(`Invalid theme token: ${key}`);
+    }
+    tokens[key] = value;
   }
-  const id = theme.id?.startsWith("custom-") ? theme.id : slugifyThemeName(theme.name);
+  const sourceId = typeof theme.id === "string" ? theme.id : "";
+  const artwork = typeof theme.artwork === "string" ? theme.artwork : undefined;
   return {
-    id,
+    id: sourceId.startsWith("custom-") ? sourceId : slugifyThemeName(theme.name),
     name: theme.name.trim(),
-    description: theme.description?.trim() || "Imported theme",
+    description: (typeof theme.description === "string" && theme.description.trim()) || "Imported theme",
     builtIn: false,
-    artwork: themeArtwork({ id: theme.id ?? "", artwork: theme.artwork }),
+    artwork: themeArtwork({ id: sourceId, artwork }),
     workspaceStyle: WORKSPACE_STYLES.find((style) => style === theme.workspaceStyle),
     colorScheme: readColorScheme(theme.colorScheme),
     tokens,

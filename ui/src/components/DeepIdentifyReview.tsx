@@ -1,10 +1,11 @@
 import { WorkScope, WorkIssue } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { fetchDeepIdentify } from "../api/client";
 import type { DeepIdentifyItem } from "../types";
 import { matchesDeepIdentifyQuery } from "../utils/deepIdentifyQuery";
-import { Badge, VirtualTable } from "../ui";
+import { Badge, Button, VirtualTable } from "../ui";
 import { useContextSidebar } from "./ContextSidebar";
 import { PathLink } from "./PathLink";
 
@@ -15,7 +16,7 @@ interface Props {
 export function DeepIdentifyReview({ stamp }: Props) {
   const [revision, setRevision] = useState(0);
   const [method, setMethod] = useState("");
-  const { query } = useContextSidebar();
+  const { query, setQuery } = useContextSidebar();
   const [items, setItems] = useState<DeepIdentifyItem[]>([]);
   const [fetchedTotal, setFetchedTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -50,25 +51,24 @@ export function DeepIdentifyReview({ stamp }: Props) {
 
   const methodCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const row of visible) {
+    for (const row of items) {
       const key = row.method || "UNKNOWN";
       counts[key] = (counts[key] ?? 0) + 1;
     }
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [visible]);
+  }, [items]);
 
   const matches = method ? visible.filter(row => (row.method || "UNKNOWN") === method) : visible;
   if (loading) return <LoadingStatus>Loading deep identify results…</LoadingStatus>;
   if (error) return <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />;
   if (items.length === 0) {
     return (
-      <div className="empty">
-        No deep-identify recoveries for this run. Enable the deep identify phase on the next scan.
-      </div>
+      <WorkScope title="No recoveries in this scan" detail="Enable Deep identify on your next scan to look for additional vendor matches.">
+        <Button asChild variant="secondary" size="sm">
+          <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>Open Scan</Link>
+        </Button>
+      </WorkScope>
     );
-  }
-  if (visible.length === 0) {
-    return <div className="empty">No deep-identify recoveries match your search.</div>;
   }
 
   return (
@@ -91,8 +91,16 @@ export function DeepIdentifyReview({ stamp }: Props) {
           {q && visible.length !== items.length ? ` · ${items.length.toLocaleString()} total` : ""}
         </span>
       </div>
-      {matches.length === 0 && <p className="empty">No recoveries use this method in the current search.</p>}
-      <VirtualTable
+      {matches.length === 0 ? (
+        <WorkScope title="No matching recoveries" detail={visible.length
+          ? "Other methods match your search. Show all methods or clear the search to broaden the results."
+          : "No loaded recoveries match your search. Clear the search or try a different term."}>
+          {method && visible.length > 0 && (
+            <Button size="sm" variant="secondary" onClick={() => setMethod("")}>Show all methods</Button>
+          )}
+          {query && <Button size="sm" variant="secondary" onClick={() => setQuery("")}>Clear search</Button>}
+        </WorkScope>
+      ) : <VirtualTable
         items={matches}
         colCount={5}
         estimateSize={72}
@@ -129,7 +137,7 @@ export function DeepIdentifyReview({ stamp }: Props) {
             </td>
           </tr>
         )}
-      />
+      />}
     </div>
   );
 }
