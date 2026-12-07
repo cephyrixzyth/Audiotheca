@@ -10,6 +10,30 @@ Studio is Audiotheca's built-in digital audio workstation. It runs in the browse
 | **Mix** (2) | Channel strips for every track and bus plus the master: inserts, sends, output, pan, fader, meters, mute, solo, phase and automation mode |
 | **Room** (3) | The 3D listening room. Tracks set to 3D panning are speakers you can place, on desktop or in a WebXR headset |
 
+## Layouts and panels
+
+Studio is a workspace of panels. Arrange, Mix and Room are tabs in the centre; the Inspector, Recording, Library, Markers, Meters, History, Tempo map, Export, Shortcuts and Video panels dock on the left, the right or below.
+
+- **Move a panel** by dragging its ⠿ handle onto another dock or between panels, or use its **⋯** menu (Move up, Move down, Dock left/right/bottom, Show as a tab, Hide panel).
+- **Fold a panel** by clicking its title. Recording unfolds by itself while you record.
+- **Resize** the side docks by dragging the bar between them and the timeline (or focus it and use the arrow keys).
+- **Layout ▾** switches between built-in layouts, your saved layouts, and turns panels on and off. **Save layout…** keeps the current arrangement under a name; saving with an existing name replaces it.
+
+| Layout | Set up for |
+| --- | --- |
+| **Standard** | Timeline with the inspector beside it and everything else below |
+| **Tracking** | Recording controls, input and meters up front |
+| **Editing** | A wide timeline with markers, edit history and the clip inspector |
+| **Mixing** | The mixer first, with meters and the inspector for automation |
+| **Mastering** | Meters and export, with the mixer under the timeline |
+| **Sound design** | Library on the left, a roomy inspector, the 3D room a tab away |
+| **Podcast** | Recording, chapter markers and export for spoken word |
+| **Live** | Timeline, meters and mixer always in view, no help text |
+
+Layouts are also in the command palette ("Studio layout: …"). The layout is saved on this device, separately from projects. On narrow screens the docks stack under the timeline.
+
+The **Markers** panel lists markers in time order: click a time to jump there, edit a name in place, or remove one. **Meters** shows live peak meters for the master and every track with held peaks and clip lights. **History** lists every edit; click one to undo back to it, or a struck-through entry to redo.
+
 ## Tracks, clips and sources
 
 A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds audio clips; a **MIDI track** holds MIDI clips and plays them on its built-in instrument; a **bus** has no clips and is fed by sends and by other tracks' outputs.
@@ -259,6 +283,7 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
+| `layout.ts` | Panels, docks, layout presets and saved layouts |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
 | `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
