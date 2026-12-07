@@ -2,7 +2,7 @@
 # Requires: gh CLI (winget install GitHub.cli) OR GITHUB_TOKEN env var with repo scope.
 #
 # Usage:
-#   .\scripts\create-github-release.ps1 -Tag v1.2.1
+#   .\scripts\create-github-release.ps1 -Tag v1.2.2
 
 param(
     [string]$Tag = ""
