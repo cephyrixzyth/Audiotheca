@@ -34,6 +34,20 @@ Layouts are also in the command palette ("Studio layout: …"). The layout is sa
 
 The **Markers** panel lists markers in time order: click a time to jump there, edit a name in place, or remove one. **Meters** shows live peak meters for the master and every track with held peaks and clip lights. **History** lists every edit; click one to undo back to it, or a struck-through entry to redo.
 
+## DJ mode
+
+**DJ mode** (next to the File menu) turns Studio into a two-deck mixer for playing tracks live.
+
+- **Loading:** search your library in the **Crate** and press **Load A** or **Load B**, add files from this device, or drop an audio file on a deck. Each track's tempo and first beat are detected when it loads.
+- **Decks:** a scrolling waveform with the beat grid and a whole-track overview (click either to jump), **CUE** (set or return to the cue point), play/pause, **SYNC** (match the other deck's tempo, and its beat when both are playing), hold **◀◀ / ▶▶** to nudge, and jump 4 beats back or forward.
+- **Hot cues 1–4:** click an empty pad to set it on the nearest beat, click a set pad to play from it, Shift-click to clear. Hot cues are remembered for each track on this device.
+- **Loops** of 1, 2, 4, 8 or 16 beats start on the beat; ◁ ▷ move the loop and **Exit** leaves it.
+- **Tempo:** the tempo fader (±8%, ±16% or ±50%; double-click resets). Pitch follows tempo, like a turntable. If the detected tempo is wrong, **TAP** along, use **÷2 / ×2**, or **Grid here** to put a beat on the playhead; corrections are remembered.
+- **Mixer:** trim, high/mid/low EQ (all the way down kills the band), a one-knob filter (left low-pass, right high-pass), channel faders with meters, master volume and an equal-power crossfader with an optional sharp curve. The master runs through a limiter.
+- **Recording:** **Record mix** captures everything you hear. Afterwards, download it as a 24-bit WAV or **Send mix to Studio**, which adds it as a new track.
+
+Browsers have a single audio output, so there is no separate headphone cue.
+
 ## Tracks, clips and sources
 
 A **source** is a piece of audio (an imported file, a library file, a recording, or a built-in demo voice). A **clip** plays part of a source at a place on the timeline. An **audio track** holds audio clips; a **MIDI track** holds MIDI clips and plays them on its built-in instrument; a **bus** has no clips and is fed by sends and by other tracks' outputs.
@@ -283,6 +297,7 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
+| `dj/analysis.ts`, `dj/engine.ts`, `handoff.ts` | DJ mode tempo detection, decks and mixer, and handing a mix recording to Studio |
 | `layout.ts` | Panels, docks, layout presets and saved layouts |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |

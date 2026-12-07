@@ -99,6 +99,7 @@ import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/ToolPanels";
 import { PANELS, PRESETS, dockOf, movePanel, readLayout, readSavedLayouts, showPanel, toggleCollapsed, writeLayout, writeSavedLayouts } from "../studio/layout";
 import type { Layout, NamedLayout, PanelId } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT } from "../studio/events";
+import { STUDIO_HANDOFF_EVENT, takeHandoff } from "../studio/handoff";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
 
@@ -1674,6 +1675,21 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
   }
   handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
   openRef.current = openFile;
+  const handoffRef = useRef<(files: File[]) => void>(() => undefined);
+  handoffRef.current = (files) => {
+    // A DJ mix recording lands on a new track at the start of the session.
+    void importSources(files.map((file) => ({ name: file.name, type: file.type, read: async () => file })), 0);
+  };
+  useEffect(() => {
+    if (!ready) return;
+    const drain = () => {
+      const files = takeHandoff();
+      if (files.length) handoffRef.current(files);
+    };
+    drain();
+    window.addEventListener(STUDIO_HANDOFF_EVENT, drain);
+    return () => window.removeEventListener(STUDIO_HANDOFF_EVENT, drain);
+  }, [ready]);
   useEffect(() => {
     if (!ready) return;
     // Projects the desktop app was asked to open (double-click, "Open with", command line).
@@ -1997,6 +2013,9 @@ export function SpatialStudio({ libraryPath }: { libraryPath?: string }) {
         <Button size="sm" disabled={!history.future.length} onClick={() => undo(true)} title={history.redoLabel ? "Redo " + history.redoLabel : "Nothing to redo"}>
           Redo
         </Button>
+        <Link className="daw-button daw-dj-link" to={{ pathname: "/studio", search: "?mode=dj" }} title="Two decks, crossfader and sync for mixing tracks live">
+          DJ mode
+        </Link>
         <ProjectMenu
           api={{
             disabled: !ready || !!busy,

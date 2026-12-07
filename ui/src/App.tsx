@@ -51,6 +51,7 @@ const MalwarePanel = lazy(() => import("./components/MalwarePanel").then(module 
 const ArchivePeek = lazy(() => import("./components/ArchivePeek").then(module => ({ default: module.ArchivePeek })));
 const SkippedFiles = lazy(() => import("./components/SkippedFiles").then(module => ({ default: module.SkippedFiles })));
 const SpatialStudio = lazy(() => import("./components/SpatialStudio"));
+const DjMode = lazy(() => import("./components/studio/DjMode"));
 
 const SUBTREE_TABS: TabId[] = [
   ...REVIEW_TAB_IDS.filter((id) => id !== "skipped"),
@@ -72,7 +73,10 @@ export default function App() {
   const setTab = useCallback(
     (id: TabId) => {
       const params = new URLSearchParams(location.search);
-      if (id !== "studio") params.delete("path");
+      if (id !== "studio") {
+        params.delete("path");
+        params.delete("mode");
+      }
       navigate({ pathname: pathForTab(id), search: params.toString() });
     },
     [navigate, location.search],
@@ -268,7 +272,11 @@ export default function App() {
               {tab === "library" && <LibraryWorkspace stamp={stamp || null} />}
               {tab === "studio" && (
                 <Suspense fallback={<LoadingStatus>Opening studio…</LoadingStatus>}>
-                  <SpatialStudio libraryPath={new URLSearchParams(location.search).get("path") || undefined} />
+                  {new URLSearchParams(location.search).get("mode") === "dj" ? (
+                    <DjMode />
+                  ) : (
+                    <SpatialStudio libraryPath={new URLSearchParams(location.search).get("path") || undefined} />
+                  )}
                 </Suspense>
               )}
               {tab === "dashboard" && !showUiKit && (
