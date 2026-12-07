@@ -1,6 +1,7 @@
 import { WorkScope, WorkIssue, useReviewDecision } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { correctInvestigation, fetchInvestigationFeedback, fetchScanAudit, fetchScanInsights } from "../api/client";
 import type { ScanAuditItem } from "../types";
 import { Badge, Button, VirtualTable } from "../ui";
@@ -37,12 +38,13 @@ export function ScanAudit({ stamp }: Props) {
   const { ask, dialog } = useReviewDecision();
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState("");
-  const { query } = useContextSidebar();
+  const { query, setQuery } = useContextSidebar();
   const { filters, setFilter } = useSidebarFilters(STATUS_FILTER_DEFS);
   const status = filters.status ?? "";
   const [items, setItems] = useState<ScanAuditItem[]>([]);
   const [total, setTotal] = useState(0);
   const [flags, setFlags] = useState("");
+  const hasFilters = Boolean(status || flags || query.trim());
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [bucketOptions, setBucketOptions] = useState<string[]>([]);
@@ -103,6 +105,11 @@ export function ScanAudit({ stamp }: Props) {
     });
     setMsg(`Vendor override saved for ${row.item_name}`);
     }});
+  }
+
+  function clearRowFilters() {
+    setFilter("status", "");
+    setFlags("");
   }
 
   return (
@@ -170,7 +177,7 @@ export function ScanAudit({ stamp }: Props) {
         <Button
           variant="secondary"
           title="Clear status and flag filters"
-          onClick={() => { setFilter("status", ""); setFlags(""); }}
+          onClick={clearRowFilters}
         >
           All rows
         </Button>
@@ -192,10 +199,20 @@ export function ScanAudit({ stamp }: Props) {
       {msg && <div className="banner dry" role="status">{msg}</div>}
 
       {!loading && !loadError && items.length === 0 && (
-        <div className="empty">No audit rows match this view. Choose All rows or open a run with a scan audit.</div>
+        hasFilters ? (
+          <WorkScope title="No matching audit rows" detail="Clear the search and filters to see all audit rows from this scan.">
+            <Button variant="secondary" size="sm" onClick={() => { clearRowFilters(); setQuery(""); }}>Clear filters</Button>
+          </WorkScope>
+        ) : (
+          <WorkScope title="No audit rows in this scan" detail="Choose another run above, or open Scan to check your library again.">
+            <Button asChild variant="secondary" size="sm">
+              <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>Open Scan</Link>
+            </Button>
+          </WorkScope>
+        )
       )}
 
-      {items.length > 0 && (
+      {!loading && !loadError && items.length > 0 && (
         <VirtualTable
           items={items}
           colCount={7}
