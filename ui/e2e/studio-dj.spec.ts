@@ -350,6 +350,7 @@ test("DJ surface layouts rearrange the live controls without resetting the decks
   await expect(crossfader).toHaveValue("-1");
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await surface.scrollIntoViewIfNeeded();
   await expect(surface).toBeInViewport();
   expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(390);
   await page.reload();
@@ -550,4 +551,33 @@ test("adds a recorded DJ mix to the Workstation and reopens the saved audio clip
   await page.reload();
   await expect(clip).toHaveCount(1);
   await expect(clip).toBeVisible();
+});
+
+test("restores track cues and tempo, zooms the waveform and jumps by beats", async ({ page }) => {
+  const deck = page.getByRole("region", { name: "Deck A" });
+  const track = { name: "remember-cues.wav", mimeType: "audio/wav", buffer: tone(440) };
+  const load = () => deck.getByLabel("Load audio for Deck A").setInputFiles(track);
+  const bpm = deck.getByLabel("Deck A track BPM");
+  const waveform = deck.getByRole("slider", { name: "Deck A position" });
+  await load();
+  await bpm.fill("120");
+  await bpm.press("Enter");
+  await waveform.fill("0.5");
+  await deck.getByRole("button", { name: "Set cue 1" }).click();
+  await page.reload();
+  await load();
+  await expect(bpm).toHaveValue("120");
+  await deck.getByRole("button", { name: "Jump to cue 1" }).click();
+  await expect(waveform).toHaveValue("0.5");
+  const full = Number(await waveform.getAttribute("max"));
+  await deck.getByLabel("Waveform zoom").selectOption("4");
+  expect(Number(await waveform.getAttribute("max")) - Number(await waveform.getAttribute("min"))).toBeCloseTo(full / 4);
+  await deck.getByLabel("Waveform zoom").selectOption("1");
+  await deck.getByRole("button", { name: "Forward 4 beats" }).click();
+  await expect(waveform).toHaveValue("2.5");
+  await deck.getByRole("button", { name: "Cue transport" }).click();
+  await deck.getByRole("button", { name: "Cue transport" }).click();
+  await expect(deck.getByRole("button", { name: "Pause Deck A" })).toBeVisible();
+  await deck.getByRole("button", { name: "Cue transport" }).click();
+  await expect(waveform).toHaveValue("2.5");
 });

@@ -6,6 +6,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.2.5
+
+- Restore hot cues and corrected tempos when reloading a DJ track.
+- Zoom into a deck waveform, jump by beats, use the transport cue, and bend pitch temporarily.
+- Correct the narrow-screen DJ layout regression test.
+
 ## v1.2.4
 
 - Resize Studio side docks, reorder panels with buttons, and dock the Library independently.

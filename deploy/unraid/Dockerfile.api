@@ -1,13 +1,13 @@
 # Audiotheca API + engine — Unraid / Docker Compose
-# Web UI / API 1.2.4 · Engine 11.0.0
+# Web UI / API 1.2.5 · Engine 11.0.0
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.13
-ARG AUDIOTHECA_VERSION=1.2.4
+ARG AUDIOTHECA_VERSION=1.2.5
 ARG ENGINE_VERSION=11.0.0
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
-ARG AUDIOTHECA_VERSION=1.2.4
+ARG AUDIOTHECA_VERSION=1.2.5
 ARG ENGINE_VERSION=11.0.0
 ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
