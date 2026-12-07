@@ -58,6 +58,7 @@ New-Item -ItemType Directory -Force -Path $PortableRoot | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PortableRoot "data\dedupe_reports") | Out-Null
 
 Copy-Item -LiteralPath $Exe -Destination (Join-Path $PortableRoot "Audiotheca.exe") -Force
+Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination $PortableRoot
 
 # Sidecars and WebView2 bootstrapper (if present beside exe)
 Get-ChildItem -Path $ReleaseDir -File | Where-Object {

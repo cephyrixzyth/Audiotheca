@@ -4,11 +4,41 @@ export const MIN_RATE = 0.5;
 export const MAX_RATE = 2;
 export type Loop = { start: number; end: number };
 
-export function crossfadeGains(position: number): [number, number] {
+export function crossfadeGains(position: number, sharp = false): [number, number] {
   if (position <= -1) return [1, 0];
   if (position >= 1) return [0, 1];
+  if (sharp) return [Math.min(1, (1 - position) * 6), Math.min(1, (1 + position) * 6)];
   const angle = (position + 1) * Math.PI / 4;
   return [Math.cos(angle), Math.sin(angle)];
+}
+
+/** Average the latest taps, expressed on a monotonic clock in seconds. */
+export function tapTempo(taps: readonly number[]): number | null {
+  const recent = taps.slice(-8);
+  if (recent.length < 4 || recent.some((tap, i) => !Number.isFinite(tap) || (i > 0 && tap <= recent[i - 1]))) return null;
+  const bpm = 60 * (recent.length - 1) / (recent[recent.length - 1] - recent[0]);
+  return Math.round(bpm * 10) / 10;
+}
+
+export function snapToBeat(time: number, bpm: number, origin: number): number {
+  const beat = 60 / bpm;
+  const index = Math.max(Math.ceil(-origin / beat), Math.round((time - origin) / beat));
+  return Math.max(0, origin + index * beat);
+}
+
+export function phaseAlignedPosition(time: number, bpm: number, origin: number, reference: number, referenceBpm: number, referenceOrigin: number): number {
+  const beat = 60 / bpm;
+  const referencePhase = (reference - referenceOrigin) * referenceBpm / 60;
+  const phase = referencePhase - Math.floor(referencePhase);
+  const firstAligned = origin + phase * beat;
+  const index = Math.max(Math.ceil(-firstAligned / beat), Math.round((time - firstAligned) / beat));
+  return Math.max(0, firstAligned + index * beat);
+}
+
+export function shiftLoop(loop: Loop, direction: -1 | 1, duration: number): Loop {
+  const length = loop.end - loop.start;
+  const start = clamp(loop.start + direction * length, 0, duration - length);
+  return { start, end: start + length };
 }
 
 export function syncRate(bpm: number, target: number): number | null {

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
 from api import service as api_service
+
+
+def test_bundled_api_version_comes_from_the_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert api_service._product_version() == api_service.API_VERSION
+    (tmp_path / "product-version.txt").write_text("9.8.7", encoding="utf-8")
+    assert api_service._product_version() == "9.8.7"
 
 
 def test_startup_checks_writable_report_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

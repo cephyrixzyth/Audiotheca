@@ -190,6 +190,42 @@ test("previews a deck on a separate headphone output without sending it to the m
   await expect.poll(() => page.evaluate(() => (window as Window & { cueStream: MediaStream }).cueStream.getAudioTracks()[0].readyState)).toBe("ended");
 });
 
+test("taps tempo, aligns hot cues and shifts loops without moving the master crossfader", async ({ page }) => {
+  const a = page.getByRole("region", { name: "Deck A" });
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "tap-test.wav", mimeType: "audio/wav", buffer: tone(440) });
+  const tap = a.getByRole("button", { name: "Tap tempo" });
+  await expect(tap).toBeEnabled();
+  const originalClock = await page.evaluateHandle(() => performance.now);
+  try {
+    for (const time of [10000, 10500, 11000, 11500]) {
+      await page.evaluate((at) => { performance.now = () => at; }, time);
+      await tap.click();
+    }
+  } finally {
+    await page.evaluate((now) => { performance.now = now; }, originalClock);
+    await originalClock.dispose();
+  }
+  await expect(a.getByLabel("Deck A track BPM")).toHaveValue("120");
+
+  const position = a.getByRole("slider", { name: "Deck A position" });
+  await position.fill("0.2");
+  await a.getByRole("button", { name: "Set beat at playhead" }).click();
+  await expect(a.getByText("Beat grid aligned")).toBeVisible();
+  await position.fill("0.36");
+  await a.getByRole("button", { name: "Set cue 1" }).click();
+  await position.press("Home");
+  await a.getByRole("button", { name: "Jump to cue 1" }).click();
+  await expect(position).toHaveValue("0.2");
+  await a.getByLabel("Deck A loop length").selectOption("2");
+  await a.getByRole("button", { name: "Loop Deck A" }).click();
+  await a.getByRole("button", { name: "Loop forward" }).click();
+  await expect(position).toHaveValue("1.2");
+  await a.getByRole("button", { name: "Loop back" }).click();
+  await expect(position).toHaveValue("0.2");
+  await page.getByRole("combobox", { name: "Crossfader curve" }).selectOption("sharp");
+  await expect(page.getByRole("slider", { name: "Crossfader", exact: true })).toHaveValue("0");
+});
+
 test("loads both decks, syncs tempo, recalls a hot cue and records the master mix", async ({ page }) => {
   const a = page.getByRole("region", { name: "Deck A" });
   const b = page.getByRole("region", { name: "Deck B" });

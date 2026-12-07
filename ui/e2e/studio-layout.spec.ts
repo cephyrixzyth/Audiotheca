@@ -107,3 +107,24 @@ test("scales and hides Studio waveforms without hiding clips", async ({ page }) 
   await page.getByRole("checkbox", { name: "Show waveforms" }).check();
   await expect(waveform).toBeVisible();
 });
+
+test("docks Library, reorders panels by keyboard, and restores side widths and help preferences", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const library = page.locator('[data-studio-panel="library"]');
+  await expect(library).toBeVisible();
+  await library.getByLabel("Dock Library").selectOption("right");
+  const right = page.locator('[data-studio-dock="right"]');
+  await expect(right.locator(library)).toBeVisible();
+  await library.getByRole("button", { name: "Move Library up" }).click();
+  await expect(right.locator("[data-studio-panel]").last()).not.toHaveAttribute("data-studio-panel", "library");
+  const width = page.getByRole("separator", { name: "Resize right dock" });
+  await width.press("ArrowLeft");
+  await expect(width).toHaveAttribute("aria-valuenow", "320");
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Show timeline editing tips" }).uncheck();
+  await expect(page.getByText("Drag clips to move", { exact: false })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("separator", { name: "Resize right dock" })).toHaveAttribute("aria-valuenow", "320");
+  await expect(right.locator(library)).toBeVisible();
+  await expect(page.getByText("Drag clips to move", { exact: false })).toHaveCount(0);
+});

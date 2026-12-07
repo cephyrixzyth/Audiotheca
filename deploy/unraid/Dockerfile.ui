@@ -1,8 +1,8 @@
 # Audiotheca UI — nginx + Vite static build
-# Web UI 1.2.3
+# Web UI 1.2.4
 # syntax=docker/dockerfile:1
 
-ARG AUDIOTHECA_VERSION=1.2.3
+ARG AUDIOTHECA_VERSION=1.2.4
 
 FROM node:24-alpine AS build
 
@@ -15,20 +15,27 @@ COPY ui/ .
 COPY docs/assets/ /app/docs/assets/
 
 ARG VITE_DEFAULT_LIBRARY_ROOT=/library
+ARG AUDIOTHECA_SOURCE_REVISION=unknown
 ENV VITE_DEFAULT_LIBRARY_ROOT=${VITE_DEFAULT_LIBRARY_ROOT}
+ENV VITE_AUDIOTHECA_SOURCE_REVISION=${AUDIOTHECA_SOURCE_REVISION}
 
 RUN npm run build
 
 FROM nginx:1.27-alpine
 
-ARG AUDIOTHECA_VERSION=1.2.3
+ARG AUDIOTHECA_VERSION=1.2.4
+ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="Audiotheca UI" \
+    org.opencontainers.image.source="https://github.com/cephyrixzyth/Audiotheca" \
+    org.opencontainers.image.revision="${AUDIOTHECA_SOURCE_REVISION}" \
+    org.opencontainers.image.licenses="AGPL-3.0-or-later" \
     org.opencontainers.image.version="${AUDIOTHECA_VERSION}"
 
 # Official nginx image runs envsubst on /etc/nginx/templates/*.template at start.
 COPY deploy/unraid/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/ui/dist /usr/share/nginx/html
+COPY LICENSE /usr/share/licenses/audiotheca/LICENSE
 
 EXPOSE 80
 

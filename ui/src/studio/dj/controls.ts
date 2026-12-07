@@ -1,6 +1,6 @@
 import { clamp } from "../model";
 import type { DeckId, DjEngine } from "./engine";
-import { loopRange, MAX_RATE, MIN_RATE, syncRate, type Loop } from "./math";
+import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
 
 export const CUE_SLOTS = [1, 2, 3, 4] as const;
 export const LOOP_LENGTHS = [1, 2, 4, 8, 16] as const;
@@ -11,6 +11,7 @@ export type DeckState = {
   track: DeckTrack | null;
   loading: boolean;
   bpm: number | null;
+  beatOrigin: number | null;
   speed: number;
   cues: (number | null)[];
   loop: Loop | null;
@@ -22,6 +23,7 @@ export const newDeckState = (): DeckState => ({
   track: null,
   loading: false,
   bpm: null,
+  beatOrigin: null,
   speed: 1,
   cues: CUE_SLOTS.map(() => null),
   loop: null,
@@ -34,6 +36,8 @@ export type DjControlCommand =
   | { type: "seek"; deck: DeckId; seconds: number }
   | { type: "hot-cue" | "clear-cue"; deck: DeckId; slot: CueSlot }
   | { type: "toggle-loop"; deck: DeckId }
+  | { type: "shift-loop"; deck: DeckId; direction: -1 | 1 }
+  | { type: "align-beat"; deck: DeckId }
   | { type: "loop-length"; deck: DeckId; beats: LoopLength }
   | { type: "track-bpm"; deck: DeckId; bpm: number | null }
   | { type: "speed"; deck: DeckId; rate: number }
@@ -76,6 +80,10 @@ export function createDjControls(host: DjControlHost) {
     const deck = player?.decks[id];
     const state = host.deck(id);
     if (!player || !deck || !state.track) return;
+    const duration = state.track.duration;
+    const snap = (seconds: number) => state.bpm && state.beatOrigin !== null
+      ? Math.min(duration, snapToBeat(seconds, state.bpm, state.beatOrigin))
+      : seconds;
 
     const seek = (seconds: number) => {
       if (!Number.isFinite(seconds)) return;
@@ -89,7 +97,7 @@ export function createDjControls(host: DjControlHost) {
       host.updateDeck(id, { loop });
     };
     const startLoop = (beats: LoopLength) => {
-      const loop = loopRange(deck.position, beats, state.bpm ?? 0, state.track!.duration);
+      const loop = loopRange(snap(deck.position), beats, state.bpm ?? 0, duration);
       if (!loop) {
         host.report(state.bpm ? "Seek earlier or choose a shorter loop." : "Set the track BPM before starting a loop.");
         return false;
@@ -138,7 +146,7 @@ export function createDjControls(host: DjControlHost) {
           if (command.type === "hot-cue" && cue !== null) seek(cue);
           else {
             const cues = state.cues.slice();
-            cues[index] = command.type === "clear-cue" ? null : deck.position;
+            cues[index] = command.type === "clear-cue" ? null : snap(deck.position);
             host.updateDeck(id, { cues });
           }
           break;
@@ -146,6 +154,12 @@ export function createDjControls(host: DjControlHost) {
         case "toggle-loop":
           if (state.loop) changeLoop(null);
           else startLoop(state.loopBeats);
+          break;
+        case "shift-loop":
+          if (state.loop) changeLoop(shiftLoop(state.loop, command.direction, duration));
+          break;
+        case "align-beat":
+          if (state.bpm) host.updateDeck(id, { beatOrigin: deck.position % (60 / state.bpm) });
           break;
         case "loop-length":
           if (LOOP_LENGTHS.includes(command.beats) && (!state.loop || startLoop(command.beats))) {
@@ -155,7 +169,7 @@ export function createDjControls(host: DjControlHost) {
         case "track-bpm":
           if (command.bpm !== null && !(command.bpm >= 30 && command.bpm <= 300)) break;
           if (command.bpm !== state.bpm && state.loop) changeLoop(null);
-          host.updateDeck(id, { bpm: command.bpm });
+          host.updateDeck(id, { bpm: command.bpm, ...(command.bpm === null ? { beatOrigin: null } : {}) });
           break;
         case "speed":
           changeSpeed(command.rate);
@@ -163,7 +177,16 @@ export function createDjControls(host: DjControlHost) {
         case "sync": {
           const rate = syncRate(state.bpm ?? 0, command.targetBpm);
           if (rate === null) host.report("The matching tempo is outside the deck's speed range.");
-          else changeSpeed(rate);
+          else {
+            changeSpeed(rate);
+            const other = id === "A" ? "B" : "A";
+            const reference = host.deck(other);
+            if (state.bpm && state.beatOrigin !== null && reference.bpm && reference.beatOrigin !== null) {
+              const position = phaseAlignedPosition(deck.position, state.bpm, state.beatOrigin,
+                player.decks[other].position, reference.bpm, reference.beatOrigin);
+              if (position < duration) seek(position);
+            }
+          }
           break;
         }
       }

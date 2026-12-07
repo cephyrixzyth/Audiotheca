@@ -1,9 +1,9 @@
 # Audiotheca all-in-one — API + nginx UI (Unraid Add Container)
-# Web UI / API 1.2.3 · Engine 11.0.0
+# Web UI / API 1.2.4 · Engine 11.0.0
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.13
-ARG AUDIOTHECA_VERSION=1.2.3
+ARG AUDIOTHECA_VERSION=1.2.4
 ARG ENGINE_VERSION=11.0.0
 FROM node:24-alpine AS ui-build
 
@@ -14,13 +14,16 @@ COPY ui/ .
 COPY docs/assets/ /app/docs/assets/
 
 ARG VITE_DEFAULT_LIBRARY_ROOT=/library
+ARG AUDIOTHECA_SOURCE_REVISION=unknown
 ENV VITE_DEFAULT_LIBRARY_ROOT=${VITE_DEFAULT_LIBRARY_ROOT}
+ENV VITE_AUDIOTHECA_SOURCE_REVISION=${AUDIOTHECA_SOURCE_REVISION}
 RUN npm run build
 
 FROM python:${PYTHON_VERSION}-slim-bookworm
 
-ARG AUDIOTHECA_VERSION=1.2.3
+ARG AUDIOTHECA_VERSION=1.2.4
 ARG ENGINE_VERSION=11.0.0
+ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx p7zip-full curl tini clamav gettext-base gosu \
@@ -30,6 +33,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt .
+COPY LICENSE /app/LICENSE
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY audiotheca/ audiotheca/
@@ -46,6 +50,8 @@ RUN chmod +x /entrypoint.sh /usr/local/bin/run-as-user
 LABEL org.opencontainers.image.title="Audiotheca" \
     org.opencontainers.image.description="Audiotheca audio library scanner and organizer (web UI + API engine)" \
     org.opencontainers.image.source="https://github.com/cephyrixzyth/Audiotheca" \
+    org.opencontainers.image.revision="${AUDIOTHECA_SOURCE_REVISION}" \
+    org.opencontainers.image.licenses="AGPL-3.0-or-later" \
     org.opencontainers.image.url="https://github.com/cephyrixzyth/Audiotheca" \
     org.opencontainers.image.version="${AUDIOTHECA_VERSION}" \
     audiotheca.engine.version="${ENGINE_VERSION}" \

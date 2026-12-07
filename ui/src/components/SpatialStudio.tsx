@@ -2371,9 +2371,12 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               )}
               {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
             </div>
-            <p className="daw-hint">
+            {layout.showTips && <p className="daw-hint">
               Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
-            </p>
+            </p>}
+          </section>
+        ),
+        library: (<>
             <div className="studio-browse-link">
               <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
             </div>
@@ -2411,8 +2414,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 </>
               )}
             </details>
-          </section>
-        ),
+        </>),
         piano: ready && midiClip && track ? (
           <PianoRoll
             api={{

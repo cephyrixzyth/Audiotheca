@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { Button } from "../../ui";
 import { formatClock, fromDb } from "../../studio/model";
 import { type DeckId, type DjDeck, type EqBand } from "../../studio/dj/engine";
 import { CUE_SLOTS, LOOP_LENGTHS, type DeckFrame, type DeckState, type DjControlDispatch, type LoopLength } from "../../studio/dj/controls";
-import { MAX_RATE, MIN_RATE } from "../../studio/dj/math";
+import { MAX_RATE, MIN_RATE, tapTempo } from "../../studio/dj/math";
 
 const BANDS: EqBand[] = ["low", "mid", "high"];
 
@@ -19,13 +19,26 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
   const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 });
   const [filter, setFilter] = useState(0);
   const [trim, setTrim] = useState(0);
+  const taps = useRef<{ track: DeckState["track"]; times: number[] }>({ track: null, times: [] });
   const name = `Deck ${id}`;
   const other = id === "A" ? "Deck B" : "Deck A";
-  const { track, bpm, loading, speed, cues, loop, loopBeats } = state;
+  const { track, bpm, beatOrigin, loading, speed, cues, loop, loopBeats } = state;
   const duration = track?.duration ?? 0;
   const position = Math.min(frame.position, duration);
 
   const seek = (seconds: number) => void dispatch({ type: "seek", deck: id, seconds });
+  function tap() {
+    const now = performance.now() / 1000;
+    if (taps.current.track !== track || now - (taps.current.times.at(-1) ?? -Infinity) > 2) {
+      taps.current = { track, times: [] };
+    }
+    taps.current.times = [...taps.current.times.slice(-7), now];
+    const measured = tapTempo(taps.current.times);
+    if (measured !== null) {
+      const tempo = Math.round(measured / speed * 10) / 10;
+      void dispatch({ type: "track-bpm", deck: id, bpm: tempo });
+    }
+  }
 
   return (
     <section className="dj-deck" data-deck={id} aria-label={name}>
@@ -91,6 +104,10 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
         </label>
         <Button size="sm" disabled={!bpm || !otherBpm}
           onClick={() => void dispatch({ type: "sync", deck: id, targetBpm: otherBpm ?? 0 })}>Sync to {other}</Button>
+        <Button size="sm" disabled={!track} title="Tap at least four beats to set the tempo" onClick={tap}>Tap tempo</Button>
+        <Button size="sm" disabled={!bpm} title="Place a beat at the playhead to align new cues and loops"
+          onClick={() => void dispatch({ type: "align-beat", deck: id })}>Set beat at playhead</Button>
+        {beatOrigin !== null && <span className="dj-muted" role="status">Beat grid aligned</span>}
       </div>
       <div className="dj-settings dj-loop-settings">
         <label className="dj-field">
@@ -105,6 +122,8 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
           {loop ? "Exit loop" : "Loop"}
         </Button>
         {loop && <output className="dj-clock">{formatClock(loop.start)} – {formatClock(loop.end)}</output>}
+        <Button size="sm" disabled={!loop} onClick={() => void dispatch({ type: "shift-loop", deck: id, direction: -1 })}>Loop back</Button>
+        <Button size="sm" disabled={!loop} onClick={() => void dispatch({ type: "shift-loop", deck: id, direction: 1 })}>Loop forward</Button>
       </div>
       <fieldset className="dj-cues">
         <legend>Hot cues</legend>

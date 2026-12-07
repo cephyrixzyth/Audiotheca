@@ -6,6 +6,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.2.4
+
+- Resize Studio side docks, reorder panels with buttons, and dock the Library independently.
+- Set DJ tempo by tapping, align decks to a beat grid, shift loops, and select a sharp crossfader curve.
+- Publish Audiotheca-authored code under AGPL-3.0-or-later and link to the matching source from distributed builds.
+
 ## v1.2.3
 
 - Resize Studio tracks and toggle waveform drawings. These display settings are saved locally.

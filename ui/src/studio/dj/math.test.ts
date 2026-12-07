@@ -32,3 +32,17 @@ describe("DJ timing and mixing", () => {
     expect(estimateBpm(signal, rate)).toBe(120);
   });
 });
+
+it("tap tempo, beat alignment, shifted loop boundaries and sharp cuts", async () => {
+  const { tapTempo, snapToBeat, shiftLoop, phaseAlignedPosition } = await import("./math");
+  expect(tapTempo([10, 10.5, 11, 11.5])).toBe(120);
+  expect(tapTempo([10, 10.5, 11])).toBeNull();
+  expect(snapToBeat(2.34, 120, 0.2)).toBeCloseTo(2.2);
+  expect(snapToBeat(0.1, 120, 0.2)).toBeCloseTo(0.2);
+  expect(shiftLoop({ start: 2, end: 4 }, 1, 5)).toEqual({ start: 3, end: 5 });
+  expect(shiftLoop({ start: 1, end: 3 }, -1, 5)).toEqual({ start: 0, end: 2 });
+  expect(crossfadeGains(0, true)).toEqual([1, 1]);
+  expect(crossfadeGains(-1, true)).toEqual([1, 0]);
+  expect(phaseAlignedPosition(2.15, 100, 0, 1.25, 120, 0)).toBeCloseTo(2.1);
+  expect(phaseAlignedPosition(2.05, 120, 0, 1.45, 120, 0)).toBeCloseTo(1.95);
+});
