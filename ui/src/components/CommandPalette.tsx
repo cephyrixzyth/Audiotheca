@@ -4,7 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchSpecCatalog } from "../api/client";
 import { useFileExplorer } from "../contexts/FileExplorerContext";
-import { pathForTab } from "../routes";
+import { pathForTab, workspaceLocation } from "../routes";
 import type { TabId } from "../types";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { ALL_TABS } from "./NavTabs";
@@ -38,24 +38,28 @@ export function CommandPalette() {
   const { openAtRoots } = useFileExplorer();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setOpen((v) => !v);
-      }
-    }
-    function onOpenEvent() {
+    function show() {
+      if (open) return;
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOpen(true);
     }
+    function onKey(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (open) setOpen(false);
+      else show();
+    }
     window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpenEvent);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, show);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpenEvent);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, show);
     };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!open || specs.length) return;
@@ -71,7 +75,7 @@ export function CommandPalette() {
     (tab: TabId) => {
       const params = new URLSearchParams(location.search);
       params.delete("studioMode");
-      navigate({ pathname: pathForTab(tab), search: params.toString() });
+      navigate(workspaceLocation(pathForTab(tab), params.toString()));
     },
     [navigate, location.search],
   );
@@ -103,7 +107,7 @@ export function CommandPalette() {
       label: "Library explorer",
       hint: "Open",
       keywords: "library explorer browse files roots search facets spot preview bpm key",
-      run: () => openAtRoots(),
+      run: () => openAtRoots(opener.current),
     });
     list.push({
       id: "act-near-dupes",
@@ -145,7 +149,7 @@ export function CommandPalette() {
       label: "AcoustID lookup",
       hint: "Library",
       keywords: "acoustid musicbrainz fingerprint chromaprint lookup",
-      run: () => openAtRoots(),
+      run: () => openAtRoots(opener.current),
     });
     list.push({
       id: "act-vendor-research",
@@ -202,7 +206,7 @@ export function CommandPalette() {
       label: "UI kit gallery",
       hint: "Open",
       keywords: "ui kit gallery primitives components design system",
-      run: () => navigate({ pathname: "/ui-kit", search: location.search }),
+      run: () => navigate(workspaceLocation("/ui-kit", location.search)),
     });
     for (const s of specs) {
       list.push({
@@ -268,6 +272,11 @@ export function CommandPalette() {
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             inputRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!opener.current?.isConnected) return;
+            e.preventDefault();
+            opener.current.focus();
           }}
         >
           <RadixDialog.Title style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>

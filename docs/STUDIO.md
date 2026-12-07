@@ -44,6 +44,7 @@ A **source** is a piece of audio (an imported file, a library file, a recording,
 
 - **Import audio**, drop files onto a track, or add from the library search. New files land at the playhead. MIDI files (`.mid`) dropped or imported the same way become MIDI tracks, one per part.
 - **Add track**, **Add MIDI track** and **Add bus** create new tracks. Double-click a track name to rename it.
+- Set **Track height** to Compact, Standard, Large, or Expanded to change how tall timeline tracks and their waveforms appear. Clear **Show waveforms** to keep audio clips and editing controls visible without drawing their waveforms. Both settings are remembered in this browser.
 
 ## MIDI and instruments
 

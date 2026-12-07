@@ -22,6 +22,8 @@ const TAB_PATHS: string[] = [
   "/review/scan-audit",
   "/review/skipped",
   "/system/space-recovery",
+  "/system/plugins",
+  "/system/automation",
   "/system/security",
   "/system/environment",
   "/system/vendors",
@@ -32,6 +34,19 @@ test("root redirects to dashboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("header.topbar")).toBeVisible();
   await expect(page).toHaveURL(/#\/dashboard(\?|$)/);
+});
+
+test("all workspaces keep the document within a narrow viewport", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const path of [...TAB_PATHS, "/studio?studioMode=dj"]) {
+    await test.step(path, async () => {
+      await page.goto(`/#${path}`);
+      await expect(page.getByRole("main")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open workspace menu" })).toBeInViewport();
+      expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(320);
+    });
+  }
 });
 
 for (const path of TAB_PATHS) {
@@ -49,14 +64,15 @@ for (const path of TAB_PATHS) {
 
 test("top navigation drives the router", async ({ page }) => {
   await page.goto("/#/dashboard");
-  await page.getByRole("tab", { name: "Scan", exact: true }).click();
-  await expect(page).toHaveURL(/#\/scan(\?|$)/);
-  await page.getByRole("tab", { name: "Review", exact: true }).click();
-  await expect(page).toHaveURL(/#\/review\//);
-  await page.getByRole("tab", { name: "System", exact: true }).click();
-  await expect(page).toHaveURL(/#\/system\//);
-  await page.getByRole("tab", { name: "Help", exact: true }).click();
-  await expect(page).toHaveURL(/#\/help(\?|$)/);
+  await expect(page).toHaveURL(/run=/);
+  const nav = page.getByRole("navigation", { name: "Main sections" });
+  for (const [name, path] of [["Scan", /#\/scan(\?|$)/], ["Review", /#\/review\//],
+    ["System", /#\/system\//], ["Help", /#\/help(\?|$)/]] as const) {
+    const link = nav.getByRole("link", { name, exact: true });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveURL(path);
+  }
 });
 
 test("ui-kit gallery route renders the primitives", async ({ page }) => {
@@ -97,6 +113,29 @@ test("selected run is deep-linked via ?run= and survives tab changes", async ({ 
   await expect(page.getByRole("combobox", {name: "Run", exact: true})).toHaveValue("20260704_1300");
 
   // Changing tabs preserves the run param.
-  await page.getByRole("tab", { name: "Scan audit", exact: true }).click();
+  await page.getByRole("link", { name: "Scan audit", exact: true }).click();
   await expect(page).toHaveURL(/run=20260704_1300/);
+});
+
+test("mobile navigation keeps keyboard focus in the drawer and restores it on close", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/#/dashboard");
+  await expect(page).toHaveURL(/run=/);
+  const menu = page.getByRole("button", { name: "Open workspace menu" });
+  const drawer = page.getByRole("complementary", { name: "Workspace navigation" });
+  const close = drawer.getByRole("button", { name: "Close navigation" });
+  await menu.click();
+  await expect(drawer.getByRole("link", { name: "Dashboard" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(drawer.getByRole("button", { name: "Browse library roots" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole("link", { name: "Scan", exact: true }).click();
+  await expect(page).toHaveURL(/#\/scan(\?|$)/);
+  await expect(page.getByRole("main")).toBeFocused();
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NameDialog } from "./NameDialog";
 import type { CSSProperties } from "react";
 import { lane, laneActive, valueAt } from "../../studio/automation";
 import {
@@ -117,6 +118,8 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
   const s = api.session;
   const strip = stripId === MASTER ? s.master : s.tracks.find((t) => t.id === stripId);
   const [presets, setPresets] = useState(readUserPresets);
+  const [savePreset, setSavePreset] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
   if (!strip) return null;
   const def = EFFECTS[effect.type];
   const update = (patch: Partial<Effect>, label: string) =>
@@ -157,15 +160,10 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           ))}
         </select>
         <button
+          ref={saveButton}
           type="button"
           className="daw-mini"
-          onClick={() => {
-            const name = window.prompt("Preset name");
-            if (!name?.trim()) return;
-            const next = [...presets.filter((p) => !(p.type === effect.type && p.name === name.trim())), { type: effect.type, name: name.trim().slice(0, 60), params: { ...effect.params } }];
-            writeUserPresets(next);
-            setPresets(next);
-          }}
+          onClick={() => setSavePreset(true)}
         >
           Save preset
         </button>
@@ -201,6 +199,17 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           );
         })}
       </div>
+      {savePreset && <NameDialog title="Save effect preset" label="Preset name" action="Save preset" limit={60} required
+        close={() => {
+          setSavePreset(false);
+          requestAnimationFrame(() => saveButton.current?.focus());
+        }}
+        save={(name) => {
+          const next = [...presets.filter((preset) => !(preset.type === effect.type && preset.name === name)),
+            { type: effect.type, name, params: { ...effect.params } }];
+          writeUserPresets(next);
+          setPresets(next);
+        }} />}
     </section>
   );
 }

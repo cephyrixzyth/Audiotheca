@@ -7,6 +7,7 @@ import io
 import sys
 import time
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -131,6 +132,38 @@ def test_failed_task_reports_its_error(client, monkeypatch):
             break
         time.sleep(0.05)
     assert task["status"] == "failed" and "share went away" in task["error"]
+
+
+def test_background_preview_does_not_accept_conflicting_execute_request(client, monkeypatch, tmp_path):
+    from api import duplicate_execute
+
+    started, release = Event(), Event()
+    calls = []
+
+    def stage(stamp, *, dry_run, root):
+        calls.append((dry_run, root))
+        started.set()
+        assert release.wait(5)
+        return {"ok": True, "dry_run": dry_run}
+
+    monkeypatch.setattr(duplicate_execute, "stage_approved_duplicates", stage)
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path))
+    path = "/api/runs/20261201_1202/duplicates/execute"
+    preview = {"dry_run": True, "background": True}
+    try:
+        first = client.post(path, json=preview)
+        assert first.status_code == 200
+        assert started.wait(5)
+        retry = client.post(path, json=preview)
+        assert retry.json()["task_id"] == first.json()["task_id"]
+        other_root = client.post(path, json={**preview, "root": str(tmp_path)})
+        assert other_root.status_code == 409
+        live = client.post(path, json={**preview, "dry_run": False, "confirm_live": True})
+        assert live.status_code == 409
+        assert "already running" in live.json()["detail"]
+        assert calls == [(True, None)]
+    finally:
+        release.set()
 
 
 def test_app_started_live_run_stages_identical_copies(tmp_path, monkeypatch):

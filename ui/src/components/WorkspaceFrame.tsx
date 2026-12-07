@@ -21,9 +21,9 @@ function readCollapsed() {
   try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
 }
 
-interface Props { tab: TabId; onTabChange: (tab: TabId) => void; scanActive: boolean; version: string; root: string; children: ReactNode }
+interface Props { tab: TabId; scanActive: boolean; version: string; root: string; children: ReactNode }
 
-export function WorkspaceFrame({ tab, onTabChange, scanActive, version, root, children }: Props) {
+export function WorkspaceFrame({ tab, scanActive, version, root, children }: Props) {
   const [menu, setMenu] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed(value => {
@@ -40,15 +40,29 @@ export function WorkspaceFrame({ tab, onTabChange, scanActive, version, root, ch
   }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const rail = useRef<HTMLElement>(null);
+  const drawerClose = useRef<HTMLButtonElement>(null);
+  const libraryRoots = useRef<HTMLButtonElement>(null);
   const commandKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
   const { openAtRoots } = useFileExplorer();
+  function closeMenu(destination: "trigger" | "main") {
+    setMenu(false);
+    requestAnimationFrame(() => {
+      const target = destination === "trigger" ? trigger.current : document.getElementById("workspace-content");
+      target?.focus();
+    });
+  }
   useEffect(() => {
     if (!menu) return;
-    rail.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    rail.current?.querySelector<HTMLElement>('a[aria-current="page"]')?.focus();
     const size = window.matchMedia("(min-width: 761px)");
     const resized = () => { if (size.matches) setMenu(false); };
     size.addEventListener("change", resized);
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setMenu(false); trigger.current?.focus(); } };
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu("trigger");
+      }
+    };
     window.addEventListener("keydown", close);
     return () => {
       window.removeEventListener("keydown", close);
@@ -59,24 +73,35 @@ export function WorkspaceFrame({ tab, onTabChange, scanActive, version, root, ch
   const family = familyNames[primaryNavId(tab)];
   const rootName = root.split(/[/\\]/).filter(Boolean).pop();
   return <div className={"app-shell workspace-shell" + (menu ? " menu-open" : "") + (collapsed ? " rail-collapsed" : "")}>
-    <a className="skip-link" href="#workspace-content" onClick={event => {event.preventDefault(); document.querySelector<HTMLElement>("main.main")?.focus();}}>Skip to content</a>
-    <aside ref={rail} className="workspace-rail" aria-label="Workspace navigation" id="workspace-navigation">
+    <a className="skip-link" href="#workspace-content" inert={menu} onClick={event => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to content</a>
+    <aside ref={rail} className="workspace-rail" aria-label="Workspace navigation" id="workspace-navigation" onKeyDown={(event) => {
+      if (!menu || event.key !== "Tab") return;
+      const from = event.shiftKey ? drawerClose.current : libraryRoots.current;
+      const to = event.shiftKey ? libraryRoots.current : drawerClose.current;
+      if (event.target === from) {
+        event.preventDefault();
+        to?.focus();
+      }
+    }}>
       <div className="rail-identity"><img src={import.meta.env.BASE_URL + "logo.png"} alt="" /><h1>Audiotheca</h1>
+        {menu && <button ref={drawerClose} type="button" className="mobile-menu" aria-label="Close navigation" onClick={() => closeMenu("trigger")}><WorkspaceIcon name="close" /></button>}
         <button type="button" className="rail-collapse" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} aria-controls="workspace-navigation"
           title={(collapsed ? "Expand" : "Collapse") + ` navigation (${commandKey}+\\)`} onClick={toggleCollapsed}><WorkspaceIcon name="sidebar" size={17} /></button></div>
-      <div className="rail-directory"><NavTabs tab={tab} scanActive={scanActive} onTabChange={id => { setMenu(false); onTabChange(id); }} /></div>
+      <div className="rail-directory"><NavTabs tab={tab} scanActive={scanActive} onNavigate={(event) => {
+        if (menu && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) closeMenu("main");
+      }} /></div>
       <div className="rail-bottom">
-        <button className="mounted-library" title={root || "Browse configured library roots"} aria-label="Browse library roots" onClick={() => { setMenu(false); openAtRoots(); }}>
+        <button ref={libraryRoots} className="mounted-library" title={root || "Browse configured library roots"} aria-label="Browse library roots" onClick={() => { setMenu(false); openAtRoots(); }}>
           <WorkspaceIcon name="drive" /><span><small>Library root</small><strong>{rootName || "Browse roots"}</strong></span><WorkspaceIcon name="chevron" size={14}/></button>
         <span className="workspace-version">{version}</span>
       </div>
     </aside>
-    {menu && <button aria-label="Close navigation" className="rail-scrim" onClick={() => { setMenu(false); requestAnimationFrame(() => trigger.current?.focus()); }} />}
+    {menu && <div aria-hidden="true" className="rail-scrim" onClick={() => closeMenu("trigger")} />}
     <div className="workspace-main-column" inert={menu}>
       <header className="topbar workspace-topbar">
         <button ref={trigger} className="mobile-menu" aria-label={menu ? "Close workspace menu" : "Open workspace menu"} aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(value => !value)}><WorkspaceIcon name={menu ? "close" : "route"} /></button>
         <span className="workspace-breadcrumb"><span>{family}</span><WorkspaceIcon name="chevron" size={13}/><strong>{tabDef(tab).label}</strong></span>
-        <div className="topbar-tools"><button className="workspace-search" aria-label={`Search ${commandKey}K`} onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}><WorkspaceIcon name="search" size={16}/><span>Search commands</span><kbd>{commandKey} K</kbd></button><ThemeSwitcher /></div>
+        <div className="topbar-tools"><button className="workspace-search" aria-label={`Search ${commandKey}K`} onClick={(event) => window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail: event.currentTarget }))}><WorkspaceIcon name="search" size={16}/><span>Search commands</span><kbd>{commandKey} K</kbd></button><ThemeSwitcher /></div>
       </header>
       {children}
     </div>

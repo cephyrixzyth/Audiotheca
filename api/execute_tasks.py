@@ -17,15 +17,25 @@ _lock = threading.Lock()
 _tasks: dict[str, dict[str, Any]] = {}
 
 
-def start(kind: str, stamp: str, work: Callable[[], dict]) -> dict[str, Any]:
-    """Run ``work`` on a thread. One task per kind and run at a time."""
+class TaskConflict(ValueError):
+    """A different request is already running for this operation and run."""
+
+
+def start(
+    kind: str, stamp: str, work: Callable[[], dict], *,
+    dry_run: bool = True, root: str | None = None,
+) -> dict[str, Any]:
+    """Run work on a thread. Return the same task for identical active retries."""
+    request = (dry_run, root)
     with _lock:
         for task in _tasks.values():
             if task["kind"] == kind and task["stamp"] == stamp and task["status"] == "running":
+                if task["_request"] != request:
+                    raise TaskConflict("A different execution request is already running for this scan.")
                 return _public(task)
         task_id = uuid.uuid4().hex[:16]
         task = {"task_id": task_id, "kind": kind, "stamp": stamp, "status": "running",
-                "started_at": time.time(), "finished_at": None, "result": None, "error": None}
+                "started_at": time.time(), "finished_at": None, "result": None, "error": None, "_request": request}
         _tasks[task_id] = task
         _prune()
 
@@ -49,7 +59,9 @@ def get(task_id: str) -> dict[str, Any] | None:
 
 
 def _public(task: dict[str, Any]) -> dict[str, Any]:
-    return {**task, "elapsed_s": round((task["finished_at"] or time.time()) - task["started_at"], 1)}
+    public = {key: value for key, value in task.items() if key != "_request"}
+    public["elapsed_s"] = round((task["finished_at"] or time.time()) - task["started_at"], 1)
+    return public
 
 
 def _prune() -> None:

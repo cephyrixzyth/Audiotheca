@@ -126,7 +126,7 @@ test("studio imports, opens library audio and reopens projects on a LAN HTTP ori
     // Library -> Studio.
     const roots = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/browse/enriched") && r.ok());
     await page.goto("/#/dashboard");
-    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: "Library", exact: true }).click();
     const root = (await (await roots).json()).entries[0].path as string;
     const wav = join(root, "lan-take.wav");
     await writeFile(wav, wavBytes());

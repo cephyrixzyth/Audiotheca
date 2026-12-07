@@ -110,54 +110,46 @@ def scan() -> dict[str, Any]:
 def resolve(entry_id: str, action: str) -> dict[str, Any]:
     if action not in ACTIONS:
         raise ValueError(f"action must be one of {', '.join(ACTIONS)}")
-    row = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
-    if row is None:
-        raise KeyError(entry_id)
-    item = classify(row)
-    if action not in item["actions"]:
-        raise ValueError(f"'{action}' is not available for this item ({item['state']})")
-    batch_id = row["batch_id"]
-    lock = ledger.LEDGER_PATH.with_suffix(".lock")
+    # Classify under the transaction lock. A second request must not apply
+    # actions derived from a row another request has already closed.
+    with locked(ledger.LEDGER_PATH.with_suffix(".lock")):
+        row = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
+        if row is None:
+            raise KeyError(entry_id)
+        batch_id = row["batch_id"]
 
-    if row.get("op") == "reflink_replace" and action != "resolved":
-        from audiotheca import reflink
+        if row.get("op") == "reflink_replace" and action != "resolved":
+            from audiotheca import reflink
 
-        with locked(lock):
-            current = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
-            if current is None:
-                raise KeyError(entry_id)
-            reflink.resolve_interrupted(current, action)
-        return {"ok": True, "id": entry_id, "action": action}
+            reflink.resolve_interrupted(row, action)
+            return {"ok": True, "id": entry_id, "action": action}
 
-    if action in {"dismiss", "resolved"}:
-        with locked(lock):
+        item = classify(row)
+        if action not in item["actions"]:
+            raise ValueError(f"'{action}' is not available for this item ({item['state']})")
+
+        if action in {"dismiss", "resolved"}:
             ledger.fail_move(entry_id, batch_id=batch_id,
                              error="Closed from the recovery screen" + (" (resolved by hand)" if action == "resolved"
                                                                         else " (original untouched)"))
-        return {"ok": True, "id": entry_id, "action": action}
+            return {"ok": True, "id": entry_id, "action": action}
 
-    if item["state"] in {"held_original", "held_conflict"}:
-        # Re-read the receipt under the lock so a concurrent recovery cannot act on stale state.
-        with locked(lock):
-            current = next((r for r in interrupted_rows() if r.get("id") == entry_id), None)
-            if current is None or not current.get("forward_transfer"):
-                raise KeyError(entry_id)
-            outcome = interrupted_outcome(current["forward_transfer"], current.get("identity") or "", apply=True)
+        if item["state"] in {"held_original", "held_conflict"}:
+            outcome = interrupted_outcome(row["forward_transfer"], row.get("identity") or "", apply=True)
             if outcome not in {"restored", "source"}:
                 raise ValueError("The original could not be restored. Inspect both paths.")
             ledger.mark_reversed(entry_id, batch_id=batch_id, note="Original restored from the recovery screen")
-        return {"ok": True, "id": entry_id, "action": action, "restored": row["src"]}
+            return {"ok": True, "id": entry_id, "action": action, "restored": row["src"]}
 
-    if action in {"finish", "restore"}:
-        with locked(lock):
+        if action in {"finish", "restore"}:
             if row.get("forward_transfer"):
                 interrupted_outcome(row["forward_transfer"], row.get("identity") or "", apply=True)
                 new_id = row["forward_transfer"].get("copy_id")
             else:
                 new_id = object_id(Path(row["dst"]))
             ledger.commit_move(entry_id, batch_id=batch_id, object_id=new_id)
-        if action == "finish":
-            return {"ok": True, "id": entry_id, "action": action}
+            if action == "finish":
+                return {"ok": True, "id": entry_id, "action": action}
 
     result = ledger.rollback_batch(batch_id, entry_ids={entry_id})
     return {"ok": bool(result.get("ok")), "id": entry_id, "action": action, "rollback": result}

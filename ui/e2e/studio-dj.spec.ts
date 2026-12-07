@@ -78,6 +78,50 @@ test("mixes and records a live input and releases it on exit", async ({ page }) 
   await expect.poll(() => page.evaluate(() => (window as Window & { djInputTrack: MediaStreamTrack }).djInputTrack.readyState)).toBe("ended");
 });
 
+test("cancels a pending line input and can connect again before the browser responds", async ({ page }) => {
+  await page.addInitScript(() => {
+    const RealContext = window.AudioContext;
+    let context: AudioContext;
+    window.AudioContext = class extends RealContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        context = this;
+      }
+    };
+    const requested: (() => MediaStreamTrack)[] = [];
+    Object.assign(window, { captureRequests: requested });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: () => new Promise<MediaStream>((resolve) => {
+      requested.push(() => {
+        const { stream } = context.createMediaStreamDestination();
+        resolve(stream);
+        return stream.getAudioTracks()[0];
+      });
+    }) });
+  });
+  await page.reload();
+  await page.getByText("DJ audio devices", { exact: true }).click();
+  const requestCount = () => page.evaluate(() => (window as Window & { captureRequests: unknown[] }).captureRequests.length);
+  const connect = page.getByRole("button", { name: "Connect line input", exact: true });
+  await connect.click();
+  await expect.poll(requestCount).toBe(1);
+  await page.getByRole("button", { name: "Cancel line input connection" }).click();
+  await connect.click();
+  await expect.poll(requestCount).toBe(2);
+  expect(await page.evaluate(async () => {
+    const requests = (window as Window & { captureRequests: (() => MediaStreamTrack)[] }).captureRequests;
+    const late = requests[0]();
+    await Promise.resolve();
+    return late.readyState;
+  })).toBe("ended");
+  await expect(page.getByRole("button", { name: "Cancel line input connection" })).toBeVisible();
+  await page.getByRole("link", { name: "Workstation", exact: true }).click();
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  await connect.click();
+  await expect.poll(requestCount).toBe(3);
+  await page.evaluate(() => { (window as Window & { captureRequests: (() => MediaStreamTrack)[] }).captureRequests[2](); });
+  await expect(page.getByRole("button", { name: "Disconnect line input" })).toBeVisible();
+});
+
 test("previews a deck on a separate headphone output without sending it to the master", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator.mediaDevices, "enumerateDevices", { value: async () => [
@@ -202,10 +246,10 @@ test("loads both decks, syncs tempo, recalls a hot cue and records the master mi
   await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
   await page.getByRole("link", { name: "DJ mode", exact: true }).click();
   await expect(a.getByRole("button", { name: "Play Deck A" })).toBeEnabled();
-  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("region", { name: "Library explorer" })).toBeVisible();
-  await page.getByRole("tab", { name: "Studio", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Studio", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("link", { name: "Studio", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Studio", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "DJ mode", exact: true }).click();
   await expect(recording).toBeVisible();
 });

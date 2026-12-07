@@ -5,7 +5,7 @@ test.describe("Scan Flow smoke", () => {
     await page.goto("/");
     // First-run wizard or main shell — navigate to Scan when available.
     const scanTab = page.getByRole("button", { name: /^Scan$/i }).or(
-      page.getByRole("tab", { name: /^Scan$/i }),
+      page.getByRole("link", { name: /^Scan$/i }),
     );
     const skipWizard = page.getByRole("button", { name: /skip|later|continue|close/i });
     if (await skipWizard.first().isVisible().catch(() => false)) {

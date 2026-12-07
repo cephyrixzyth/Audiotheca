@@ -10,6 +10,8 @@ use tauri::{
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
+mod studio_files;
+
 const API_PORT_MIN: u16 = 8787;
 const API_PORT_MAX: u16 = 8797;
 
@@ -321,11 +323,7 @@ fn read_studio_file(path: String) -> Result<tauri::ipc::Response, String> {
     if !has_extension(&path, STUDIO_READ_EXTENSIONS) {
         return Err("Studio cannot open this kind of file.".into());
     }
-    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-    if size > STUDIO_MAX_FILE {
-        return Err("This file is too large to open.".into());
-    }
-    std::fs::read(&path)
+    studio_files::read_project(&path, STUDIO_MAX_FILE)
         .map(tauri::ipc::Response::new)
         .map_err(|e| e.to_string())
 }
@@ -346,12 +344,10 @@ fn write_studio_project(request: tauri::ipc::Request<'_>) -> Result<(), String> 
     if !has_extension(&path, &["audiotheca"]) || !bytes.starts_with(STUDIO_PROJECT_SIGNATURE) {
         return Err("Only Studio projects can be saved here.".into());
     }
-    let temp = path.with_extension("audiotheca.part");
-    std::fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&temp, &path).map_err(|e| {
-        let _ = std::fs::remove_file(&temp);
-        e.to_string()
-    })
+    if bytes.len() as u64 > STUDIO_MAX_FILE {
+        return Err("This project is too large to save.".into());
+    }
+    studio_files::write_project(&path, bytes).map_err(|e| e.to_string())
 }
 
 fn show_main_window(app: &tauri::AppHandle) {

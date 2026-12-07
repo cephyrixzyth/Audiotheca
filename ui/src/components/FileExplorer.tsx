@@ -1,7 +1,7 @@
 import "./LibraryWorkspace.css";
 import { LibraryAssetIcon, type AssetKind } from "./LibraryAssetIcon";
 import { LoadingStatus } from "../ui/LoadingStatus";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   browseDirectoryEnriched,
   browseSearch,
@@ -186,6 +186,7 @@ interface PaneProps {
   peerPath?: string | null;
   onPathChange?: (path: string) => void;
   onRequestDiff?: (archivePath: string, folderPath: string) => void;
+  menuContainer?: RefObject<HTMLDialogElement | null>;
 }
 
 function ExplorerPane({
@@ -199,6 +200,7 @@ function ExplorerPane({
   peerPath = null,
   onPathChange,
   onRequestDiff,
+  menuContainer,
 }: PaneProps) {
   const navigate = useNavigate();
   const { close, panelOpen } = useFileExplorer();
@@ -1014,6 +1016,7 @@ function ExplorerPane({
       {contextMenu && (
         <DropdownMenu
           open
+          portalContainer={menuContainer?.current}
           onOpenChange={(next) => {
             if (!next) setContextMenu(null);
           }}
@@ -1138,6 +1141,7 @@ interface Props {
   onTogglePopOut?: () => void;
   onTogglePin?: () => void;
   onClose: () => void;
+  returnFocusTo?: HTMLElement | null;
 }
 
 export function FileExplorerPanel({
@@ -1152,6 +1156,7 @@ export function FileExplorerPanel({
   onTogglePin,
   onTogglePopOut,
   onClose,
+  returnFocusTo,
 }: Props) {
   const [treeRoots, setTreeRoots] = useState<BrowseEntry[]>([]);
   const { openPath } = useFileExplorer();
@@ -1165,6 +1170,11 @@ export function FileExplorerPanel({
     archivePath: string;
     folderPath: string;
   } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [opener] = useState(() => returnFocusTo ?? (
+    document.activeElement instanceof HTMLElement ? document.activeElement : null
+  ));
 
   useEffect(() => {
     let active = true;
@@ -1193,14 +1203,29 @@ export function FileExplorerPanel({
     };
   }, [fullPage, pinned]);
 
-  useEffect(() => {
-    if (fullPage) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !pinned) onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, pinned, fullPage]);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    return () => {
+      const restoreFocus = element.contains(document.activeElement) || document.activeElement === document.body;
+      element.close();
+      if (restoreFocus) {
+        if (opener?.isConnected) opener.focus();
+        if (document.activeElement === document.body) document.getElementById("workspace-content")?.focus();
+      }
+    };
+  }, [opener]);
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element || (element.open && element.matches(":modal") === !pinned)) return;
+    const focused = document.activeElement;
+    if (element.open) element.close();
+    if (pinned) element.show();
+    else element.showModal();
+    if (focused instanceof HTMLElement && element.contains(focused)) focused.focus();
+    else closeButton.current?.focus();
+  }, [pinned]);
 
   const shellClass = [
     "file-explorer-shell",
@@ -1211,8 +1236,10 @@ export function FileExplorerPanel({
     .filter(Boolean)
     .join(" ");
 
+  const Container = fullPage ? "div" : "dialog";
   return (
-    <div
+    <Container
+      ref={(element: HTMLElement | null) => { dialog.current = element instanceof HTMLDialogElement ? element : null; }}
       className={
         fullPage
           ? "library-workspace"
@@ -1220,8 +1247,15 @@ export function FileExplorerPanel({
             ? "file-explorer-dock"
             : `file-explorer-backdrop${popOut ? " popout-mode" : ""}`
       }
-      onClick={pinned || fullPage ? undefined : onClose}
-      role="presentation"
+      onClick={pinned || fullPage ? undefined : (event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onCancel={fullPage || pinned ? undefined : (event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      role={fullPage ? "presentation" : undefined}
+      aria-label={fullPage ? undefined : "Library explorer"}
     >
       {diffPair && stamp && (
         <ArchiveDiffWizard
@@ -1234,8 +1268,8 @@ export function FileExplorerPanel({
       <aside
         className={shellClass}
         onClick={(e) => e.stopPropagation()}
-        role={fullPage ? "region" : "dialog"}
-        aria-label="Library explorer"
+        role={fullPage ? "region" : undefined}
+        aria-label={fullPage ? "Library explorer" : undefined}
       >
         {fullPage ? (
           <div className="library-view-tools">
@@ -1310,6 +1344,7 @@ export function FileExplorerPanel({
               <Button
                 variant="secondary"
                 size="sm"
+                ref={closeButton}
                 onClick={onClose}
                 title="Close explorer (Esc)"
               >
@@ -1328,6 +1363,7 @@ export function FileExplorerPanel({
         >
           <ExplorerPane
             workspace={fullPage}
+            menuContainer={fullPage || pinned ? undefined : dialog}
             paneId={
               (dualPane && secondaryPath) || compare ? "primary" : "single"
             }
@@ -1355,6 +1391,7 @@ export function FileExplorerPanel({
           {((dualPane && secondaryPath) || compare) && (
             <ExplorerPane
               workspace={fullPage}
+              menuContainer={fullPage || pinned ? undefined : dialog}
               paneId="secondary"
               initialPath={secondaryPath ?? compareStart}
               stamp={stamp}
@@ -1373,7 +1410,7 @@ export function FileExplorerPanel({
           )}
         </div>
       </aside>
-    </div>
+    </Container>
   );
 }
 

@@ -11,6 +11,7 @@ import json
 import os
 import struct
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -613,6 +614,60 @@ def test_recovery_finishes_or_restores_completed_move(stores, tmp_path):
     result = ledger_recovery.resolve(entry, "restore")
     assert result["ok"], result
     assert src.read_bytes() == b"payload" and not dst.exists()
+    assert ledger_recovery.scan()["count"] == 0
+
+
+def test_recovery_cannot_close_a_move_committed_by_another_request(stores, tmp_path, monkeypatch):
+    src, dst = tmp_path / "before.wav", tmp_path / "after.wav"
+    src.write_bytes(b"mix")
+    entry = _pending(src, dst)
+    src.rename(dst)
+    real_lock = ledger_recovery.locked
+
+    @contextmanager
+    def finish_before_lock(path):
+        monkeypatch.setattr(ledger_recovery, "locked", real_lock)
+        assert ledger_recovery.resolve(entry, "finish")["ok"]
+        with real_lock(path):
+            yield
+
+    monkeypatch.setattr(ledger_recovery, "locked", finish_before_lock)
+    with pytest.raises(KeyError):
+        ledger_recovery.resolve(entry, "resolved")
+    assert transaction_ledger.rollback_batch("b1")["rolled_back"] == 1
+    assert src.read_bytes() == b"mix"
+
+
+def test_recovery_keeps_held_original_when_move_fails(stores, tmp_path, monkeypatch):
+    import errno
+
+    from audiotheca import cross_volume
+
+    src, dst = tmp_path / "before.wav", tmp_path / "subfolder" / "after.wav"
+    src.write_bytes(b"original")
+    rename = cross_volume.rename_exclusive
+
+    def cross_device(*_):
+        raise OSError(errno.EXDEV, "cross device")
+
+    def fail_after_claim(source, target):
+        if Path(source).name == "payload":
+            src.write_bytes(b"other app")
+            raise OSError(errno.EIO, "publication failed")
+        return rename(source, target)
+
+    monkeypatch.setattr(transaction_ledger, "_rename_exclusive", cross_device)
+    monkeypatch.setattr(cross_volume, "rename_exclusive", fail_after_claim)
+    ok, error = transaction_ledger.guarded_move(src, dst, batch_id="b1")
+    assert not ok and "publication failed" in error
+    assert src.read_bytes() == b"other app" and not dst.exists()
+
+    [item] = ledger_recovery.scan()["items"]
+    assert item["state"] == "held_conflict"
+    src.rename(src.parent / "other.wav")
+    assert ledger_recovery.resolve(item["id"], "restore")["ok"]
+    assert src.read_bytes() == b"original"
+    assert (src.parent / "other.wav").read_bytes() == b"other app"
     assert ledger_recovery.scan()["count"] == 0
 
 

@@ -68,7 +68,18 @@ test("edits markers and navigates Studio history with live meters available", as
   await history.getByRole("button", { name: "Redo edit" }).click();
   await expect(markers.getByLabel("Marker name 1")).toHaveValue("Verse");
   await markers.getByRole("button", { name: "Jump to Verse" }).click();
-  await markers.getByRole("button", { name: "Delete Verse" }).click();
+  await page.getByRole("button", { name: "Marker Verse", exact: true }).dblclick();
+  const rename = page.getByRole("dialog", { name: "Rename marker" });
+  await rename.getByRole("textbox", { name: "Marker name" }).fill("Chorus");
+  await rename.getByRole("button", { name: "Rename marker", exact: true }).click();
+  await expect(markers.getByLabel("Marker name 1")).toHaveValue("Chorus");
+  const timelineMarker = page.getByRole("button", { name: "Marker Chorus", exact: true });
+  await expect(timelineMarker).toBeFocused();
+  await timelineMarker.press("F2");
+  await expect(rename.getByRole("textbox", { name: "Marker name" })).toHaveValue("Chorus");
+  await page.keyboard.press("Escape");
+  await expect(timelineMarker).toBeFocused();
+  await markers.getByRole("button", { name: "Delete Chorus" }).click();
   await expect(markers.getByText("No markers yet")).toBeVisible();
 
   await page.getByLabel("Studio layout preset").selectOption("mastering");
@@ -77,4 +88,22 @@ test("edits markers and navigates Studio history with live meters available", as
   await page.getByRole("button", { name: "Play mix" }).click();
   await expect(meter.locator(".daw-meter small")).not.toHaveText("-∞");
   await page.getByRole("button", { name: "Pause mix" }).click();
+});
+
+test("scales and hides Studio waveforms without hiding clips", async ({ page }) => {
+  const height = page.getByRole("combobox", { name: "Track height" });
+  const waveform = page.locator(".daw-row-group canvas.daw-clip-wave").first();
+  const clip = page.locator(".daw-row-group .daw-clip").first();
+  await expect(waveform).toBeVisible();
+  const before = await waveform.evaluate((canvas) => canvas.getBoundingClientRect().height);
+  await height.selectOption("large");
+  await expect.poll(() => waveform.evaluate((canvas) => canvas.getBoundingClientRect().height)).toBeGreaterThan(before);
+  await page.getByRole("checkbox", { name: "Show waveforms" }).uncheck();
+  await expect(waveform).toHaveCount(0);
+  await expect(clip).toBeVisible();
+  await page.reload();
+  await expect(height).toHaveValue("large");
+  await expect(page.getByRole("checkbox", { name: "Show waveforms" })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: "Show waveforms" }).check();
+  await expect(waveform).toBeVisible();
 });

@@ -24,6 +24,7 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
   const [cueMessage, setCueMessage] = useState("");
   const [source, setSource] = useState(false);
   const [volume, setVolume] = useState(0);
+  const [inputPending, setInputPending] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const current = useRef<DjEngine | null>(null);
@@ -56,6 +57,8 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
 
   function closeInput() {
     request.current?.abort();
+    request.current = null;
+    setInputPending(false);
     current.current?.disconnectInput();
     current.current = null;
     setSource(false);
@@ -98,8 +101,7 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
   }
 
   useEffect(() => {
-    if (!active) closeInput();
-    return closeInput;
+    if (active) return closeInput;
   }, [active]);
   useEffect(() => {
     if (!active) setCueMessage("");
@@ -118,11 +120,12 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
   }, [open, active]);
 
   async function enableInput() {
+    if (request.current) return;
     const why = recordingSupport();
     if (why) { setMessage(why); return; }
     const operation = new AbortController();
     request.current = operation;
-    setPending(true);
+    setInputPending(true);
     setMessage("");
     let stream: MediaStream | undefined;
     try {
@@ -144,10 +147,14 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
       onInput(true);
       void refresh();
     } catch (error) {
-      if (!operation.signal.aborted) setMessage(error instanceof Error ? error.message : String(error));
+      if (request.current === operation) {
+        request.current = null;
+        setInputPending(false);
+        setMessage(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       stream?.getTracks().forEach((track) => track.stop());
-      setPending(false);
+      if (request.current === operation) setInputPending(false);
     }
   }
 
@@ -184,14 +191,14 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
         <Button size="sm" disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onClick={() => void chooseOutput()}>Apply DJ output</Button>
         <label className="dj-field">
           <span>DJ line input</span>
-          <select value={input} disabled={pending || source} onChange={(event) => setInput(event.target.value)}>
+          <select value={input} disabled={inputPending || source} onChange={(event) => setInput(event.target.value)}>
             <option value="">System default</option>
             {devices.inputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Input " + (index + 1)}</option>)}
           </select>
         </label>
-        {source
-          ? <Button size="sm" onClick={closeInput}>Disconnect line input</Button>
-          : <Button size="sm" disabled={pending} onClick={() => void enableInput()}>Connect line input</Button>}
+        {source && <Button size="sm" onClick={closeInput}>Disconnect line input</Button>}
+        {inputPending && <Button size="sm" onClick={closeInput}>Cancel line input connection</Button>}
+        {!source && !inputPending && <Button size="sm" onClick={() => void enableInput()}>Connect line input</Button>}
         <label className="dj-field">
           <span>Line input mix level</span>
           <input type="range" min={0} max={1} step={0.01} value={volume} disabled={!source} onChange={(event) => {

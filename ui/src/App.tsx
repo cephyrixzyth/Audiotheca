@@ -18,7 +18,7 @@ import { scanLabel } from "./utils/scanDisplay";
 import { primaryNavId } from "./utils/navTabs";
 import { CommandPalette } from "./components/CommandPalette";
 import { Button, LabeledSelect } from "./ui";
-import { pathForTab, readRunParam, setRunParam, tabForPath } from "./routes";
+import { pathForTab, readRunParam, setRunParam, tabForPath, workspaceLocation } from "./routes";
 import { FileExplorerProvider } from "./contexts/FileExplorerContext";
 import { useTheme } from "./contexts/ThemeContext";
 import { themeArtwork } from "./themes/presets";
@@ -74,14 +74,7 @@ export default function App() {
   // survives reloads, back/forward, and can be shared as a URL.
   const stamp = readRunParam(location.search);
   const setTab = useCallback(
-    (id: TabId) => {
-      const params = new URLSearchParams(location.search);
-      if (id !== "studio") {
-        params.delete("path");
-        params.delete("studioMode");
-      }
-      navigate({ pathname: pathForTab(id), search: params.toString() });
-    },
+    (id: TabId) => navigate(workspaceLocation(pathForTab(id), location.search)),
     [navigate, location.search],
   );
   const setStamp = useCallback(
@@ -212,7 +205,7 @@ export default function App() {
     <FileExplorerProvider stamp={stamp || undefined} subtreeRoot={explorerSubtree}>
       <ContextSidebarProvider tab={tab} stamp={stamp}>
         <WorkspaceFrame tab={tab} scanActive={scanActive} root={libraryRoot}
-          version={`${formatEngineLabel(engineVersion ?? summary?.engine_version)} · ${webUiHeaderLabel(uiVersion)}`} onTabChange={setTab}>
+          version={`${formatEngineLabel(engineVersion ?? summary?.engine_version)} · ${webUiHeaderLabel(uiVersion)}`}>
           <main className="main workspace-content" id="workspace-content" tabIndex={-1} data-page={tab}>
               <ReadOnlyLibraryBanner />
               <ProcessBanner />
@@ -231,7 +224,7 @@ export default function App() {
                   <img alt="" src={`${import.meta.env.BASE_URL}rooms/${({review: "review", system: "system", dashboard: "library"} as Record<string, string>)[primaryNavId(tab)] ?? primaryNavId(tab)}.webp`} />
                 </div>
               ))}
-              {!showUiKit && <SectionTabs tab={tab} onTabChange={setTab} />}
+              {!showUiKit && <SectionTabs tab={tab} />}
               {showUiKit && <Suspense fallback={<LoadingStatus />}><UiKitGallery /></Suspense>}
               {["dashboard", "review", "system"].includes(primaryNavId(tab)) && !showUiKit && runs.length > 0 && (
                 <div className="toolbar compact-toolbar run-strip">

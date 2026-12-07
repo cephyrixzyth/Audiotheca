@@ -2,12 +2,16 @@
   min-width: 0;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--ui-radius-md);
   background: var(--bg-panel);
 }
 .studio-audio-setup summary {
   cursor: pointer;
   font-weight: 600;
+}
+.studio-audio-setup summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .studio-audio-actions {
   display: flex;
@@ -30,13 +34,13 @@
 .studio-audio-recovery {
   padding: 0.55rem;
   border: 1px solid var(--border);
-  border-radius: 0.35rem;
+  border-radius: var(--ui-radius-sm);
 }
 .studio-audio-profiles {
   min-width: 0;
   margin: 0.65rem 0;
   border: 1px solid var(--border);
-  border-radius: 0.35rem;
+  border-radius: var(--ui-radius-sm);
 }
 .studio-audio-table,
 .studio-converter-check {
@@ -57,7 +61,7 @@
 .studio-audio-table :is(input, select) {
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 0.35rem;
+  border-radius: var(--ui-radius-sm);
   background: var(--bg);
   padding: 0.35rem;
 }

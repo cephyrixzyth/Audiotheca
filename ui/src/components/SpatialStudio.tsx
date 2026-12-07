@@ -93,7 +93,7 @@ import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
 import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
-import { Timeline } from "./studio/Timeline";
+import { Timeline, TRACK_HEIGHTS } from "./studio/Timeline";
 import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
 import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
@@ -117,17 +117,20 @@ const DEFAULT_ROOM_VOICE = "Concert grand";
 const DEFAULT_ROOM_INSTRUMENT = instrumentFromPreset(DEFAULT_ROOM_VOICE);
 
 type EditMode = "slip" | "grid" | "shuffle";
-type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId };
+type TrackHeight = keyof typeof TRACK_HEIGHTS;
+type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId; trackHeight: TrackHeight; showWaveforms: boolean };
 type Selection = { track: string; clips: string[] };
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
 function readPrefs(): Prefs {
-  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic" };
+  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic", trackHeight: "standard", showWaveforms: true };
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS) || "{}");
     const view = raw.view === "mix" || raw.view === "room" ? raw.view : "arrange";
     return { ...base, ...raw, view, inputId: typeof raw.inputId === "string" ? raw.inputId : "",
       roomConsole: ROOM_CONSOLE_IDS.includes(raw.roomConsole) ? raw.roomConsole : base.roomConsole,
+      trackHeight: Object.hasOwn(TRACK_HEIGHTS, raw.trackHeight) ? raw.trackHeight : base.trackHeight,
+      showWaveforms: typeof raw.showWaveforms === "boolean" ? raw.showWaveforms : base.showWaveforms,
       bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
   } catch {
     return base;
@@ -240,6 +243,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [editMode, setEditMode] = useState<EditMode>(initialPrefs.editMode);
   const [grid, setGrid] = useState<GridSize>(initialPrefs.grid);
   const [rulerMode, setRulerMode] = useState<"bars" | "clock">(initialPrefs.rulerMode);
+  const [trackHeight, setTrackHeight] = useState<TrackHeight>(initialPrefs.trackHeight);
+  const [showWaveforms, setShowWaveforms] = useState(initialPrefs.showWaveforms);
   const [bounceSettings, setBounceSettings] = useState<BounceSettings>(initialPrefs.bounce);
   const [pps, setPps] = useState(60);
   const [metronome, setMetronome] = useState(false);
@@ -309,11 +314,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings, inputId, roomConsole }));
+      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings, inputId, roomConsole, trackHeight, showWaveforms }));
     } catch {
       /* storage unavailable */
     }
-  }, [view, editMode, grid, rulerMode, bounceSettings, inputId, roomConsole]);
+  }, [view, editMode, grid, rulerMode, bounceSettings, inputId, roomConsole, trackHeight, showWaveforms]);
 
   // The video element plays the stored file through an object URL.
   const videoSource = session.video?.sourceId ?? "";
@@ -2229,6 +2234,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 +
               </button>
             </span>
+            <label className="daw-field">
+              <span>Track height</span>
+              <select value={trackHeight} onChange={(event) => setTrackHeight(event.target.value as TrackHeight)}>
+                <option value="compact">Compact</option>
+                <option value="standard">Standard</option>
+                <option value="large">Large</option>
+                <option value="expanded">Expanded</option>
+              </select>
+            </label>
+            <label className="daw-waveform-toggle">
+              <input type="checkbox" checked={showWaveforms} onChange={(event) => setShowWaveforms(event.target.checked)} />
+              Show waveforms
+            </label>
             <span className="daw-edit-buttons">
               <button type="button" className="daw-button" onClick={() => editCommand("split")} title="Split at playhead (S)">
                 Split
@@ -2339,6 +2357,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     snapStep,
                     snapTime,
                     rulerMode,
+                    rowHeight: TRACK_HEIGHTS[trackHeight],
+                    showWaveforms,
                     select,
                     seek,
                     preview,

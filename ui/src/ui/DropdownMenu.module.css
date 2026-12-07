@@ -63,11 +63,3 @@
 .accent {
   color: var(--accent);
 }
-
-.footer {
-  flex-shrink: 0;
-  margin: var(--ui-space-1) calc(var(--ui-space-1) * -1) calc(var(--ui-space-1) * -1);
-  border-top: 1px solid var(--ui-line);
-  border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
-  overflow: hidden;
-}
