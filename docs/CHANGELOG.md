@@ -6,7 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
-## v1.2.2
+## v1.2.3
 
 - Resize Studio tracks and toggle waveform drawings. These display settings are saved locally.
 - Improve keyboard navigation, theme contrast, and custom theme validation. Review and System navigation wraps on narrow displays.
