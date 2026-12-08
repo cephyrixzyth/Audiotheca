@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
-import { createDjControls, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
+import { createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { recallTrack, rememberTrack } from "../../studio/dj/trackMemory";
 import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
 import { estimateBpm } from "../../studio/dj/math";
+import { detectBeatgrid } from "../../studio/dj/beatgrid";
+import { detectKey } from "../../studio/dj/key";
 import { toDb } from "../../studio/model";
 import { waveformPeaks } from "../../studio/waveform";
 import { DjDeckPanel } from "./DjDeckPanel";
@@ -17,7 +19,30 @@ const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
 
 type RecordingState = "idle" | "starting" | "recording" | "finishing";
 type Reading = { A: DeckFrame; B: DeckFrame; peak: number };
-const STILL: DeckFrame = { playing: false, position: 0 };
+const STILL: DeckFrame = { playing: false, position: 0, level: 0 };
+// Decoded audio is held as 32-bit floats. Larger tracks risk exhausting the tab's memory.
+const MAX_DECODED_BYTES = 1024 ** 3;
+
+/** Reads the duration from the file's headers without decoding it, or null when the browser cannot tell. */
+function probeDuration(blob: Blob): Promise<number | null> {
+  if (typeof Audio === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const element = new Audio();
+    const finish = (value: number | null) => {
+      window.clearTimeout(timer);
+      element.removeAttribute("src");
+      element.load();
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), 5000);
+    element.preload = "metadata";
+    element.onloadedmetadata = () => finish(Number.isFinite(element.duration) ? element.duration : null);
+    element.onerror = () => finish(null);
+    element.src = url;
+  });
+}
 const INITIAL: Reading = { A: STILL, B: STILL, peak: 0 };
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -65,6 +90,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [recording, setRecording] = useState<RecordingState>("idle");
   const [mix, setMix] = useState<{ url: string; file: File } | null>(null);
   const [downloaded, setDownloaded] = useState(false);
+  const [keyLockAvailable, setKeyLockAvailable] = useState(false);
 
   const [controls] = useState(() => createDjControls({
     active: () => mounted.current && activeNow.current,
@@ -85,6 +111,9 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       player.setCrossfader(liveLevels.current.crossfader, true, sharpCrossfade);
       player.setMaster(liveLevels.current.master);
       engine.current = player;
+      void player.keyLockReady.then((ready) => {
+        if (mounted.current && engine.current === player) setKeyLockAvailable(ready);
+      });
     }
     return engine.current;
   }
@@ -94,6 +123,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const next = { ...current[id], ...patch };
     liveDecks.current = { ...current, [id]: next };
     setDecks(liveDecks.current);
+    if ("bpm" in patch) engine.current?.decks[id].setTempo(next.bpm);
     if (!patch.track && next.track && (patch.cues || "bpm" in patch || "beatOrigin" in patch)) {
       rememberTrack(next.track.key, next.cues, next.bpm ? { bpm: next.bpm, firstBeat: next.beatOrigin ?? 0 } : undefined);
     }
@@ -105,13 +135,14 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const a = player.decks.A;
     const b = player.decks.B;
     const next = {
-      A: { position: a.position, playing: a.playing },
-      B: { position: b.position, playing: b.playing },
+      A: { position: a.position, playing: a.playing, level: a.level() },
+      B: { position: b.position, playing: b.playing, level: b.level() },
       peak: player.peak(),
     };
     setReading((current) => (
       current.peak === next.peak && DECKS.every((id) =>
-        current[id].playing === next[id].playing && current[id].position === next[id].position)
+        current[id].playing === next[id].playing && current[id].position === next[id].position
+        && current[id].level === next[id].level)
     ) ? current : next);
   }
 
@@ -150,7 +181,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     return () => window.removeEventListener("beforeunload", protectRecording);
   }, [downloaded, mix, recording]);
 
-  async function load(id: DeckId, key: string, name: string, read: (signal: AbortSignal) => Promise<ArrayBuffer>) {
+  async function load(id: DeckId, key: string, name: string, read: (signal: AbortSignal) => Promise<Blob>) {
     requests.current[id]?.abort();
     const request = new AbortController();
     requests.current[id] = request;
@@ -158,19 +189,35 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     setError("");
     try {
       const player = currentEngine();
-      const bytes = await read(request.signal);
+      const blob = await read(request.signal);
       if (request.signal.aborted) return;
-      const audio = await player.context.decodeAudioData(bytes);
+      const limit = MAX_DECODED_BYTES / (player.context.sampleRate * 2 * 4);
+      const seconds = await probeDuration(blob);
+      if (request.signal.aborted) return;
+      // Without a duration, assume no better than 4:1 compression of 16-bit stereo audio.
+      const estimate = seconds ?? blob.size * 4 / (player.context.sampleRate * 2 * 2);
+      if (estimate > limit) {
+        throw new Error(`Decks hold up to ${Math.floor(limit / 60)} minutes of audio. Trim this file or add it to the Workstation instead.`);
+      }
+      const audio = await player.context.decodeAudioData(await blob.arrayBuffer());
       if (request.signal.aborted || !mounted.current) return;
-      const bpm = estimateBpm(audio.getChannelData(0), audio.sampleRate);
+      const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, index) => audio.getChannelData(index));
+      const grid = detectBeatgrid(channels, audio.sampleRate);
+      const bpm = grid?.bpm ?? estimateBpm(channels[0], audio.sampleRate);
+      const musicalKey = detectKey(channels, audio.sampleRate);
       const saved = recallTrack(key, audio.duration);
       player.decks[id].load(audio);
+      const previous = liveDecks.current[id];
       updateDeck(id, {
         ...newDeckState(),
-        loopBeats: liveDecks.current[id].loopBeats,
+        loopBeats: previous.loopBeats,
+        keyLock: previous.keyLock,
+        volume: previous.volume,
+        echo: previous.echo,
+        key: musicalKey,
         track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))) },
         bpm: saved.grid?.bpm ?? bpm,
-        beatOrigin: saved.grid?.firstBeat ?? null,
+        beatOrigin: saved.grid?.firstBeat ?? grid?.firstBeat ?? null,
         cues: saved.cues,
       });
       refresh();
@@ -233,7 +280,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     void load(id, "lib:" + entry.path, entry.name, async (signal) => {
       const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
       if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
-      return response.arrayBuffer();
+      return response.blob();
     });
   }
   const boothTrack = libraryTracks[libraryIndex];
@@ -263,7 +310,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           return (
             <DjDeckPanel key={id} id={id} state={decks[id]} frame={reading[id]} deck={engine.current?.decks[id]}
               otherBpm={other.bpm ? other.bpm * other.speed : null}
-              load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, () => file.arrayBuffer())}
+              otherKey={other.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
+              load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}
               dispatch={controls.dispatch} />
           );
         })}
