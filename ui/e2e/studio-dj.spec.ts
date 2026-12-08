@@ -581,3 +581,95 @@ test("restores track cues and tempo, zooms the waveform and jumps by beats", asy
   await deck.getByRole("button", { name: "Cue transport" }).click();
   await expect(waveform).toHaveValue("2.5");
 });
+
+function groove() {
+  // A C major chord with a click on every beat at 120 BPM.
+  const rate = 22_050;
+  const frames = rate * 10;
+  const wav = Buffer.alloc(44 + frames * 2);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(frames * 2, 40);
+  const notes = [130.81, 261.63, 329.63, 392];
+  for (let i = 0; i < frames; i++) {
+    let sample = 0;
+    for (const note of notes) sample += Math.sin(i * Math.PI * 2 * note / rate) * 0.12;
+    const sinceBeat = i % (rate / 2);
+    if (sinceBeat < 400) sample += Math.exp(-sinceBeat / 80) * Math.sin(sinceBeat * 0.9) * 0.6;
+    wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * 32000), 44 + i * 2);
+  }
+  return wav;
+}
+
+test("detects tempo, beat grid and key, and drives key lock, faders, kills, echo and loop sizes", async ({ page }) => {
+  const deck = page.getByRole("region", { name: "Deck A" });
+  await deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "groove.wav", mimeType: "audio/wav", buffer: groove() });
+  await expect(deck.getByLabel("Deck A track BPM")).toHaveValue(/^1(19\.\d+|20(\.\d+)?)$/);
+  await expect(deck.getByText("Beat grid aligned")).toBeVisible();
+  const key = deck.getByLabel("Deck A key");
+  await expect(key).toHaveText("8B · C");
+
+  const keyLock = deck.getByRole("button", { name: /^Key lock/ });
+  await expect(keyLock).toBeEnabled();
+  await deck.getByLabel("Deck A speed range").selectOption("8");
+  await expect(deck.getByRole("slider", { name: "Deck A speed" })).toHaveAttribute("max", "1.08");
+  await deck.getByRole("slider", { name: "Deck A speed" }).fill("1.06");
+  await expect(key).toHaveText("3B · D♭");
+  await keyLock.click();
+  await expect(deck.getByRole("button", { name: "Key lock on" })).toHaveAttribute("aria-pressed", "true");
+  await expect(key).toHaveText("8B · C");
+  await deck.getByRole("button", { name: "Reset speed" }).click();
+  await expect(deck.getByText("Speed 100%")).toBeVisible();
+
+  await deck.getByRole("slider", { name: "Deck A volume" }).fill("0.4");
+  await expect(deck.getByText("Volume 40%")).toBeVisible();
+  await deck.getByRole("button", { name: "Kill Deck A low" }).click();
+  await expect(deck.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
+  await deck.getByRole("slider", { name: "Deck A echo amount" }).fill("0.5");
+  await deck.getByLabel("Deck A echo time").selectOption("0.5");
+  await expect(deck.getByText("Echo 50%")).toBeVisible();
+
+  await deck.getByRole("button", { name: "Halve Deck A loop" }).click();
+  await expect(deck.getByLabel("Deck A loop length")).toHaveValue("2");
+  await deck.getByLabel("Deck A loop length").selectOption("0.25");
+  await expect(deck.getByRole("button", { name: "Halve Deck A loop" })).toBeDisabled();
+  await deck.getByRole("button", { name: "Loop Deck A" }).click();
+  await deck.getByRole("button", { name: "Double Deck A loop" }).click();
+  await expect(deck.getByLabel("Deck A loop length")).toHaveValue("0.5");
+
+  await deck.getByRole("button", { name: "Play Deck A" }).click();
+  await expect.poll(async () => Number(await deck.getByLabel("Deck A level").getAttribute("value"))).toBeGreaterThan(0.01);
+  await deck.getByRole("button", { name: "Pause Deck A" }).click();
+});
+
+test("refuses tracks too long to hold in memory before decoding them", async ({ page }) => {
+  const deck = page.getByRole("region", { name: "Deck A" });
+  // Seventy minutes of 8 kHz, 8-bit silence: small on disk, but over a gigabyte once decoded.
+  const rate = 8_000;
+  const frames = rate * 70 * 60;
+  const wav = Buffer.alloc(44 + frames, 128);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(frames, 40);
+  await deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "long-set.wav", mimeType: "audio/wav", buffer: wav });
+  await expect(page.getByRole("alert")).toContainText(/Decks hold up to \d+ minutes of audio/);
+  await expect(deck.getByText("No track loaded")).toBeVisible();
+});

@@ -1,29 +1,45 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../../ui";
 import { formatClock, fromDb } from "../../studio/model";
-import { type DeckId, type DjDeck, type EqBand } from "../../studio/dj/engine";
-import { CUE_SLOTS, LOOP_LENGTHS, type DeckFrame, type DeckState, type DjControlDispatch, type LoopLength } from "../../studio/dj/controls";
+import { ECHO_BEATS, type DeckId, type DjDeck, type EqBand } from "../../studio/dj/engine";
+import { CUE_SLOTS, heardKey, LOOP_LENGTHS, loopLengthLabel, type DeckFrame, type DeckState, type DjControlDispatch, type LoopLength } from "../../studio/dj/controls";
+import { camelotName, harmonicMatch, keyName, type MusicalKey } from "../../studio/dj/key";
 import { MAX_RATE, MIN_RATE, tapTempo } from "../../studio/dj/math";
 
 const BANDS: EqBand[] = ["low", "mid", "high"];
+const KILL_DB = -60;
+const PITCH_RANGES = [
+  { id: "8", label: "±8%", min: 0.92, max: 1.08 },
+  { id: "16", label: "±16%", min: 0.84, max: 1.16 },
+  { id: "50", label: "±50%", min: MIN_RATE, max: 1.5 },
+  { id: "wide", label: "½× to 2×", min: MIN_RATE, max: MAX_RATE },
+] as const;
+const echoLabel = (beats: number) => beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : beats === 0.75 ? "3/4 beat" : "1 beat";
 
-export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }: {
+export function DjDeckPanel({ id, state, frame, deck, otherBpm, otherKey, keyLockAvailable, load, dispatch }: {
   id: DeckId;
   state: DeckState;
   frame: DeckFrame;
   deck: DjDeck | undefined;
   otherBpm: number | null;
+  otherKey: MusicalKey | null;
+  keyLockAvailable: boolean;
   load: (file: File) => void;
   dispatch: DjControlDispatch;
 }) {
   const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 });
+  const [kills, setKills] = useState({ low: false, mid: false, high: false });
+  const [range, setRange] = useState<typeof PITCH_RANGES[number]["id"]>("wide");
   const [filter, setFilter] = useState(0);
   const [trim, setTrim] = useState(0);
   const [zoom, setZoom] = useState(1);
   const taps = useRef<{ track: DeckState["track"]; times: number[] }>({ track: null, times: [] });
   const name = `Deck ${id}`;
   const other = id === "A" ? "Deck B" : "Deck A";
-  const { track, bpm, beatOrigin, loading, speed, cues, loop, loopBeats } = state;
+  const { track, bpm, beatOrigin, loading, speed, cues, loop, loopBeats, keyLock, volume, echo } = state;
+  const pitch = PITCH_RANGES.find((option) => option.id === range) ?? PITCH_RANGES[3];
+  const key = heardKey(state);
+  const matches = key && otherKey ? harmonicMatch(key, otherKey) : null;
   const duration = track?.duration ?? 0;
   const position = Math.min(frame.position, duration);
   const span = duration / zoom;
@@ -107,6 +123,10 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
         </label>
         <span className="dj-clock">{formatClock(position)} / {formatClock(duration)}</span>
         <output aria-label={`${name} effective BPM`} className="dj-tempo">{bpm ? `${(speed * bpm).toFixed(1)} BPM` : "– BPM"}</output>
+        <output aria-label={`${name} key`} className="dj-key" data-match={matches === null ? undefined : String(matches)}
+          title={key ? (matches === null ? "Detected key" : matches ? "Mixes harmonically with the other deck" : "Clashes with the other deck's key") : "No clear key found"}>
+          {key ? `${camelotName(key)} · ${keyName(key)}` : "– key"}
+        </output>
       </div>
       <div className="dj-settings dj-tempo-settings">
         <label className="dj-field">
@@ -124,9 +144,25 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
         </label>
         <label className="dj-field">
           <span>Speed <output>{Math.round(speed * 1000) / 10}%</output></span>
-          <input type="range" aria-label={`${name} speed`} min={MIN_RATE} max={MAX_RATE} step={0.001} value={speed}
+          <input type="range" aria-label={`${name} speed`} min={Math.min(pitch.min, speed)} max={Math.max(pitch.max, speed)}
+            step={range === "8" ? 0.0005 : 0.001} value={speed}
             disabled={!track} onChange={(event) => void dispatch({ type: "speed", deck: id, rate: Number(event.target.value) })} />
         </label>
+        <label className="dj-field">
+          <span>Speed range</span>
+          <select value={range} aria-label={`${name} speed range`} onChange={(event) => {
+            const next = PITCH_RANGES.find((option) => option.id === event.target.value);
+            if (next) setRange(next.id);
+          }}>
+            {PITCH_RANGES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        <Button size="sm" disabled={!track || speed === 1} onClick={() => void dispatch({ type: "speed", deck: id, rate: 1 })}>Reset speed</Button>
+        <Button size="sm" aria-pressed={keyLock} disabled={!track || !keyLockAvailable}
+          title={keyLockAvailable ? "Keep the original pitch when the speed changes" : "Key lock needs audio worklet support"}
+          onClick={() => void dispatch({ type: "key-lock", deck: id })}>
+          {keyLock ? "Key lock on" : "Key lock"}
+        </Button>
         <Button size="sm" disabled={!bpm || !otherBpm}
           onClick={() => void dispatch({ type: "sync", deck: id, targetBpm: otherBpm ?? 0 })}>Sync to {other}</Button>
         <Button size="sm" disabled={!track} title="Tap at least four beats to set the tempo" onClick={tap}>Tap tempo</Button>
@@ -156,9 +192,13 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
           <span>Loop length</span>
           <select value={loopBeats} disabled={!track} aria-label={`${name} loop length`}
             onChange={(event) => void dispatch({ type: "loop-length", deck: id, beats: Number(event.target.value) as LoopLength })}>
-            {LOOP_LENGTHS.map((count) => <option key={count} value={count}>{count} {count === 1 ? "beat" : "beats"}</option>)}
+            {LOOP_LENGTHS.map((count) => <option key={count} value={count}>{loopLengthLabel(count)}</option>)}
           </select>
         </label>
+        <Button size="sm" disabled={!track || loopBeats === LOOP_LENGTHS[0]} aria-label={`Halve ${name} loop`}
+          onClick={() => void dispatch({ type: "loop-halve", deck: id })}>½</Button>
+        <Button size="sm" disabled={!track || loopBeats === LOOP_LENGTHS[LOOP_LENGTHS.length - 1]} aria-label={`Double ${name} loop`}
+          onClick={() => void dispatch({ type: "loop-double", deck: id })}>2×</Button>
         <Button size="sm" aria-pressed={!!loop} aria-label={`Loop ${name}`} disabled={!bpm}
           onClick={() => void dispatch({ type: "toggle-loop", deck: id })}>
           {loop ? "Exit loop" : "Loop"}
@@ -187,17 +227,28 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
         })}
       </fieldset>
       <div className="dj-controls">
-        {BANDS.map((band) => (
-          <label key={band} className="dj-field">
-            <span>{band === "mid" ? "Mid" : band === "low" ? "Low" : "High"} <output>{eq[band]} dB</output></span>
-            <input type="range" min={-24} max={9} value={eq[band]} disabled={!track} aria-label={`${name} ${band} EQ`}
-              onChange={(event) => {
-                const gain = Number(event.target.value);
-                setEq((current) => ({ ...current, [band]: gain }));
-                deck?.setEq(band, gain);
-              }} />
-          </label>
-        ))}
+        {BANDS.map((band) => {
+          const label = band === "mid" ? "Mid" : band === "low" ? "Low" : "High";
+          return (
+            <div key={band} className="dj-eq-band">
+              <label className="dj-field">
+                <span>{label} <output>{kills[band] ? "Kill" : `${eq[band]} dB`}</output></span>
+                <input type="range" min={-24} max={9} value={eq[band]} disabled={!track} aria-label={`${name} ${band} EQ`}
+                  onChange={(event) => {
+                    const gain = Number(event.target.value);
+                    setEq((current) => ({ ...current, [band]: gain }));
+                    if (!kills[band]) deck?.setEq(band, gain);
+                  }} />
+              </label>
+              <button type="button" className="dj-kill" aria-pressed={kills[band]} disabled={!track}
+                aria-label={`Kill ${name} ${band}`} onClick={() => {
+                  const kill = !kills[band];
+                  setKills((current) => ({ ...current, [band]: kill }));
+                  deck?.setEq(band, kill ? KILL_DB : eq[band]);
+                }}>Kill</button>
+            </div>
+          );
+        })}
         <label className="dj-field">
           <span>Filter <output>{filter === 0 ? "Off" : filter < 0 ? "Low pass" : "High pass"}</output></span>
           <input type="range" min={-1} max={1} step={0.01} value={filter} disabled={!track} aria-label={`${name} filter`}
@@ -207,6 +258,28 @@ export function DjDeckPanel({ id, state, frame, deck, otherBpm, load, dispatch }
               deck?.setFilter(value);
             }} />
         </label>
+        <label className="dj-field">
+          <span>Echo <output>{echo.amount ? `${Math.round(echo.amount * 100)}%` : "Off"}</output></span>
+          <input type="range" min={0} max={1} step={0.01} value={echo.amount} disabled={!track} aria-label={`${name} echo amount`}
+            onChange={(event) => void dispatch({ type: "echo", deck: id, amount: Number(event.target.value) })} />
+        </label>
+        <label className="dj-field">
+          <span>Echo time</span>
+          <select value={echo.beats} disabled={!track} aria-label={`${name} echo time`}
+            title={bpm ? "Follows the deck's tempo" : "Set the track BPM to time the echo in beats"}
+            onChange={(event) => void dispatch({ type: "echo", deck: id, beats: Number(event.target.value) })}>
+            {ECHO_BEATS.map((beats) => <option key={beats} value={beats}>{echoLabel(beats)}</option>)}
+          </select>
+        </label>
+        <label className="dj-field">
+          <span>Volume <output>{Math.round(volume * 100)}%</output></span>
+          <input type="range" min={0} max={1} step={0.01} value={volume} disabled={!track} aria-label={`${name} volume`}
+            onChange={(event) => void dispatch({ type: "volume", deck: id, value: Number(event.target.value) })} />
+        </label>
+        <div className="dj-field dj-deck-meter">
+          <span>Level</span>
+          <meter aria-label={`${name} level`} min={0} max={1} low={0.7} high={0.9} optimum={0.5} value={Math.min(frame.level, 1)} />
+        </div>
         <label className="dj-field">
           <span>Trim <output>{trim} dB</output></span>
           <input type="range" min={-24} max={9} value={trim} disabled={!track} aria-label={`${name} trim`}
