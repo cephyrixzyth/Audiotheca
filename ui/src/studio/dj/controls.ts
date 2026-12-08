@@ -1,9 +1,10 @@
 import { clamp } from "../model";
-import type { DeckId, DjEngine } from "./engine";
+import type { DeckId, DjEngine, Echo } from "./engine";
+import { shiftKey, type KeyEstimate, type MusicalKey } from "./key";
 import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
 
 export const CUE_SLOTS = [1, 2, 3, 4] as const;
-export const LOOP_LENGTHS = [1, 2, 4, 8, 16] as const;
+export const LOOP_LENGTHS = [0.25, 0.5, 1, 2, 4, 8, 16] as const;
 export type CueSlot = typeof CUE_SLOTS[number];
 export type LoopLength = typeof LOOP_LENGTHS[number];
 export type DeckTrack = { key: string; name: string; duration: number; peaks: Float32Array };
@@ -17,8 +18,12 @@ export type DeckState = {
   cues: (number | null)[];
   loop: Loop | null;
   loopBeats: LoopLength;
+  key: KeyEstimate | null;
+  keyLock: boolean;
+  volume: number;
+  echo: Echo;
 };
-export type DeckFrame = { position: number; playing: boolean };
+export type DeckFrame = { position: number; playing: boolean; level: number };
 
 export const newDeckState = (): DeckState => ({
   track: null,
@@ -30,7 +35,20 @@ export const newDeckState = (): DeckState => ({
   cues: CUE_SLOTS.map(() => null),
   loop: null,
   loopBeats: 4,
+  key: null,
+  keyLock: false,
+  volume: 1,
+  echo: { amount: 0, beats: 0.75 },
 });
+
+/** The key heard from a deck, after any speed change that key lock does not correct. */
+export function heardKey(state: DeckState): MusicalKey | null {
+  if (!state.key) return null;
+  return state.keyLock ? state.key : shiftKey(state.key, state.speed);
+}
+
+export const loopLengthLabel = (beats: number) =>
+  beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : `${beats} ${beats === 1 ? "beat" : "beats"}`;
 
 export type DjControlCommand =
   | { type: "crossfader" | "master"; value: number }
@@ -40,6 +58,10 @@ export type DjControlCommand =
   | { type: "transport-cue"; deck: DeckId }
   | { type: "hot-cue" | "clear-cue"; deck: DeckId; slot: CueSlot }
   | { type: "toggle-loop"; deck: DeckId }
+  | { type: "loop-halve" | "loop-double"; deck: DeckId }
+  | { type: "key-lock"; deck: DeckId; enabled?: boolean }
+  | { type: "volume"; deck: DeckId; value: number }
+  | { type: "echo"; deck: DeckId; amount?: number; beats?: number }
   | { type: "shift-loop"; deck: DeckId; direction: -1 | 1 }
   | { type: "align-beat"; deck: DeckId }
   | { type: "loop-length"; deck: DeckId; beats: LoopLength }
@@ -177,6 +199,44 @@ export function createDjControls(host: DjControlHost) {
           if (state.loop) changeLoop(null);
           else startLoop(state.loopBeats);
           break;
+        case "loop-halve":
+        case "loop-double": {
+          const index = LOOP_LENGTHS.indexOf(state.loopBeats) + (command.type === "loop-halve" ? -1 : 1);
+          const beats = LOOP_LENGTHS[index];
+          if (beats === undefined) break;
+          if (state.loop && state.bpm) {
+            const loop = loopRange(state.loop.start, beats, state.bpm, duration);
+            if (!loop) {
+              host.report("The longer loop would run past the end of the track.");
+              break;
+            }
+            changeLoop(loop);
+          }
+          host.updateDeck(id, { loopBeats: beats });
+          break;
+        }
+        case "key-lock": {
+          const keyLock = command.enabled ?? !state.keyLock;
+          deck.setKeyLock(keyLock);
+          host.updateDeck(id, { keyLock });
+          break;
+        }
+        case "volume": {
+          if (!Number.isFinite(command.value)) break;
+          const volume = clamp(command.value, 0, 1);
+          deck.setVolume(volume);
+          host.updateDeck(id, { volume });
+          break;
+        }
+        case "echo": {
+          const amount = command.amount ?? state.echo.amount;
+          const beats = command.beats ?? state.echo.beats;
+          if (!Number.isFinite(amount) || !(beats > 0 && beats <= 4)) break;
+          const echo = { amount: clamp(amount, 0, 1), beats };
+          deck.setEcho(echo);
+          host.updateDeck(id, { echo });
+          break;
+        }
         case "shift-loop":
           if (state.loop) changeLoop(shiftLoop(state.loop, command.direction, duration));
           break;
