@@ -26,6 +26,10 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Safely handle concurrent desktop project saves and interrupted file moves. Refuse a live background request that conflicts with an active preview.
 - Cancel pending DJ audio capture and name Studio markers and effect presets in themed dialogs.
 
+## v1.2.2 (failed)
+
+- This tag's `ui/package.json` asked for Radix versions that its lockfile did not contain, so clean installs and release builds stopped at dependency installation. No working v1.2.2 builds were produced. v1.2.3 restored the locked versions and ships the same changes.
+
 ## v1.2.1
 
 - Save named Studio audio-device profiles, preview speaker signal paths, and recover from missing endpoints.
