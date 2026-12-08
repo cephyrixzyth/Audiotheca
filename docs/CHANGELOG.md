@@ -6,6 +6,13 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- DJ decks detect the first beat as well as the tempo, so cues, loops and sync land on the beat grid without manual alignment.
+- DJ decks show each track's key in Camelot notation and flag harmonic matches with the other deck.
+- Key lock keeps a deck's pitch when its speed changes. Speed ranges of ±8%, ±16% and ±50% give finer tempo control.
+- Each deck adds a volume fader, a level meter, low, mid and high kill switches, and a beat-timed echo.
+- Loops can be 1/4 or 1/2 beat long, and halve or double while they play. MIDI learn covers the new controls.
+- Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
+
 ## v1.2.5
 
 - Restore hot cues and corrected tempos when reloading a DJ track.

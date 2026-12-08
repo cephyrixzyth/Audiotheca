@@ -268,8 +268,12 @@ Pro Tools, Cubase, FL Studio and Logic keep their arrangements in closed formats
 
 Choose **DJ mode** at the top of Studio to load audio files or browse and search the library. Each deck has its own playhead, waveform, trim, three-band EQ, and sweepable filter. The crossfader blends the decks, and the master meter shows the level sent to your output and mix recording.
 
-- Studio estimates BPM when it finds a steady beat. Edit **Track BPM** if you need a different value. **Sync** matches the other deck's effective tempo by adjusting playback speed, which also changes pitch. Use the waveform and hot cues to line up beats.
-- Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a beat count and activate **Loop** to repeat from the playhead.
+- Studio detects the BPM and the first beat when it finds a steady beat, and shows **Beat grid aligned** when the grid is set. Edit **Track BPM** or use **Set beat at playhead** if you need a different grid. Cues and loops then snap to beats, and **Sync** also lines up the beats with the other deck.
+- Studio also estimates each track's key and shows it as a Camelot code and a key name, such as **8A · Am**. The key is outlined when it mixes harmonically with the other deck (the same code, a neighbouring number, or its relative major or minor) and dashed when it clashes.
+- **Speed** changes tempo and, by default, pitch. Turn on **Key lock** to keep the original key at any speed. Key lock adds a few milliseconds of delay, which the playhead accounts for. It needs a secure origin (the desktop app, localhost or HTTPS); on a plain HTTP LAN address the button stays unavailable. Choose a **Speed range** of ±8%, ±16% or ±50% for finer control, or ½× to 2×, and **Reset speed** to return to 100%.
+- Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
+- Each deck has a **Volume** fader and a level meter before the crossfader, **Kill** switches that cut the low, mid or high band, and a beat-timed **Echo** that follows the deck's tempo.
+- A deck holds about 45 to 50 minutes of audio, depending on the output sample rate. Longer files are refused before decoding so the browser does not run out of memory. Add long recordings to the Workstation instead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
 
 ### Surfaces
@@ -285,7 +289,7 @@ The same panel can bring an interface's line input into the master and mix recor
 ### MIDI controllers
 
 1. Open **MIDI controller** in DJ mode and select **Enable MIDI**. Grant MIDI access when your browser asks.
-2. Select a **Control to map** and choose **Learn control**. Move a fader or knob to map the crossfader or master level. Press a pad or button to map deck playback, a hot cue or the loop toggle.
+2. Select a **Control to map** and choose **Learn control**. Move a fader or knob to map the crossfader, master level, a deck volume or a deck echo amount. Press a pad or button to map deck playback, a hot cue, the loop toggle, loop halve or double, or key lock.
 3. Release the button after learning it, then press again to use it. The controller triggers the same action as the corresponding onscreen control. Select **Remove mapping** to clear the chosen binding.
 
 Faders use MIDI CC values 0–127. Buttons and pads can send notes or CC values of 64–127 for press and 0–63 for release. Each binding remembers the input port, channel and control number in this browser profile. A disconnected input can resume its bindings when it returns with the same port ID. If the platform gives it a new ID, learn the binding again. Leaving DJ mode disables its MIDI input until you enable it again.
@@ -318,6 +322,8 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `shape.ts` | Clip envelopes, choke, warp marker maps and transient detection |
 | `midiMap.ts`, `keymap.ts` | MIDI learn and rebindable shortcuts |
 | `dj/controls.ts`, `dj/midi.ts` | Typed commands for the live DJ deck and mixer, plus controller learn and routing |
+| `dj/beatgrid.ts`, `dj/key.ts` | Tempo, first-beat and key detection for loaded tracks |
+| `dj/pitchShift.ts`, `dj/pitchShift.worklet.ts` | Key lock: overlap-add pitch shifting in an audio worklet |
 | `stretch.ts` | WSOLA time-stretching and pitch-shifting |
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |

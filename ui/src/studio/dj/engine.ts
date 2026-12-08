@@ -2,10 +2,15 @@ import { SOFT_CLIP, SOFT_CLIP_RANGE } from "../dsp";
 import { setAudioContextOutput } from "../audioOutputs";
 import { clamp } from "../model";
 import { crossfadeGains, MAX_RATE, MIN_RATE, type Loop } from "./math";
+import { PitchShifter } from "./pitchShift";
+import keyLockWorklet from "./pitchShift.worklet.ts?worker&url";
 
 export const DECKS = ["A", "B"] as const;
 export type DeckId = typeof DECKS[number];
 export type EqBand = "low" | "mid" | "high";
+export type Echo = { amount: number; beats: number };
+export const ECHO_BEATS = [0.25, 0.5, 0.75, 1] as const;
+const KEY_LOCK_PROCESSOR = "audiotheca-key-lock";
 
 function smooth(param: AudioParam, value: number, time: number) {
   param.cancelScheduledValues(time);
@@ -19,6 +24,17 @@ export class DjDeck {
   private started = 0;
   private rate = 1;
   private loop: Loop | null = null;
+  private keyLock: AudioWorkletNode | null = null;
+  private keyLockLatency = 0;
+  private keyLocked = false;
+  private bpm: number | null = null;
+  private echo: Echo = { amount: 0, beats: 0.75 };
+  private readonly echoSend: GainNode;
+  private readonly echoDelay: DelayNode;
+  private readonly echoFeedback: GainNode;
+  private readonly volume: GainNode;
+  private readonly meter: AnalyserNode;
+  private readonly meterSamples: Float32Array<ArrayBuffer>;
   private readonly eq: Record<EqBand, BiquadFilterNode>;
   private readonly highPass: BiquadFilterNode;
   private readonly lowPass: BiquadFilterNode;
@@ -49,13 +65,43 @@ export class DjDeck {
     this.crossfade = context.createGain();
     this.cue = context.createGain();
     this.cue.gain.value = 0;
+    this.volume = context.createGain();
+    this.echoSend = context.createGain();
+    this.echoSend.gain.value = 0;
+    this.echoDelay = context.createDelay(4);
+    this.echoFeedback = context.createGain();
+    this.echoFeedback.gain.value = 0;
+    this.meter = context.createAnalyser();
+    this.meter.fftSize = 1024;
+    this.meterSamples = new Float32Array(this.meter.fftSize);
     this.trim.connect(this.cue).connect(cueOutput);
-    low.connect(mid).connect(high).connect(this.highPass).connect(this.lowPass).connect(this.trim).connect(this.crossfade).connect(output);
+    low.connect(mid).connect(high).connect(this.highPass).connect(this.lowPass).connect(this.trim);
+    // Echo is fed after trim and returns before the channel fader, so it fades with the deck.
+    this.trim.connect(this.volume);
+    this.trim.connect(this.echoSend).connect(this.echoDelay).connect(this.volume);
+    this.echoDelay.connect(this.echoFeedback).connect(this.echoDelay);
+    this.volume.connect(this.crossfade).connect(output);
+    this.volume.connect(this.meter);
   }
 
   get playing() { return this.source !== null; }
 
+  /** Whether key lock is available (its audio worklet loaded). */
+  get keyLockReady() { return this.keyLock !== null; }
+
+  /** The position heard now. Key lock delays the deck's audio by a few milliseconds. */
   get position() {
+    const raw = this.rawPosition();
+    if (!this.playing || !this.keyLockLatency) return raw;
+    const heard = raw - this.keyLockLatency * this.rate;
+    const loop = this.loop;
+    if (loop && heard < loop.start && this.offset + (this.context.currentTime - this.started) * this.rate >= loop.end) {
+      return heard + (loop.end - loop.start);
+    }
+    return Math.max(0, heard);
+  }
+
+  private rawPosition() {
     const elapsed = this.playing ? (this.context.currentTime - this.started) * this.rate : 0;
     const position = this.offset + elapsed;
     if (this.loop && position >= this.loop.end) {
@@ -64,12 +110,46 @@ export class DjDeck {
     return Math.min(position, this.buffer?.duration ?? 0);
   }
 
+  /** Routes the deck through the key lock processor. It passes audio unchanged while key lock is off. */
+  attachKeyLock(node: AudioWorkletNode, latencySeconds: number) {
+    if (this.keyLock) return;
+    this.keyLock = node;
+    this.keyLockLatency = latencySeconds;
+    node.connect(this.eq.low);
+    this.updateKeyLock(this.context.currentTime);
+    if (this.source) {
+      // Re-route the running source without a gap in the transport.
+      this.source.disconnect();
+      this.source.connect(node);
+    }
+  }
+
+  setKeyLock(enabled: boolean) {
+    this.keyLocked = enabled;
+    this.updateKeyLock(this.context.currentTime);
+  }
+
+  private updateKeyLock(time: number) {
+    const ratio = this.keyLock?.parameters.get("ratio");
+    ratio?.setValueAtTime(this.keyLocked ? clamp(1 / this.rate, 0.5, 2) : 1, time);
+  }
+
+  /** Peak level after the channel fader, before the crossfader. */
+  level() {
+    this.meter.getFloatTimeDomainData(this.meterSamples);
+    let peak = 0;
+    for (const sample of this.meterSamples) peak = Math.max(peak, Math.abs(sample));
+    return peak;
+  }
+
   load(buffer: AudioBuffer) {
     this.pause();
     this.buffer = buffer;
     this.offset = 0;
     this.rate = 1;
     this.loop = null;
+    this.updateKeyLock(this.context.currentTime);
+    this.updateEcho();
   }
 
   play() {
@@ -83,7 +163,7 @@ export class DjDeck {
       source.loopStart = this.loop.start;
       source.loopEnd = this.loop.end;
     }
-    source.connect(this.eq.low);
+    source.connect(this.keyLock ?? this.eq.low);
     this.started = this.context.currentTime;
     source.start(this.started, this.offset);
     this.source = source;
@@ -98,7 +178,7 @@ export class DjDeck {
   pause() {
     const source = this.source;
     if (!source) return;
-    this.offset = this.position;
+    this.offset = this.rawPosition();
     this.source = null;
     source.onended = null;
     source.stop();
@@ -122,11 +202,34 @@ export class DjDeck {
   }
 
   setRate(rate: number) {
-    this.offset = this.position;
+    this.offset = this.rawPosition();
     this.started = this.context.currentTime;
     this.rate = clamp(rate, MIN_RATE, MAX_RATE);
     if (this.source) this.source.playbackRate.setValueAtTime(this.rate, this.started);
+    this.updateKeyLock(this.started);
+    this.updateEcho();
   }
+
+  /** The track's tempo, used to time the echo in beats. */
+  setTempo(bpm: number | null) {
+    this.bpm = bpm;
+    this.updateEcho();
+  }
+
+  setEcho(echo: Echo) {
+    this.echo = { amount: clamp(echo.amount, 0, 1), beats: echo.beats };
+    this.updateEcho();
+  }
+
+  private updateEcho() {
+    const time = this.context.currentTime;
+    const beat = this.bpm ? 60 / (this.bpm * this.rate) : 0.5;
+    this.echoDelay.delayTime.setTargetAtTime(clamp(this.echo.beats * beat, 0.01, 4), time, 0.02);
+    smooth(this.echoSend.gain, this.echo.amount, time);
+    smooth(this.echoFeedback.gain, this.echo.amount * 0.6, time);
+  }
+
+  setVolume(gain: number) { smooth(this.volume.gain, clamp(gain, 0, 1), this.context.currentTime); }
 
   setEq(band: EqBand, gain: number) {
     smooth(this.eq[band].gain, gain, this.context.currentTime);
@@ -170,6 +273,8 @@ export class DjEngine {
   private input?: MediaStreamAudioSourceNode;
   private readonly samples = new Float32Array(this.meter.fftSize);
   private recording: MediaRecorder | null = null;
+  /** Resolves true once key lock is available on both decks. */
+  readonly keyLockReady: Promise<boolean>;
 
   constructor() {
     const preClip = this.context.createGain();
@@ -184,6 +289,25 @@ export class DjEngine {
       B: new DjDeck(this.context, this.master, this.cueMix),
     };
     this.setCrossfader(0, true);
+    this.keyLockReady = this.loadKeyLock();
+  }
+
+  private async loadKeyLock() {
+    try {
+      if (!this.context.audioWorklet) return false;
+      await this.context.audioWorklet.addModule(keyLockWorklet);
+      if (this.context.state === "closed") return false;
+      const latency = PitchShifter.latencyFor(this.context.sampleRate) / this.context.sampleRate;
+      for (const id of DECKS) {
+        const node = new AudioWorkletNode(this.context, KEY_LOCK_PROCESSOR, {
+          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+        });
+        this.decks[id].attachKeyLock(node, latency);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private sharpCrossfade = false;

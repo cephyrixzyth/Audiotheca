@@ -16,6 +16,11 @@ export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
   ...DECKS.flatMap((deck): MidiTarget[] => [
     { id: "play-" + deck, label: "Deck " + deck + " play/pause", command: { type: "toggle-play", deck } },
     { id: "loop-" + deck, label: "Deck " + deck + " loop", command: { type: "toggle-loop", deck } },
+    { id: "loop-halve-" + deck, label: "Deck " + deck + " halve loop", command: { type: "loop-halve", deck } },
+    { id: "loop-double-" + deck, label: "Deck " + deck + " double loop", command: { type: "loop-double", deck } },
+    { id: "key-lock-" + deck, label: "Deck " + deck + " key lock", command: { type: "key-lock", deck } },
+    { id: "volume-" + deck, label: "Deck " + deck + " volume", command: (value) => ({ type: "volume", deck, value: Math.round(value * 100 / 127) / 100 }) },
+    { id: "echo-" + deck, label: "Deck " + deck + " echo amount", command: (value) => ({ type: "echo", deck, amount: Math.round(value * 100 / 127) / 100 }) },
     ...CUE_SLOTS.map((slot): MidiTarget => ({
       id: "cue-" + deck + "-" + slot,
       label: "Deck " + deck + " cue " + slot,
