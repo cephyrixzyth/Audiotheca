@@ -25,7 +25,7 @@ test.use({
   },
 });
 
-let server: Server;
+let server: Server | undefined;
 let origin = "";
 
 test.beforeAll(async () => {
@@ -52,12 +52,15 @@ test.beforeAll(async () => {
       createReadStream(path).pipe(res);
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  origin = `http://${LAN_HOST}:${(server.address() as AddressInfo).port}`;
+  const listening = server;
+  await new Promise<void>((done) => listening.listen(0, "127.0.0.1", done));
+  origin = `http://${LAN_HOST}:${(listening.address() as AddressInfo).port}`;
 });
 
 test.afterAll(async () => {
-  await new Promise((done) => server?.close(done));
+  // beforeAll can fail before the server exists. Resolve at once so the real error is reported quickly.
+  const running = server;
+  if (running) await new Promise<void>((done) => running.close(() => done()));
 });
 
 function wavBytes(): Buffer {
