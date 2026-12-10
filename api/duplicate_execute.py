@@ -61,6 +61,26 @@ def _aliased(identities) -> bool:
     return len(set(objects)) < len(objects)
 
 
+def _annotate_project_usage(results: list[dict]) -> int:
+    """Mark rows whose discard is referenced by an indexed DAW project.
+
+    Staging still goes ahead (the copy is only moved to the staging folder and
+    can be undone), but the review shows which projects would lose a file.
+    """
+    try:
+        from audiotheca.daw_projects import usage_for_paths
+
+        usage = usage_for_paths([row["path"] for row in results if row.get("path")])["usage"]
+    except Exception:  # noqa: BLE001 - a broken index must never block staging
+        return 0
+    for row in results:
+        hit = usage.get(row.get("path", ""))
+        if hit:
+            row["used_by_projects"] = hit["count"]
+            row["projects"] = hit["projects"]
+    return sum(1 for row in results if row.get("ok") and row.get("used_by_projects"))
+
+
 def stage_approved_duplicates(
     stamp: str,
     *,
@@ -219,8 +239,10 @@ def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
     if executed_rows and not dry_run:
         record_executed_deletes(executed_rows)
 
+    in_projects = _annotate_project_usage(results)
     ok_count = sum(1 for row in results if row.get("ok"))
     return {
+        "in_projects": in_projects,
         "ok": ok_count > 0 and ok_count == len(results),
         "dry_run": dry_run,
         "library_root": str(library_root),

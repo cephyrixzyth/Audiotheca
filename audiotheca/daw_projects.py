@@ -19,6 +19,7 @@ uninstall a plugin that a project still needs.
 
 from __future__ import annotations
 
+import bisect
 import gzip
 import json
 import struct
@@ -458,6 +459,58 @@ def _norm_path(text: str) -> str:
     return text.replace("\\", "/").rstrip("/").lower()
 
 
+_WIN_ABS = re.compile(r"^[A-Za-z]:/|^//")
+
+
+def _resolved_sample(project_path: str, sample: str) -> str:
+    """Normalised sample path; relative references resolve against the project's folder."""
+    norm = _norm_path(sample)
+    if not norm or norm.startswith("/") or _WIN_ABS.match(norm):
+        return norm
+    base = _norm_path(project_path).rsplit("/", 1)[0]
+    parts: list[str] = []
+    for part in f"{base}/{norm}".split("/"):
+        if part == "..":
+            if len(parts) > 1:
+                parts.pop()
+        elif part not in ("", ".") or not parts:
+            parts.append(part)
+    return "/".join(parts)
+
+
+def usage_for_paths(paths: list[str], *, max_names: int = 5) -> dict[str, Any]:
+    """For each library path, the projects that use it or any file under it.
+
+    Built for duplicate review: one index read answers a whole page of group
+    members. Only paths with at least one project are returned.
+    """
+    data = _load()
+    by_sample: dict[str, set[int]] = {}
+    for index, project in enumerate(data["projects"]):
+        for sample in project.get("samples", []):
+            norm = _resolved_sample(project["path"], sample)
+            if norm:
+                by_sample.setdefault(norm, set()).add(index)
+    ordered = sorted(by_sample)
+    usage: dict[str, dict[str, Any]] = {}
+    for path in paths:
+        target = _norm_path(str(path))
+        if not target or str(path) in usage:
+            continue
+        hits: set[int] = set(by_sample.get(target, ()))
+        prefix = target + "/"
+        start = bisect.bisect_left(ordered, prefix)
+        for sample in ordered[start:]:
+            if not sample.startswith(prefix):
+                break
+            hits |= by_sample[sample]
+        if hits:
+            names = sorted({data["projects"][i]["name"] for i in hits}, key=str.lower)
+            usage[str(path)] = {"count": len(hits), "projects": names[:max_names]}
+    return {"indexed": bool(data["indexed_at"]), "indexed_at": data["indexed_at"],
+            "project_count": len(data["projects"]), "usage": usage}
+
+
 def projects_using_path(path: str) -> list[dict[str, str]]:
     """Projects that reference ``path`` or any file under it (a sample pack folder)."""
     target = _norm_path(path)
@@ -466,7 +519,7 @@ def projects_using_path(path: str) -> list[dict[str, str]]:
     out = []
     for project in _load()["projects"]:
         for sample in project["samples"]:
-            norm = _norm_path(sample)
+            norm = _resolved_sample(project["path"], sample)
             if norm == target or norm.startswith(target + "/"):
                 out.append({"name": project["name"], "path": project["path"], "daw": project["daw"],
                             "sample": sample})
