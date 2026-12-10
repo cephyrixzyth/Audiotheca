@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
-import { createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
+import { autoTrim } from "../../studio/dj/level";
+import { carriedSettings, createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { recallTrack, rememberTrack } from "../../studio/dj/trackMemory";
 import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
 import { estimateBpm } from "../../studio/dj/math";
 import { detectBeatgrid } from "../../studio/dj/beatgrid";
 import { detectKey } from "../../studio/dj/key";
-import { toDb } from "../../studio/model";
+import { fromDb, toDb } from "../../studio/model";
 import { waveformPeaks } from "../../studio/waveform";
 import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
@@ -52,6 +53,15 @@ const SURFACES = [
   { id: "performance-pads", name: "Performance pads" },
 ] as const;
 const SURFACE_KEY = "audiotheca.dj.surface.v1";
+const AUTO_LEVEL_KEY = "audiotheca.dj.autoLevel.v1";
+
+function readAutoLevel() {
+  try {
+    return localStorage.getItem(AUTO_LEVEL_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
 type Surface = typeof SURFACES[number]["id"];
 
 function readSurface(): Surface {
@@ -83,6 +93,9 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [sharpCrossfade, setSharpCrossfade] = useState(false);
   const [surface, setSurface] = useState(readSurface);
   const [showBooth, setShowBooth] = useState(false);
+  const [autoLevel, setAutoLevel] = useState(readAutoLevel);
+  const autoLevelNow = useRef(autoLevel);
+  autoLevelNow.current = autoLevel;
   const [externalInput, setExternalInput] = useState(false);
   const [libraryTracks, setLibraryTracks] = useState<BrowseEntry[]>([]);
   const [libraryIndex, setLibraryIndex] = useState(0);
@@ -206,14 +219,13 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const bpm = grid?.bpm ?? estimateBpm(channels[0], audio.sampleRate);
       const musicalKey = detectKey(channels, audio.sampleRate);
       const saved = recallTrack(key, audio.duration);
+      const trim = autoLevelNow.current ? autoTrim(channels) : 0;
       player.decks[id].load(audio);
-      const previous = liveDecks.current[id];
+      player.decks[id].setTrim(fromDb(trim));
       updateDeck(id, {
         ...newDeckState(),
-        loopBeats: previous.loopBeats,
-        keyLock: previous.keyLock,
-        volume: previous.volume,
-        echo: previous.echo,
+        ...carriedSettings(liveDecks.current[id]),
+        trim,
         key: musicalKey,
         track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))) },
         bpm: saved.grid?.bpm ?? bpm,
@@ -298,6 +310,14 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             {SURFACES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
+        <label className="dj-field dj-auto-level" title="Set each deck's trim from the track's loudness when it loads">
+          <input type="checkbox" checked={autoLevel} onChange={(event) => {
+            const enabled = event.target.checked;
+            setAutoLevel(enabled);
+            try { localStorage.setItem(AUTO_LEVEL_KEY, enabled ? "on" : "off"); } catch { /* Optional preference. */ }
+          }} />
+          <span>Auto-level tracks</span>
+        </label>
         <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} />
         <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
           {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
@@ -308,7 +328,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         {DECKS.map((id) => {
           const other = decks[id === "A" ? "B" : "A"];
           return (
-            <DjDeckPanel key={id} id={id} state={decks[id]} frame={reading[id]} deck={engine.current?.decks[id]}
+            <DjDeckPanel key={id} id={id} state={decks[id]} frame={reading[id]}
               otherBpm={other.bpm ? other.bpm * other.speed : null}
               otherKey={other.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
               load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}

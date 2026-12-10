@@ -6,6 +6,9 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- DJ decks can auto-level tracks on load from their loudness. EQ, kills, filter and other mixer settings carry over when a new track loads.
+- MIDI learn covers deck EQ, kills, filter, trim, speed fader, sync, transport cue, beat jumps and hold-to-bend pitch.
+
 - DJ decks detect the first beat as well as the tempo, so cues, loops and sync land on the beat grid without manual alignment.
 - DJ decks show each track's key in Camelot notation and flag harmonic matches with the other deck.
 - Key lock keeps a deck's pitch when its speed changes. Speed ranges of ±8%, ±16% and ±50% give finer tempo control.
