@@ -1,22 +1,21 @@
 import * as THREE from "three";
 import type { ThemeTokens } from "../themes/types";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Pose } from "./audio";
 import type { Command } from "./commands";
-import { waveformPeaks } from "./waveform";
 import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAroundHead,
   type HeadsetLocomotion, type WalkPace } from "./roomMotion";
-import { fitRoomLabel } from "./roomLabels";
 import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
-import { contactShadow, glow, paint, section, tiledBox } from "./venueGeometry";
-import { amplifier, drumKit } from "./venueEquipment";
-import { spotlight, stripLight } from "./venueLighting";
-import { venueMaterials } from "./venueMaterials";
+import { studioArchitecture } from "./venueControlRoom";
+import { VenueFx } from "./venueAtmosphere";
 import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
 import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
-import { clamp, isAudible } from "./session";
-import type { Point, Project, Track } from "./session";
+import { box, disposeTree, lettering, v } from "./roomDraw";
+import { configureRenderer, studioEnvironment } from "./roomRender";
+import { SpeakerField } from "./roomSpeakers";
+import { MixStation, type Rail } from "./roomStation";
+import { clamp } from "./session";
+import type { Project, Track } from "./session";
 
 type RoomEvents = {
   select: (id: string) => void;
@@ -29,8 +28,6 @@ type RoomEvents = {
   gear?: RoomGearActions;
   dj?: BoothActions;
 };
-type Rail = "start" | "end" | "volume";
-type Target = { rail: Rail } | { command: Command };
 type Grab = {
   id: string;
   distance: number;
@@ -39,294 +36,6 @@ type Grab = {
   rail?: Rail;
   last: Partial<Track>;
 };
-const ink = "#122c30";
-const sea = "#7ddbc5";
-const orange = "#fab987";
-const matte = (color: THREE.ColorRepresentation) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.12 });
-const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-
-function box(
-  parent: THREE.Object3D,
-  size: Point,
-  at: Point,
-  color: THREE.ColorRepresentation,
-  radius = 0,
-) {
-  const geometry = radius
-    ? new RoundedBoxGeometry(...size, 2, radius)
-    : new THREE.BoxGeometry(...size);
-  const mesh = new THREE.Mesh(geometry, matte(color));
-  mesh.position.set(...at);
-  parent.add(mesh);
-  return mesh;
-}
-function face(
-  parent: THREE.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  radius: number,
-  color: string,
-  hole = 0,
-) {
-  const geometry = hole
-    ? new THREE.RingGeometry(hole, radius, 40)
-    : new THREE.CircleGeometry(radius, 40);
-  const mesh = new THREE.Mesh(geometry, matte(color));
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
-}
-function lettering(
-  parent: THREE.Object3D,
-  w: number,
-  h: number,
-  at: Point,
-  text: string,
-  color = "#e3f2ea",
-) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 384;
-  canvas.height = Math.max(40, Math.round(canvas.width * h / w));
-  const ctx = canvas.getContext("2d")!;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  mesh.position.set(...at);
-  parent.add(mesh);
-  let previous = "";
-  const write = (value: string) => {
-    if (previous === value) return;
-    previous = value;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const setFont = (font: number) => { ctx.font = `650 ${font}px system-ui`; };
-    const fitted = fitRoomLabel(value, canvas.width * 0.94, Math.round(canvas.height * 0.72), (text, font) => {
-      setFont(font);
-      return ctx.measureText(text).width;
-    });
-    setFont(fitted.font);
-    ctx.fillStyle = color;
-    ctx.fillText(fitted.text, canvas.width / 2, canvas.height / 2);
-    texture.needsUpdate = true;
-  };
-  write(text);
-  return write;
-}
-
-function disposeTree(root: THREE.Object3D) {
-  root.traverse((object) => {
-    if (!(
-      object instanceof THREE.Mesh ||
-      object instanceof THREE.LineSegments ||
-      object instanceof THREE.Line
-    ))
-      return;
-    object.geometry.dispose();
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : [object.material];
-    for (const material of materials) {
-      if ("map" in material && material.map instanceof THREE.Texture)
-        material.map.dispose();
-      material.dispose();
-    }
-  });
-}
-
-function createSpeaker(track: Track) {
-  const group = new THREE.Group();
-  const cabinet = box(group, [0.41, 0.55, 0.24], [0, 0, 0], track.color, 0.045);
-  box(group, [0.365, 0.47, 0.023], [0, 0.015, 0.126], "#243135", 0.018);
-  face(group, 0, -0.068, 0.141, 0.119, "#122124");
-  face(group, 0, -0.068, 0.144, 0.11, track.color, 0.099);
-  face(group, 0, -0.068, 0.146, 0.076, "#34464a");
-  face(group, 0, -0.068, 0.149, 0.039, "#141f23");
-  face(group, 0, 0.135, 0.142, 0.053, "#131d21");
-  face(group, 0, 0.135, 0.144, 0.032, "#b2c2bf", 0.027);
-  const label = box(group, [0.64, 0.12, 0.028], [0, -0.38, 0.02], ink, 0.012);
-  lettering(label, 0.61, 0.086, [0, 0, 0.017], track.name);
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.385, 0.009, 6, 64),
-    new THREE.MeshBasicMaterial({ color: track.color }),
-  );
-  ring.position.z = -0.02;
-  group.add(ring);
-  box(group, [0.014, 0.39, 0.009], [0.147, 0.017, 0.144], "#354946");
-  const meter = box(
-    group,
-    [0.011, 0.385, 0.01],
-    [0.147, -0.175, 0.152],
-    "#9affbf",
-  );
-  // Scaling from the base keeps this level bar anchored to the speaker face.
-  meter.geometry.translate(0, 0.1925, 0);
-  meter.scale.y = 0.025;
-  return { group, ring, cabinet, meter };
-}
-
-function studioArchitecture(id: string, theme: ThemeTokens, invalidate: () => void) {
-  const room = new THREE.Group();
-  const accent = new THREE.Color(theme.accent);
-  const panel = new THREE.Color(theme.bgPanel);
-  const surface = (base: string, tint: number) =>
-    new THREE.Color(base).lerp(panel, tint);
-  const warm = surface("#a37753", 0.23);
-  const steel = surface("#41504c", 0.25);
-  const finish = venueMaterials(invalidate);
-  const neutral = new THREE.Color("#f4e7db").lerp(panel, 0.14);
-  const oak = finish("oak", neutral);
-  const plaster = finish("concrete", neutral);
-  const treatment = finish("cloth", new THREE.Color("#dad1cc").lerp(accent, 0.22));
-  const floor = tiledBox(
-    room,
-    [12, 0.16, 10],
-    [0, -0.08, -0.325],
-    oak,
-    2.8,
-  );
-  floor.receiveShadow = true;
-  // Frame an actual view into the tracking room instead of putting gear against a flat wall.
-  for (const x of [-4.13, 4.13])
-    tiledBox(room, [3.65, 4.2, 0.17], [x, 2.08, -4.6], plaster, 2.5);
-  tiledBox(room, [4.64, 0.97, 0.17], [0, 0.48, -4.6], plaster, 2.5);
-  tiledBox(room, [4.64, 0.92, 0.17], [0, 3.71, -4.6], plaster, 2.5);
-  tiledBox(room, [11.9, 4.2, 0.17], [0, 2.08, 3.97], plaster, 2.5);
-  tiledBox(room, [11.9, 0.16, 8.64], [0, 4.16, -0.32], plaster, 2.5);
-  const ceiling = section(room, "Suspended acoustic cloud", [0, 3.84, -0.62]);
-  for (const x of [-2.24, 0, 2.24]) {
-    const cloud = box(ceiling, [2.05, 0.14, 3.86], [x, 0, 0], warm, 0.026);
-    tiledBox(cloud, [1.98, 0.026, 3.79], [0, -0.075, 0], treatment, 1.15);
-    for (const z of [-1.55, 1.55]) box(cloud, [0.035, 0.24, 0.035], [0, 0.17, z], steel);
-  }
-  for (const x of [-1.1, 1.1]) {
-    box(ceiling, [0.105, 0.06, 3.65], [x, 0.009, 0], steel, 0.012);
-    tiledBox(ceiling, [0.071, 0.014, 3.54], [x, -0.028, 0], glow("#ffdfb5"), 1);
-  }
-
-  const diffuser = section(room, "Rear-wall acoustic diffuser", [0, 1.73, 3.77]);
-  for (const x of [-2.45, 0, 2.45]) {
-    box(diffuser, [2.18, 2.67, 0.14], [x, 0, 0], warm, 0.028);
-    tiledBox(diffuser, [2.08, 2.57, 0.065], [x, 0, -0.078], treatment, 1.4);
-    for (let i = 0; i < 9; i++) {
-      const depth = [0.045, 0.112, 0.079, 0.141, 0.063][i % 5];
-      box(diffuser, [0.18, 2.62, depth], [x + (i - 4) * 0.23, 0, -0.1 - depth / 2], warm, 0.009);
-    }
-  }
-  for (const side of [-1, 1]) {
-    tiledBox(room, [0.12, 4.2, 8.65], [side * 5.85, 2.1, -0.32], plaster, 2.5);
-    box(room, [0.052, 0.11, 8.5], [side * 5.76, 0.07, -0.32], steel);
-    box(room, [0.07, 0.22, 8.5], [side * 5.74, 0.32, -0.32], warm);
-    for (const depth of [-3.43, -1.88, -0.33, 1.22, 2.77]) {
-      box(room, [0.14, 2.35, 1.18], [side * 5.72, 1.87, depth], warm, 0.03);
-      tiledBox(room, [0.13, 2.24, 1.07], [side * 5.64, 1.87, depth], treatment, 1.1);
-    }
-    // Stepped pilasters create visible depth at both edges of the room.
-    for (let i = 0; i < 6; i++) {
-      const at: Point = [side * (2.32 + i * 0.52), 1.77, -4.27 + i * 0.035];
-      const block = box(
-        room,
-        [0.41, 2.8 - i * 0.125, 0.27],
-        at,
-        i % 2 ? warm : steel,
-        0.052,
-      );
-      box(
-        block,
-        [0.028, 2.45 - i * 0.125, 0.016],
-        [-side * 0.142, 0, 0.143],
-        accent,
-      );
-    }
-  }
-  const tracking = section(room, "Tracking room", [0, 0.61, -6.92]);
-  const panelColor = id === "tape-room" ? "#8b5642" : "#5c6a71";
-  const trackingWall = finish("cloth", panelColor);
-  tiledBox(tracking, [4.68, 0.12, 4.66], [0, -0.065, 0.035], oak, 2.8);
-  tiledBox(tracking, [4.7, 2.9, 0.14], [0, 1.45, -2.24], trackingWall, 1.25);
-  for (const x of [-2.3, 2.3]) {
-    tiledBox(tracking, [0.14, 2.9, 4.66], [x, 1.45, 0.025], trackingWall, 1.25);
-    box(tracking, [0.062, 0.092, 4.42], [x * 0.966, 0.05, 0.025], steel);
-  }
-  for (const x of [-1.45, 0, 1.45]) {
-    box(tracking, [1.24, 1.74, 0.07], [x, 1.57, -2.13], warm, 0.02);
-    tiledBox(tracking, [1.16, 1.66, 0.04], [x, 1.57, -2.07], treatment, 0.94);
-  }
-  drumKit(tracking, "Tracking-room drum kit", [-0.51, 0, -0.36], "#813f36", finish("cloth", "#846b62"));
-  amplifier(tracking, [1.42, 0, -0.81], finish("cloth"));
-  spotlight(tracking, [-1.4, 2.51, 0.72], [-0.7, 0.46, -0.42], "#ffc998", 170, 0.66);
-
-  const window = section(room, "Control-room observation window", [0, 2.12, -4.49]);
-  for (const x of [-2.31, 2.31])
-    box(window, [0.15, 2.35, 0.18], [x, 0, 0], warm, 0.022);
-  for (const y of [-1.16, 1.16])
-    box(window, [4.74, 0.15, 0.22], [0, y, 0], warm, 0.022);
-  box(window, [4.44, 0.045, 0.09], [0, -1.062, 0.045], steel, 0.014);
-  const glazing = paint("#8ca8aa", 0.18, 0.25);
-  glazing.transparent = true;
-  glazing.opacity = 0.095;
-  glazing.depthWrite = false;
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(4.49, 2.15), glazing);
-  window.add(glass);
-  const sign = box(window, [0.83, 0.13, 0.043], [0, 1.279, 0.13], "#312520", 0.013);
-  lettering(sign, 0.71, 0.078, [0, 0, 0.025], "LIVE ROOM", "#eac8a6");
-  // Inset carpet and short cable troughs anchor the working area.
-  const carpet = finish("cloth", "#737b7a", 0.89);
-  tiledBox(room, [4.85, 0.021, 4.68], [0, 0.005, -1.29], carpet, 1.38);
-  for (const x of [-2.5, 2.5]) {
-    box(room, [0.106, 0.022, 2.88], [x, 0.01, -1.82], steel, 0.009);
-  }
-  // The console legs and under-desk lip make workstation distances readable in stereo.
-  for (const x of [-0.68, 0.68])
-    box(room, [0.077, 0.81, 0.075], [x, 0.38, -1.055], steel);
-  box(room, [1.58, 0.072, 0.14], [0, 0.75, -1.043], warm, 0.02);
-  contactShadow(room, [0, 0.004, -1.03], 2.4, 1.15, 0.55);
-  contactShadow(room, [-0.95, 0.017, -3.04], 2.67, 1.38, 0.65);
-  contactShadow(room, [1.62, 0.017, -2.7], 1.52, 1.19, 0.63);
-  stripLight(room, [0, 3.89, -3.73], 3.35, "#ffe9c8");
-  spotlight(room, [-2.8, 3.6, -2.38], [-0.95, 0.96, -3.04], "#ffddae", 280, 0.66);
-  spotlight(room, [2.8, 3.6, -2.38], [1.62, 1.15, -2.7], "#e1f1ff", 220, 0.62);
-  return room;
-}
-
-const controls: [Command, string][][] = [
-  [
-    ["rewind", "Return"],
-    ["play", "Play"],
-    ["previous", "Prev track"],
-    ["next", "Next track"],
-    ["mute", "Mute"],
-    ["solo", "Solo"],
-  ],
-  [
-    ["gainDown", "Gain −"],
-    ["gainUp", "Gain +"],
-    ["inBack", "In −"],
-    ["inForward", "In +"],
-    ["outBack", "Out −"],
-    ["outForward", "Out +"],
-  ],
-  [
-    ["earlier", "Earlier"],
-    ["later", "Later"],
-    ["undo", "Undo"],
-    ["redo", "Redo"],
-    ["export", "WAV"],
-    ["exit", "Leave VR"],
-  ],
-];
-
 export class StudioRoom {
   private scene = new THREE.Scene();
   private architecture?: THREE.Group;
@@ -347,19 +56,15 @@ export class StudioRoom {
   private snapHeld = false;
   private entering = false;
   private renderer: THREE.WebGLRenderer;
-  private speakers = new Map<string, ReturnType<typeof createSpeaker>>();
-  private editor = new THREE.Group();
-  private handles = new Map<Rail, THREE.Mesh>();
-  private wave: THREE.LineSegments;
-  private waveId = "";
+  private speakers: SpeakerField;
+  private station: MixStation;
+  private fx = new VenueFx();
   private track?: Track;
-  private controlTargets = new Map<THREE.Object3D, Target>();
   private gear?: RoomGearMesh;
   private booth?: DjBooth;
   private releases = new Map<number, () => void>();
-  private labels = new Map<Command, (s: string) => void>();
-  private writeStatus: (s: string) => void;
-  private writeShelf: (s: string) => void;
+  private orbit?: { x: number; y: number };
+  private view = { yaw: 0, pitch: 0, distance: 0, target: new THREE.Vector3() };
   private ray = new THREE.Raycaster();
   private grabs = new Map<number, Grab>();
   private desktopGrab?: Grab;
@@ -370,6 +75,8 @@ export class StudioRoom {
   private dirty = true;
   private playing = false;
   private lastMeter = 0;
+  private lastFx = 0;
+  private programme = 0;
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private controllers: ReturnType<THREE.WebXRManager["getController"]>[] = [];
   constructor(
@@ -384,11 +91,12 @@ export class StudioRoom {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType("local-floor");
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    configureRenderer(this.renderer);
+    this.scene.environment = studioEnvironment(this.renderer);
     const canvas = this.renderer.domElement;
     canvas.setAttribute(
       "aria-label",
-      "3D mixing room. Select or drag speakers. All mix controls are also available below.",
+      "3D mixing room. Select or drag speakers, or drag empty space to look around; double-click to reset the view. All mix controls are also available below.",
     );
     canvas.setAttribute("role", "img");
     host.appendChild(canvas);
@@ -426,127 +134,18 @@ export class StudioRoom {
     this.navigation.pace.value = pace;
     this.navigation.eyeHeight.value = eyeHeight;
     this.scene.background = new THREE.Color("#23383b");
-    this.scene.fog = new THREE.FogExp2("#23383b", 0.063);
+    this.scene.fog = new THREE.FogExp2("#23383b", 0.03);
     this.overview();
     this.roomKey.position.set(-2.5, 4, 2);
     this.scene.add(this.roomFill, this.roomKey);
 
-    const desk = new THREE.Group();
-    desk.position.set(0, 0.86, -0.99);
-    desk.rotation.x = -0.54;
-    this.scene.add(desk);
-    box(desk, [1.68, 0.58, 0.09], [0, 0, 0], "#263a3a", 0.035);
-    const status = box(
-      desk,
-      [1.55, 0.103, 0.01],
-      [0, 0.201, 0.053],
-      "#102c2c",
-      0.014,
-    );
-    this.writeStatus = lettering(
-      status,
-      1.51,
-      0.077,
-      [0, 0, 0.006],
-      "Select a speaker",
-      sea,
-    );
-    for (const [row, entries] of controls.entries()) {
-      for (const [i, [command, name]] of entries.entries()) {
-        const button = box(
-          desk,
-          [0.247, 0.099, 0.03],
-          [(i - 2.5) * 0.262, 0.075 - row * 0.127, 0.066],
-          command === "play" ? "#85583d" : "#375654",
-          0.018,
-        );
-        this.labels.set(
-          command,
-          lettering(button, 0.236, 0.06, [0, 0, 0.016], name),
-        );
-        this.controlTargets.set(button, { command });
-      }
-    }
-    const shelf = new THREE.Group();
-    shelf.position.set(-1.43, 1.03, -0.82);
-    shelf.rotation.set(-0.26, 0.71, 0);
-    this.scene.add(shelf);
-    box(shelf, [0.88, 0.52, 0.08], [0, 0, 0], "#344541", 0.033);
-    lettering(shelf, 0.76, 0.068, [0, 0.171, 0.043], "SAMPLE SHELF", orange);
-    this.writeShelf = lettering(
-      shelf,
-      0.8,
-      0.062,
-      [0, 0.074, 0.044],
-      "Find audio in your library",
-    );
-    const shelfKeys: [Command, string][] = [
-      ["findAudio", "Find WAVs"],
-      ["prevFile", "Previous"],
-      ["nextFile", "Next"],
-      ["addFile", "Add track"],
-    ];
-    shelfKeys.forEach(([command, label], i) => {
-      const key = box(
-        shelf,
-        [0.36, 0.097, 0.025],
-        [((i % 2) - 0.5) * 0.39, -0.049 - Math.floor(i / 2) * 0.124, 0.057],
-        "#46625b",
-        0.012,
-      );
-      lettering(key, 0.33, 0.065, [0, 0, 0.016], label);
-      this.controlTargets.set(key, { command });
-    });
-    this.editor.position.set(1.54, 1.03, -0.85);
-    this.editor.rotation.set(-0.24, -0.64, 0);
-    this.scene.add(this.editor);
-    box(this.editor, [1.03, 0.58, 0.075], [0, 0, 0], "#344541", 0.04);
-    lettering(
-      this.editor,
-      0.58,
-      0.073,
-      [-0.155, 0.231, 0.042],
-      "CLIP EDITOR",
-      orange,
-    );
-    this.wave = new THREE.LineSegments(
-      new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: sea }),
-    );
-    this.wave.position.set(0, 0.105, 0.044);
-    this.editor.add(this.wave);
-    const rails: [Rail, number, string, string][] = [
-      ["start", 0, "In", sea],
-      ["end", -0.095, "Out", orange],
-      ["volume", -0.191, "Gain", "#c9c4f7"],
-    ];
-    for (const [rail, y, label, color] of rails) {
-      lettering(this.editor, 0.16, 0.055, [-0.409, y, 0.045], label);
-      box(this.editor, [0.73, 0.014, 0.009], [0.071, y, 0.049], "#b0b7a1");
-      const cap = box(
-        this.editor,
-        [0.063, 0.071, 0.043],
-        [0.071, y, 0.077],
-        color,
-        0.012,
-      );
-      this.handles.set(rail, cap);
-      this.controlTargets.set(cap, { rail });
-    }
-    const saveKey = box(
-      this.editor,
-      [0.31, 0.084, 0.025],
-      [0.315, 0.233, 0.064],
-      "#495751",
-      0.013,
-    );
-    lettering(saveKey, 0.295, 0.044, [0, 0, 0.014], "Save project");
-    this.controlTargets.set(saveKey, { command: "saveProject" });
+    this.station = new MixStation(this.scene);
+    this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z));
     if (this.events.gear) {
       this.gear = new RoomGearMesh(this.scene, { box, lettering, dispose: disposeTree }, this.events.gear);
     }
     if (this.events.dj) {
-      desk.visible = shelf.visible = this.editor.visible = false;
+      this.station.root.visible = this.speakers.floor.visible = false;
       this.booth = new DjBooth(this.scene, { box, lettering, dispose: disposeTree }, this.events.dj);
       canvas.setAttribute("aria-label", "3D DJ booth. Select decks, cues, loops, and crossfade positions.");
     }
@@ -555,7 +154,7 @@ export class StudioRoom {
       const beam = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([v(0, 0, 0), v(0, 0, -3.6)]),
         new THREE.LineBasicMaterial({
-          color: sea,
+          color: "#7ddbc5",
           transparent: true,
           opacity: 0.65,
         }),
@@ -586,6 +185,7 @@ export class StudioRoom {
     canvas.addEventListener("pointerup", this.pointerEnd);
     canvas.addEventListener("pointercancel", this.pointerEnd);
     canvas.addEventListener("lostpointercapture", this.pointerEnd);
+    canvas.addEventListener("dblclick", this.resetView);
     canvas.addEventListener("keydown", this.keyDown);
     canvas.addEventListener("keyup", this.keyUp);
     canvas.addEventListener("blur", this.clearKeys);
@@ -655,12 +255,30 @@ export class StudioRoom {
     this.rig.position.set(x, floorHeight(this.venue, z), z);
     this.rig.rotation.set(0, 0, 0);
   }
+  /** Frames the mix position and the venue behind it from over the listener's shoulder. */
   private overview() {
     this.rig.position.set(0, 0, 0);
     this.rig.rotation.set(0, 0, 0);
     const depth = Math.max(0, this.venue.bounds.maxZ - 3.8);
-    this.camera.position.set(0, 2.2 + depth * 0.19, 2.65 + depth * 0.7);
-    this.camera.lookAt(0, 1.22, this.venue.stage?.front ?? -1.9);
+    const eye = v(0, 2.2 + depth * 0.19, 2.65 + depth * 0.7);
+    const target = v(0, 1.22, this.venue.stage?.front ?? -1.9);
+    const offset = eye.clone().sub(target);
+    this.view = {
+      target,
+      distance: offset.length(),
+      yaw: Math.atan2(offset.x, offset.z),
+      pitch: Math.asin(offset.y / offset.length()),
+    };
+    this.applyView();
+  }
+  private applyView() {
+    const { yaw, pitch, distance, target } = this.view;
+    this.camera.position.set(
+      target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
+      target.y + Math.sin(pitch) * distance,
+      target.z + Math.cos(yaw) * Math.cos(pitch) * distance,
+    );
+    this.camera.lookAt(target);
     this.dirty = true;
   }
   private rebuildVenue() {
@@ -671,14 +289,23 @@ export class StudioRoom {
       disposeTree(this.architecture);
     }
     const control = this.venue.id === "control-room";
-    this.roomFill.intensity = control ? 1.58 : 2.5;
-    this.roomKey.intensity = control ? 1.25 : 2.3;
+    const light = this.venue.lighting;
+    this.roomFill.color.set(light.sky);
+    this.roomFill.groundColor.set(light.ground);
+    this.roomFill.intensity = light.fill;
+    this.roomKey.color.set(light.key);
+    this.roomKey.intensity = light.keyLevel;
+    this.renderer.toneMappingExposure = light.exposure;
+    this.scene.environmentIntensity = light.reflections;
     const invalidate = () => { this.dirty = true; };
-    this.architecture = control ? studioArchitecture(id, tokens, invalidate)
-      : buildVenue(this.venue, tokens.accent, tokens.bgPanel, invalidate);
+    this.fx = new VenueFx();
+    this.architecture = control ? studioArchitecture(id, tokens, invalidate, this.fx)
+      : buildVenue(this.venue, tokens.accent, tokens.bgPanel, invalidate, this.fx);
     this.scene.add(this.architecture);
+    this.station.setTheme(tokens);
+    this.speakers.setAccent(tokens.accent);
     const haze = control
-      ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#465352"), 0.31)
+      ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#2c3533"), 0.45)
       : new THREE.Color(this.venue.background);
     this.scene.background = haze;
     this.scene.fog = new THREE.FogExp2(haze, this.venue.fog);
@@ -702,78 +329,10 @@ export class StudioRoom {
     file?: string,
   ) {
     this.playing = playing;
-    for (const [id, entry] of this.speakers) {
-      if (!project.tracks.some((t) => t.id === id)) {
-        this.scene.remove(entry.group);
-        disposeTree(entry.group);
-        this.speakers.delete(id);
-      }
-    }
-    for (const track of project.tracks) {
-      let speaker = this.speakers.get(track.id);
-      if (!speaker) {
-        speaker = createSpeaker(track);
-        this.speakers.set(track.id, speaker);
-        this.scene.add(speaker.group);
-      }
-      speaker.group.position.set(...track.position);
-      speaker.group.rotation.y = Math.atan2(
-        -track.position[0],
-        -track.position[2],
-      );
-      speaker.ring.visible = selected === track.id;
-      if (!playing) speaker.meter.scale.y = 0.025;
-      speaker.cabinet.material.color
-        .set(track.color)
-        .multiplyScalar(isAudible(track, project.tracks) ? 1 : 0.4);
-    }
+    this.speakers.sync(project, selected, playing);
     const track = project.tracks.find((t) => t.id === selected);
     this.track = track;
-    for (const [rail, handle] of this.handles) {
-      handle.visible = !!track;
-      if (track)
-        handle.position.x =
-          -0.29 +
-          (0.72 * track[rail]) / (rail === "volume" ? 1.5 : track.duration);
-    }
-    if (this.waveId !== selected) {
-      this.waveId = selected;
-      const audio = track && this.events.buffer(track.id);
-      let points: THREE.Vector3[] = [];
-      if (audio && track) {
-        const peaks = waveformPeaks(audio, 96);
-        const norm = Math.max(0.05, ...peaks);
-        points = Array.from(peaks, (peak, i) => {
-          const x = (i / (peaks.length - 1 || 1) - 0.5) * 0.88;
-          return [
-            v(x, (-peak / norm) * 0.053, 0),
-            v(x, (peak / norm) * 0.053, 0),
-          ];
-        }).flat();
-        (this.wave.material as THREE.LineBasicMaterial).color.set(track.color);
-      }
-      this.wave.geometry.dispose();
-      this.wave.geometry = new THREE.BufferGeometry().setFromPoints(points);
-      this.wave.visible = !!points.length;
-    }
-    this.writeStatus(
-      status ||
-        (track
-          ? track.name +
-            "   " +
-            Math.round(track.volume * 100) +
-            "%    " +
-            track.start.toFixed(2) +
-            "–" +
-            track.end.toFixed(2) +
-            " s    @ " +
-            track.offset.toFixed(2)
-          : "Add audio to the studio"),
-    );
-    this.writeShelf(file || "Find audio in your library");
-    this.labels.get("play")?.(playing ? "Pause" : "Play");
-    this.labels.get("mute")?.(track?.mute ? "Unmute" : "Mute");
-    this.labels.get("solo")?.(track?.solo ? "Unsolo" : "Solo");
+    this.station.sync(track, selected, playing, () => track && this.events.buffer(track.id), status, file);
     this.dirty = true;
   }
   setGear(state: RoomGearState) {
@@ -794,9 +353,9 @@ export class StudioRoom {
 
   private pick(pointer: number): Grab | undefined {
     const targets = [
-      ...(this.booth?.targets.keys() ?? this.controlTargets.keys()),
+      ...(this.booth?.targets.keys() ?? this.station.targets.keys()),
       ...(this.gear?.targets.keys() ?? []),
-      ...Array.from(this.speakers.values(), (s) => s.group),
+      ...this.speakers.objects(),
     ];
     const hit = this.ray.intersectObjects(targets, true)[0];
     if (!hit) return;
@@ -809,13 +368,13 @@ export class StudioRoom {
         this.dirty = true;
         return;
       }
-      const button = this.controlTargets.get(o);
+      const button = this.booth ? undefined : this.station.targets.get(o);
       if (button && "command" in button) {
         this.events.command(button.command);
         return;
       }
       if (button && "rail" in button && this.track) {
-        const normal = v(0, 0, 1).transformDirection(this.editor.matrixWorld);
+        const normal = this.station.editorNormal();
         return {
           id: this.track.id,
           distance: hit.distance,
@@ -828,7 +387,7 @@ export class StudioRoom {
           last: {},
         };
       }
-      for (const [id, speaker] of this.speakers) {
+      for (const [id, speaker] of this.speakers.speakers) {
         if (o !== speaker.group) continue;
         this.events.select(id);
         return {
@@ -848,11 +407,7 @@ export class StudioRoom {
     if (grab.rail && this.track?.id === grab.id) {
       const hit = this.ray.ray.intersectPlane(grab.plane, new THREE.Vector3());
       if (!hit) return;
-      const fraction = clamp(
-        (this.editor.worldToLocal(hit).x + 0.29) / 0.72,
-        0,
-        1,
-      );
+      const fraction = clamp(this.station.railFraction(hit), 0, 1);
       grab.last = {
         [grab.rail]:
           fraction * (grab.rail === "volume" ? 1.5 : this.track.duration),
@@ -860,6 +415,11 @@ export class StudioRoom {
     } else if (!grab.rail) {
       point.add(grab.shift).clamp(v(-3.4, 0.25, -4), v(3.4, 3, 2));
       grab.last = { position: point.toArray() };
+      const speaker = this.speakers.speakers.get(grab.id);
+      if (speaker) {
+        this.speakers.place(speaker, grab.last.position!);
+        this.dirty = true;
+      }
     }
     this.events.drag(grab.id, grab.last, false);
   }
@@ -886,13 +446,34 @@ export class StudioRoom {
       return;
     this.desktopRay(e);
     this.desktopGrab = this.pick(-1);
-    if (this.desktopGrab || this.releases.has(-1)) {
-      this.pointerId = e.pointerId;
-      this.renderer.domElement.setPointerCapture(e.pointerId);
+    // Dragging empty space looks around: it orbits the mix position, or turns the head while walking.
+    if (!this.desktopGrab && !this.releases.has(-1)) this.orbit = { x: e.clientX, y: e.clientY };
+    this.pointerId = e.pointerId;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+  };
+  private look(e: PointerEvent) {
+    if (!this.orbit) return;
+    const dx = (e.clientX - this.orbit.x) / Math.max(1, this.host.clientWidth);
+    const dy = (e.clientY - this.orbit.y) / Math.max(1, this.host.clientHeight);
+    this.orbit = { x: e.clientX, y: e.clientY };
+    if (this.walking) {
+      this.rig.rotation.y += dx * 2.4;
+      this.camera.rotation.x = clamp(this.camera.rotation.x + dy * 1.6, -1.1, 1.1);
+      this.publishDesktopPose();
+    } else {
+      this.view.yaw = clamp(this.view.yaw - dx * 2.6, -1.25, 1.25);
+      this.view.pitch = clamp(this.view.pitch + dy * 1.4, 0.05, 1.2);
+      this.applyView();
     }
+    this.dirty = true;
+  }
+  private resetView = () => {
+    if (!this.walking && !this.renderer.xr.isPresenting) this.overview();
   };
   private pointerMove = (e: PointerEvent) => {
-    if (!this.desktopGrab || this.pointerId !== e.pointerId) return;
+    if (this.pointerId !== e.pointerId) return;
+    if (this.orbit) return this.look(e);
+    if (!this.desktopGrab) return;
     this.desktopRay(e);
     const point = this.ray.ray.intersectPlane(
       this.desktopGrab.plane,
@@ -905,6 +486,7 @@ export class StudioRoom {
     if (this.desktopGrab) this.finish(this.desktopGrab);
     this.releaseControl(-1);
     this.desktopGrab = undefined;
+    this.orbit = undefined;
     this.pointerId = undefined;
   };
   private clearKeys = () => { this.keys.clear(); };
@@ -996,10 +578,16 @@ export class StudioRoom {
       this.lastMeter = now;
       if (this.gear?.readMeters(this.events.level)) this.dirty = true;
       if (this.playing) {
-        for (const [id, speaker] of this.speakers)
-          speaker.meter.scale.y = Math.max(0.025, this.events.level(id));
+        this.speakers.meters(this.events.level);
+        this.programme = this.speakers.programme(this.events.level);
         this.dirty = true;
       }
+    }
+    // Venue lights follow the mix at up to 30 fps; reduced motion keeps them still.
+    if (now - this.lastFx >= 33) {
+      const animate = this.playing && !this.reducedMotion.matches;
+      if (this.fx.update(animate ? this.programme : 0, (now - (this.lastFx || now)) / 1_000, animate)) this.dirty = true;
+      this.lastFx = now;
     }
     if (this.renderer.xr.isPresenting) {
       this.updateHeadsetListener(xrFrame, seconds);
@@ -1083,6 +671,7 @@ export class StudioRoom {
     this.observer.disconnect();
     this.renderer.setAnimationLoop(null);
     disposeTree(this.scene);
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.navigation.root.remove();

@@ -7,7 +7,7 @@ type Finish = THREE.Material | THREE.ColorRepresentation;
 export const paint = (color: THREE.ColorRepresentation, roughness = 0.73, metalness = 0) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
-export const glow = (color: THREE.ColorRepresentation) => new THREE.MeshBasicMaterial({ color });
+export const glow = (color: THREE.ColorRepresentation) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
 
 const materialOf = (finish: Finish) => finish instanceof THREE.Material ? finish : paint(finish);
 
