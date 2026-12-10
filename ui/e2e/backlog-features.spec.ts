@@ -32,3 +32,14 @@ test("lists recorded scan jobs in the scan diagnostics", async ({ page }) => {
   await expect(page.getByText("Scan history", { exact: true })).toBeVisible();
   await expect(page.getByText(/recorded job\(s\), newest first/)).toBeVisible();
 });
+
+test("flags duplicate copies that a DAW project still uses", async ({ page }) => {
+  await page.goto("/#/review/duplicates?run=20260704_1600");
+  const copy = page.locator(".member-row").filter({ has: page.locator("strong", { hasText: /^SynthOne Copy$/ }) }).first();
+  const badge = copy.getByText("in 1 project", { exact: true });
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveAttribute("title", "Used by 1 project: Demo Song");
+  const original = page.locator(".member-row").filter({ has: page.locator("strong", { hasText: /^SynthOne$/ }) }).first();
+  await expect(original).toBeVisible();
+  await expect(original.getByText(/in \d+ project/)).toHaveCount(0);
+});
