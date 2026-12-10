@@ -150,6 +150,9 @@ export class MixStation {
     this.targets.set(saveKey, { command: "saveProject" });
   }
 
+  /** The themed key finish, shared with the room gear. */
+  get keyFinish() { return this.palette.key; }
+
   setTheme(tokens: ThemeTokens) {
     const accent = new THREE.Color(tokens.accent);
     const tint = new THREE.Color(tokens.bgPanel);
@@ -158,7 +161,8 @@ export class MixStation {
     this.palette.frame.color.copy(dark("#171c20", 0.18));
     this.palette.face.color.copy(dark("#20272b", 0.28));
     this.palette.key.color.copy(dark("#2f3a3b", 0.22).lerp(accent, 0.08));
-    this.palette.hot.color.copy(accent.clone().multiplyScalar(0.62));
+    // Dim enough that white labels stay readable on light accents.
+    this.palette.hot.color.copy(accent.clone().multiplyScalar(0.42));
     this.palette.edge.color.copy(accent);
   }
 
