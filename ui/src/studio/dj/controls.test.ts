@@ -11,6 +11,10 @@ function setup(patch: Partial<DeckState> = {}) {
     setKeyLock: (on: boolean) => calls.push("key-lock " + on),
     setVolume: (value: number) => calls.push("volume " + value),
     setEcho: (echo: unknown) => calls.push("echo " + JSON.stringify(echo)),
+    setEq: (band: string, db: number) => calls.push(`eq ${band} ${db}`),
+    setFilter: (value: number) => calls.push("filter " + value),
+    setTrim: (gain: number) => calls.push("trim " + gain.toFixed(3)),
+    setRate: (rate: number) => calls.push("rate " + rate.toFixed(4)),
   };
   const engine = { decks: { A: deck, B: deck } } as unknown as DjEngine;
   const states: Record<DeckId, DeckState> = {
@@ -80,5 +84,48 @@ describe("DJ controls", () => {
     expect(heardKey(state)).toEqual({ tonic: 10, mode: "minor" });
     expect(heardKey({ ...state, keyLock: true })).toMatchObject({ tonic: 9, mode: "minor" });
     expect(heardKey(newDeckState())).toBeNull();
+  });
+
+  it("keeps EQ values under a kill and restores them when the kill ends", async () => {
+    const { controls, states, calls } = setup();
+    await controls.dispatch({ type: "eq", deck: "A", band: "low", db: -30 });
+    expect(states.A.eq.low).toBe(-24);
+    await controls.dispatch({ type: "kill", deck: "A", band: "low" });
+    await controls.dispatch({ type: "eq", deck: "A", band: "low", db: 3 });
+    expect(states.A.kills.low).toBe(true);
+    await controls.dispatch({ type: "kill", deck: "A", band: "low" });
+    expect(calls).toEqual(["eq low -24", "eq low -60", "eq low 3"]);
+  });
+
+  it("rests the filter at off near the centre and converts trim to gain", async () => {
+    const { controls, states, calls } = setup();
+    await controls.dispatch({ type: "filter", deck: "A", value: 0.01 });
+    await controls.dispatch({ type: "filter", deck: "A", value: -0.5 });
+    await controls.dispatch({ type: "trim", deck: "A", db: -6 });
+    expect(states.A).toMatchObject({ filter: -0.5, trim: -6 });
+    expect(calls).toEqual(["filter 0", "filter -0.5", "trim 0.501"]);
+  });
+
+  it("maps the speed fader across the selected range and nudges around the set speed", async () => {
+    const { controls, states, calls } = setup();
+    await controls.dispatch({ type: "speed-range", deck: "A", range: "8" });
+    await controls.dispatch({ type: "speed-fader", deck: "A", position: -1 });
+    expect(states.A.speed).toBeCloseTo(0.92);
+    await controls.dispatch({ type: "speed-fader", deck: "A", position: 0.5 });
+    expect(states.A.speed).toBeCloseTo(1.04);
+    calls.length = 0;
+    await controls.dispatch({ type: "nudge", deck: "A", direction: 1 });
+    await controls.dispatch({ type: "nudge", deck: "A", direction: 0 });
+    expect(calls).toEqual(["rate 1.0816", "rate 1.0400"]);
+    expect(states.A.speed).toBeCloseTo(1.04);
+  });
+
+  it("syncs to the other deck's tempo when no target is given", async () => {
+    const { controls, states, reports } = setup();
+    await controls.dispatch({ type: "sync", deck: "A" });
+    expect(reports[0]).toMatch(/BPM on both decks/);
+    states.B = { ...states.B, bpm: 126, speed: 1 };
+    await controls.dispatch({ type: "sync", deck: "A" });
+    expect(states.A.speed).toBeCloseTo(1.05);
   });
 });
