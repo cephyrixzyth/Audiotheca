@@ -53,6 +53,7 @@ export function pulseLight(fx: VenueFx | undefined, light: THREE.Light, depth = 
 /** A glowing material that brightens with the programme level. */
 export function pulseGlow(fx: VenueFx | undefined, material: THREE.MeshBasicMaterial, depth = 0.6) {
   if (!fx) return;
+  material.userData.live = true;
   const base = material.color.clone();
   fx.add((level) => {
     material.color.copy(base).multiplyScalar(1 - depth * 0.4 + depth * level * 1.1);
@@ -143,7 +144,7 @@ export function ledWall(
         float column = cell.x / grid.x;
         float bounce = 0.5 + 0.5 * sin(time * (2.0 + hash(cell.x) * 5.0) + hash(cell.x + 7.0) * 6.28);
         float shape = 0.35 + 0.65 * (1.0 - abs(column - 0.5) * 1.3);
-        float bar = level * shape * (0.45 + 0.75 * bounce);
+        float bar = pow(level, 0.7) * shape * (0.5 + 0.8 * bounce);
         float lit = step(cell.y / grid.y, bar);
         float idle = 0.1 + 0.07 * sin(column * 6.28 + vUv.y * 3.0 + time * 0.6);
         vec3 tone = mix(low, high, cell.y / grid.y);

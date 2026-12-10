@@ -8,10 +8,11 @@ import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./ro
 import { studioArchitecture } from "./venueControlRoom";
 import { VenueFx } from "./venueAtmosphere";
 import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
-import { RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
+import { GEAR_KEY, RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
 import { box, disposeTree, lettering, v } from "./roomDraw";
 import { configureRenderer, studioEnvironment } from "./roomRender";
+import { bakeStatic } from "./roomBake";
 import { SpeakerField } from "./roomSpeakers";
 import { MixStation, type Rail } from "./roomStation";
 import { clamp } from "./session";
@@ -142,7 +143,10 @@ export class StudioRoom {
     this.station = new MixStation(this.scene);
     this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z));
     if (this.events.gear) {
-      this.gear = new RoomGearMesh(this.scene, { box, lettering, dispose: disposeTree }, this.events.gear);
+      // Gear keys share the station's themed key finish so the whole mix position reads as one set.
+      const gearBox: typeof box = (parent, size, at, color, radius) =>
+        box(parent, size, at, color === GEAR_KEY ? this.station.keyFinish : color, radius);
+      this.gear = new RoomGearMesh(this.scene, { box: gearBox, lettering, dispose: disposeTree }, this.events.gear);
     }
     if (this.events.dj) {
       this.station.root.visible = this.speakers.floor.visible = false;
@@ -301,6 +305,7 @@ export class StudioRoom {
     this.fx = new VenueFx();
     this.architecture = control ? studioArchitecture(id, tokens, invalidate, this.fx)
       : buildVenue(this.venue, tokens.accent, tokens.bgPanel, invalidate, this.fx);
+    bakeStatic(this.architecture);
     this.scene.add(this.architecture);
     this.station.setTheme(tokens);
     this.speakers.setAccent(tokens.accent);
