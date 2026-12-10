@@ -156,7 +156,7 @@ const lessons: Lesson[] = [
       "Mix: each track has inserts (EQ, compressor, gate, limiter, reverb, delay, chorus, saturation, gain, filter, bit crusher, ring modulator, resonator, wavefolder), sends to busses, an output, pan, fader and meter. Click an insert to edit it or load a preset.",
       "Automate: press A on a track to show a lane. Click to add points, drag to move them and Alt-click to delete. In Touch, Latch or Write mode, moving a fader during playback records automation.",
       "Bounce mix or stems to WAV or FLAC with optional normalisation and a loudness report, then Save to library if you want it in your library, or use Export stereo WAV for a quick mix. Import video to score a film in sync. Save project keeps the whole editable session.",
-      "Room: tracks set to 3D are speakers in the listening room. Drag a speaker to place its sound.",
+      "Room: tracks set to 3D are speakers in the listening room. Drag a speaker to place its sound. The floor rings around the mix position mark 1, 2 and 3 metres. Drag empty space to look around, and double-click to reset the view.",
       "On a WebXR headset with a tracked controller, open Studio over HTTPS or headset localhost and choose Enter VR. Aim at a speaker, hold the trigger to move it in three dimensions, then release.",
       "Use the left shelf to add a library take. On the right, slide its waveform trim and gain handles. The center desk controls playback, solo, mute, timeline offset, undo and WAV export.",
     ],

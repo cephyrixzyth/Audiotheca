@@ -4,10 +4,22 @@ import type { Point } from "./session";
 import { amplifier, cabinet, drumKit, keyboard, roadCase } from "./venueEquipment";
 import { box, circularProfile, contactShadow, cylinder, glow, paint, place, rod, section, tiledBox } from "./venueGeometry";
 import { spotlight, stripLight, truss } from "./venueLighting";
+import { festoon, ledTape, ledWall, pulseGlow, wallWash, type VenueFx } from "./venueAtmosphere";
 import { festivalSky, venueMaterials, type VenueMaterials } from "./venueMaterials";
 
 export const VENUE_IDS = ["control-room", "live-stage", "outdoor", "club", "rehearsal", "theater"] as const;
 export type VenueId = typeof VENUE_IDS[number];
+
+/** Ambient light, key light and exposure that set each venue's mood. */
+export type VenueLighting = {
+  sky: string;
+  ground: string;
+  fill: number;
+  key: string;
+  keyLevel: number;
+  exposure: number;
+  reflections: number;
+};
 
 export type VenueProfile = RoomFloor & {
   id: VenueId;
@@ -15,6 +27,7 @@ export type VenueProfile = RoomFloor & {
   spawn: FloorPoint;
   background: string;
   fog: number;
+  lighting: VenueLighting;
 };
 
 const footprint = (x: number, z: number, width: number, depth: number): FloorRect => ({
@@ -29,7 +42,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
     id: "control-room", label: "Control room", spawn: { x: 0, z: 0 },
     bounds: { minX: -5.65, maxX: 5.65, minZ: -4.45, maxZ: 3.8 },
     obstacles: [consoleFootprint, footprint(-0.95, -3.04, 2.36, 0.78),
-      footprint(1.62, -2.7, 1.21, 0.57), footprint(0.28, -4.25, 1.71, 0.58)], background: "#32413c", fog: 0.041,
+      footprint(1.62, -2.7, 1.21, 0.57), footprint(0.28, -4.25, 1.71, 0.58)], background: "#32413c", fog: 0.022,
+    lighting: { sky: "#f6efe4", ground: "#5b5149", fill: 1.15, key: "#ffe2bf", keyLevel: 1.2, exposure: 1.05, reflections: 0.45 },
   },
   "live-stage": {
     id: "live-stage", label: "Live-band stage", spawn: { x: 0, z: 1.2 },
@@ -38,7 +52,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
     obstacles: [consoleFootprint, footprint(0, -7.15, 2.85, 1.9),
       footprint(-4.65, -6.4, 1.45, 0.9), footprint(4.65, -6.4, 1.45, 0.9),
       ...[-6.24, 6.24].map((x) => footprint(x, -5.2, 0.32, 0.34))],
-    background: "#2b2930", fog: 0.042,
+    background: "#1d1b22", fog: 0.024,
+    lighting: { sky: "#d9d2e6", ground: "#3a2f33", fill: 0.75, key: "#ffd6b0", keyLevel: 0.9, exposure: 1.1, reflections: 0.35 },
   },
   outdoor: {
     id: "outdoor", label: "Outdoor festival", spawn: { x: 0, z: 1.6 },
@@ -48,7 +63,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
       footprint(5.8, -7.3, 1.9, 1.1), footprint(0, -10.2, 4.4, 1.6),
       ...[-6.62, 6.62].flatMap((x) => [-5.59, -10.51].map((z) => footprint(x, z, 0.38, 0.38))),
       ...[-9.98, 9.98].map((x) => footprint(x, 4.7, 0.16, 10.2))],
-    background: "#17243a", fog: 0.019,
+    background: "#17243a", fog: 0.012,
+    lighting: { sky: "#9fb4e0", ground: "#2e3826", fill: 1.05, key: "#ffc996", keyLevel: 0.8, exposure: 1.1, reflections: 0.4 },
   },
   club: {
     id: "club", label: "Club", spawn: { x: 0, z: 1.4 },
@@ -56,7 +72,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
     obstacles: [consoleFootprint, footprint(0, -5.45, 3.6, 1.25),
       footprint(-4.3, -4.9, 1.15, 0.94), footprint(4.3, -4.9, 1.15, 0.94),
       footprint(-5.6, -0.25, 1.1, 3.2), footprint(5.6, -0.25, 1.1, 3.2)],
-    background: "#241a30", fog: 0.051,
+    background: "#140f1d", fog: 0.03,
+    lighting: { sky: "#b8a3e6", ground: "#221a2a", fill: 0.5, key: "#d3b5ff", keyLevel: 0.55, exposure: 1.15, reflections: 0.5 },
   },
   rehearsal: {
     id: "rehearsal", label: "Rehearsal room", spawn: { x: 0, z: 0 },
@@ -64,7 +81,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
     obstacles: [consoleFootprint, footprint(-2.1, -3.75, 2.6, 1.75),
       footprint(2.65, -3.88, 1.7, 0.75), footprint(2.65, -2.35, 0.49, 1.25),
       footprint(3.61, -4.83, 0.94, 0.59)],
-    background: "#283032", fog: 0.031,
+    background: "#283032", fog: 0.018,
+    lighting: { sky: "#fff1dc", ground: "#5e5446", fill: 1.2, key: "#ffe1b8", keyLevel: 1.15, exposure: 1.05, reflections: 0.4 },
   },
   theater: {
     id: "theater", label: "Broadcast theater", spawn: { x: 0, z: 1.32 },
@@ -74,7 +92,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
       ...[-1, 1].flatMap((side) => [footprint(side * 5.4, -6.7, 1.14, 0.91),
         footprint(side * 4.98, 2.15, 3.56, 3.7), footprint(side * 4.98, -6.24, 0.24, 0.34),
         footprint(side * 2.52, -2.45, 0.98, 0.85)])],
-    background: "#242230", fog: 0.030,
+    background: "#191823", fog: 0.02,
+    lighting: { sky: "#dcd3ee", ground: "#2f2833", fill: 0.7, key: "#ffd9bd", keyLevel: 0.85, exposure: 1.1, reflections: 0.4 },
   },
 };
 
@@ -134,28 +153,46 @@ function curtain(root: THREE.Group, at: Point, width: number, height: number, co
   place(root, geometry, at, velvet);
 }
 
-function liveStage(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, panel: THREE.ColorRepresentation) {
+function liveStage(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, panel: THREE.ColorRepresentation,
+  accent: THREE.ColorRepresentation, fx?: VenueFx) {
   const deck = floorHeight(profile, -7.15);
-  const wall = material("concrete", new THREE.Color(panel).lerp(new THREE.Color("#b9aaad"), 0.67));
+  const wall = material("concrete", new THREE.Color(panel).lerp(new THREE.Color("#5c5357"), 0.7));
   const grille = material("cloth");
-  platform(root, profile, material("concrete", "#c4b4ac"), material("oak"));
+  platform(root, profile, material("concrete", "#8f8580", 0.62), material("oak", "#7d6a5c"));
   enclosure(root, profile, 5.18, wall, charcoal);
-  curtain(root, [0, 2.38, -9.79], 12.72, 4.17, "#5b293b");
+  curtain(root, [0, 2.38, -9.79], 12.72, 4.17, "#3a1c28");
   box(root, [12.35, 0.15, 0.18], [0, 4.55, -9.78], anodized);
-  drumKit(root, "Live drum kit", [0, deck, -7.15], "#903c45", material("cloth", "#936e70"));
+  // Upstage video wall framed by a black border, above a lit drum riser.
+  box(root, [7.4, 2.75, 0.12], [0, 2.86, -9.62], charcoal, 0.02);
+  ledWall(root, [0, 2.86, -9.55], 7.1, 2.45, ["#3b1f63", accent], fx, 40);
+  const riser = section(root, "Drum riser", [0, deck, -7.15]);
+  box(riser, [2.85, 0.32, 1.9], [0, 0.16, 0], charcoal, 0.015);
+  for (const z of [-0.95, 0.95]) ledTape(riser, [-1.42, 0.31, z], [1.42, 0.31, z], accent, fx);
+  for (const x of [-1.42, 1.42]) ledTape(riser, [x, 0.31, -0.95], [x, 0.31, 0.95], accent, fx);
+  drumKit(root, "Live drum kit", [0, deck + 0.32, -7.15], "#903c45", material("cloth", "#936e70"));
   for (const x of [-4.65, 4.65]) {
     amplifier(root, [x, deck, -6.4], grille);
     box(root, [0.32, 4.54, 0.34], [x * 1.342, 2.3, -5.2], charcoal);
-    stripLight(root, [x * 1.26, 3.95, -7.5], 0.75, "#dec8ae");
+    stripLight(root, [x * 1.26, 3.95, -7.5], 0.75, "#dec8ae", fx);
   }
+  // Uplights on the side walls and across the back of the room.
+  for (const side of [-1, 1]) {
+    for (const z of [-3.2, -0.6, 2, 4.6]) {
+      wallWash(root, [side * 6.5, 2.1, z], 2.4, 4.2, side < 0 ? "#8a63d8" : "#d9705e", -side * Math.PI / 2, 0.42, fx);
+    }
+  }
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) wallWash(root, [x, 2.1, 6.2], 2.6, 4.2, "#c79a6a", Math.PI, 0.3);
   truss(root, 12.7, 4.51, -4.91);
-  spotlight(root, [-3.58, 4.18, -4.87], [-1.1, 0.4, -7.6], "#ffc697", 760, 0.52, true);
-  spotlight(root, [3.58, 4.18, -4.87], [2.2, 0.43, -7.4], "#a1c4fa", 670, 0.48, true);
-  spotlight(root, [0, 4.76, -8.55], [0, 0.8, -6.9], "#f0aaa3", 365, 0.6);
+  spotlight(root, [-3.58, 4.18, -4.87], [-1.1, 0.4, -7.6], "#ffc697", 760, 0.52, true, fx);
+  spotlight(root, [3.58, 4.18, -4.87], [2.2, 0.43, -7.4], "#a1c4fa", 670, 0.48, true, fx);
+  spotlight(root, [-1.6, 4.4, -4.9], [-4.6, 0.6, -6.6], "#c49aff", 420, 0.42, true, fx);
+  spotlight(root, [1.6, 4.4, -4.9], [4.6, 0.6, -6.6], "#ff9f8a", 420, 0.42, true, fx);
+  spotlight(root, [0, 4.76, -8.55], [0, 0.8, -6.9], "#f0aaa3", 365, 0.6, false, fx);
   stripLight(root, [0, 4.94, -0.8], 2.5, "#b3a79d");
 }
 
-function festival(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, invalidate?: () => void) {
+function festival(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, accent: THREE.ColorRepresentation,
+  invalidate?: () => void, fx?: VenueFx) {
   root.add(festivalSky(invalidate));
   const deck = floorHeight(profile, -7.3);
   platform(root, profile, material("meadow", "#a9b2a4"), material("concrete", "#a7b1b4"), true);
@@ -173,7 +210,9 @@ function festival(root: THREE.Group, profile: VenueProfile, material: VenueMater
   }
   truss(canopy, 13.2, 5.23, 2.53);
   truss(canopy, 13.2, 4.98, -2.34);
-  curtain(root, [0, 2.82, -10.45], 12.73, 4.66, "#303546");
+  curtain(root, [0, 2.82, -10.45], 12.73, 4.66, "#1f2230");
+  box(root, [8.3, 3.25, 0.14], [0, 3.05, -10.3], charcoal, 0.02);
+  ledWall(root, [0, 3.05, -10.22], 8, 2.95, ["#16426b", accent], fx, 44);
 
   const pa = section(root, "Festival PA", [0, deck, 0]);
   const cloth = material("cloth");
@@ -187,10 +226,28 @@ function festival(root: THREE.Group, profile: VenueProfile, material: VenueMater
     }
     for (const gap of [-0.26, 0.26]) rod(root, [x + gap, deck + 3.36, -7.63], [x + gap, 5.23, -7.63], 0.015, anodized);
     spotlight(root, [x * 0.67, 4.93, -5.69], [x * 0.2, deck + 0.26, -8.65],
-      x < 0 ? "#a4cafa" : "#ffbb7d", 950, 0.48, true);
+      x < 0 ? "#a4cafa" : "#ffbb7d", 950, 0.48, true, fx);
     spotlight(root, [x * 0.57, 4.67, -10.04], [x * 0.35, deck + 0.9, -7.2],
-      x < 0 ? "#84a3e8" : "#ed9e97", 430, 0.56);
+      x < 0 ? "#84a3e8" : "#ed9e97", 430, 0.56, false, fx);
+    // Beams sweep out over the crowd from the downstage truss.
+    spotlight(root, [x * 0.3, 5.05, -5.7], [x * 1.1, 0, 2.5], x < 0 ? "#b48cff" : "#7fd8ff", 520, 0.2, true, fx);
   }
+  // Side screens on scaffold towers outside the walkable field.
+  for (const side of [-1, 1]) {
+    const tower = section(root, "Side screen", [side * 11.4, 0, -6.2]);
+    tower.rotation.y = -side * 0.32;
+    for (const x of [-1.5, 1.5]) rod(tower, [x, 0, 0], [x, 5.4, 0], 0.06, steel);
+    box(tower, [3.3, 2, 0.16], [0, 4.1, 0], charcoal, 0.02);
+    ledWall(tower, [0, 4.1, 0.09], 3.1, 1.8, ["#1d3d63", accent], fx, 24);
+  }
+  // Warm festoons over the audience field, hung from poles past the barriers.
+  const poles: number[] = [7.8, 3.2, -1.4];
+  for (const z of poles) for (const x of [-10.55, 10.55]) rod(root, [x, 0, z], [x, 4.8, z], 0.055, anodized);
+  festoon(root, [
+    ...poles.map((z): [Point, Point] => [[-10.55, 4.7, z], [10.55, 4.7, z]]),
+    [[-10.55, 4.7, 7.8], [10.55, 4.7, -1.4]],
+    [[10.55, 4.7, 7.8], [-10.55, 4.7, -1.4]],
+  ], "#ffc77a", 0.6, 0.9, fx);
   for (const x of [-1.46, 0, 1.46]) roadCase(root, [x, deck, -10.05], [1.15, 0.63, 0.89]);
   for (const x of [-9.98, 9.98]) {
     for (let i = 0; i < 10; i++) {
@@ -214,11 +271,23 @@ function djDeck(booth: THREE.Group, x: number, accent: THREE.ColorRepresentation
   box(booth, [0.078, 0.012, 0.069], [x - 0.326, 1.244, 0.273], glow(accent), 0.005);
 }
 
-function club(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, accent: THREE.ColorRepresentation) {
+function club(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, accent: THREE.ColorRepresentation, fx?: VenueFx) {
   const leather = paint("#4c303d", 0.38);
-  platform(root, profile, material("concrete", "#9990a5", 0.72), charcoal);
-  enclosure(root, profile, 4.47, material("concrete", "#797387"), charcoal);
-  tiledBox(root, [7.08, 0.018, 5.9], [0, 0.008, 1.06], material("oak", "#aaa4ba", 0.45), 1.25);
+  platform(root, profile, material("concrete", "#4b4552", 0.5), charcoal);
+  enclosure(root, profile, 4.47, material("concrete", "#3b3644"), charcoal);
+  // A glossy dance floor that picks up the lights, ringed with LED tape.
+  const dance = paint("#17141d", 0.3, 0.3);
+  box(root, [7.08, 0.018, 5.9], [0, 0.008, 1.06], dance);
+  for (const z of [-1.89, 4.01]) ledTape(root, [-3.54, 0.02, z], [3.54, 0.02, z], accent, fx);
+  for (const x of [-3.54, 3.54]) ledTape(root, [x, 0.02, -1.89], [x, 0.02, 4.01], accent, fx);
+  // Full-width video wall behind the booth.
+  ledWall(root, [0, 2.25, -7.62], 10.4, 3.6, ["#2a1250", accent], fx, 52);
+  for (const side of [-1, 1]) {
+    for (const z of [-4.6, -1.6, 1.4, 4.4]) {
+      wallWash(root, [side * 6.38, 2, z], 2.2, 4, side < 0 ? "#7a4ae0" : accent, -side * Math.PI / 2, 0.45, fx);
+    }
+  }
+  for (const x of [-4.2, 0, 4.2]) wallWash(root, [x, 2, 6.33], 3, 4, "#8f4bd1", Math.PI, 0.35, fx);
   const booth = section(root, "DJ booth", [0, 0, -5.45]);
   contactShadow(booth, [0, 0.002, 0.08], 4.35, 1.68);
   box(booth, [3.6, 1.09, 1.25], [0, 0.545, 0], charcoal, 0.03);
@@ -250,18 +319,23 @@ function club(root: THREE.Group, profile: VenueProfile, material: VenueMaterials
     box(root, [0.3, 0.69, 3.2], [x + Math.sign(x) * 0.37, 0.59, -0.25], leather, 0.09);
     for (let cushion = 0; cushion < 4; cushion++)
       box(root, [0.97, 0.14, 0.747], [x, 0.414, -1.42 + cushion * 0.78], leather, 0.055);
-    box(root, [0.034, 0.02, 3.04], [x - Math.sign(x) * 0.54, 0.13, -0.25], glow("#c88175"));
+    const underglow = glow("#c88175");
+    box(root, [0.034, 0.02, 3.04], [x - Math.sign(x) * 0.54, 0.13, -0.25], underglow);
+    pulseGlow(fx, underglow, 0.4);
   }
   for (const z of [-4.15, -1.8, 0.55, 2.9]) {
     box(root, [11.3, 0.086, 0.26], [0, 4.02, z], charcoal);
-    stripLight(root, [0, 3.95, z], 10.7, z < -2 ? "#b387e2" : accent);
+    stripLight(root, [0, 3.95, z], 10.7, z < -2 ? "#b387e2" : accent, fx);
   }
-  spotlight(root, [-3.25, 3.79, -2.5], [-0.95, 0.96, -5.43], "#c2a0ff", 590, 0.62, true);
-  spotlight(root, [3.25, 3.79, -2.5], [1.58, 0.4, -4.8], "#e8a497", 480, 0.54, true);
-  spotlight(root, [0, 3.92, 1.55], [0.3, 0.03, 1.45], "#7eb5e9", 285, 0.64);
+  spotlight(root, [-3.25, 3.79, -2.5], [-0.95, 0.96, -5.43], "#c2a0ff", 590, 0.62, true, fx);
+  spotlight(root, [3.25, 3.79, -2.5], [1.58, 0.4, -4.8], "#e8a497", 480, 0.54, true, fx);
+  spotlight(root, [0, 3.92, 1.55], [0.3, 0.03, 1.45], "#7eb5e9", 170, 0.64, false, fx);
+  for (const x of [-2.4, 2.4]) {
+    spotlight(root, [x, 3.9, -4.6], [-x * 0.6, 0, 2.6], x < 0 ? "#ff6fb1" : "#5fd6ff", 360, 0.16, true, fx);
+  }
 }
 
-function rehearsal(root: THREE.Group, profile: VenueProfile, material: VenueMaterials) {
+function rehearsal(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, fx?: VenueFx) {
   const oak = material("oak", "#e5d9c1");
   const fabric = material("cloth", "#afb0a0");
   platform(root, profile, oak, oak);
@@ -278,6 +352,14 @@ function rehearsal(root: THREE.Group, profile: VenueProfile, material: VenueMate
       panel.rotation.y = Math.sign(x) * -Math.PI / 2;
     }
   }
+  // A worn rug under the kit and warm washes between the wall panels.
+  box(root, [2.9, 0.012, 2.1], [-2.1, 0.006, -3.75], material("cloth", "#8c4e3e", 0.98));
+  for (const x of [-3.8, -1.5, 1.5, 3.8]) wallWash(root, [x, 1.6, -5.66], 2.2, 3.2, "#ffc78a", 0, 0.16);
+  for (const side of [-1, 1]) {
+    for (const z of [-2.57, -0.87, 1.6]) {
+      wallWash(root, [side * 4.3, 1.7, z], 1.5, 3.3, "#ffd6a0", -side * Math.PI / 2, 0.14);
+    }
+  }
   drumKit(root, "Practice drum kit", [-2.1, 0, -3.75], "#52677d", material("cloth", "#aaa19b"));
   const gobo = section(root, "Acoustic gobo", [2.65, 0, -2.35]);
   tiledBox(gobo, [0.174, 1.76, 1.25], [0, 0.968, 0], fabric, 0.42);
@@ -291,8 +373,8 @@ function rehearsal(root: THREE.Group, profile: VenueProfile, material: VenueMate
     box(root, [8.76, 0.13, 0.195], [0, 3.48, z], charcoal);
     stripLight(root, [0, 3.38, z], 2.55, "#f0d6af");
   }
-  spotlight(root, [-2.78, 3.27, -1.82], [-2, 0.16, -3.82], "#ffdbb3", 420, 0.68);
-  spotlight(root, [2.55, 3.28, -1.48], [2.18, 0.57, -3.86], "#b6d6ef", 255, 0.59);
+  spotlight(root, [-2.78, 3.27, -1.82], [-2, 0.16, -3.82], "#ffdbb3", 420, 0.68, false, fx);
+  spotlight(root, [2.55, 3.28, -1.48], [2.18, 0.57, -3.86], "#b6d6ef", 255, 0.59, false, fx);
 }
 
 function broadcastCamera(root: THREE.Group, x: number) {
@@ -309,7 +391,7 @@ function broadcastCamera(root: THREE.Group, x: number) {
   box(camera, [0.089, 0.035, 0.012], [0, 1.577, 0.243], glow("#e86b58"), 0.004);
 }
 
-function theater(root: THREE.Group, profile: VenueProfile, material: VenueMaterials) {
+function theater(root: THREE.Group, profile: VenueProfile, material: VenueMaterials, accent: THREE.ColorRepresentation, fx?: VenueFx) {
   const deck = floorHeight(profile, -8.43);
   const fabric = material("cloth", "#af818c");
   platform(root, profile, material("concrete", "#a19ba3"), material("oak", "#efd9b8"));
@@ -318,12 +400,10 @@ function theater(root: THREE.Group, profile: VenueProfile, material: VenueMateri
   curtain(root, [0, 2.82, -11.08], 14.3, 4.85, "#46364f");
   box(root, [10.02, 0.216, 0.34], [0, 4.93, -6.24], anodized);
   for (const x of [-4.98, 4.98]) box(root, [0.24, 4.59, 0.34], [x, 2.64, -6.24], anodized);
-  const backdrop = tiledBox(stage, [7.86, 2.91, 0.19], [0, 2.41, -1.8], material("concrete", "#6a879c"), 1.1);
+  const backdrop = box(stage, [7.86, 2.91, 0.19], [0, 2.41, -1.8], charcoal, 0.02);
   backdrop.name = "Broadcast soundstage backdrop";
-  for (let i = -12; i <= 12; i++) {
-    box(stage, [0.092, 2.83, 0.148], [i * 0.296, 2.42, -1.667], "#596872", 0.008);
-  }
-  box(stage, [7.74, 0.032, 0.063], [0, 0.98, -1.644], glow("#7b8fc9"), 0.008);
+  ledWall(stage, [0, 2.41, -1.70], 7.62, 2.7, ["#1e2a5c", accent], fx, 48);
+  ledTape(stage, [-3.87, 0.98, -1.64], [3.87, 0.98, -1.64], "#7b8fc9", fx);
   contactShadow(stage, [0, 0.008, 0.08], 2.9, 1.42);
   box(stage, [2.27, 0.08, 0.9], [0, 1.0, 0], "#524133", 0.033);
   box(stage, [2.03, 0.796, 0.19], [0, 0.558, 0.24], charcoal, 0.041);
@@ -352,15 +432,18 @@ function theater(root: THREE.Group, profile: VenueProfile, material: VenueMateri
       box(audience, [0.024, 0.028, 0.43], [aisle, y + 0.12, z], glow("#c79370"), 0.005);
     }
     tiledBox(root, [0.17, 2.48, 2.35], [side * 7.56, 2.35, 2.44], fabric, 0.52);
+    for (const z of [-3.4, -0.4, 5.2]) wallWash(root, [side * 7.6, 2.3, z], 2.2, 4.4, "#e0a46e", -side * Math.PI / 2, 0.32);
     spotlight(root, [side * 3.67, 4.98, -5.58], [side * 0.83, deck + 0.84, -8.4],
-      side < 0 ? "#ffcfaa" : "#b7d4ff", 720, 0.54, true);
+      side < 0 ? "#ffcfaa" : "#b7d4ff", 720, 0.54, true, fx);
   }
-  spotlight(root, [0, 5.14, -9.73], [0, 1.38, -8.32], "#c9aded", 470, 0.59);
+  for (const x of [-4.6, -1.6, 1.6, 4.6]) wallWash(root, [x, 2.6, 7.7], 2.8, 5, "#a7759b", Math.PI, 0.28);
+  spotlight(root, [0, 5.14, -9.73], [0, 1.38, -8.32], "#c9aded", 470, 0.59, false, fx);
   stripLight(root, [0, 5.48, 1.82], 5.27, "#af9eab");
 }
 
 export function buildVenue(
   profile: VenueProfile, accent: THREE.ColorRepresentation, panel: THREE.ColorRepresentation, invalidate?: () => void,
+  fx?: VenueFx,
 ) {
   const root = new THREE.Group();
   root.name = profile.label;
@@ -369,11 +452,11 @@ export function buildVenue(
 
   const material = venueMaterials(invalidate);
   switch (profile.id) {
-    case "live-stage": liveStage(root, profile, material, panel); break;
-    case "outdoor": festival(root, profile, material, invalidate); break;
-    case "club": club(root, profile, material, accent); break;
-    case "rehearsal": rehearsal(root, profile, material); break;
-    case "theater": theater(root, profile, material); break;
+    case "live-stage": liveStage(root, profile, material, panel, accent, fx); break;
+    case "outdoor": festival(root, profile, material, accent, invalidate, fx); break;
+    case "club": club(root, profile, material, accent, fx); break;
+    case "rehearsal": rehearsal(root, profile, material, fx); break;
+    case "theater": theater(root, profile, material, accent, fx); break;
   }
   contactShadow(root, [0, 0.004, -0.99], 2.32, 1.16, 0.49);
   for (const x of [-0.68, 0.68]) {
