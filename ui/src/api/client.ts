@@ -650,6 +650,9 @@ export type ExecuteResultItem = {
   dry_run?: boolean;
   staged_to?: string;
   error?: string;
+  /** Indexed DAW projects that reference this copy (or a file inside it). */
+  used_by_projects?: number;
+  projects?: string[];
 };
 
 export type RestructureExecuteResultItem = {
@@ -707,6 +710,8 @@ export type DuplicateExecuteResponse = {
   library_root?: string;
   delete_dir?: string;
   batch_id?: string;
+  /** How many discards are used by indexed DAW projects. */
+  in_projects?: number;
 };
 
 export function executeDuplicateStaging(

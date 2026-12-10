@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { Badge, VirtualTable } from "../ui";
 import { PathLink } from "./PathLink";
+import { projectUsageLabel } from "../utils/projectUsage";
 
 export type ExecuteResultRow = {
   path: string;
@@ -8,6 +9,8 @@ export type ExecuteResultRow = {
   ok: boolean;
   detail?: string;
   error?: string;
+  /** Shown as a caution beside the detail, e.g. projects that still use the file. */
+  warning?: string;
 };
 
 interface Props {
@@ -84,7 +87,15 @@ export function ExecuteResultsPanel({
               {row.error ? (
                 <span className="error-text">{row.error}</span>
               ) : (
-                row.detail ?? "—"
+                row.detail ?? (row.warning ? "" : "—")
+              )}
+              {row.warning && (
+                <>
+                  {row.detail || row.error ? " " : null}
+                  <Badge tone="review" title={row.warning}>
+                    {row.warning}
+                  </Badge>
+                </>
               )}
             </td>
           </tr>
@@ -101,6 +112,8 @@ export function duplicateExecuteRows(
     dry_run?: boolean;
     staged_to?: string;
     error?: string;
+    used_by_projects?: number;
+    projects?: string[];
   }>,
   dryRun: boolean,
 ): ExecuteResultRow[] {
@@ -110,6 +123,7 @@ export function duplicateExecuteRows(
     ok: row.ok,
     detail: row.ok && row.staged_to ? `→ ${row.staged_to}` : undefined,
     error: row.error,
+    warning: projectUsageLabel(row.used_by_projects, row.projects),
   }));
 }
 
