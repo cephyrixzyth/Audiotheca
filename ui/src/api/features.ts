@@ -140,6 +140,17 @@ export const dawUsage = (query: { plugin?: string; path?: string }) => {
   );
 };
 
+export interface DawPathUsage {
+  indexed: boolean;
+  indexed_at: string | null;
+  project_count: number;
+  usage: Record<string, { count: number; projects: string[] }>;
+}
+
+/** Which indexed DAW projects use each path (or any file under it). Up to 2,000 paths. */
+export const dawUsageForPaths = (paths: string[]) =>
+  postJson<DawPathUsage>("/daw-projects/usage-batch", { paths: paths.slice(0, 2000) });
+
 // ── Schedules ────────────────────────────────────────────────────────────────
 
 export interface Schedule {

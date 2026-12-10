@@ -23,6 +23,7 @@
 .work-dialog footer { justify-content: flex-end; padding-top: 1rem; }
 .work-dialog-scope, .work-record { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-radius-md); padding: .7rem .85rem; }
 .work-dialog-scope ul { padding-inline-start: 1.2rem; max-height: 12rem; overflow: auto; }
+.work-dialog-scope .work-dialog-warning { color: var(--warning); font-weight: 600; }
 .work-record-list { display: grid; gap: .45rem; max-height: 32rem; overflow: auto; }
 .work-record summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
 .work-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; }

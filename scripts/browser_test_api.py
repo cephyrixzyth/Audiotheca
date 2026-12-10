@@ -15,5 +15,10 @@ if __name__ == "__main__":
         shutil.copytree(root / "docs/demo/library", library)
         os.environ.update(AUDIOTHECA_HOME=tmp, AUDIOTHECA_LIBRARY_ROOT=str(library),
                           AUDIOTHECA_LIBRARY_ROOTS=str(library), AUDIOTHECA_NO_RELOAD="1")
+        projects = home / "projects"
+        shutil.copytree(root / "docs/demo/projects", projects)
+        # Index the demo DAW project so duplicate review can show which copies it uses.
+        from audiotheca import daw_projects
+        daw_projects.index_projects([str(projects)])
         from api.server import main
         main()

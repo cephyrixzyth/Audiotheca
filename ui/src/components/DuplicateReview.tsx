@@ -34,6 +34,8 @@ import {
   type ExecuteResultRow,
 } from "./ExecuteResultsPanel";
 import { nearLaneHint, nearLaneTitle, type NearLane } from "../utils/nearLane";
+import { dawUsageForPaths, type DawPathUsage } from "../api/features";
+import { projectUsageLabel } from "../utils/projectUsage";
 
 interface Props {
   stamp: string;
@@ -143,7 +145,24 @@ export function DuplicateReview({ stamp }: Props) {
     }>
   >([]);
 
+  const [projectUsage, setProjectUsage] = useState<DawPathUsage["usage"]>({});
+
   const rejectedKeys = new Set(rejections.map((row) => row.dedup_key));
+
+  // Flag copies that a DAW project still uses, so the keeper choice can avoid
+  // breaking a session. Needs a project index (Plugin Ledger > DAW projects).
+  useEffect(() => {
+    const paths = Array.from(new Set(groups.flatMap((group) => group.members.map((member) => member.full_path)).filter(Boolean)));
+    if (!paths.length) {
+      setProjectUsage({});
+      return;
+    }
+    let cancelled = false;
+    dawUsageForPaths(paths)
+      .then((res) => { if (!cancelled) setProjectUsage(res.usage ?? {}); })
+      .catch(() => { if (!cancelled) setProjectUsage({}); });
+    return () => { cancelled = true; };
+  }, [groups]);
 
   useEffect(() => {
     if (!showReferenceExtras) {
@@ -363,8 +382,31 @@ export function DuplicateReview({ stamp }: Props) {
     setExecuteSummary({ staged: res.staged, failed: res.failed });
     setActionMsg(
       `Preview: ${res.staged} copies would move to staging` +
-        (res.failed ? ` (${res.failed} failed)` : ""),
+        (res.failed ? ` (${res.failed} failed)` : "") +
+        (res.in_projects ? `. ${res.in_projects} of them are used by DAW projects` : ""),
     );
+    return res;
+  }
+
+  async function confirmStageDeletes() {
+    // A dry run first, so the confirmation can name copies that projects still use,
+    // including groups outside the loaded page.
+    let inProjects = 0;
+    let examples: string[] = [];
+    try {
+      const preview = await executeDuplicateStaging(stamp, { dry_run: true, root: libraryRoot });
+      const used = (preview.results ?? []).filter((row) => row.ok && row.used_by_projects);
+      inProjects = preview.in_projects ?? used.length;
+      examples = Array.from(new Set(used.flatMap((row) => row.projects ?? []))).slice(0, 5);
+    } catch {
+      // The live request reports its own errors; the warning is best effort.
+    }
+    ask({title: "Stage duplicate copies?", detail: `Saved decisions for ${savedCount} groups in run ${stamp} apply, including groups outside this page. Their chosen keepers stay in place.`,
+      scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p>
+        {inProjects > 0
+          ? <p role="alert" className="work-dialog-warning">{inProjects} {inProjects === 1 ? "copy is" : "copies are"} used by DAW projects{examples.length ? ` (${examples.join(", ")})` : ""}. Those projects will report missing files until you point them at the keeper or restore the copy.</p>
+          : <p>Preview staging to inspect the destination for each copy.</p>}</>,
+      writesFiles: true, action: "Stage copies", accept: handleStageDeletes});
   }
 
   async function handleStageDeletes() {
@@ -505,8 +547,7 @@ export function DuplicateReview({ stamp }: Props) {
           variant="danger"
           disabled={!decisionsReady || dirty || savedCount === 0 || saving}
           title="Move non-keeper duplicates to _delete-canidates on disk"
-          onClick={() => ask({title: "Stage duplicate copies?", detail: `Saved decisions for ${savedCount} groups in run ${stamp} apply, including groups outside this page. Their chosen keepers stay in place.`,
-            scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p><p>Preview staging to inspect the destination for each copy.</p></>, writesFiles: true, action: "Stage copies", accept: handleStageDeletes})}
+          onClick={() => void confirmStageDeletes().catch((err: Error) => setActionMsg(err.message))}
         >
           Stage deletes
         </Button>
@@ -742,6 +783,8 @@ export function DuplicateReview({ stamp }: Props) {
             {group.members.map((member) => {
               const isKeeper = keepers[group.dedup_key] === member.full_path;
               const isSuggested = member.recommendation === "KEEP";
+              const usage = projectUsage[member.full_path];
+              const discarding = Boolean(keepers[group.dedup_key]) && !isKeeper;
               return (
                 <div
                   key={member.full_path}
@@ -763,6 +806,17 @@ export function DuplicateReview({ stamp }: Props) {
                       <span className="count-muted">({member.section})</span>
                       {isSuggested && !isKeeper && (
                         <span className="rec">engine pick</span>
+                      )}
+                      {usage && (
+                        <>
+                          {" "}
+                          <Badge
+                            tone={discarding ? "review" : "neutral"}
+                            title={projectUsageLabel(usage.count, usage.projects)}
+                          >
+                            in {usage.count} project{usage.count === 1 ? "" : "s"}
+                          </Badge>
+                        </>
                       )}
                     </div>
                     <PathLink path={member.full_path} />
