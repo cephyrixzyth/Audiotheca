@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import type { MidiInputEvent } from "../midiInput";
+import { DJ_MIDI_TARGETS, DjMidiBindings } from "./midi";
+
+const port = { id: "p1", name: "Controller" } as MidiInputEvent["port"];
+const cc = (number: number, value: number): MidiInputEvent => ({ port, channel: 0, kind: "cc", number, value });
+const note = (number: number, value: number): MidiInputEvent => ({ port, channel: 0, kind: "note", number, value });
+
+describe("DJ MIDI mapping", () => {
+  it("offers every target once", () => {
+    const ids = DJ_MIDI_TARGETS.map((target) => target.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ["eq-low-A", "kill-high-B", "filter-A", "trim-B", "speed-A", "sync-B", "nudge-up-A", "cue-transport-B"]) {
+      expect(ids).toContain(id);
+    }
+  });
+
+  it("maps EQ knobs with a centre detent at 0 dB", () => {
+    const bindings = new DjMidiBindings();
+    expect(bindings.learn("eq-low-A", cc(10, 64))).toBe(true);
+    expect(bindings.command(cc(10, 64))).toEqual({ type: "eq", deck: "A", band: "low", db: 0 });
+    expect(bindings.command(cc(10, 0))).toEqual({ type: "eq", deck: "A", band: "low", db: -24 });
+    expect(bindings.command(cc(10, 127))).toEqual({ type: "eq", deck: "A", band: "low", db: 9 });
+  });
+
+  it("maps a speed fader across the deck's range and the filter around off", () => {
+    const bindings = new DjMidiBindings();
+    bindings.learn("speed-B", cc(20, 0));
+    bindings.learn("filter-A", cc(21, 0));
+    expect(bindings.command(cc(20, 127))).toEqual({ type: "speed-fader", deck: "B", position: 1 });
+    expect(bindings.command(cc(21, 64))).toEqual({ type: "filter", deck: "A", value: 0 });
+  });
+
+  it("sends a release for momentary pitch bend buttons only", () => {
+    const bindings = new DjMidiBindings();
+    bindings.learn("nudge-up-A", note(40, 100));
+    // The learning press is held; its release ends the bend.
+    expect(bindings.command(note(40, 0))).toEqual({ type: "nudge", deck: "A", direction: 0 });
+    expect(bindings.command(note(40, 100))).toEqual({ type: "nudge", deck: "A", direction: 1 });
+    expect(bindings.command(note(40, 100))).toBeNull();
+    expect(bindings.command(note(40, 0))).toEqual({ type: "nudge", deck: "A", direction: 0 });
+    expect(bindings.command(note(40, 0))).toBeNull();
+    bindings.learn("sync-A", note(41, 100));
+    bindings.command(note(41, 0));
+    expect(bindings.command(note(41, 100))).toEqual({ type: "sync", deck: "A" });
+    expect(bindings.command(note(41, 0))).toBeNull();
+  });
+});

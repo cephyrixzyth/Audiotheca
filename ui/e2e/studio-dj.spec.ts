@@ -673,3 +673,20 @@ test("refuses tracks too long to hold in memory before decoding them", async ({ 
   await expect(page.getByRole("alert")).toContainText(/Decks hold up to \d+ minutes of audio/);
   await expect(deck.getByText("No track loaded")).toBeVisible();
 });
+
+test("auto-levels tracks on load and keeps mixer settings across loads", async ({ page }) => {
+  const deck = page.getByRole("region", { name: "Deck A" });
+  const load = () => deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "groove.wav", mimeType: "audio/wav", buffer: groove() });
+  await load();
+  const trim = deck.getByRole("slider", { name: "Deck A trim" });
+  await expect(trim).not.toHaveValue("0");
+  await deck.getByRole("button", { name: "Kill Deck A low" }).click();
+  await deck.getByRole("slider", { name: "Deck A filter" }).fill("-0.5");
+  await page.getByLabel("Auto-level tracks").uncheck();
+  await load();
+  await expect(trim).toHaveValue("0");
+  await expect(deck.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
+  await expect(deck.getByRole("slider", { name: "Deck A filter" })).toHaveValue("-0.5");
+  await page.reload();
+  await expect(page.getByLabel("Auto-level tracks")).not.toBeChecked();
+});

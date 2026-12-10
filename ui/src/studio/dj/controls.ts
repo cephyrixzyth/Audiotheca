@@ -1,5 +1,5 @@
-import { clamp } from "../model";
-import type { DeckId, DjEngine, Echo } from "./engine";
+import { clamp, fromDb } from "../model";
+import type { DeckId, DjEngine, Echo, EqBand } from "./engine";
 import { shiftKey, type KeyEstimate, type MusicalKey } from "./key";
 import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
 
@@ -7,6 +7,19 @@ export const CUE_SLOTS = [1, 2, 3, 4] as const;
 export const LOOP_LENGTHS = [0.25, 0.5, 1, 2, 4, 8, 16] as const;
 export type CueSlot = typeof CUE_SLOTS[number];
 export type LoopLength = typeof LOOP_LENGTHS[number];
+export const EQ_BANDS: readonly EqBand[] = ["low", "mid", "high"];
+export const EQ_MIN_DB = -24;
+export const EQ_MAX_DB = 9;
+export const KILL_DB = -60;
+export const NUDGE = 0.04;
+export const SPEED_RANGES = [
+  { id: "8", label: "±8%", min: 0.92, max: 1.08 },
+  { id: "16", label: "±16%", min: 0.84, max: 1.16 },
+  { id: "50", label: "±50%", min: MIN_RATE, max: 1.5 },
+  { id: "wide", label: "½× to 2×", min: MIN_RATE, max: MAX_RATE },
+] as const;
+export type SpeedRange = typeof SPEED_RANGES[number]["id"];
+export const speedRange = (id: SpeedRange) => SPEED_RANGES.find((range) => range.id === id) ?? SPEED_RANGES[3];
 export type DeckTrack = { key: string; name: string; duration: number; peaks: Float32Array };
 export type DeckState = {
   track: DeckTrack | null;
@@ -22,6 +35,11 @@ export type DeckState = {
   keyLock: boolean;
   volume: number;
   echo: Echo;
+  eq: Record<EqBand, number>;
+  kills: Record<EqBand, boolean>;
+  filter: number;
+  trim: number;
+  speedRange: SpeedRange;
 };
 export type DeckFrame = { position: number; playing: boolean; level: number };
 
@@ -39,6 +57,17 @@ export const newDeckState = (): DeckState => ({
   keyLock: false,
   volume: 1,
   echo: { amount: 0, beats: 0.75 },
+  eq: { low: 0, mid: 0, high: 0 },
+  kills: { low: false, mid: false, high: false },
+  filter: 0,
+  trim: 0,
+  speedRange: "wide",
+});
+
+/** Mixer settings that stay with a deck when a new track loads. */
+export const carriedSettings = (state: DeckState): Partial<DeckState> => ({
+  loopBeats: state.loopBeats, keyLock: state.keyLock, volume: state.volume, echo: state.echo,
+  eq: state.eq, kills: state.kills, filter: state.filter, speedRange: state.speedRange,
 });
 
 /** The key heard from a deck, after any speed change that key lock does not correct. */
@@ -67,7 +96,14 @@ export type DjControlCommand =
   | { type: "loop-length"; deck: DeckId; beats: LoopLength }
   | { type: "track-bpm"; deck: DeckId; bpm: number | null }
   | { type: "speed"; deck: DeckId; rate: number }
-  | { type: "sync"; deck: DeckId; targetBpm: number };
+  | { type: "sync"; deck: DeckId; targetBpm?: number }
+  | { type: "speed-fader"; deck: DeckId; position: number }
+  | { type: "speed-range"; deck: DeckId; range: SpeedRange }
+  | { type: "nudge"; deck: DeckId; direction: -1 | 0 | 1 }
+  | { type: "eq"; deck: DeckId; band: EqBand; db: number }
+  | { type: "kill"; deck: DeckId; band: EqBand; enabled?: boolean }
+  | { type: "filter"; deck: DeckId; value: number }
+  | { type: "trim"; deck: DeckId; db: number };
 
 export type DjControlDispatch = (command: DjControlCommand) => Promise<void>;
 
@@ -256,8 +292,56 @@ export function createDjControls(host: DjControlHost) {
         case "speed":
           changeSpeed(command.rate);
           break;
+        case "speed-fader": {
+          if (!Number.isFinite(command.position)) break;
+          const range = speedRange(state.speedRange);
+          const position = clamp(command.position, -1, 1);
+          changeSpeed(position < 0 ? 1 + position * (1 - range.min) : 1 + position * (range.max - 1));
+          break;
+        }
+        case "speed-range":
+          if (SPEED_RANGES.some((range) => range.id === command.range)) host.updateDeck(id, { speedRange: command.range });
+          break;
+        case "nudge":
+          deck.setRate(state.speed * (1 + command.direction * NUDGE));
+          break;
+        case "eq": {
+          if (!EQ_BANDS.includes(command.band) || !Number.isFinite(command.db)) break;
+          const db = Math.round(clamp(command.db, EQ_MIN_DB, EQ_MAX_DB) * 10) / 10;
+          if (!state.kills[command.band]) deck.setEq(command.band, db);
+          host.updateDeck(id, { eq: { ...state.eq, [command.band]: db } });
+          break;
+        }
+        case "kill": {
+          if (!EQ_BANDS.includes(command.band)) break;
+          const kill = command.enabled ?? !state.kills[command.band];
+          deck.setEq(command.band, kill ? KILL_DB : state.eq[command.band]);
+          host.updateDeck(id, { kills: { ...state.kills, [command.band]: kill } });
+          break;
+        }
+        case "filter": {
+          if (!Number.isFinite(command.value)) break;
+          // A small dead zone around the centre so a knob rests at "off".
+          const filter = Math.abs(command.value) < 0.02 ? 0 : clamp(command.value, -1, 1);
+          deck.setFilter(filter);
+          host.updateDeck(id, { filter });
+          break;
+        }
+        case "trim": {
+          if (!Number.isFinite(command.db)) break;
+          const trim = Math.round(clamp(command.db, EQ_MIN_DB, EQ_MAX_DB) * 10) / 10;
+          deck.setTrim(fromDb(trim));
+          host.updateDeck(id, { trim });
+          break;
+        }
         case "sync": {
-          const rate = syncRate(state.bpm ?? 0, command.targetBpm);
+          const partner = host.deck(id === "A" ? "B" : "A");
+          const target = command.targetBpm ?? (partner.bpm ? partner.bpm * partner.speed : 0);
+          if (!target) {
+            host.report("Set a BPM on both decks before syncing.");
+            break;
+          }
+          const rate = syncRate(state.bpm ?? 0, target);
           if (rate === null) host.report("The matching tempo is outside the deck's speed range.");
           else {
             changeSpeed(rate);
