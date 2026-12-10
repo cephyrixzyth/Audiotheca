@@ -260,7 +260,7 @@ async def run_import_auto() -> dict[str, object]:
     root = _import_root()
     result = await asyncio.to_thread(import_pipeline.auto_apply, library_root=root)
     if result.get("applied"):
-        security.audit("import_auto_apply", count=result["applied"])
+        security.audit("import_auto_apply", count=result["applied"], trigger="manual")
     return result
 
 
