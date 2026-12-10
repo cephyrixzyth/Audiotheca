@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { box, disposeTree, face, lettering } from "./roomDraw";
 import { isAudible } from "./session";
+import { reflective } from "./roomRender";
 import type { Project, Track } from "./session";
 
-const stand = new THREE.MeshStandardMaterial({ color: "#1d2124", roughness: 0.42, metalness: 0.7 });
+const stand = reflective(new THREE.MeshStandardMaterial({ color: "#1d2124", roughness: 0.42, metalness: 0.7 }));
 const baffle = new THREE.MeshStandardMaterial({ color: "#191d20", roughness: 0.6, metalness: 0.1 });
 
 type Speaker = {
@@ -28,6 +29,7 @@ function createSpeaker(track: Track, floor: THREE.Group): Speaker {
   const cabinet = box(group, [0.41, 0.55, 0.26], [0, 0, 0], track.color, 0.05);
   cabinet.material.roughness = 0.38;
   cabinet.material.metalness = 0.18;
+  reflective(cabinet.material);
   box(group, [0.37, 0.5, 0.02], [0, 0.0, 0.128], baffle, 0.02);
   face(group, 0, -0.07, 0.141, 0.125, "#0e1214");
   face(group, 0, -0.07, 0.144, 0.115, track.color, 0.104);
@@ -88,7 +90,8 @@ export class SpeakerField {
   readonly floor = new THREE.Group();
   private ringMaterial = new THREE.LineBasicMaterial({ color: "#7ddbc5", transparent: true, opacity: 0.32, toneMapped: false });
 
-  constructor(private scene: THREE.Scene, private floorAt: (z: number) => number) {
+  constructor(private scene: THREE.Scene, private floorAt: (z: number) => number,
+    private created: (group: THREE.Group) => void = () => {}) {
     this.floor.name = "Mix position rings";
     this.floor.position.y = 0.012;
     for (const radius of [1, 2, 3]) {
@@ -131,6 +134,7 @@ export class SpeakerField {
         speaker = createSpeaker(track, this.floor);
         this.speakers.set(track.id, speaker);
         this.scene.add(speaker.group);
+        this.created(speaker.group);
       }
       this.place(speaker, track.position);
       speaker.ring.visible = selected === track.id;

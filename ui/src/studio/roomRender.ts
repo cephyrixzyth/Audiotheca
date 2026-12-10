@@ -26,3 +26,27 @@ export function studioEnvironment(renderer: THREE.WebGLRenderer) {
   generator.dispose();
   return texture;
 }
+
+/**
+ * Only surfaces where reflections read (gloss floors, metal, screens, source
+ * cabinets) sample the environment. Lighting every material with it costs
+ * about a quarter of the frame on low-end and software GPUs.
+ */
+export function reflective<T extends THREE.Material>(material: T) {
+  material.userData.reflective = true;
+  return material;
+}
+
+export function applyReflections(root: THREE.Object3D, environment: THREE.Texture | null, intensity: number) {
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!material.userData.reflective || !(material instanceof THREE.MeshStandardMaterial)) continue;
+      if (material.envMap !== environment) {
+        material.envMap = environment;
+        material.needsUpdate = true;
+      }
+      material.envMapIntensity = intensity;
+    }
+  });
+}

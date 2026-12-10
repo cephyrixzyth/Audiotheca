@@ -4,6 +4,7 @@ import type { Command } from "./commands";
 import { box, lettering, v } from "./roomDraw";
 import type { Track } from "./session";
 import { waveformPeaks } from "./waveform";
+import { reflective } from "./roomRender";
 
 export type Rail = "start" | "end" | "volume";
 export type StationTarget = { rail: Rail } | { command: Command } | { venue: 1 | -1 };
@@ -46,13 +47,13 @@ const caption = "#f6c59b";
  */
 function stationPalette() {
   const satin = (color: string, roughness = 0.5, metalness = 0.25) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    reflective(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
   return {
     frame: satin("#1b2125", 0.42, 0.55),
     face: satin("#242c30", 0.7, 0.05),
     key: satin("#33403f", 0.55, 0.08),
     hot: satin("#a0613d", 0.45, 0.1),
-    screen: new THREE.MeshStandardMaterial({ color: "#0b1214", roughness: 0.18, metalness: 0.1 }),
+    screen: reflective(new THREE.MeshStandardMaterial({ color: "#0b1214", roughness: 0.18, metalness: 0.1 })),
     edge: new THREE.MeshBasicMaterial({ color: "#7ddbc5", toneMapped: false }),
   };
 }

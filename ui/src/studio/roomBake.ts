@@ -8,7 +8,7 @@ function finishKey(material: THREE.Material) {
   if (material.userData.live || material.transparent || material instanceof THREE.ShaderMaterial) return material.uuid;
   if (material instanceof THREE.MeshStandardMaterial) {
     return ["std", material.color.getHexString(), material.roughness.toFixed(3), material.metalness.toFixed(3),
-      material.map?.uuid ?? "", material.side].join("|");
+      material.map?.uuid ?? "", material.side, !!material.userData.reflective].join("|");
   }
   if (material instanceof THREE.MeshPhysicalMaterial || !(material instanceof THREE.MeshBasicMaterial)) return material.uuid;
   return ["basic", material.color.getHexString(), material.toneMapped, material.fog, material.side].join("|");
