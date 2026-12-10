@@ -3,6 +3,7 @@ import { ECHO_BEATS, type DeckId } from "../../studio/dj/engine";
 import { EQ_MAX_DB, EQ_MIN_DB, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { toDb } from "../../studio/model";
 import { DjKnob } from "./DjKnob";
+import type { HeadphoneCue } from "./DjAudioDevices";
 
 const BANDS = [["high", "Hi"], ["mid", "Mid"], ["low", "Low"]] as const;
 const echoLabel = (beats: number) => beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : beats === 0.75 ? "3/4 beat" : "1 beat";
@@ -26,13 +27,39 @@ export function DjLevelMeter({ label, level }: { label: string; level: number })
   );
 }
 
-function ChannelStrip({ id, state, level, dispatch }: { id: DeckId; state: DeckState; level: number; dispatch: DjControlDispatch }) {
+/** How far apart the decks' beats are, as a needle either side of centre. */
+export function DjPhaseMeter({ phase }: { phase: number | null }) {
+  const locked = phase !== null && Math.abs(phase) < 0.03;
+  const text = phase === null ? "Needs a beat grid on both decks"
+    : locked ? "In phase" : `B ${phase > 0 ? "ahead" : "behind"} by ${Math.abs(phase).toFixed(2)} beat`;
+  return (
+    <div className="dj-phase" data-state={phase === null ? "off" : locked ? "locked" : "drift"}
+      style={{ "--phase": phase ?? 0 } as CSSProperties}>
+      <span className="dj-phase-label">Phase</span>
+      <div className="dj-phase-track" aria-hidden="true"><i /></div>
+      <output aria-label="Beat phase" className="dj-phase-text">{text}</output>
+    </div>
+  );
+}
+
+function ChannelStrip({ id, state, level, dispatch, headphones }: {
+  id: DeckId; state: DeckState; level: number; dispatch: DjControlDispatch; headphones: HeadphoneCue | null;
+}) {
   const name = `Deck ${id}`;
   const { track, eq, kills, filter, echo, volume, trim } = state;
   const off = !track;
   return (
     <section className="dj-strip" data-deck={id} aria-label={`Channel ${id}`}>
+      <div className="dj-strip-head">
       <h4 className="dj-strip-title"><span>{id}</span><small>{track ? track.name : "Empty"}</small></h4>
+      <button type="button" className="dj-phones" aria-pressed={!!headphones?.decks[id]} disabled={!headphones?.enabled}
+        aria-label={`Headphones Deck ${id}`}
+        title={headphones?.enabled ? "Hear this deck in your headphones before the crossfader" : "Enable headphone cue under DJ audio devices first"}
+        onClick={() => headphones?.toggle(id)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2" fill="none" stroke="currentColor" strokeWidth="1.5" /><rect x="1.5" y="9" width="3" height="5" rx="1" fill="currentColor" /><rect x="11.5" y="9" width="3" height="5" rx="1" fill="currentColor" /></svg>
+        Cue
+      </button>
+      </div>
       <div className="dj-strip-knobs">
         <DjKnob label="Trim" ariaLabel={`${name} trim`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={0.1} value={trim} rest={0}
           disabled={off} display={signedDb(trim)} onChange={(db) => void dispatch({ type: "trim", deck: id, db })} />
@@ -72,7 +99,9 @@ function ChannelStrip({ id, state, level, dispatch }: { id: DeckId; state: DeckS
   );
 }
 
-export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfade, onCurve, dispatch, recorder }: {
+export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfade, onCurve, dispatch, recorder, headphones = null, phase = null }: {
+  headphones?: HeadphoneCue | null;
+  phase?: number | null;
   decks: Record<DeckId, DeckState>;
   levels: Record<DeckId, number>;
   peak: number;
@@ -85,8 +114,9 @@ export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfad
 }) {
   return (
     <section className="dj-mixer" aria-label="DJ mixer">
-      <ChannelStrip id="A" state={decks.A} level={levels.A} dispatch={dispatch} />
+      <ChannelStrip id="A" state={decks.A} level={levels.A} dispatch={dispatch} headphones={headphones} />
       <div className="dj-mixer-center">
+        <DjPhaseMeter phase={phase} />
         <div className="dj-master">
           <DjKnob label="Master" ariaLabel="Master level" min={0} max={1.5} step={0.01} value={master} rest={1}
             display={`${Math.round(master * 100)}%`} onChange={(value) => void dispatch({ type: "master", value })} />
@@ -97,7 +127,7 @@ export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfad
         </div>
         {recorder}
       </div>
-      <ChannelStrip id="B" state={decks.B} level={levels.B} dispatch={dispatch} />
+      <ChannelStrip id="B" state={decks.B} level={levels.B} dispatch={dispatch} headphones={headphones} />
       <div className="dj-crossfade">
         <div className="dj-crossfade-head">
           <span>Crossfader</span>

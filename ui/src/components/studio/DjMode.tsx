@@ -14,7 +14,8 @@ import { waveformPeaks } from "../../studio/waveform";
 import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
-import { DjAudioDevices } from "./DjAudioDevices";
+import { DjAudioDevices, type HeadphoneCue } from "./DjAudioDevices";
+import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjMixer } from "./DjMixer";
 import "./dj.css";
 
@@ -106,6 +107,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [mix, setMix] = useState<{ url: string; file: File } | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [keyLockAvailable, setKeyLockAvailable] = useState(false);
+  const [headphones, setHeadphones] = useState<HeadphoneCue | null>(null);
 
   const [controls] = useState(() => createDjControls({
     active: () => mounted.current && activeNow.current,
@@ -187,6 +189,17 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     engine.current?.stopRecording();
     setRecording((state) => state === "recording" ? "finishing" : state === "starting" ? "idle" : state);
     refresh();
+  }, [active, controls]);
+  useEffect(() => {
+    if (!active) return;
+    const press = (event: KeyboardEvent) => {
+      const command = shortcutFor(event);
+      if (!command || !liveDecks.current[(command as { deck: DeckId }).deck]?.track) return;
+      event.preventDefault();
+      void controls.dispatch(command);
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
   }, [active, controls]);
   useEffect(() => () => { if (mix) URL.revokeObjectURL(mix.url); }, [mix]);
   useEffect(() => {
@@ -321,12 +334,24 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           }} />
           <span>Auto-level tracks</span>
         </label>
+        <details className="dj-keys">
+          <summary>Keyboard</summary>
+          <table>
+            <thead><tr><th scope="col">Action</th><th scope="col">Deck A</th><th scope="col">Deck B</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Play or pause</th><td><kbd>Q</kbd></td><td><kbd>P</kbd></td></tr>
+              <tr><th scope="row">Cue</th><td><kbd>W</kbd></td><td><kbd>O</kbd></td></tr>
+              <tr><th scope="row">Loop</th><td><kbd>E</kbd></td><td><kbd>I</kbd></td></tr>
+              <tr><th scope="row">Hot cues 1–4</th><td><kbd>1</kbd>–<kbd>4</kbd></td><td><kbd>7</kbd>–<kbd>0</kbd></td></tr>
+            </tbody>
+          </table>
+        </details>
         <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} />
         <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
           {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
         </Button>
       </div>
-      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} />
+      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} />
       <div className="dj-stage" data-surface={surface}>
         {DECKS.map((id) => {
           const other = decks[id === "A" ? "B" : "A"];
@@ -338,7 +363,10 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
               dispatch={controls.dispatch} />
           );
         })}
-        <DjMixer decks={decks} levels={{ A: reading.A.level, B: reading.B.level }} peak={reading.peak}
+        <DjMixer decks={decks} levels={{ A: reading.A.level, B: reading.B.level }} peak={reading.peak} headphones={headphones}
+          phase={phaseOffset(
+            { position: reading.A.position, bpm: decks.A.bpm, origin: decks.A.beatOrigin },
+            { position: reading.B.position, bpm: decks.B.bpm, origin: decks.B.beatOrigin })}
           crossfader={crossfader} master={master} sharpCrossfade={sharpCrossfade} dispatch={controls.dispatch}
           onCurve={(sharp) => {
             setSharpCrossfade(sharp);

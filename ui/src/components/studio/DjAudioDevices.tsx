@@ -6,10 +6,14 @@ import { listInputs, recordingSupport } from "../../studio/recorder";
 
 type Device = { deviceId: string; label: string };
 
-export function DjAudioDevices({ active, getPlayer, onInput }: {
+export type HeadphoneCue = { enabled: boolean; decks: Record<DeckId, boolean>; toggle: (deck: DeckId) => void };
+
+export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
   active: boolean;
   getPlayer: () => DjEngine;
   onInput: (active: boolean) => void;
+  /** Reports the headphone cue so the mixer strips can show and switch it. */
+  onCue?: (cue: HeadphoneCue) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [devices, setDevices] = useState<{ inputs: Device[]; outputs: Device[] }>({ inputs: [], outputs: [] });
@@ -95,10 +99,19 @@ export function DjAudioDevices({ active, getPlayer, onInput }: {
   }
 
   function toggleCue(deck: DeckId) {
-    const next = !cueDecks[deck];
-    cueRoute.current?.engine.decks[deck].setCue(next);
-    setCueDecks({ ...cueDecks, [deck]: next });
+    if (!cueRoute.current) return;
+    const next = !cueDecksNow.current[deck];
+    cueRoute.current.engine.decks[deck].setCue(next);
+    cueDecksNow.current = { ...cueDecksNow.current, [deck]: next };
+    setCueDecks(cueDecksNow.current);
   }
+  const cueDecksNow = useRef(cueDecks);
+  cueDecksNow.current = cueDecks;
+  const toggleNow = useRef(toggleCue);
+  toggleNow.current = toggleCue;
+  useEffect(() => {
+    onCue?.({ enabled: cueEnabled, decks: cueDecks, toggle: (deck) => toggleNow.current(deck) });
+  }, [cueDecks, cueEnabled, onCue]);
 
   useEffect(() => {
     if (active) return closeInput;

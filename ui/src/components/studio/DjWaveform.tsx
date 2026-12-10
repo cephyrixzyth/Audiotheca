@@ -50,10 +50,15 @@ function useCanvas(paint: (context: CanvasRenderingContext2D, width: number, hei
       element.height = Math.max(1, Math.round(height * ratio));
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    // Resize on the next frame rather than inside the observer, so the canvas never re-enters layout mid-notification.
+    let stale = true;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { stale = true; });
     observer?.observe(element);
-    resize();
     const draw = () => {
+      if (stale) {
+        stale = false;
+        resize();
+      }
       // Theme changes are rare; re-read the colours twice a second.
       if (++ticks % 30 === 0) colors = palette(element);
       if (width > 0 && height > 0) {
