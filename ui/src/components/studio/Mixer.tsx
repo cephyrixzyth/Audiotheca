@@ -43,6 +43,21 @@ export type MixerApi = {
 };
 
 const FADER_MIN = -60;
+const FADER_MAX = 6;
+const SCALE = [6, 0, -12, -24, -40, -60];
+
+/** dB marks beside a fader, placed where the fader's thumb sits at that level. */
+function FaderScale() {
+  return (
+    <div className="daw-scale" aria-hidden="true">
+      {SCALE.map((db) => (
+        <span key={db} data-zero={db === 0 || undefined} style={{ bottom: `${((db - FADER_MIN) / (FADER_MAX - FADER_MIN)) * 100}%` }}>
+          {db > 0 ? "+" + db : db === FADER_MIN ? "∞" : db}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function Meter({ id, level }: { id: string; level: MixerApi["level"] }) {
   const bars = useRef<(HTMLElement | null)[]>([]);
@@ -432,12 +447,13 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
         </div>
       )}
       <div className="daw-fader-row">
+        <FaderScale />
         <input
           className="daw-fader"
           type="range"
           aria-label={"Volume " + strip.name}
           min={FADER_MIN}
-          max={6}
+          max={FADER_MAX}
           step={0.1}
           value={Math.max(FADER_MIN, toDb(volume))}
           onDoubleClick={() => api.control(strip.id, "volume", 1, "end")}

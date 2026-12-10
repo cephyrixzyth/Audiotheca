@@ -1,4 +1,5 @@
 import { clamp, fromDb } from "../model";
+import type { BandPeaks } from "./bands";
 import type { DeckId, DjEngine, Echo, EqBand } from "./engine";
 import { shiftKey, type KeyEstimate, type MusicalKey } from "./key";
 import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
@@ -20,7 +21,7 @@ export const SPEED_RANGES = [
 ] as const;
 export type SpeedRange = typeof SPEED_RANGES[number]["id"];
 export const speedRange = (id: SpeedRange) => SPEED_RANGES.find((range) => range.id === id) ?? SPEED_RANGES[3];
-export type DeckTrack = { key: string; name: string; duration: number; peaks: Float32Array };
+export type DeckTrack = { key: string; name: string; duration: number; peaks: Float32Array; bands?: BandPeaks };
 export type DeckState = {
   track: DeckTrack | null;
   loading: boolean;
