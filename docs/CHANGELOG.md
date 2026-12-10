@@ -6,6 +6,10 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The 3D rooms are redesigned. Every venue has new lighting with filmic tone mapping and reflections, and stage lights, LED video walls and LED trim follow the mix while it plays. The live stage, festival, club and theater each have a video wall. The festival adds side screens and festoon lights, and the club adds a glossy dance floor. Reduced-motion settings keep the lights still.
+- The mix station (transport desk, sample shelf and clip editor) takes its colours from the app theme and has larger, higher-contrast labels.
+- Source speakers stand on poles with floor markers, and rings around the mix position show each source's direction and distance.
+- On desktop, drag empty space in the room to look around, and double-click to reset the view. The room view is taller.
 - DJ decks can auto-level tracks on load from their loudness. EQ, kills, filter and other mixer settings carry over when a new track loads.
 - MIDI learn covers deck EQ, kills, filter, trim, speed fader, sync, transport cue, beat jumps and hold-to-bend pitch.
 
