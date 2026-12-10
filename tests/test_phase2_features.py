@@ -24,12 +24,18 @@ def _write_bext_wav(path: Path, description: str) -> None:
         handle.setsampwidth(2)
         handle.setframerate(44100)
         handle.writeframes(b"\x00\x00" * 4410)
-    bext = b"\x00" * 256
+    # EBU Tech 3285 v2 layout.
     bext = description.encode("utf-8")[:255].ljust(256, b"\x00")
-    bext += b"Originator".ljust(256, b"\x00")
-    bext += b"REF123".ljust(256, b"\x00")
+    bext += b"Originator".ljust(32, b"\x00")
+    bext += b"REF123".ljust(32, b"\x00")
+    bext += b"2026-12-10" + b"14:30:05"
+    bext += struct.pack("<IIH", 0x2A, 0x1, 2)
     bext += b"\x00" * 64
-    bext += struct.pack("<10I", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    bext += struct.pack("<5h", -2300, 650, -110, 0x7FFF, -2000)
+    bext += b"\x00" * 180
+    bext += b"A=PCM,F=48000,W=24,M=stereo,T=Recorder\r\n"
+    if len(bext) % 2:
+        bext += b"\x00"
     chunk = b"bext" + struct.pack("<I", len(bext)) + bext
     path.write_bytes(path.read_bytes() + chunk)
 
@@ -39,7 +45,31 @@ def test_bwf_bext_binary_fields(tmp_path):
     _write_bext_wav(wav_path, "Spitfire Audio orchestral pack")
     result = parse_wav_metadata(wav_path)
     assert "Spitfire Audio" in result["vendor_hints"]
-    assert result["bext"].get("bext_description")
+    bext = result["bext"]
+    assert bext["bext_description"] == "Spitfire Audio orchestral pack"
+    assert bext["bext_originator"] == "Originator"
+    assert bext["bext_originator_reference"] == "REF123"
+    assert bext["bext_origination_date"] == "2026-12-10"
+    assert bext["bext_origination_time"] == "14:30:05"
+    assert bext["bext_time_reference"] == str((1 << 32) | 0x2A)
+    assert bext["bext_version"] == "2"
+    assert bext["bext_loudness_value"] == "-23.00"
+    assert bext["bext_max_true_peak"] == "-1.10"
+    assert "bext_max_momentary_loudness" not in bext
+    assert bext["bext_coding_history"] == "A=PCM,F=48000,W=24,M=stereo,T=Recorder"
+    assert "bext_umid" not in bext
+
+
+def test_bwf_bext_short_chunk_is_ignored(tmp_path):
+    wav_path = tmp_path / "short.wav"
+    with wave.open(str(wav_path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(44100)
+        handle.writeframes(b"\x00\x00" * 10)
+    payload = b"Too short".ljust(100, b"\x00")
+    wav_path.write_bytes(wav_path.read_bytes() + b"bext" + struct.pack("<I", len(payload)) + payload)
+    assert parse_wav_metadata(wav_path)["bext"] == {}
 
 
 def test_session_parse_ptx(tmp_path):

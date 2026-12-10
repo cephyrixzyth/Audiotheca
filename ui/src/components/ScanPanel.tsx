@@ -25,6 +25,7 @@ import { Button } from "../ui";
 import { AiAnalyzer } from "./AiAnalyzer";
 import { FlowEditor } from "./FlowEditor";
 import { PhaseProgressBar, latestPhaseProgress, phasesFromEvents } from "./PhaseProgressBar";
+import { ScanHistory } from "./ScanHistory";
 import { ProcessDiagnostics, type LogLine as ImportedLogLine } from "./ProcessDiagnostics";
 import { ReorderableSections } from "./ReorderableSections";
 import { useContextSidebar } from "./ContextSidebar";
@@ -1044,6 +1045,14 @@ export function ScanPanel({ onRunComplete }: Props) {
         content: <AiAnalyzer libraryRoot={root} events={events} />,
       },
       {
+        id: "history",
+        title: "Scan history",
+        subtitle: "Every recorded scan job, including runs from before the last restart",
+        group: "run",
+        minBodyHeight: 200,
+        content: <ScanHistory refreshKey={completedSummary?.stamp} />,
+      },
+      {
         id: "log",
         title: "Progress log",
         subtitle: "Full engine output — phase events, warnings, and detail lines",
@@ -1136,13 +1145,14 @@ export function ScanPanel({ onRunComplete }: Props) {
       verboseLog,
       importedLogLines,
       events,
+      completedSummary?.stamp,
     ],
   );
 
   const groups = {
     setup: ["paths", "flow", "controls"],
     monitor: ["controls", "phase-progress", "status", "log"],
-    diagnostics: ["process-diagnostics", "ai-analyzer"],
+    diagnostics: ["history", "process-diagnostics", "ai-analyzer"],
   };
   const panels = workspace === "all" ? scanSections : groups[workspace].flatMap(id => scanSections.filter(section => section.id === id));
 

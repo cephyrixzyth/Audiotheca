@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import wave
 from pathlib import Path
@@ -179,3 +180,39 @@ def test_metrics_history_helper():
     history = get_metrics_history(limit=5)
     assert "perf" in history
     assert "strg" in history
+
+
+def test_acoustic_dedupe_api_limits_paths(client, tmp_path, monkeypatch):
+    import api.security as sec
+
+    monkeypatch.setattr(sec, "library_roots", lambda: [tmp_path])
+    res = client.post("/api/audio/acoustic-dedupe", json={"paths": [str(tmp_path / f"{i}.wav") for i in range(501)]})
+    assert res.status_code == 400
+
+
+def test_reference_engine_scan_stays_inside_the_library(client, tmp_path, monkeypatch):
+    import api.security as sec
+
+    library = tmp_path / "library"
+    reference = library / "reference"
+    incoming = library / "incoming"
+    outside = tmp_path / "outside"
+    for folder in (reference, incoming, outside):
+        folder.mkdir(parents=True)
+    for folder in (reference, incoming, outside):
+        target = folder / "kick.wav"
+        target.write_bytes(b"RIFF")
+        os.utime(target, ns=(1_000_000_000, 1_000_000_000))
+    monkeypatch.setattr(sec, "library_roots", lambda: [library])
+
+    ok = client.post("/api/reference-dedupe/engine-scan",
+                     json={"reference_roots": [str(reference)], "scan_roots": [str(incoming)]})
+    assert ok.status_code == 200
+    assert ok.json()["extra_count"] == 1
+
+    for body in (
+        {"reference_roots": [str(outside)], "scan_roots": [str(incoming)]},
+        {"reference_roots": [str(reference)], "scan_roots": [str(outside)]},
+        {"reference_roots": [str(reference)], "scan_roots": [str(incoming)] * 21},
+    ):
+        assert client.post("/api/reference-dedupe/engine-scan", json=body).status_code in {400, 403}

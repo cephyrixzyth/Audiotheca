@@ -67,11 +67,14 @@ def find_scan_extras_against_references(
     ref_prefixes = [_normalize(r) for r in reference_roots if r.strip()]
     extras: list[dict[str, Any]] = []
 
+    max_extras = 2000
     for scan_root in scan_paths:
         root = Path(scan_root)
-        if not root.is_dir():
+        if not root.is_dir() or len(extras) >= max_extras:
             continue
         for dirpath, _dirnames, filenames in os.walk(root):
+            if len(extras) >= max_extras:
+                break
             for name in filenames:
                 ext = Path(name).suffix.lower()
                 if ext not in AUDIO_MEDIA_EXTS:
@@ -92,7 +95,7 @@ def find_scan_extras_against_references(
                         "recommendation": "REVIEW",
                     }
                 )
-                if len(extras) >= 2000:
+                if len(extras) >= max_extras:
                     break
 
     keys = {row["dedup_key"] for row in extras}
@@ -103,6 +106,7 @@ def find_scan_extras_against_references(
         "extras": extras,
         "extra_count": len(extras),
         "extra_groups": len(keys),
+        "truncated": len(extras) >= max_extras,
     }
 
 
