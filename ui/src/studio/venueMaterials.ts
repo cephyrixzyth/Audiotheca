@@ -63,6 +63,8 @@ export function venueMaterials(invalidate?: () => void) {
       color: new THREE.Color(fallback).multiply(new THREE.Color(tint)),
       roughness: roughness ?? defaultRoughness,
     });
+    // Its texture arrives later, so the room must not merge it with plain finishes.
+    material.userData.live = true;
     useTexture(material, source, (map) => {
       material.color.set(tint);
       material.map = map;
@@ -77,6 +79,7 @@ export type VenueMaterials = ReturnType<typeof venueMaterials>;
 
 export function festivalSky(invalidate?: () => void) {
   const material = new THREE.MeshBasicMaterial({ color: "#17233d", side: THREE.BackSide, depthWrite: false, fog: false });
+  material.userData.live = true;
   useTexture(material, sky, (map) => {
     material.color.set("#ffffff");
     material.map = map;

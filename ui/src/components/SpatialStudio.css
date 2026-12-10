@@ -353,7 +353,7 @@
 .studio-room-panel .studio-scene {
   border: 0;
   border-radius: 0;
-  height: clamp(220px, 26vw, 380px);
+  height: clamp(260px, 36vw, 560px);
 }
 .studio-room-panel details.studio-room-help {
   margin: 0;
@@ -556,7 +556,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .studio-room-panel .studio-scene {
-    height: clamp(200px, 49vw, 350px);
+    height: clamp(240px, 62vw, 420px);
   }
   .studio-project .studio-status {
     font-size: 0.65rem;
