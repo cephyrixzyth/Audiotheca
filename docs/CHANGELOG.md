@@ -21,6 +21,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Each deck adds a volume fader, a level meter, low, mid and high kill switches, and a beat-timed echo.
 - Loops can be 1/4 or 1/2 beat long, and halve or double while they play. MIDI learn covers the new controls.
 - Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
+- Incremental scans identify unchanged folders again when vendor rules change (a new user vendor, an imported catalog or a vendor database update), so corrections take effect without touching the files.
+- Invalidating a path re-scans it even when its section is otherwise unchanged. Changing throttle, worker or logging options, scanning a few targets, or invalidating one path no longer discards the whole scan cache.
 - The import auto-apply threshold now takes effect on its own: every five minutes the server files confident new items and newer versions from the Incoming folder, sends a notification, and shows the last pass in the Import view. "File confident items now" runs it by hand. With the admin token required, the background pass stays off and says why.
 - Duplicate review marks copies that an indexed DAW project uses ("in 2 projects"), and preview and staging name the projects that would lose a file. Relative sample paths in Ableton and REAPER projects now resolve against the project folder.
 - The audio preview shows Broadcast WAV details: description, originator, recording date and time, timecode, loudness and coding history. Fields after the description are now read from the correct positions.

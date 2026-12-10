@@ -48,16 +48,33 @@ def section_unchanged(section_dir: Path, section_cache: dict[str, dict[str, Any]
     return cached.get("signature") == mtime
 
 
+def rules_signature(routes: list[tuple[Any, Any, Any]]) -> str:
+    """Fingerprint the vendor rules that identification used.
+
+    Cached section items carry the vendor each item was identified as. When the
+    rules change (a user vendor rule, an imported catalog, a vendor database
+    update), unchanged files still need identifying again.
+    """
+    digest = hashlib.sha256()
+    for vendor, pattern, strong in routes:
+        text = getattr(pattern, "pattern", pattern)
+        digest.update(f"{vendor}\0{text}\0{int(bool(strong))}\n".encode("utf-8", "surrogatepass"))
+    return digest.hexdigest()
+
+
 def cached_section_items(
     section_dir: Path,
     section_cache: dict[str, dict[str, Any]],
     *,
     signature: str | None = None,
+    rules: str | None = None,
 ) -> list[dict] | None:
     """Return previously scanned items for an unchanged section, or None."""
     key = str(section_dir.resolve())
     cached = section_cache.get(key)
     if not cached:
+        return None
+    if rules is not None and cached.get("rules") != rules:
         return None
     # Callers that already walked the section pass its signature so the tree is
     # not walked twice (each walk stats every file, which is slow on a NAS).
@@ -74,6 +91,7 @@ def update_section_cache(
     items: list[dict],
     *,
     before_scan: str | None = None,
+    rules: str | None = None,
 ) -> None:
     """Persist section snapshot for next incremental run."""
     mtime = tree_signature(section_dir)
@@ -90,7 +108,26 @@ def update_section_cache(
                 if k != "info" or isinstance(v, dict)
             }
         )
-    sections[str(section_dir.resolve())] = {"signature": mtime, "items": slim}
+    entry: dict[str, Any] = {"signature": mtime, "items": slim}
+    if rules is not None:
+        entry["rules"] = rules
+    sections[str(section_dir.resolve())] = entry
+
+
+def invalidate_sections(cache: dict[str, Any], path: Path) -> list[str]:
+    """Drop cached sections that contain ``path`` or sit inside it."""
+    sections = cache.get(SECTION_CACHE_KEY) or {}
+    try:
+        target = path.resolve()
+    except OSError:
+        target = path
+    dropped = []
+    for key in list(sections):
+        section = Path(key)
+        if section == target or section in target.parents or target in section.parents:
+            del sections[key]
+            dropped.append(key)
+    return dropped
 
 
 def export_section_cache(cache: dict[str, Any]) -> str:
