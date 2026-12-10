@@ -930,6 +930,72 @@ def test_import_settings_reject_incoming_outside_library(client, stores, tmp_pat
     assert res.status_code in {400, 403}
 
 
+def _auto_import_setup(stores, tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    incoming = lib / "_incoming"
+    incoming.mkdir(parents=True)
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(lib))
+    monkeypatch.delenv("AUDIOTHECA_REQUIRE_ADMIN", raising=False)
+    monkeypatch.delenv("AUDIOTHECA_ADMIN_TOKEN", raising=False)
+    write_audit(stores, STAMP, [
+        {"Section": "b", "Item Name": "Kontakt 7.1", "Current Path": str(lib / "b/Native Instruments/Kontakt 7.1"),
+         "Vendor": "Native Instruments", "Version Key": "7.1", "Status": "ROUTED"},
+    ])
+    newer = incoming / "Native Instruments Kontakt 7.10.zip"
+    same = incoming / "Native Instruments Kontakt 7.1.zip"
+    for path in (newer, same):
+        path.write_bytes(b"zip")
+        _age(path)
+    import_pipeline.save_settings(incoming=str(incoming), library_root=str(lib))
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(notify, "send", lambda title, body, **_: sent.append((title, body)) or {"sent": 1})
+    return lib, newer, same, sent
+
+
+def test_background_auto_import_files_confident_items(stores, tmp_path, monkeypatch):
+    from api.schedule_runner import auto_import_pass
+
+    lib, newer, same, sent = _auto_import_setup(stores, tmp_path, monkeypatch)
+    # Off until a threshold is saved: nothing moves and nothing is recorded.
+    assert auto_import_pass() == {"skipped": "auto-apply is off"}
+    assert newer.exists() and import_pipeline.load_config()["last_auto"] is None
+
+    import_pipeline.save_settings(auto_apply_threshold=0.5)
+    result = auto_import_pass()
+    assert result["applied"] == 1, result
+    assert (lib / "b" / "Native Instruments" / newer.name).is_file()
+    assert same.exists()  # duplicates always wait for a person
+    last = import_pipeline.public_config()["last_auto"]
+    assert last["applied"] == 1 and last["items"] == [newer.name] and last["failed"] == 0
+    assert sent and sent[0][0] == "Audiotheca filed 1 new download" and newer.name in sent[0][1]
+
+    # A second pass has nothing new to file and sends nothing.
+    assert auto_import_pass()["applied"] == 0
+    assert len(sent) == 1
+
+
+def test_background_auto_import_respects_admin_gate(stores, tmp_path, monkeypatch):
+    from api.schedule_runner import auto_import_pass
+
+    _lib, newer, _same, sent = _auto_import_setup(stores, tmp_path, monkeypatch)
+    import_pipeline.save_settings(auto_apply_threshold=0.5)
+    monkeypatch.setenv("AUDIOTHECA_REQUIRE_ADMIN", "1")
+    monkeypatch.setenv("AUDIOTHECA_ADMIN_TOKEN", "secret")
+    result = auto_import_pass()
+    assert result["applied"] == 0 and "admin token" in result["skipped"]
+    assert newer.exists() and not sent
+    assert "admin token" in import_pipeline.public_config()["last_auto"]["skipped"]
+
+
+def test_import_auto_interval_setting(monkeypatch):
+    monkeypatch.setenv("AUDIOTHECA_IMPORT_AUTO_INTERVAL_S", "0")
+    assert import_pipeline.auto_interval_s() == 0
+    monkeypatch.setenv("AUDIOTHECA_IMPORT_AUTO_INTERVAL_S", "bogus")
+    assert import_pipeline.auto_interval_s() == 300
+    monkeypatch.delenv("AUDIOTHECA_IMPORT_AUTO_INTERVAL_S")
+    assert import_pipeline.auto_interval_s() == 300
+
+
 # ── Release monitor ─────────────────────────────────────────────────────────
 
 

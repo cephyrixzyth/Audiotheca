@@ -42,7 +42,7 @@ def _now_iso() -> str:
 
 def _default() -> dict[str, Any]:
     return {"version": 1, "incoming": "", "library_root": "", "default_bin": "", "auto_apply_threshold": None,
-            "decisions": {}}
+            "decisions": {}, "last_auto": None}
 
 
 def load_config() -> dict[str, Any]:
@@ -57,7 +57,16 @@ def load_config() -> dict[str, Any]:
 
 def public_config() -> dict[str, Any]:
     config = load_config()
-    return {k: v for k, v in config.items() if k != "decisions"} | {"decided": len(config["decisions"])}
+    return ({k: v for k, v in config.items() if k != "decisions"}
+            | {"decided": len(config["decisions"]), "auto_interval_s": auto_interval_s()})
+
+
+def auto_interval_s() -> int:
+    """How often the server files confident items on its own (0 turns the background pass off)."""
+    try:
+        return max(0, int(float(os.environ.get("AUDIOTHECA_IMPORT_AUTO_INTERVAL_S", "300"))))
+    except ValueError:
+        return 300
 
 
 def save_settings(*, incoming: str | None = None, library_root: str | None = None, default_bin: str | None = None,
@@ -351,4 +360,24 @@ def auto_apply(*, library_root: Path) -> dict[str, Any]:
             applied.append(apply(item["path"], "apply", library_root=library_root, dry_run=False))
         except (OSError, ValueError) as exc:
             errors.append({"path": item["path"], "error": str(exc)})
-    return {"applied": len(applied), "results": applied, "errors": errors}
+    result = {"applied": len(applied), "results": applied, "errors": errors}
+    record_auto_run(result)
+    return result
+
+
+def record_auto_run(result: dict[str, Any], *, trigger: str = "") -> None:
+    """Keep a short summary of the latest auto-apply pass for the Import view."""
+    summary = {
+        "at": _now_iso(),
+        "applied": int(result.get("applied") or 0),
+        "failed": len(result.get("errors") or []),
+        "first_error": ((result.get("errors") or [{}])[0].get("error") or "")[:300],
+        "skipped": str(result.get("skipped") or "")[:300],
+        "items": [Path(r["path"]).name for r in (result.get("results") or [])][:20],
+    }
+    if trigger:
+        summary["trigger"] = trigger
+    with locked(CONFIG_PATH.with_suffix(".lock")):
+        config = load_config()
+        config["last_auto"] = summary
+        write_json(CONFIG_PATH, config)
