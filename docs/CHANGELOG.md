@@ -17,6 +17,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
 - Incremental scans identify unchanged folders again when vendor rules change (a new user vendor, an imported catalog or a vendor database update), so corrections take effect without touching the files.
 - Invalidating a path re-scans it even when its section is otherwise unchanged. Changing throttle, worker or logging options, scanning a few targets, or invalidating one path no longer discards the whole scan cache.
+- Duplicate review marks copies that an indexed DAW project uses ("in 2 projects"), and preview and staging name the projects that would lose a file. Relative sample paths in Ableton and REAPER projects now resolve against the project folder.
 - The audio preview shows Broadcast WAV details: description, originator, recording date and time, timecode, loudness and coding history. Fields after the description are now read from the correct positions.
 - The Reference extras tab in duplicate review saves reference folders for a run and checks the library against them on demand.
 - Scan diagnostics list recent scan jobs with their status, mode, duration and library.

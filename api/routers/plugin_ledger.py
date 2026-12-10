@@ -165,3 +165,13 @@ def daw_usage(plugin: str = Query(default=""), path: str = Query(default="")) ->
     else:
         raise HTTPException(status_code=400, detail="plugin or path required")
     return {"count": len(projects), "projects": projects[:200]}
+
+
+@router.post("/api/daw-projects/usage-batch")
+def daw_usage_batch(body: dict = Body(...)) -> dict[str, object]:
+    paths = body.get("paths")
+    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+        raise HTTPException(status_code=400, detail="paths must be a list of strings")
+    if len(paths) > 2000:
+        raise HTTPException(status_code=400, detail="At most 2,000 paths per request")
+    return daw_projects.usage_for_paths(paths)
