@@ -1,0 +1,120 @@
+import type { CSSProperties, ReactNode } from "react";
+import { ECHO_BEATS, type DeckId } from "../../studio/dj/engine";
+import { EQ_MAX_DB, EQ_MIN_DB, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
+import { toDb } from "../../studio/model";
+import { DjKnob } from "./DjKnob";
+
+const BANDS = [["high", "Hi"], ["mid", "Mid"], ["low", "Low"]] as const;
+const echoLabel = (beats: number) => beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : beats === 0.75 ? "3/4 beat" : "1 beat";
+const echoShort = (beats: number) => beats === 0.25 ? "¼" : beats === 0.5 ? "½" : beats === 0.75 ? "¾" : "1";
+const signedDb = (db: number) => `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(Number.isInteger(db) ? 0 : 1)} dB`;
+
+/** Position on a 48 dB meter scale. */
+export function meterFill(level: number) {
+  if (!(level > 0)) return 0;
+  return Math.max(0, Math.min(1, (toDb(level) + 48) / 48));
+}
+
+/** A segmented LED meter. The native meter stays in the page for assistive technology. */
+export function DjLevelMeter({ label, level }: { label: string; level: number }) {
+  const value = Math.min(level, 1);
+  return (
+    <div className="dj-led" data-clip={level >= 0.99 || undefined} style={{ "--fill": meterFill(level) } as CSSProperties}>
+      <meter aria-label={label} min={0} max={1} low={0.7} high={0.9} optimum={0.5} value={value} />
+      <i aria-hidden="true" />
+    </div>
+  );
+}
+
+function ChannelStrip({ id, state, level, dispatch }: { id: DeckId; state: DeckState; level: number; dispatch: DjControlDispatch }) {
+  const name = `Deck ${id}`;
+  const { track, eq, kills, filter, echo, volume, trim } = state;
+  const off = !track;
+  return (
+    <section className="dj-strip" data-deck={id} aria-label={`Channel ${id}`}>
+      <h4 className="dj-strip-title"><span>{id}</span><small>{track ? track.name : "Empty"}</small></h4>
+      <div className="dj-strip-knobs">
+        <DjKnob label="Trim" ariaLabel={`${name} trim`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={0.1} value={trim} rest={0}
+          disabled={off} display={signedDb(trim)} onChange={(db) => void dispatch({ type: "trim", deck: id, db })} />
+        {BANDS.map(([band, label]) => (
+          <DjKnob key={band} label={label} ariaLabel={`${name} ${band} EQ`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={1} value={eq[band]} rest={0}
+            disabled={off} tone={kills[band] ? "kill" : undefined} display={kills[band] ? "Killed" : signedDb(eq[band])}
+            onChange={(db) => void dispatch({ type: "eq", deck: id, band, db })}>
+            <button type="button" className="dj-kill" aria-pressed={kills[band]} disabled={off}
+              aria-label={`Kill ${name} ${band}`} onClick={() => void dispatch({ type: "kill", deck: id, band })}>Kill</button>
+          </DjKnob>
+        ))}
+        <DjKnob label="Filter" ariaLabel={`${name} filter`} min={-1} max={1} step={0.01} value={filter} rest={0}
+          disabled={off} tone={filter !== 0 ? "active" : undefined}
+          display={filter === 0 ? "Off" : `${filter < 0 ? "Low pass" : "High pass"}`}
+          onChange={(value) => void dispatch({ type: "filter", deck: id, value })} />
+        <DjKnob label="Echo" ariaLabel={`${name} echo amount`} min={0} max={1} step={0.01} value={echo.amount}
+          disabled={off} tone={echo.amount > 0 ? "active" : undefined}
+          display={echo.amount ? `${Math.round(echo.amount * 100)}%` : "Off"}
+          onChange={(amount) => void dispatch({ type: "echo", deck: id, amount })}>
+          <label className="dj-echo-time" title={state.bpm ? "Echo time, following the deck's tempo" : "Set the track BPM to time the echo in beats"}>
+            <span className="dj-visually-hidden">Echo time</span>
+            <select value={echo.beats} disabled={off} aria-label={`${name} echo time`}
+              onChange={(event) => void dispatch({ type: "echo", deck: id, beats: Number(event.target.value) })}>
+              {ECHO_BEATS.map((beats) => <option key={beats} value={beats} label={echoShort(beats)}>{echoLabel(beats)}</option>)}
+            </select>
+          </label>
+        </DjKnob>
+      </div>
+      <div className="dj-strip-fader">
+        <DjLevelMeter label={`${name} level`} level={level} />
+        <input type="range" className="dj-vfader" aria-label={`${name} volume`} aria-valuetext={`${Math.round(volume * 100)}%`}
+          min={0} max={1} step={0.01} value={volume} disabled={off}
+          onChange={(event) => void dispatch({ type: "volume", deck: id, value: Number(event.target.value) })} />
+        <output className="dj-strip-volume">{Math.round(volume * 100)}%</output>
+      </div>
+    </section>
+  );
+}
+
+export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfade, onCurve, dispatch, recorder }: {
+  decks: Record<DeckId, DeckState>;
+  levels: Record<DeckId, number>;
+  peak: number;
+  crossfader: number;
+  master: number;
+  sharpCrossfade: boolean;
+  onCurve: (sharp: boolean) => void;
+  dispatch: DjControlDispatch;
+  recorder: ReactNode;
+}) {
+  return (
+    <section className="dj-mixer" aria-label="DJ mixer">
+      <ChannelStrip id="A" state={decks.A} level={levels.A} dispatch={dispatch} />
+      <div className="dj-mixer-center">
+        <div className="dj-master">
+          <DjKnob label="Master" ariaLabel="Master level" min={0} max={1.5} step={0.01} value={master} rest={1}
+            display={`${Math.round(master * 100)}%`} onChange={(value) => void dispatch({ type: "master", value })} />
+          <div className="dj-master-meter">
+            <DjLevelMeter label="Master output level" level={peak} />
+            <output className="dj-master-db">{peak > 0.001 ? `${toDb(peak).toFixed(0)} dB` : "−∞"}</output>
+          </div>
+        </div>
+        {recorder}
+      </div>
+      <ChannelStrip id="B" state={decks.B} level={levels.B} dispatch={dispatch} />
+      <div className="dj-crossfade">
+        <div className="dj-crossfade-head">
+          <span>Crossfader</span>
+          <output>{crossfader === 0 ? "Centre" : `${crossfader < 0 ? "A" : "B"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output>
+          <select aria-label="Crossfader curve" value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => onCurve(event.target.value === "sharp")}>
+            <option value="smooth">Equal power</option>
+            <option value="sharp">Sharp cuts</option>
+          </select>
+        </div>
+        <div className="dj-crossfade-track">
+          <b aria-hidden="true">A</b>
+          <input aria-label="Crossfader" type="range" min={-1} max={1} step={0.01} value={crossfader}
+            onDoubleClick={() => void dispatch({ type: "crossfader", value: 0 })}
+            onChange={(event) => void dispatch({ type: "crossfader", value: Number(event.target.value) })} />
+          <b aria-hidden="true">B</b>
+        </div>
+      </div>
+    </section>
+  );
+}
