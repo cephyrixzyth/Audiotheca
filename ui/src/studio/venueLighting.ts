@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Point } from "./session";
 import { box, cylinder, glow, paint, place, rod } from "./venueGeometry";
+import { pulseGlow, pulseLight, type VenueFx } from "./venueAtmosphere";
 
 const housing = paint("#171a20", 0.61, 0.42);
 const aluminum = paint("#747c82", 0.44, 0.54);
@@ -20,10 +21,14 @@ export function truss(parent: THREE.Object3D, width: number, y: number, z: numbe
   }
 }
 
-function hazeBeam(parent: THREE.Object3D, at: THREE.Vector3, direction: THREE.Vector3, color: THREE.ColorRepresentation, angle: number) {
+function hazeBeam(
+  parent: THREE.Object3D, at: THREE.Vector3, direction: THREE.Vector3, color: THREE.ColorRepresentation, angle: number, fx?: VenueFx,
+) {
   const length = direction.length();
+  const uniforms = { lightColor: { value: new THREE.Color(color) }, strength: { value: 1 } };
+  if (fx) fx.add((level) => { uniforms.strength.value = 0.75 + level * 0.9; });
   const material = new THREE.ShaderMaterial({
-    uniforms: { lightColor: { value: new THREE.Color(color) } },
+    uniforms,
     vertexShader: `
       varying float alongBeam;
       varying float edge;
@@ -36,10 +41,11 @@ function hazeBeam(parent: THREE.Object3D, at: THREE.Vector3, direction: THREE.Ve
     `,
     fragmentShader: `
       uniform vec3 lightColor;
+      uniform float strength;
       varying float alongBeam;
       varying float edge;
       void main() {
-        float opacity = 0.11 * smoothstep(0.0, 0.85, alongBeam) * pow(clamp(edge, 0.0, 1.0), 1.6);
+        float opacity = 0.13 * strength * smoothstep(0.0, 0.85, alongBeam) * pow(clamp(edge, 0.0, 1.0), 1.6);
         gl_FragColor = vec4(lightColor, opacity);
         #include <colorspace_fragment>
       }
@@ -57,7 +63,7 @@ function hazeBeam(parent: THREE.Object3D, at: THREE.Vector3, direction: THREE.Ve
 
 export function spotlight(
   parent: THREE.Group, at: Point, aim: Point, color: THREE.ColorRepresentation,
-  lumens: number, angle: number, visibleBeam = false,
+  lumens: number, angle: number, visibleBeam = false, fx?: VenueFx,
 ) {
   const light = new THREE.SpotLight(color, 1, 22, angle, 0.79);
   light.power = lumens;
@@ -71,12 +77,18 @@ export function spotlight(
   const fixture = cylinder(parent, 0.135, 0.28, at, housing);
   fixture.quaternion.setFromUnitVectors(down, axis);
   const face = light.position.clone().addScaledVector(axis, 0.148);
-  const lens = cylinder(parent, 0.096, 0.023, face.toArray(), glow(color));
+  const lensFinish = glow(color);
+  const lens = cylinder(parent, 0.096, 0.023, face.toArray(), lensFinish);
   lens.quaternion.copy(fixture.quaternion);
-  if (visibleBeam) hazeBeam(parent, face, light.target.position.clone().sub(face), color, angle * 0.47);
+  if (visibleBeam) hazeBeam(parent, face, light.target.position.clone().sub(face), color, angle * 0.47, fx);
+  pulseLight(fx, light);
+  pulseGlow(fx, lensFinish, 0.4);
+  return light;
 }
 
-export function stripLight(parent: THREE.Group, at: Point, width: number, color: THREE.ColorRepresentation) {
+export function stripLight(parent: THREE.Group, at: Point, width: number, color: THREE.ColorRepresentation, fx?: VenueFx) {
   box(parent, [width + 0.05, 0.075, 0.17], at, housing, 0.015);
-  box(parent, [width, 0.012, 0.116], [at[0], at[1] - 0.038, at[2]], glow(color), 0.005);
+  const tube = glow(color);
+  box(parent, [width, 0.012, 0.116], [at[0], at[1] - 0.038, at[2]], tube, 0.005);
+  pulseGlow(fx, tube, 0.3);
 }

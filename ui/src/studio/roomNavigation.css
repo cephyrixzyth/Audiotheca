@@ -39,3 +39,47 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.studio-venue-gallery {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.45rem;
+}
+.studio-venue-controls .studio-venue-gallery button {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.45rem;
+  text-align: left;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.studio-venue-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 0.3rem;
+  background: #111;
+}
+.studio-venue-controls .studio-venue-gallery button.is-on {
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.studio-venue-controls .studio-venue-gallery button:hover:not(.is-on) {
+  border-color: var(--text-dim);
+}
+.studio-venue-gallery.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .studio-venue-gallery {
+    grid-auto-flow: column;
+    grid-auto-columns: 112px;
+    grid-template-columns: none;
+    overflow-x: auto;
+  }
+}

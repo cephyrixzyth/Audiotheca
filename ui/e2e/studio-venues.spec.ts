@@ -155,3 +155,17 @@ test("opens the walkable booth and follows the selected surface", async ({ page 
   await page.getByRole("button", { name: "Close 3D DJ booth" }).click();
   await expect(booth).toHaveCount(0);
 });
+
+test("picks a venue from the picture strip and keeps the Venue list in step", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio");
+  await page.getByRole("tab", { name: "Room", exact: true }).click();
+  const room = page.getByRole("region", { name: "Listening room" });
+  const venue = room.getByRole("combobox", { name: "Venue", exact: true });
+  await room.locator('.studio-venue-gallery button[data-venue="outdoor"]').click();
+  await expect(venue).toHaveValue("outdoor");
+  await expect(room.locator('.studio-venue-gallery button[data-venue="outdoor"]')).toHaveClass(/is-on/);
+  await venue.selectOption("theater");
+  await expect(room.locator('.studio-venue-gallery button[data-venue="theater"]')).toHaveClass(/is-on/);
+  await expect(room.locator('.studio-venue-gallery button[data-venue="outdoor"]')).not.toHaveClass(/is-on/);
+});

@@ -21,7 +21,7 @@ Open **Layouts** to choose Default, Tracking, Editing, Mixing, Mastering, Sound 
 
 ### Room gear and venues
 
-Choose the control room, live stage, outdoor festival, club, rehearsal room, or broadcast theater from **Venue**. Use **Walk room** and the movement keys on desktop. Set **Walk pace** to Gentle for slower movement and choose seated or standing **Desktop eye height**. WebXR headsets use head tracking and, when enabled, controller thumbsticks to move and snap turn. **Return to entry** restores the venue's entrance position.
+Choose the control room, live stage, outdoor festival, club, rehearsal room, or broadcast theater from **Venue** or the picture strip below it. In a headset, use the arrows under the sample shelf to change venue without leaving VR. Each venue has its own lighting. While the mix plays, stage lights, video walls and LED trim follow its level, unless your system asks for reduced motion. Each source speaker stands on the floor with a marker, and the rings around the mix position are 1, 2 and 3 metres out, so you can read a source's direction and distance at a glance. On desktop, drag empty space to look around the mix position and double-click to reset the view. Use **Walk room** and the movement keys on desktop. Set **Walk pace** to Gentle for slower movement and choose seated or standing **Desktop eye height**. WebXR headsets use head tracking and, when enabled, controller thumbsticks to move and snap turn. **Return to entry** restores the venue's entrance position.
 
 The classic tracking desk, in-line studio console, and digital desk share the project's mixer. Select a channel before adjusting its gain or installing EQ, compression, and reverb in the rack. The console layouts are original designs drawn from different generations of studio hardware.
 
@@ -266,13 +266,22 @@ Pro Tools, Cubase, FL Studio and Logic keep their arrangements in closed formats
 
 ## DJ mode
 
-Choose **DJ mode** at the top of Studio to load audio files or browse and search the library. Each deck has its own playhead, waveform, trim, three-band EQ, and sweepable filter. The crossfader blends the decks, and the master meter shows the level sent to your output and mix recording.
+Choose **DJ mode** at the top of Studio to load audio files or browse and search the library. Each deck shows the track's tempo, pitch offset, key, elapsed and remaining time (the remaining time flashes in the last 30 seconds), and two waveforms:
+
+- The **overview** shows the whole track with the played part dimmed. Click or drag along it to move the playhead.
+- The **detail waveform** scrolls past a fixed centre playhead. Its colours split the audio into low, mid and high frequencies, so kicks, vocals and hi-hats are easy to tell apart. Bar lines and beat ticks follow the beat grid, hot cues show as numbered flags and an active loop is shaded. Drag it sideways to scrub, and use **−** and **+** to show between 2 and 32 seconds.
+
+Below the waveforms, **CUE** and the play button drive the transport, **Sync** matches the other deck, and the vertical pitch fader on the right sets the speed (up is slower, down is faster, as on a turntable). Double-click the pitch fader to return to 0%. Hold the **◀** and **▶** bend buttons to nudge a playing deck into phase.
+
+Once a deck has a beat grid, its header shows a bar and beat counter with four lights for the beats of the bar. With both grids set, the **Phase** meter in the mixer shows how far deck B's beats sit ahead of or behind deck A's and turns green when they line up.
+
+The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** EQ with **Kill** switches, a sweepable **Filter** (left for low pass, right for high pass), a beat-timed **Echo**, a channel fader and a level meter. Drag a knob up or down to turn it (hold Shift for fine moves), scroll over it, or use the arrow keys; double-click returns it to its resting value. The crossfader blends the decks (double-click centres it), and the master knob and meter set and show the level sent to your output and mix recording.
 
 - Studio detects the BPM and the first beat when it finds a steady beat, and shows **Beat grid aligned** when the grid is set. Edit **Track BPM** or use **Set beat at playhead** if you need a different grid. Cues and loops then snap to beats, and **Sync** also lines up the beats with the other deck.
 - Studio also estimates each track's key and shows it as a Camelot code and a key name, such as **8A · Am**. The key is outlined when it mixes harmonically with the other deck (the same code, a neighbouring number, or its relative major or minor) and dashed when it clashes.
-- **Speed** changes tempo and, by default, pitch. Turn on **Key lock** to keep the original key at any speed. Key lock adds a few milliseconds of delay, which the playhead accounts for. It needs a secure origin (the desktop app, localhost or HTTPS); on a plain HTTP LAN address the button stays unavailable. Choose a **Speed range** of ±8%, ±16% or ±50% for finer control, or ½× to 2×, and **Reset speed** to return to 100%.
+- **Speed** changes tempo and, by default, pitch. Turn on **Key lock** to keep the original key at any speed. Key lock adds a few milliseconds of delay, which the playhead accounts for. It needs a secure origin (the desktop app, localhost or HTTPS); on a plain HTTP LAN address the button stays unavailable. Choose a **Speed range** of ±8%, ±16% or ±50% for finer control, or ½× to 2×, and **Reset** to return to 0%.
 - Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
-- Each deck has a **Volume** fader and a level meter before the crossfader, **Kill** switches that cut the low, mid or high band, and a beat-timed **Echo** that follows the deck's tempo.
+- **Kill** cuts the low, mid or high band completely, and **Echo** follows the deck's tempo. Choose its time (¼, ½, ¾ or 1 beat) under the knob.
 - **Auto-level tracks** (above the decks, on by default) sets each deck's trim from the track's loudness when it loads, without boosting its peaks past full scale. Turn it off to load every track at 0 dB. EQ, kills, filter, echo, volume, key lock and speed range stay as they are when a new track loads.
 - A deck holds about 45 to 50 minutes of audio, depending on the output sample rate. Longer files are refused before decoding so the browser does not run out of memory. Add long recordings to the Workstation instead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
@@ -283,7 +292,9 @@ Choose **DJ surface** above the decks. **Dual decks** places the mixer under two
 
 **Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
-In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B** audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
+The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's. **Keyboard** above the decks lists them.
+
+In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B**, or the **Cue** buttons at the top of each mixer channel, audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
 
 The same panel can bring an interface's line input into the master and mix recording. The line input starts at zero gain. Leaving DJ mode releases the capture stream and headphone cue.
 

@@ -14,6 +14,9 @@ export type RoomMeshBuilder = {
   dispose: (group: THREE.Object3D) => void;
 };
 
+/** Default finish of a gear key; the room swaps it for its themed key finish. */
+export const GEAR_KEY = "#495652";
+
 export type RoomGearActions = {
   edit: (id: string, action: RoomGearEdit) => void;
   select: (id: string) => void;
@@ -111,7 +114,7 @@ export class RoomGearMesh {
     group.clear();
   }
 
-  private key(group: THREE.Object3D, x: number, y: number, width: number, label: string, action: Press, color = "#495652") {
+  private key(group: THREE.Object3D, x: number, y: number, width: number, label: string, action: Press, color = GEAR_KEY) {
     const face = this.draw.box(group, [width, 0.075, 0.026], [x, y, 0.053], color, 0.009);
     const write = this.draw.lettering(face, width, 0.042, [0, 0, 0.016], label);
     this.targets.set(face, action);

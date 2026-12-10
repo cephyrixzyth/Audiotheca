@@ -21,6 +21,7 @@ import {
   planUcs,
   previewCron,
   previewNamingTemplate,
+  runImportAuto,
   runScheduleNow,
   saveImportSettings,
   saveNamingTemplate,
@@ -29,6 +30,7 @@ import {
   undoUcsBatch,
   updateNotifyTarget,
   updateSchedule,
+  type ImportAutoRun,
   type ImportProposal,
   type NamingConfig,
   type NamingPreview,
@@ -38,6 +40,7 @@ import {
 } from "../api/features";
 import { Button, Tabs } from "../ui";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
+import { describeAutoRun, describeInterval } from "../utils/importAuto";
 import { PathLink } from "./PathLink";
 import { SampleFinderView } from "./SampleFinder";
 import { SharedCatalogView } from "./SharedCatalog";
@@ -371,6 +374,31 @@ const STATUS_TEXT: Record<ImportProposal["library_status"], string> = {
   unidentified: "Vendor unknown",
 };
 
+function AutoApplyStatus({ settings, busy, onRun }: {
+  settings: { auto_apply_threshold: number | null; incoming: string; auto_interval_s?: number; last_auto?: ImportAutoRun | null };
+  busy: boolean;
+  onRun: () => void;
+}) {
+  const threshold = settings.auto_apply_threshold;
+  if (threshold == null) {
+    return <p className="count-muted">Auto-apply is off. Set a threshold to file confident new items and newer versions without asking.</p>;
+  }
+  const interval = settings.auto_interval_s ?? 0;
+  return (
+    <div className="toolbar">
+      <span className="count-muted" role="status">
+        Auto-apply is on for new items and newer versions at {Math.round(threshold * 100)}% confidence or higher
+        {interval ? `, checked every ${describeInterval(interval)}` : ", run by hand only"}.
+        Duplicates and older versions always wait for you.
+        {settings.last_auto ? ` ${describeAutoRun(settings.last_auto)}` : ""}
+      </span>
+      <Button variant="secondary" disabled={busy || !settings.incoming} onClick={onRun}>
+        File confident items now
+      </Button>
+    </div>
+  );
+}
+
 function ImportView() {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchImport>> | null>(null);
   const [incoming, setIncoming] = useState("");
@@ -413,6 +441,28 @@ function ImportView() {
       reload();
     } catch (err) {
       setError(errorText(err));
+    }
+  }
+
+  async function runAutoNow() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await runImportAuto();
+      setMsg(
+        result.skipped
+          ? `Nothing filed: ${result.skipped}.`
+          : !result.applied && !result.errors?.length
+            ? "Nothing in the Incoming folder is confident enough to file. Choose the rest below."
+            : `Filed ${result.applied} confident item${result.applied === 1 ? "" : "s"}` +
+              (result.errors?.length ? `, ${result.errors.length} failed (${result.errors[0].error})` : "") +
+              ". Undo from the audit log.",
+      );
+      reload();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -459,6 +509,7 @@ function ImportView() {
         />
         <Button onClick={() => void saveSettings()}>Save</Button>
       </div>
+      {data && <AutoApplyStatus settings={data.settings} busy={busy} onRun={() => void runAutoNow()} />}
       {data?.error && <WorkIssue message={data.error} />}
       {data && data.configured && data.items.length === 0 && !data.error && (
         <p className="empty">Nothing new in the Incoming folder.</p>
