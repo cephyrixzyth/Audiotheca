@@ -1,14 +1,21 @@
 import type { MidiInputEvent, MidiPortInfo } from "../midiInput";
-import { CUE_SLOTS, type DjControlCommand } from "./controls";
+import { CUE_SLOTS, EQ_BANDS, EQ_MAX_DB, EQ_MIN_DB, type DjControlCommand } from "./controls";
 import { DECKS } from "./engine";
 
 type MidiTarget = {
   id: string;
   label: string;
   command: DjControlCommand | ((value: number) => DjControlCommand);
+  /** Sent when a momentary button is released. */
+  release?: DjControlCommand;
 };
 
 const midiPosition = (value: number) => Math.round((value - 64) * 100 / (value < 64 ? 64 : 63)) / 100;
+/** Centre detent at 0 dB, full cut to the minimum below it and full boost above it. */
+const midiDb = (value: number) => {
+  const position = midiPosition(value);
+  return Math.round((position < 0 ? -position * EQ_MIN_DB : position * EQ_MAX_DB) * 10) / 10;
+};
 
 export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
   { id: "crossfader", label: "Crossfader", command: (value) => ({ type: "crossfader", value: midiPosition(value) }) },
@@ -21,6 +28,19 @@ export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
     { id: "key-lock-" + deck, label: "Deck " + deck + " key lock", command: { type: "key-lock", deck } },
     { id: "volume-" + deck, label: "Deck " + deck + " volume", command: (value) => ({ type: "volume", deck, value: Math.round(value * 100 / 127) / 100 }) },
     { id: "echo-" + deck, label: "Deck " + deck + " echo amount", command: (value) => ({ type: "echo", deck, amount: Math.round(value * 100 / 127) / 100 }) },
+    { id: "cue-transport-" + deck, label: "Deck " + deck + " transport cue", command: { type: "transport-cue", deck } },
+    { id: "sync-" + deck, label: "Deck " + deck + " sync", command: { type: "sync", deck } },
+    { id: "beat-back-" + deck, label: "Deck " + deck + " back 4 beats", command: { type: "beat-jump", deck, direction: -1 } },
+    { id: "beat-forward-" + deck, label: "Deck " + deck + " forward 4 beats", command: { type: "beat-jump", deck, direction: 1 } },
+    { id: "nudge-down-" + deck, label: "Deck " + deck + " pitch bend −", command: { type: "nudge", deck, direction: -1 }, release: { type: "nudge", deck, direction: 0 } },
+    { id: "nudge-up-" + deck, label: "Deck " + deck + " pitch bend +", command: { type: "nudge", deck, direction: 1 }, release: { type: "nudge", deck, direction: 0 } },
+    { id: "speed-" + deck, label: "Deck " + deck + " speed fader", command: (value) => ({ type: "speed-fader", deck, position: midiPosition(value) }) },
+    { id: "filter-" + deck, label: "Deck " + deck + " filter", command: (value) => ({ type: "filter", deck, value: midiPosition(value) }) },
+    { id: "trim-" + deck, label: "Deck " + deck + " trim", command: (value) => ({ type: "trim", deck, db: midiDb(value) }) },
+    ...EQ_BANDS.flatMap((band): MidiTarget[] => [
+      { id: `eq-${band}-${deck}`, label: `Deck ${deck} ${band} EQ`, command: (value) => ({ type: "eq", deck, band, db: midiDb(value) }) },
+      { id: `kill-${band}-${deck}`, label: `Deck ${deck} kill ${band}`, command: { type: "kill", deck, band } },
+    ]),
     ...CUE_SLOTS.map((slot): MidiTarget => ({
       id: "cue-" + deck + "-" + slot,
       label: "Deck " + deck + " cue " + slot,
@@ -105,8 +125,8 @@ export class DjMidiBindings {
     if (!action) return null;
     if (typeof action === "function") return action(event.value);
     if (!pressed(event)) {
-      this.held.delete(binding);
-      return null;
+      const wasHeld = this.held.delete(binding);
+      return wasHeld ? findTarget(binding.target)?.release ?? null : null;
     }
     if (this.held.has(binding)) return null;
     this.held.add(binding);
