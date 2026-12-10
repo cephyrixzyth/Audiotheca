@@ -1,11 +1,13 @@
-"""Background loop that starts scheduled dry-run scans."""
+"""Background loop that starts scheduled dry-run scans and files confident imports."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime
+from pathlib import Path
 
 from audiotheca import scheduler
 
@@ -51,8 +53,58 @@ async def run_schedule(schedule: dict, *, started: datetime | None = None) -> di
     return {"outcome": "started", "job_id": job.job_id, "detail": ""}
 
 
+def auto_import_pass() -> dict:
+    """File confident items from the Incoming folder when auto-apply is on.
+
+    Runs in a worker thread. Returns the auto-apply result, or ``{"skipped": reason}``
+    without touching anything when auto-apply is off or not allowed.
+    """
+    from api import security
+    from audiotheca import import_pipeline
+
+    config = import_pipeline.load_config()
+    if config.get("auto_apply_threshold") is None or not config.get("incoming"):
+        return {"skipped": "auto-apply is off"}
+    try:
+        from ctx_prof import require_permission
+
+        require_permission("live_execute")
+    except PermissionError as exc:
+        result = {"applied": 0, "skipped": f"Not filed automatically: {exc}"}
+        import_pipeline.record_auto_run(result, trigger="background")
+        return result
+    try:
+        raw = config.get("library_root") or ""
+        if raw:
+            root = security.assert_library_path(raw, must_exist=True, label="library_root")
+        else:
+            roots = security.library_roots()
+            if not roots:
+                raise ValueError("No library root configured")
+            root = roots[0]
+    except Exception as exc:  # noqa: BLE001 - HTTPException from path validation
+        result = {"applied": 0, "skipped": str(getattr(exc, "detail", None) or exc)}
+        import_pipeline.record_auto_run(result, trigger="background")
+        return result
+    result = import_pipeline.auto_apply(library_root=Path(root))
+    if result.get("applied"):
+        security.audit("import_auto_apply", count=result["applied"], trigger="background")
+        names = [Path(row["path"]).name for row in result.get("results", [])]
+        body = "\n".join(f"- {name}" for name in names[:20])
+        if len(names) > 20:
+            body += f"\n…and {len(names) - 20} more"
+        try:
+            from audiotheca import notify
+
+            notify.send(f"Audiotheca filed {len(names)} new download{'s' if len(names) != 1 else ''}", body)
+        except Exception as exc:  # noqa: BLE001 - a notifier outage must not stop imports
+            log.warning("Import notification failed: %s", exc)
+    return result
+
+
 async def scheduler_loop() -> None:
     last_tick = datetime.now()
+    last_import = 0.0
     while True:
         await asyncio.sleep(TICK_S)
         now = datetime.now()
@@ -64,3 +116,18 @@ async def scheduler_loop() -> None:
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("Scheduler tick failed: %s", exc)
         last_tick = now
+        interval = import_interval()
+        if interval and time.monotonic() - last_import >= interval:
+            last_import = time.monotonic()
+            try:
+                result = await asyncio.to_thread(auto_import_pass)
+                if result.get("applied"):
+                    log.info("Auto-import filed %s item(s)", result["applied"])
+            except Exception as exc:  # noqa: BLE001 - keep the loop alive
+                log.warning("Auto-import pass failed: %s", exc)
+
+
+def import_interval() -> int:
+    from audiotheca.import_pipeline import auto_interval_s
+
+    return auto_interval_s()

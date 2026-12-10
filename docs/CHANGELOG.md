@@ -15,6 +15,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Each deck adds a volume fader, a level meter, low, mid and high kill switches, and a beat-timed echo.
 - Loops can be 1/4 or 1/2 beat long, and halve or double while they play. MIDI learn covers the new controls.
 - Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
+- The import auto-apply threshold now takes effect on its own: every five minutes the server files confident new items and newer versions from the Incoming folder, sends a notification, and shows the last pass in the Import view. "File confident items now" runs it by hand. With the admin token required, the background pass stays off and says why.
 - The audio preview shows Broadcast WAV details: description, originator, recording date and time, timecode, loudness and coding history. Fields after the description are now read from the correct positions.
 - The Reference extras tab in duplicate review saves reference folders for a run and checks the library against them on demand.
 - Scan diagnostics list recent scan jobs with their status, mode, duration and library.

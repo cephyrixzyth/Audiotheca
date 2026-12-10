@@ -222,7 +222,24 @@ export interface ImportSettings {
   default_bin: string;
   auto_apply_threshold: number | null;
   decided: number;
+  /** Seconds between background auto-apply passes; 0 means only the manual button runs it. */
+  auto_interval_s?: number;
+  last_auto?: ImportAutoRun | null;
 }
+
+export interface ImportAutoRun {
+  at: string;
+  applied: number;
+  failed: number;
+  first_error?: string;
+  skipped?: string;
+  items?: string[];
+  trigger?: string;
+}
+
+/** File confident new items now, using the saved auto-apply threshold. */
+export const runImportAuto = () =>
+  postJson<{ applied: number; skipped?: string; errors?: Array<{ path: string; error: string }> }>("/import/auto", {});
 
 export const fetchImport = () =>
   getJson<{ settings: ImportSettings; configured: boolean; incoming?: string; error?: string; items: ImportProposal[]; waiting: string[] }>(
