@@ -54,6 +54,8 @@ from audiotheca.deep_identify import needs_deep_identify, run_deep_identify
 from audiotheca.helpers import _archive_stem, _limit_walk, _squash, _walk_depth
 from audiotheca.incremental_scan import (
     cached_section_items,
+    invalidate_sections,
+    rules_signature,
     tree_signature,
     update_section_cache,
 )
@@ -106,6 +108,7 @@ class DeduplicationEngine(
         self._lock = threading.Lock()
         self._paths: dict[str, Path] | None = None
         self.routes = self._compile_routes()
+        self._rules_signature = rules_signature(self.routes)
         self._setup_logging()
         self.run_stamp = os.environ.get("AUDIOTHECA_RUN_ID") or new_stamp()
         if not STAMP_RE.fullmatch(self.run_stamp):
@@ -429,9 +432,15 @@ class DeduplicationEngine(
     def _invalidate_cache_paths(self) -> None:
         for raw in self.scan_options.invalidate_cache_paths:
             key = str(Path(raw))
-            if key in self.scan_cache:
-                del self.scan_cache[key]
-                self.logger.info("Cache invalidated for %s", key)
+            prefix = key.rstrip("/\\") + os.sep
+            for cached in [k for k in self.scan_cache if k == key or k.startswith(prefix)]:
+                del self.scan_cache[cached]
+                self.logger.info("Cache invalidated for %s", cached)
+            # The incremental cache would otherwise hand back the section's old
+            # results for files that have not changed, which is exactly when a
+            # user asks for a re-scan.
+            for section in invalidate_sections(self.scan_cache, Path(raw)):
+                self.logger.info("Section cache invalidated for %s", section)
 
     # ------------------------------------------------------------------
     # Main run
@@ -579,7 +588,8 @@ class DeduplicationEngine(
                 if self.scan_options.incremental_scan:
                     section_signatures[category_bin] = tree_signature(category_bin)
                     cached = cached_section_items(
-                        category_bin, section_cache, signature=section_signatures[category_bin]
+                        category_bin, section_cache, signature=section_signatures[category_bin],
+                        rules=self._rules_signature,
                     )
                     if cached:
                         for item in cached:
@@ -678,7 +688,14 @@ class DeduplicationEngine(
             for category_bin in category_bins:
                 items = section_items.get(category_bin.name, [])
                 if items and section_signatures.get(category_bin):
-                    update_section_cache(self.scan_cache, category_bin, items, before_scan=section_signatures[category_bin])
+                    update_section_cache(self.scan_cache, category_bin, items,
+                                         before_scan=section_signatures[category_bin], rules=self._rules_signature)
+            # Forget sections that were renamed or removed so the cache does not
+            # grow forever. A section whose parent is unreachable (an offline
+            # share) is kept, so reconnecting it does not force a cold scan.
+            for key in [k for k in self.scan_cache["sections"]
+                        if not Path(k).is_dir() and Path(k).parent.is_dir()]:
+                del self.scan_cache["sections"][key]
 
         all_items: list[dict] = []
 
