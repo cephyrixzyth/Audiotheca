@@ -316,12 +316,6 @@ export interface ReferenceExtrasSummary {
   items: ReferenceExtraItem[];
 }
 
-export interface CustomBucketResult {
-  ok: boolean;
-  name: string;
-  description: string;
-}
-
 export interface ProgressEvent {
   sequence?: number;
   type: string;
