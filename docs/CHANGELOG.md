@@ -6,6 +6,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The 3D rooms are redesigned. Every venue has new lighting with filmic tone mapping and reflections, and stage lights, LED video walls and LED trim follow the mix while it plays. The live stage, festival, club and theater each have a video wall. The festival adds side screens and festoon lights, and the club adds a glossy dance floor. Reduced-motion settings keep the lights still.
+- The mix station (transport desk, sample shelf and clip editor) takes its colours from the app theme and has larger, higher-contrast labels.
+- Source speakers stand on poles with floor markers, and rings around the mix position show each source's direction and distance.
+- On desktop, drag empty space in the room to look around, and double-click to reset the view. The room view is taller.
+- Venues can be picked from a picture strip, and changed from inside the headset with the arrows under the sample shelf.
+- Rooms merge their static scenery into far fewer draw calls, which helps standalone headsets hold their frame rate.
 - DJ decks can auto-level tracks on load from their loudness. EQ, kills, filter and other mixer settings carry over when a new track loads.
 - MIDI learn covers deck EQ, kills, filter, trim, speed fader, sync, transport cue, beat jumps and hold-to-bend pitch.
 
@@ -17,6 +23,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
 - Incremental scans identify unchanged folders again when vendor rules change (a new user vendor, an imported catalog or a vendor database update), so corrections take effect without touching the files.
 - Invalidating a path re-scans it even when its section is otherwise unchanged. Changing throttle, worker or logging options, scanning a few targets, or invalidating one path no longer discards the whole scan cache.
+- The import auto-apply threshold now takes effect on its own: every five minutes the server files confident new items and newer versions from the Incoming folder, sends a notification, and shows the last pass in the Import view. "File confident items now" runs it by hand. With the admin token required, the background pass stays off and says why.
 - Duplicate review marks copies that an indexed DAW project uses ("in 2 projects"), and preview and staging name the projects that would lose a file. Relative sample paths in Ableton and REAPER projects now resolve against the project folder.
 - The audio preview shows Broadcast WAV details: description, originator, recording date and time, timecode, loudness and coding history. Fields after the description are now read from the correct positions.
 - The Reference extras tab in duplicate review saves reference folders for a run and checks the library against them on demand.
