@@ -148,6 +148,12 @@ test("previews a deck on a separate headphone output without sending it to the m
   await expect(page.getByLabel("DJ playback device")).toBeDisabled();
   await page.getByRole("button", { name: "Cue Deck A", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const phones = page.getByRole("button", { name: "Headphones Deck A" });
+  await expect(phones).toHaveAttribute("aria-pressed", "true");
+  await phones.click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await phones.click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("slider", { name: "Headphone cue level" }).press("End");
   await deck.getByRole("button", { name: "Play Deck A" }).click();
   const cuePeak = await page.evaluate(async () => {
@@ -570,9 +576,14 @@ test("restores track cues and tempo, zooms the waveform and jumps by beats", asy
   await deck.getByRole("button", { name: "Jump to cue 1" }).click();
   await expect(waveform).toHaveValue("0.5");
   const full = Number(await waveform.getAttribute("max"));
-  await deck.getByLabel("Waveform zoom").selectOption("4");
-  expect(Number(await waveform.getAttribute("max")) - Number(await waveform.getAttribute("min"))).toBeCloseTo(full / 4);
-  await deck.getByLabel("Waveform zoom").selectOption("1");
+  await expect(deck.getByRole("img", { name: "Deck A waveform, 8 seconds across" })).toBeVisible();
+  await deck.getByRole("button", { name: "Zoom in waveform" }).click();
+  await expect(deck.getByRole("img", { name: "Deck A waveform, 4 seconds across" })).toBeVisible();
+  await deck.getByRole("button", { name: "Zoom out waveform" }).click();
+  await deck.getByRole("button", { name: "Zoom out waveform" }).click();
+  await expect(deck.getByRole("img", { name: "Deck A waveform, 16 seconds across" })).toBeVisible();
+  // Zooming the detail view leaves the whole-track position control alone.
+  expect(Number(await waveform.getAttribute("max"))).toBe(full);
   await deck.getByRole("button", { name: "Forward 4 beats" }).click();
   await expect(waveform).toHaveValue("2.5");
   await deck.getByRole("button", { name: "Cue transport" }).click();
@@ -628,15 +639,17 @@ test("detects tempo, beat grid and key, and drives key lock, faders, kills, echo
   await expect(deck.getByRole("button", { name: "Key lock on" })).toHaveAttribute("aria-pressed", "true");
   await expect(key).toHaveText("8B · C");
   await deck.getByRole("button", { name: "Reset speed" }).click();
-  await expect(deck.getByText("Speed 100%")).toBeVisible();
+  await expect(deck.getByText("±0.00%")).toBeVisible();
 
-  await deck.getByRole("slider", { name: "Deck A volume" }).fill("0.4");
-  await expect(deck.getByText("Volume 40%")).toBeVisible();
-  await deck.getByRole("button", { name: "Kill Deck A low" }).click();
-  await expect(deck.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
-  await deck.getByRole("slider", { name: "Deck A echo amount" }).fill("0.5");
-  await deck.getByLabel("Deck A echo time").selectOption("0.5");
-  await expect(deck.getByText("Echo 50%")).toBeVisible();
+  const mixer = page.getByRole("region", { name: "Channel A" });
+  await mixer.getByRole("slider", { name: "Deck A volume" }).fill("0.4");
+  await expect(mixer.getByText("40%", { exact: true })).toBeVisible();
+  await mixer.getByRole("button", { name: "Kill Deck A low" }).click();
+  await expect(mixer.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
+  await expect(mixer.getByText("Killed", { exact: true })).toBeVisible();
+  await mixer.getByRole("slider", { name: "Deck A echo amount" }).fill("0.5");
+  await mixer.getByLabel("Deck A echo time").selectOption("0.5");
+  await expect(mixer.getByText("50%", { exact: true })).toBeVisible();
 
   await deck.getByRole("button", { name: "Halve Deck A loop" }).click();
   await expect(deck.getByLabel("Deck A loop length")).toHaveValue("2");
@@ -647,7 +660,7 @@ test("detects tempo, beat grid and key, and drives key lock, faders, kills, echo
   await expect(deck.getByLabel("Deck A loop length")).toHaveValue("0.5");
 
   await deck.getByRole("button", { name: "Play Deck A" }).click();
-  await expect.poll(async () => Number(await deck.getByLabel("Deck A level").getAttribute("value"))).toBeGreaterThan(0.01);
+  await expect.poll(async () => Number(await page.getByLabel("Deck A level").getAttribute("value"))).toBeGreaterThan(0.01);
   await deck.getByRole("button", { name: "Pause Deck A" }).click();
 });
 
@@ -678,15 +691,58 @@ test("auto-levels tracks on load and keeps mixer settings across loads", async (
   const deck = page.getByRole("region", { name: "Deck A" });
   const load = () => deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "groove.wav", mimeType: "audio/wav", buffer: groove() });
   await load();
-  const trim = deck.getByRole("slider", { name: "Deck A trim" });
+  const channel = page.getByRole("region", { name: "Channel A" });
+  const trim = channel.getByRole("slider", { name: "Deck A trim" });
   await expect(trim).not.toHaveValue("0");
-  await deck.getByRole("button", { name: "Kill Deck A low" }).click();
-  await deck.getByRole("slider", { name: "Deck A filter" }).fill("-0.5");
+  await channel.getByRole("button", { name: "Kill Deck A low" }).click();
+  await channel.getByRole("slider", { name: "Deck A filter" }).fill("-0.5");
   await page.getByLabel("Auto-level tracks").uncheck();
   await load();
   await expect(trim).toHaveValue("0");
-  await expect(deck.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
-  await expect(deck.getByRole("slider", { name: "Deck A filter" })).toHaveValue("-0.5");
+  await expect(channel.getByRole("button", { name: "Kill Deck A low" })).toHaveAttribute("aria-pressed", "true");
+  await expect(channel.getByRole("slider", { name: "Deck A filter" })).toHaveValue("-0.5");
   await page.reload();
   await expect(page.getByLabel("Auto-level tracks")).not.toBeChecked();
+});
+
+test("mixer knobs turn by dragging up and return to rest on double-click", async ({ page }) => {
+  const deck = page.getByRole("region", { name: "Deck A" });
+  await deck.getByLabel("Load audio for Deck A").setInputFiles({ name: "knob.wav", mimeType: "audio/wav", buffer: tone(440) });
+  const channel = page.getByRole("region", { name: "Channel A" });
+  const high = channel.getByRole("slider", { name: "Deck A high EQ" });
+  await expect(high).toBeEnabled();
+  await high.scrollIntoViewIfNeeded();
+  const box = (await high.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40, { steps: 4 });
+  await page.mouse.up();
+  expect(Number(await high.inputValue())).toBeGreaterThan(0);
+  await high.dblclick();
+  await expect(high).toHaveValue("0");
+  await high.press("ArrowDown");
+  await expect(high).toHaveValue("-1");
+  await expect(channel.getByText("−1 dB", { exact: true })).toBeVisible();
+});
+
+test("plays decks from the keyboard and shows the beat phase between them", async ({ page }) => {
+  const a = page.getByRole("region", { name: "Deck A" });
+  const b = page.getByRole("region", { name: "Deck B" });
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: groove() });
+  await b.getByLabel("Load audio for Deck B").setInputFiles({ name: "b.wav", mimeType: "audio/wav", buffer: groove() });
+  await expect(a.getByText("Beat grid aligned")).toBeVisible();
+  await expect(b.getByText("Beat grid aligned")).toBeVisible();
+  await expect(page.getByLabel("Beat phase")).toHaveText("In phase");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("1");
+  await expect(a.getByRole("button", { name: "Jump to cue 1" })).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(a.getByRole("button", { name: "Pause Deck A" })).toBeVisible();
+  await expect(a.getByText(/^\d+\.[1-4]$/)).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeVisible();
+  await expect(page.getByLabel("Beat phase")).not.toHaveText("Needs a beat grid on both decks");
+  // Typing in a field must not drive the decks.
+  await a.getByLabel("Deck A track BPM").press("q");
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeVisible();
 });

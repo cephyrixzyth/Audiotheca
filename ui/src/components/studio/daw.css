@@ -95,12 +95,16 @@
   border-color: var(--accent);
 }
 .daw-mini.is-mute {
-  background: var(--warning-soft);
+  background: var(--warning);
   border-color: var(--warning);
+  color: var(--bg);
+  font-weight: 700;
 }
 .daw-mini.is-solo {
-  background: var(--ready-soft);
+  background: var(--ready);
   border-color: var(--ready);
+  color: var(--bg);
+  font-weight: 700;
 }
 .daw-mini.is-arm {
   background: var(--danger-soft);
@@ -566,6 +570,7 @@
 .daw-strip.is-selected {
   border-color: var(--accent);
   border-top-color: var(--clip-color);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 1rem color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .daw-strip.is-silent {
   opacity: 0.6;
@@ -663,17 +668,74 @@
   text-align: right;
 }
 .daw-fader-row {
+  --thumb: 18px;
   display: flex;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.35rem;
   height: 170px;
+}
+.daw-scale {
+  position: relative;
+  width: 1.4rem;
+  /* Line the marks up with the thumb's centre, which never reaches the track ends. */
+  margin-block: calc(var(--thumb) / 2) calc(var(--thumb) / 2);
+  font: 0.56rem/1 var(--mono);
+  color: var(--text-muted);
+  text-align: right;
+}
+.daw-scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  padding-right: 4px;
+}
+.daw-scale span::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -2px;
+  width: 4px;
+  height: 1px;
+  background: var(--border-bright);
+}
+.daw-scale span[data-zero] {
+  color: var(--text);
+  font-weight: 700;
 }
 .daw-fader {
   writing-mode: vertical-lr;
   direction: rtl;
-  width: 28px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 26px;
   height: 100%;
-  accent-color: var(--accent);
+  margin: 0;
+  background: linear-gradient(to right, transparent calc(50% - 2px), #000 calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px));
+  border-radius: 2px;
+  cursor: ns-resize;
+}
+.daw-fader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: var(--thumb);
+  border: 1px solid #000;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, #d6d6d6, #8a8a8a 44%, var(--clip-color, #f2f2f2) 46% 54%, #8a8a8a 56%, #646464);
+  box-shadow: 0 2px 4px #000a;
+}
+.daw-fader::-moz-range-thumb {
+  width: 26px;
+  height: var(--thumb);
+  border: 1px solid #000;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, #d6d6d6, #8a8a8a 44%, var(--clip-color, #f2f2f2) 46% 54%, #8a8a8a 56%, #646464);
+}
+.daw-fader:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.daw-strip.is-master .daw-fader::-webkit-slider-thumb {
+  background: linear-gradient(to bottom, #e6e6e6, #9a9a9a 44%, #fff 46% 54%, #9a9a9a 56%, #707070);
 }
 .daw-meter {
   position: relative;
@@ -697,8 +759,12 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--level, 0%);
-  background: linear-gradient(0deg, var(--ready) 0 70%, var(--warning) 85%, var(--danger) 97%);
+  top: 0;
+  /* The colours span the whole meter and the level reveals them, so each segment keeps its colour. */
+  background: linear-gradient(0deg, var(--ready) 0 70%, var(--warning) 70% 88%, var(--danger) 88%);
+  clip-path: inset(calc(100% - var(--level, 0%)) 0 0 0);
+  -webkit-mask: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
+  mask: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
 }
 .daw-meter i::after {
   content: "";
