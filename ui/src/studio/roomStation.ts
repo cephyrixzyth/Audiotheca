@@ -6,7 +6,7 @@ import type { Track } from "./session";
 import { waveformPeaks } from "./waveform";
 
 export type Rail = "start" | "end" | "volume";
-export type StationTarget = { rail: Rail } | { command: Command };
+export type StationTarget = { rail: Rail } | { command: Command } | { venue: 1 | -1 };
 
 const controls: [Command, string][][] = [
   [
@@ -66,6 +66,7 @@ export class MixStation {
   private labels = new Map<Command, (s: string) => void>();
   private writeStatus: (s: string) => void;
   private writeShelf: (s: string) => void;
+  private writeVenue: (s: string) => void;
   private wave: THREE.LineSegments;
   private waveId = "";
 
@@ -100,8 +101,8 @@ export class MixStation {
     shelf.position.set(-1.43, 1.03, -0.82);
     shelf.rotation.set(-0.26, 0.71, 0);
     this.root.add(shelf);
-    box(shelf, [0.92, 0.56, 0.06], [0, 0, -0.01], frame, 0.03);
-    box(shelf, [0.86, 0.5, 0.03], [0, 0, 0.02], face, 0.02);
+    box(shelf, [0.92, 0.7, 0.06], [0, -0.07, -0.01], frame, 0.03);
+    box(shelf, [0.86, 0.64, 0.03], [0, -0.07, 0.02], face, 0.02);
     box(shelf, [0.84, 0.008, 0.01], [0, 0.272, 0.03], edge);
     lettering(shelf, 0.76, 0.07, [0, 0.188, 0.037], "SAMPLE SHELF", caption);
     const browser = box(shelf, [0.82, 0.08, 0.01], [0, 0.094, 0.04], screen, 0.01);
@@ -118,6 +119,14 @@ export class MixStation {
       lettering(button, 0.35, 0.066, [0, 0, 0.016], label, text);
       this.targets.set(button, { command });
     });
+    // Venue switcher, so a headset user can change rooms without leaving VR.
+    const venueScreen = box(shelf, [0.4, 0.09, 0.01], [0, -0.3, 0.04], screen, 0.01);
+    this.writeVenue = lettering(venueScreen, 0.38, 0.062, [0, 0, 0.006], "", screenText);
+    for (const step of [-1, 1] as const) {
+      const button = box(shelf, [0.17, 0.1, 0.028], [step * 0.31, -0.3, 0.05], key, 0.018);
+      lettering(button, 0.15, 0.07, [0, 0, 0.016], step < 0 ? "◀" : "▶", text);
+      this.targets.set(button, { venue: step });
+    }
 
     // Clip editor on the right: waveform, trim rails and gain.
     this.editor.name = "Clip editor";
@@ -150,19 +159,26 @@ export class MixStation {
     this.targets.set(saveKey, { command: "saveProject" });
   }
 
+  setVenue(label: string) {
+    this.writeVenue(label);
+  }
+
   /** The themed key finish, shared with the room gear. */
   get keyFinish() { return this.palette.key; }
 
   setTheme(tokens: ThemeTokens) {
     const accent = new THREE.Color(tokens.accent);
-    const tint = new THREE.Color(tokens.bgPanel);
+    const accentHsl = accent.getHSL({ h: 0, s: 0, l: 0 });
+    // Light themes contribute only their hue: the station's own lightness is capped.
+    const hsl = new THREE.Color(tokens.bgPanel).getHSL({ h: 0, s: 0, l: 0 });
+    const tint = new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(hsl.l, 0.14));
     // Keep the station dark whatever the theme, nudged toward its panel colour.
     const dark = (base: string, amount: number) => new THREE.Color(base).lerp(tint, amount);
     this.palette.frame.color.copy(dark("#171c20", 0.18));
     this.palette.face.color.copy(dark("#20272b", 0.28));
     this.palette.key.color.copy(dark("#2f3a3b", 0.22).lerp(accent, 0.08));
     // Dim enough that white labels stay readable on light accents.
-    this.palette.hot.color.copy(accent.clone().multiplyScalar(0.42));
+    this.palette.hot.color.setHSL(accentHsl.h, accentHsl.s * 0.8, Math.min(accentHsl.l, 0.6) * 0.5);
     this.palette.edge.color.copy(accent);
   }
 

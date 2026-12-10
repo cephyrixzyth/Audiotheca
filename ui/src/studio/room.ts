@@ -4,7 +4,7 @@ import type { Pose } from "./audio";
 import type { Command } from "./commands";
 import { floorHeight, moveOnFloor, planarMovement, roomSticks, snapTurn, turnAroundHead,
   type HeadsetLocomotion, type WalkPace } from "./roomMotion";
-import { buildVenue, STUDIO_VENUES, type VenueId, type VenueProfile } from "./roomVenues";
+import { buildVenue, STUDIO_VENUES, VENUE_IDS, type VenueId, type VenueProfile } from "./roomVenues";
 import { studioArchitecture } from "./venueControlRoom";
 import { VenueFx } from "./venueAtmosphere";
 import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
@@ -131,6 +131,7 @@ export class StudioRoom {
       },
     });
     this.navigation.venue.value = venue;
+    this.navigation.showVenue();
     this.navigation.locomotion.value = locomotion;
     this.navigation.pace.value = pace;
     this.navigation.eyeHeight.value = eyeHeight;
@@ -141,6 +142,7 @@ export class StudioRoom {
     this.scene.add(this.roomFill, this.roomKey);
 
     this.station = new MixStation(this.scene);
+    this.station.setVenue(this.venue.label);
     this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z));
     if (this.events.gear) {
       // Gear keys share the station's themed key finish so the whole mix position reads as one set.
@@ -202,13 +204,23 @@ export class StudioRoom {
     this.rebuildVenue();
   }
   setVenue(id: VenueId) {
-    if (this.session || this.ended || !STUDIO_VENUES[id] || this.venue.id === id) return;
+    if (this.ended || !STUDIO_VENUES[id] || this.venue.id === id) return;
     this.venue = STUDIO_VENUES[id];
     this.navigation.venue.value = id;
+    this.navigation.showVenue();
+    this.station.setVenue(this.venue.label);
     this.savePreferences();
     this.rebuildVenue();
-    if (this.walking) this.resetWalk();
+    // In a headset the new venue starts at its entrance; the desktop view follows the old mode.
+    if (this.session) {
+      this.placeAtEntrance();
+      this.dirty = true;
+    } else if (this.walking) this.resetWalk();
     else this.overview();
+  }
+  private stepVenue(step: number) {
+    const index = VENUE_IDS.indexOf(this.venue.id);
+    this.setVenue(VENUE_IDS[(index + step + VENUE_IDS.length) % VENUE_IDS.length]);
   }
   setHeadsetLocomotion(mode: HeadsetLocomotion) {
     if (this.session || this.ended) return;
@@ -374,6 +386,10 @@ export class StudioRoom {
         return;
       }
       const button = this.booth ? undefined : this.station.targets.get(o);
+      if (button && "venue" in button) {
+        this.stepVenue(button.venue);
+        return;
+      }
       if (button && "command" in button) {
         this.events.command(button.command);
         return;
@@ -627,6 +643,7 @@ export class StudioRoom {
       this.session = current;
       const where = this.camera.position.clone(), orientation = this.camera.quaternion.clone();
       const rigPosition = this.rig.position.clone(), rigOrientation = this.rig.quaternion.clone();
+      const enteredVenue = this.venue.id;
       this.clearKeys();
       this.frameTime = 0;
       this.snapHeld = true;
@@ -645,6 +662,11 @@ export class StudioRoom {
         this.camera.position.copy(where);
         this.camera.quaternion.copy(orientation);
         this.navigation.setImmersive(false);
+        // A venue chosen in the headset has different walls, so re-frame rather than restore.
+        if (this.venue.id !== enteredVenue) {
+          if (this.walking) this.resetWalk();
+          else this.overview();
+        }
         queueMicrotask(() => {
           if (!this.ended) this.resize();
         });
