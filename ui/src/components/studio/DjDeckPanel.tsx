@@ -7,6 +7,7 @@ import {
 } from "../../studio/dj/controls";
 import { camelotName, harmonicMatch, keyName, type MusicalKey } from "../../studio/dj/key";
 import { tapTempo } from "../../studio/dj/math";
+import { barBeat } from "../../studio/dj/phase";
 import { DjDetailWave, DjOverviewWave } from "./DjWaveform";
 
 /** Seconds of audio across the detail waveform at each zoom step. */
@@ -51,6 +52,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   const synced = !!(effective && otherBpm && Math.abs(effective - otherBpm) < 0.05);
   const ending = !!track && frame.playing && remaining < 30;
   const marks = { track, frame, speed, bpm, beatOrigin, cues, loop };
+  const counter = track && bpm && beatOrigin !== null ? barBeat(position, bpm, beatOrigin) : null;
 
   const seek = (seconds: number) => void dispatch({ type: "seek", deck: id, seconds });
   function tap() {
@@ -96,6 +98,10 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
               {key ? `${camelotName(key)} · ${keyName(key)}` : "– key"}
             </output>
             {beatOrigin !== null && <span className="dj-grid-chip" role="status" title="Cues, loops and beat jumps snap to this grid">Beat grid aligned</span>}
+            {counter && <span className="dj-beat-counter" title={`Bar ${counter.bar}, beat ${counter.beat}`}>
+              <span aria-hidden="true">{[1, 2, 3, 4].map((beat) => <i key={beat} data-on={beat === counter.beat || undefined} />)}</span>
+              <b>{counter.bar}.{counter.beat}</b>
+            </span>}
           </p>
         </div>
         <div className="dj-deck-readout">

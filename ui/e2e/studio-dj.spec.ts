@@ -148,6 +148,12 @@ test("previews a deck on a separate headphone output without sending it to the m
   await expect(page.getByLabel("DJ playback device")).toBeDisabled();
   await page.getByRole("button", { name: "Cue Deck A", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const phones = page.getByRole("button", { name: "Headphones Deck A" });
+  await expect(phones).toHaveAttribute("aria-pressed", "true");
+  await phones.click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await phones.click();
+  await expect(page.getByRole("button", { name: "Cue Deck A", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("slider", { name: "Headphone cue level" }).press("End");
   await deck.getByRole("button", { name: "Play Deck A" }).click();
   const cuePeak = await page.evaluate(async () => {
@@ -717,4 +723,26 @@ test("mixer knobs turn by dragging up and return to rest on double-click", async
   await high.press("ArrowDown");
   await expect(high).toHaveValue("-1");
   await expect(channel.getByText("−1 dB", { exact: true })).toBeVisible();
+});
+
+test("plays decks from the keyboard and shows the beat phase between them", async ({ page }) => {
+  const a = page.getByRole("region", { name: "Deck A" });
+  const b = page.getByRole("region", { name: "Deck B" });
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: groove() });
+  await b.getByLabel("Load audio for Deck B").setInputFiles({ name: "b.wav", mimeType: "audio/wav", buffer: groove() });
+  await expect(a.getByText("Beat grid aligned")).toBeVisible();
+  await expect(b.getByText("Beat grid aligned")).toBeVisible();
+  await expect(page.getByLabel("Beat phase")).toHaveText("In phase");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("1");
+  await expect(a.getByRole("button", { name: "Jump to cue 1" })).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(a.getByRole("button", { name: "Pause Deck A" })).toBeVisible();
+  await expect(a.getByText(/^\d+\.[1-4]$/)).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeVisible();
+  await expect(page.getByLabel("Beat phase")).not.toHaveText("Needs a beat grid on both decks");
+  // Typing in a field must not drive the decks.
+  await a.getByLabel("Deck A track BPM").press("q");
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeVisible();
 });

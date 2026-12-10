@@ -273,6 +273,8 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 
 Below the waveforms, **CUE** and the play button drive the transport, **Sync** matches the other deck, and the vertical pitch fader on the right sets the speed (up is slower, down is faster, as on a turntable). Double-click the pitch fader to return to 0%. Hold the **◀** and **▶** bend buttons to nudge a playing deck into phase.
 
+Once a deck has a beat grid, its header shows a bar and beat counter with four lights for the beats of the bar. With both grids set, the **Phase** meter in the mixer shows how far deck B's beats sit ahead of or behind deck A's and turns green when they line up.
+
 The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** EQ with **Kill** switches, a sweepable **Filter** (left for low pass, right for high pass), a beat-timed **Echo**, a channel fader and a level meter. Drag a knob up or down to turn it (hold Shift for fine moves), scroll over it, or use the arrow keys; double-click returns it to its resting value. The crossfader blends the decks (double-click centres it), and the master knob and meter set and show the level sent to your output and mix recording.
 
 - Studio detects the BPM and the first beat when it finds a steady beat, and shows **Beat grid aligned** when the grid is set. Edit **Track BPM** or use **Set beat at playhead** if you need a different grid. Cues and loops then snap to beats, and **Sync** also lines up the beats with the other deck.
@@ -290,7 +292,9 @@ Choose **DJ surface** above the decks. **Dual decks** places the mixer under two
 
 **Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
-In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B** audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
+The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's. **Keyboard** above the decks lists them.
+
+In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B**, or the **Cue** buttons at the top of each mixer channel, audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
 
 The same panel can bring an interface's line input into the master and mix recording. The line input starts at zero gain. Leaving DJ mode releases the capture stream and headphone cue.
 
