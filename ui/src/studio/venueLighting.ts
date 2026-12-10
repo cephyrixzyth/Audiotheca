@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { reflective } from "./roomRender";
 import type { Point } from "./session";
 import { box, cylinder, glow, paint, place, rod } from "./venueGeometry";
 import { pulseGlow, pulseLight, type VenueFx } from "./venueAtmosphere";
 
 const housing = paint("#171a20", 0.61, 0.42);
-const aluminum = paint("#747c82", 0.44, 0.54);
+const aluminum = reflective(paint("#747c82", 0.44, 0.54));
 
 export function truss(parent: THREE.Object3D, width: number, y: number, z: number) {
   const left = -width / 2, right = width / 2;

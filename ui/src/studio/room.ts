@@ -11,7 +11,7 @@ import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHe
 import { GEAR_KEY, RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
 import { box, disposeTree, lettering, v } from "./roomDraw";
-import { configureRenderer, studioEnvironment } from "./roomRender";
+import { applyReflections, configureRenderer, studioEnvironment } from "./roomRender";
 import { bakeStatic } from "./roomBake";
 import { SpeakerField } from "./roomSpeakers";
 import { MixStation, type Rail } from "./roomStation";
@@ -60,6 +60,7 @@ export class StudioRoom {
   private speakers: SpeakerField;
   private station: MixStation;
   private fx = new VenueFx();
+  private environment: THREE.Texture;
   private track?: Track;
   private gear?: RoomGearMesh;
   private booth?: DjBooth;
@@ -77,6 +78,7 @@ export class StudioRoom {
   private playing = false;
   private lastMeter = 0;
   private lastFx = 0;
+  private renderCost = 0;
   private programme = 0;
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private controllers: ReturnType<THREE.WebXRManager["getController"]>[] = [];
@@ -93,7 +95,7 @@ export class StudioRoom {
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType("local-floor");
     configureRenderer(this.renderer);
-    this.scene.environment = studioEnvironment(this.renderer);
+    this.environment = studioEnvironment(this.renderer);
     const canvas = this.renderer.domElement;
     canvas.setAttribute(
       "aria-label",
@@ -143,7 +145,8 @@ export class StudioRoom {
 
     this.station = new MixStation(this.scene);
     this.station.setVenue(this.venue.label);
-    this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z));
+    this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z),
+      (group) => applyReflections(group, this.environment, this.venue.lighting.reflections * 2));
     if (this.events.gear) {
       // Gear keys share the station's themed key finish so the whole mix position reads as one set.
       const gearBox: typeof box = (parent, size, at, color, radius) =>
@@ -312,7 +315,6 @@ export class StudioRoom {
     this.roomKey.color.set(light.key);
     this.roomKey.intensity = light.keyLevel;
     this.renderer.toneMappingExposure = light.exposure;
-    this.scene.environmentIntensity = light.reflections;
     const invalidate = () => { this.dirty = true; };
     this.fx = new VenueFx();
     this.architecture = control ? studioArchitecture(id, tokens, invalidate, this.fx)
@@ -321,12 +323,31 @@ export class StudioRoom {
     this.scene.add(this.architecture);
     this.station.setTheme(tokens);
     this.speakers.setAccent(tokens.accent);
+    applyReflections(this.scene, this.environment, light.reflections * 2);
     const haze = control
       ? new THREE.Color(tokens.bgPanel).lerp(new THREE.Color("#2c3533"), 0.45)
       : new THREE.Color(this.venue.background);
     this.scene.background = haze;
     this.scene.fog = new THREE.FogExp2(haze, this.venue.fog);
     this.dirty = true;
+  }
+  /**
+   * Desktop renders that keep the main thread busy (integrated or software GPUs)
+   * lower the canvas resolution in steps, and recover it when frames are cheap
+   * again, so the rest of Studio stays responsive. Headsets manage their own
+   * framebuffer scale.
+   */
+  private adaptResolution(milliseconds: number) {
+    this.renderCost = this.renderCost * 0.8 + milliseconds * 0.2;
+    const full = Math.min(window.devicePixelRatio, 2);
+    const current = this.renderer.getPixelRatio();
+    let next = current;
+    if (this.renderCost > 22 && current > full * 0.5) next = Math.max(full * 0.5, current * 0.8);
+    else if (this.renderCost < 6 && current < full) next = Math.min(full, current * 1.25);
+    if (Math.abs(next - current) < 0.01) return;
+    this.renderCost = 12;
+    this.renderer.setPixelRatio(next);
+    this.resize();
   }
   private resize() {
     if (this.renderer.xr.isPresenting) return;
@@ -604,8 +625,10 @@ export class StudioRoom {
         this.dirty = true;
       }
     }
-    // Venue lights follow the mix at up to 30 fps; reduced motion keeps them still.
-    if (now - this.lastFx >= 33) {
+    // Venue lights follow the mix. A headset renders every frame anyway; on desktop they
+    // share the meters' cadence so playback adds no extra renders. Reduced motion keeps them still.
+    const fxInterval = this.renderer.xr.isPresenting ? 0 : this.reducedMotion.matches ? 250 : 65;
+    if (now - this.lastFx >= fxInterval) {
       const animate = this.playing && !this.reducedMotion.matches;
       if (this.fx.update(animate ? this.programme : 0, (now - (this.lastFx || now)) / 1_000, animate)) this.dirty = true;
       this.lastFx = now;
@@ -622,7 +645,9 @@ export class StudioRoom {
       this.walkDesktop(seconds);
       if (!this.dirty) return;
     }
+    const started = performance.now();
     this.renderer.render(this.scene, this.camera);
+    if (!this.renderer.xr.isPresenting) this.adaptResolution(performance.now() - started);
     this.dirty = false;
   };
   async enter() {
@@ -698,7 +723,7 @@ export class StudioRoom {
     this.observer.disconnect();
     this.renderer.setAnimationLoop(null);
     disposeTree(this.scene);
-    this.scene.environment?.dispose();
+    this.environment.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.navigation.root.remove();

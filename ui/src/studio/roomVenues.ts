@@ -4,6 +4,7 @@ import type { Point } from "./session";
 import { amplifier, cabinet, drumKit, keyboard, roadCase } from "./venueEquipment";
 import { box, circularProfile, contactShadow, cylinder, glow, paint, place, rod, section, tiledBox } from "./venueGeometry";
 import { spotlight, stripLight, truss } from "./venueLighting";
+import { reflective } from "./roomRender";
 import { festoon, ledTape, ledWall, pulseGlow, wallWash, type VenueFx } from "./venueAtmosphere";
 import { festivalSky, venueMaterials, type VenueMaterials } from "./venueMaterials";
 
@@ -98,8 +99,8 @@ export const STUDIO_VENUES: Record<VenueId, VenueProfile> = {
 };
 
 const charcoal = paint("#202229", 0.8);
-const steel = paint("#747b80", 0.42, 0.52);
-const anodized = paint("#3d4146", 0.49, 0.38);
+const steel = reflective(paint("#747b80", 0.42, 0.52));
+const anodized = reflective(paint("#3d4146", 0.49, 0.38));
 
 function platform(root: THREE.Group, profile: VenueProfile, flooring: THREE.Material, decking: THREE.Material, outside = false) {
   const { minX, maxX, minZ, maxZ } = profile.bounds;
@@ -276,7 +277,7 @@ function club(root: THREE.Group, profile: VenueProfile, material: VenueMaterials
   platform(root, profile, material("concrete", "#4b4552", 0.5), charcoal);
   enclosure(root, profile, 4.47, material("concrete", "#3b3644"), charcoal);
   // A glossy dance floor that picks up the lights, ringed with LED tape.
-  const dance = paint("#17141d", 0.3, 0.3);
+  const dance = reflective(paint("#17141d", 0.3, 0.3));
   box(root, [7.08, 0.018, 5.9], [0, 0.008, 1.06], dance);
   for (const z of [-1.89, 4.01]) ledTape(root, [-3.54, 0.02, z], [3.54, 0.02, z], accent, fx);
   for (const x of [-3.54, 3.54]) ledTape(root, [x, 0.02, -1.89], [x, 0.02, 4.01], accent, fx);

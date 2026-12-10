@@ -1,12 +1,13 @@
 import * as THREE from "three";
+import { reflective } from "./roomRender";
 import type { Point } from "./session";
 import { box, circularProfile, contactShadow, cylinder, glow, paint, rod, section, tiledBox } from "./venueGeometry";
 
 const cabinetPaint = paint("#1c1e21", 0.79, 0.16);
 const rubber = paint("#212327", 0.94);
-const trim = paint("#535960", 0.42, 0.54);
-const chrome = paint("#a3a6a7", 0.28, 0.66);
-const brass = paint("#be9d59", 0.29, 0.63);
+const trim = reflective(paint("#535960", 0.42, 0.54));
+const chrome = reflective(paint("#a3a6a7", 0.28, 0.66));
+const brass = reflective(paint("#be9d59", 0.29, 0.63));
 const skin = paint("#cec4ab", 0.76);
 
 function woofer(parent: THREE.Group, radius: number, at: Point) {
