@@ -45,6 +45,26 @@ from audiotheca.optional_deps import HAS_PEFILE, pefile
 from audiotheca.platform_routing import off_lane, os_status_label, platform_flags
 
 
+# Options that change how a scan runs but not what it finds. Changing them (or
+# scanning a few targets, or invalidating one path) must not throw away the
+# whole cache: on a NAS a cold scan can take hours.
+CACHE_NEUTRAL_OPTIONS = frozenset({
+    "pause_between_phases",
+    "verbose_log",
+    "io_throttle_ms",
+    "max_workers",
+    "cooldown_s",
+    "invalidate_cache_paths",
+    "incremental_scan",
+    "target_paths",
+})
+
+
+def cache_options(options: dict | None) -> dict:
+    """The part of the scan options that cached results depend on."""
+    return {k: v for k, v in (options or {}).items() if k not in CACHE_NEUTRAL_OPTIONS}
+
+
 class ScanMixin:
     # ------------------------------------------------------------------
     # Scan cache (keyed by path + recursive metadata signature; busted on every version bump)
@@ -55,7 +75,9 @@ class ScanMixin:
         try:
             with open(cache_path, encoding="utf-8") as handle:
                 data = json.load(handle)
-            if data.get("engine") == CACHE_SCHEMA and data.get("options") == self.scan_options.to_dict():
+            if data.get("engine") == CACHE_SCHEMA and cache_options(data.get("options")) == cache_options(
+                self.scan_options.to_dict()
+            ):
                 return data.get("items", {})
         except (OSError, json.JSONDecodeError, ValueError):
             pass
@@ -65,7 +87,8 @@ class ScanMixin:
         try:
             REPORT_DIR.mkdir(parents=True, exist_ok=True)
             with open(REPORT_DIR / "scan_cache.json", "w", encoding="utf-8") as handle:
-                json.dump({"engine": CACHE_SCHEMA, "options": self.scan_options.to_dict(), "items": self.scan_cache}, handle)
+                json.dump({"engine": CACHE_SCHEMA, "options": cache_options(self.scan_options.to_dict()),
+                           "items": self.scan_cache}, handle)
         except OSError as exc:
             self.logger.warning("Could not save scan cache: %s", exc)
 
