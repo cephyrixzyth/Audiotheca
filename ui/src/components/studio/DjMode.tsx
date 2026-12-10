@@ -8,12 +8,14 @@ import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
 import { estimateBpm } from "../../studio/dj/math";
 import { detectBeatgrid } from "../../studio/dj/beatgrid";
 import { detectKey } from "../../studio/dj/key";
-import { fromDb, toDb } from "../../studio/model";
+import { fromDb } from "../../studio/model";
+import { bandPeaks } from "../../studio/dj/bands";
 import { waveformPeaks } from "../../studio/waveform";
 import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
 import { DjAudioDevices } from "./DjAudioDevices";
+import { DjMixer } from "./DjMixer";
 import "./dj.css";
 
 const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
@@ -227,7 +229,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         ...carriedSettings(liveDecks.current[id]),
         trim,
         key: musicalKey,
-        track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))) },
+        track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))),
+          bands: bandPeaks(channels, audio.sampleRate) },
         bpm: saved.grid?.bpm ?? bpm,
         beatOrigin: saved.grid?.firstBeat ?? grid?.firstBeat ?? null,
         cues: saved.cues,
@@ -335,65 +338,42 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
               dispatch={controls.dispatch} />
           );
         })}
-        <section className="dj-mixer" aria-label="DJ mixer">
-          <label className="dj-field dj-crossfade">
-            <span>Crossfader <output>{crossfader === 0 ? "Center" : `${crossfader < 0 ? "A" : "B"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output></span>
-            <div className="dj-crossfade-track">
-              <span>A</span>
-              <input aria-label="Crossfader" type="range" min={-1} max={1} step={0.01} value={crossfader}
-                onChange={(event) => void controls.dispatch({ type: "crossfader", value: Number(event.target.value) })} />
-              <span>B</span>
+        <DjMixer decks={decks} levels={{ A: reading.A.level, B: reading.B.level }} peak={reading.peak}
+          crossfader={crossfader} master={master} sharpCrossfade={sharpCrossfade} dispatch={controls.dispatch}
+          onCurve={(sharp) => {
+            setSharpCrossfade(sharp);
+            engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
+          }}
+          recorder={
+            <div className="dj-recording">
+              <p className="dj-muted" aria-live="polite">
+                {recording === "recording"
+                  ? "Recording the master mix."
+                  : recording === "finishing" || recording === "starting"
+                    ? ""
+                    : mix
+                      ? "The recording is ready to add to the Workstation as an editable audio clip."
+                      : loaded
+                        ? "Record the master mix to add it to the Workstation timeline or download it."
+                        : "Load a deck or connect a line input to record a mix."}
+              </p>
+              <div className="dj-mix-actions">
+                {recording === "recording" ? (
+                  <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
+                ) : (
+                  <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
+                    {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
+                  </Button>
+                )}
+                {mix && <>
+                  <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
+                    {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
+                  </Button>
+                  <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+                </>}
+              </div>
             </div>
-          </label>
-          <label className="dj-field">
-            <span>Crossfader curve</span>
-            <select value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => {
-              const sharp = event.target.value === "sharp";
-              setSharpCrossfade(sharp);
-              engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
-            }}>
-              <option value="smooth">Equal power</option>
-              <option value="sharp">Sharp cuts</option>
-            </select>
-          </label>
-          <label className="dj-field">
-            <span>Master <output>{Math.round(master * 100)}%</output></span>
-            <input aria-label="Master level" type="range" min={0} max={1.5} step={0.01} value={master}
-              onChange={(event) => void controls.dispatch({ type: "master", value: Number(event.target.value) })} />
-          </label>
-          <div className="dj-field dj-master-meter">
-            <span>Output <output>{reading.peak > 0.001 ? `${toDb(reading.peak).toFixed(0)} dBFS` : "−∞"}</output></span>
-            <meter aria-label="Master output level" min={0} max={1} value={Math.min(reading.peak, 1)} />
-          </div>
-          <div className="dj-recording">
-            <p className="dj-muted" aria-live="polite">
-              {recording === "recording"
-                ? "Recording the master mix."
-                : recording === "finishing" || recording === "starting"
-                  ? ""
-                  : mix
-                    ? "The recording is ready to add to the Workstation as an editable audio clip."
-                    : loaded
-                      ? "Record the master mix to add it to the Workstation timeline or download it."
-                      : "Load a deck or connect a line input to record a mix."}
-            </p>
-            <div className="dj-mix-actions">
-              {recording === "recording" ? (
-                <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
-              ) : (
-                <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
-                  {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
-                </Button>
-              )}
-              {mix && <>
-                <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
-                  {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
-                </Button>
-                <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
-              </>}
-            </div>
-          </div>
-        </section>
+          } />
       </div>
       {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
         <DjBoothPanel state={{ surface, crossfader, recording: recording === "recording",
