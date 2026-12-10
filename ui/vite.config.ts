@@ -43,8 +43,15 @@ export default defineConfig({
     // Vite 8 minifies with oxc (Rust) by default; "esbuild" is no longer bundled
     minify: !process.env.TAURI_DEBUG,
     sourcemap: !!process.env.TAURI_DEBUG,
-    // The Spatial Studio room (three.js) is already a lazy chunk loaded only when
-    // the Studio opens; allow it without a warning on every build.
+    // three.js alone is ~550 kB minified and can't be split further; it only loads with the 3D room.
     chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // three.js gets its own long-cached chunk; it still loads only when the 3D room opens.
+          groups: [{ name: "three", test: /[\\/]node_modules[\\/]three[\\/]/ }],
+        },
+      },
+    },
   },
 });

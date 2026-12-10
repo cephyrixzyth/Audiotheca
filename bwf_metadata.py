@@ -21,8 +21,11 @@ VENDOR_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Spitfire Audio", re.compile(r"spitfire\s*audio", re.I)),
 ]
 
-BEXT_FIELD_SIZE = 256
-BEXT_UMID_SIZE = 64
+# Byte offsets in the bext chunk (EBU Tech 3285 v2).
+BEXT_VERSION_END = 348
+BEXT_UMID_END = 412
+BEXT_LOUDNESS_END = 422
+BEXT_HEADER_SIZE = 602
 
 
 def _read_chunk(f, max_payload: int = 8 * 1024 * 1024) -> tuple[bytes, int] | None:
@@ -45,21 +48,31 @@ def _decode_field(raw: bytes) -> str:
 
 
 def _parse_bext_binary(payload: bytes) -> dict[str, str]:
-    """Parse fixed-width BWF bext chunk fields (EBU Tech 3285)."""
-    if len(payload) < BEXT_FIELD_SIZE * 2 + BEXT_UMID_SIZE + 4:
+    """Parse the fixed fields and coding history of a BWF bext chunk (EBU Tech 3285)."""
+    if len(payload) < BEXT_VERSION_END:
         return {}
-    offset = 0
-    description = _decode_field(payload[offset : offset + BEXT_FIELD_SIZE])
-    offset += BEXT_FIELD_SIZE
-    originator = _decode_field(payload[offset : offset + BEXT_FIELD_SIZE])
-    offset += BEXT_FIELD_SIZE
-    originator_ref = _decode_field(payload[offset : offset + BEXT_FIELD_SIZE])
-    offset += BEXT_FIELD_SIZE
-    return {
-        "bext_description": description,
-        "bext_originator": originator,
-        "bext_originator_reference": originator_ref,
+    fields = {
+        "bext_description": _decode_field(payload[0:256]),
+        "bext_originator": _decode_field(payload[256:288]),
+        "bext_originator_reference": _decode_field(payload[288:320]),
+        "bext_origination_date": _decode_field(payload[320:330]),
+        "bext_origination_time": _decode_field(payload[330:338]),
     }
+    low, high, version = struct.unpack_from("<IIH", payload, 338)
+    fields["bext_time_reference"] = str((high << 32) | low)
+    fields["bext_version"] = str(version)
+    if len(payload) >= BEXT_UMID_END and payload[348:BEXT_UMID_END].strip(b"\x00"):
+        fields["bext_umid"] = payload[348:BEXT_UMID_END].hex()
+    if version >= 2 and len(payload) >= BEXT_LOUDNESS_END:
+        names = ("loudness_value", "loudness_range", "max_true_peak", "max_momentary_loudness", "max_short_term_loudness")
+        for name, value in zip(names, struct.unpack_from("<5h", payload, BEXT_UMID_END)):
+            if value != 0x7FFF:
+                fields["bext_" + name] = f"{value / 100:.2f}"
+    if len(payload) > BEXT_HEADER_SIZE:
+        history = payload[BEXT_HEADER_SIZE:].split(b"\x00", 1)[0].decode("latin-1", errors="replace").strip()
+        if history:
+            fields["bext_coding_history"] = history
+    return {key: value for key, value in fields.items() if value != ""}
 
 
 def _scan_wav_chunks(path: Path) -> dict[str, str]:

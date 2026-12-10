@@ -1,10 +1,10 @@
 import { getApiBase, getWsBase, isTauri, updateLibraryRoot } from "../platform";
+import { readableErrorText } from "../utils/apiError";
 import type {
   ArchiveDiffResponse,
   ArchivePeekResponse,
   DuplicateGroup,
   InvestigationItem,
-  CustomBucketResult,
   FeedbackApplyEstimate,
   JobHistoryEntry,
   JobProgress,
@@ -107,7 +107,7 @@ async function issueAccessTicket(options?: {
     res = await issue();
   }
   if (!res.ok) {
-    const detail = await res.text();
+    const detail = readableErrorText(await res.text().catch(() => ""));
     throw new Error(detail || "Failed to issue access ticket");
   }
   const data = (await res.json()) as { ticket: string };
@@ -149,12 +149,15 @@ async function authHeaders(extra?: HeadersInit): Promise<HeadersInit> {
   return headers;
 }
 
+/** Turns a failed API response into an Error with the server's readable message, not its raw JSON. */
+export async function responseError(res: Response): Promise<Error> {
+  const text = await res.text().catch(() => "");
+  return new Error(readableErrorText(text) || res.statusText || `HTTP ${res.status}`);
+}
+
 export async function getJson<T>(path: string): Promise<T> {
   const res = await fetchWithAuth(path);
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || res.statusText);
-  }
+  if (!res.ok) throw await responseError(res);
   return res.json() as Promise<T>;
 }
 
@@ -164,19 +167,13 @@ export async function putJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || res.statusText);
-  }
+  if (!res.ok) throw await responseError(res);
   return res.json() as Promise<T>;
 }
 
 export async function deleteJson<T>(path: string): Promise<T> {
   const res = await fetchWithAuth(path, { method: "DELETE" });
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || res.statusText);
-  }
+  if (!res.ok) throw await responseError(res);
   return res.json() as Promise<T>;
 }
 
@@ -186,10 +183,7 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || res.statusText);
-  }
+  if (!res.ok) throw await responseError(res);
   return res.json() as Promise<T>;
 }
 
@@ -928,13 +922,6 @@ export function saveReferenceConfig(
   return postJson(`/runs/${stamp}/duplicates/reference-config`, body);
 }
 
-export function defineCustomBucket(params: {
-  name: string;
-  description?: string;
-}): Promise<CustomBucketResult> {
-  return postJson("/feedback/custom-buckets", params);
-}
-
 export function startScan(params: {
   dry_run?: boolean;
   root?: string;
@@ -958,13 +945,6 @@ export function controlScanJob(
   action: "pause" | "stop" | "continue",
 ): Promise<JobSnapshot> {
   return postJson(`/jobs/${jobId}/control`, { action });
-}
-
-export function fetchScanOptions(): Promise<{
-  skippable_phases: string[];
-  phase_descriptions: Record<string, string>;
-}> {
-  return getJson("/scan/options");
 }
 
 export function fetchSystemMetrics(root?: string): Promise<{
@@ -1470,10 +1450,6 @@ export function fetchVendorHints(path: string): Promise<Record<string, unknown>>
   return getJson(`/tools/vendor-hints?path=${encodeURIComponent(path)}`);
 }
 
-export function runAcousticDedupe(paths: string[]): Promise<Record<string, unknown>> {
-  return postJson("/audio/acoustic-dedupe", { paths });
-}
-
 export function runAcousticNearDupes(
   paths: string[],
   threshold = 0.85,
@@ -1756,6 +1732,7 @@ export function runReferenceDedupeEngine(body: {
   reference_keys: number;
   extra_count: number;
   extra_groups: number;
+  truncated?: boolean;
   extras: Array<{ dedup_key: string; full_path: string; reference_matches: string[] }>;
 }> {
   return postJson("/reference-dedupe/engine-scan", body);
@@ -1835,19 +1812,8 @@ export function fetchAudioAnalyze(path: string): Promise<Record<string, unknown>
   return getJson(`/audio/analyze?path=${encodeURIComponent(path)}`);
 }
 
-export function fetchAudioBwf(path: string): Promise<Record<string, unknown>> {
-  return getJson(`/audio/bwf?path=${encodeURIComponent(path)}`);
-}
-
 export function fetchAnonymizeStatus(item: Record<string, unknown>): Promise<Record<string, unknown>> {
   return postJson("/ai/anonymize-status", { item });
-}
-
-export function fetchConfidenceTier(body: {
-  id_confidence?: string;
-  id_method?: string;
-}): Promise<Record<string, unknown>> {
-  return postJson("/ai/confidence-tier", body);
 }
 
 export function scanProcessMemory(pid: number): Promise<Record<string, unknown>> {
@@ -1939,15 +1905,6 @@ export async function saveStudioBounce(
     headers: { "Content-Type": "application/octet-stream" },
     body: blob,
   });
-  if (!res.ok) {
-    const detail = await res.text();
-    let message = detail;
-    try {
-      message = (JSON.parse(detail) as { detail?: string }).detail || detail;
-    } catch {
-      /* plain text */
-    }
-    throw new Error(message || res.statusText);
-  }
+  if (!res.ok) throw await responseError(res);
   return res.json();
 }

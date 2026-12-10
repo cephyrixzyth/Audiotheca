@@ -13,6 +13,8 @@ import {
   feedbackExportDownload,
   rejectDuplicateGroup,
   runAcousticNearDupes,
+  runReferenceDedupeEngine,
+  saveReferenceConfig,
   runFuzzyPackDupes,
   saveDecisions,
   type DuplicateRejection,
@@ -112,6 +114,15 @@ export function DuplicateReview({ stamp }: Props) {
   const [manualNote, setManualNote] = useState("");
   const [referenceExtraKeys, setReferenceExtraKeys] = useState<Set<string>>(new Set());
   const [referenceExtraGroups, setReferenceExtraGroups] = useState(0);
+  const [referenceRoots, setReferenceRoots] = useState<string[]>([]);
+  const [referenceSaved, setReferenceSaved] = useState(false);
+  const [referenceDraft, setReferenceDraft] = useState("");
+  const [referenceRevision, setReferenceRevision] = useState(0);
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceMsg, setReferenceMsg] = useState<string | null>(null);
+  const [referenceScan, setReferenceScan] = useState<
+    { count: number; truncated: boolean; extras: Array<{ full_path: string; reference_matches: string[] }> } | null
+  >(null);
   const [executeResults, setExecuteResults] = useState<ExecuteResultRow[]>([]);
   const [executeDryRun, setExecuteDryRun] = useState(true);
   const [executeSummary, setExecuteSummary] = useState<{ staged: number; failed: number } | null>(
@@ -167,7 +178,70 @@ export function DuplicateReview({ stamp }: Props) {
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [stamp, showReferenceExtras, libraryRoot, groups]);
+  }, [stamp, showReferenceExtras, libraryRoot, groups, referenceRevision]);
+
+  // The reference folder editor shows the saved list, or the library roots until one is saved.
+  useEffect(() => {
+    if (!showReferenceExtras) return;
+    let cancelled = false;
+    fetchReferenceConfig(stamp)
+      .then(async (config) => {
+        const saved = config.configured && config.reference_roots.length > 0;
+        const roots = saved
+          ? config.reference_roots
+          : await fetchLibraryRoots().then((res) => (res.roots?.length ? res.roots : libraryRoot ? [libraryRoot] : []));
+        if (cancelled) return;
+        setReferenceRoots(roots);
+        setReferenceSaved(saved);
+        setReferenceDraft(roots.join("\n"));
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [stamp, showReferenceExtras, libraryRoot, referenceRevision]);
+
+  const draftRoots = () => [...new Set(referenceDraft.split("\n").map((line) => line.trim()).filter(Boolean))];
+
+  async function handleSaveReferenceRoots() {
+    const roots = draftRoots();
+    if (!roots.length) {
+      setReferenceMsg("Enter at least one reference folder.");
+      return;
+    }
+    setReferenceBusy(true);
+    setReferenceMsg(null);
+    try {
+      const saved = await saveReferenceConfig(stamp, { reference_roots: roots, reference_mode: "keep_reference" });
+      setReferenceRoots(saved.reference_roots);
+      setReferenceSaved(true);
+      setReferenceMsg(`Saved ${saved.reference_roots.length} reference folder(s) for this run.`);
+      setReferenceRevision((value) => value + 1);
+    } catch (err) {
+      setReferenceMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setReferenceBusy(false);
+    }
+  }
+
+  async function handleCheckReferenceFolders() {
+    const references = draftRoots();
+    if (!references.length) {
+      setReferenceMsg("Enter at least one reference folder.");
+      return;
+    }
+    setReferenceBusy(true);
+    setReferenceMsg(null);
+    try {
+      const library = await fetchLibraryRoots();
+      const scanRoots = library.roots?.length ? library.roots : libraryRoot ? [libraryRoot] : [];
+      if (!scanRoots.length) throw new Error("Set a library root before checking reference folders.");
+      const res = await runReferenceDedupeEngine({ reference_roots: references, scan_roots: scanRoots });
+      setReferenceScan({ count: res.extra_count, truncated: !!res.truncated, extras: res.extras.slice(0, 50) });
+    } catch (err) {
+      setReferenceMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setReferenceBusy(false);
+    }
+  }
 
   useEffect(() => {
     let current = true;
@@ -512,6 +586,52 @@ export function DuplicateReview({ stamp }: Props) {
           </Button>
         )}
       </div></details>
+
+      {showReferenceExtras && (
+        <section className="reference-roots-panel" aria-label="Reference libraries">
+          <p className="count-muted">
+            {referenceSaved
+              ? `Reference folders saved for this run: ${referenceRoots.length}.`
+              : "No reference folders saved for this run. The library roots are used until you save a list."}
+            {" "}Files outside these folders that match a reference file by name, size and date count as reference extras.
+          </p>
+          <label className="reference-roots-field">
+            <span>Reference folders, one per line</span>
+            <textarea rows={Math.min(6, Math.max(2, draftRoots().length + 1))} value={referenceDraft}
+              onChange={(event) => setReferenceDraft(event.target.value)} spellCheck={false} />
+          </label>
+          <div className="toolbar">
+            <Button variant="primary" size="sm" disabled={referenceBusy} onClick={() => void handleSaveReferenceRoots()}>
+              Save for this run
+            </Button>
+            <Button variant="ghost" size="sm" disabled={referenceBusy}
+              title="Walk the library now and list files that duplicate a file in the reference folders, without a new scan"
+              onClick={() => void handleCheckReferenceFolders()}>
+              {referenceBusy ? "Checking…" : "Check library now"}
+            </Button>
+          </div>
+          {referenceMsg && <div className="banner dry" role="status">{referenceMsg}</div>}
+          {referenceScan && (
+            <div className="reference-scan-results" role="status">
+              <p>
+                {referenceScan.count === 0
+                  ? "No library files outside the reference folders duplicate a reference file."
+                  : `${referenceScan.count}${referenceScan.truncated ? "+" : ""} library file(s) duplicate a reference file${referenceScan.count > referenceScan.extras.length ? `. Showing the first ${referenceScan.extras.length}` : ""}.`}
+              </p>
+              {referenceScan.extras.length > 0 && (
+                <ul>
+                  {referenceScan.extras.map((row) => (
+                    <li key={row.full_path}>
+                      <PathLink path={row.full_path} />
+                      {row.reference_matches[0] && <span className="count-muted"> matches <PathLink path={row.reference_matches[0]} /></span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {saveMsg && <div className="banner dry" role="status">{saveMsg}</div>}
       {actionMsg && <div className="banner review" role="status">{actionMsg}</div>}

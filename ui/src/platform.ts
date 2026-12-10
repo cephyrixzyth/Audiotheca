@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+// client.ts imports this module too; both only call each other inside functions, so the cycle is safe.
+import { fetchLibraryRoots } from "./api/client";
 
 let cachedApiBase: string | null = null;
 let cachedLibraryRoot: string | null = null;
@@ -23,8 +25,7 @@ export const DEFAULT_LIBRARY_ROOT = BUILD_DEFAULT_LIBRARY_ROOT;
 
 export async function getDefaultLibraryRoot(): Promise<string> {
   if (cachedLibraryRoot !== null) return cachedLibraryRoot;
-  rootRead ??= import("./api/client").then(async ({ fetchLibraryRoots }) => {
-    const data = await fetchLibraryRoots();
+  rootRead ??= fetchLibraryRoots().then((data) => {
     const first = data.roots.find(root => root.trim());
     if (first) cachedLibraryRoot ??= first;
     return cachedLibraryRoot ?? BUILD_DEFAULT_LIBRARY_ROOT;
