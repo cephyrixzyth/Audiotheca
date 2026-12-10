@@ -57,6 +57,7 @@ export function AudioPreviewStrip({
   const [bpmSource, setBpmSource] = useState<string | undefined>();
   const [keySource, setKeySource] = useState<string | undefined>();
   const [vendorHints, setVendorHints] = useState<string[]>([]);
+  const [broadcast, setBroadcast] = useState<BroadcastWav | null>(null);
   const [acoustIdBusy, setAcoustIdBusy] = useState(false);
   const [acoustIdMsg, setAcoustIdMsg] = useState<string | null>(null);
   const [trimStart, setTrimStart] = useState(session.trimStart);
@@ -92,6 +93,7 @@ export function AudioPreviewStrip({
     setBpmSource(undefined);
     setKeySource(undefined);
     setVendorHints([]);
+    setBroadcast(null);
     if (!inspectMetadata) return;
     if (isWav) {
       setLoading(true);
@@ -143,7 +145,9 @@ export function AudioPreviewStrip({
               ? lufsNorm.engine
               : undefined,
         );
-        const bwf = data.bwf as { vendor_hints?: string[] } | undefined;
+        const bwf = data.bwf as { vendor_hints?: string[]; bext?: Record<string, unknown>; chunks?: unknown[] } | undefined;
+        const info = data.info as { sample_rate?: number } | undefined;
+        setBroadcast(readBroadcastWav(bwf, info?.sample_rate));
         const sfx = data.sfx_map as { vendor_hints?: string[] } | undefined;
         const hints = [
           ...(bwf?.vendor_hints ?? []),
@@ -549,6 +553,19 @@ export function AudioPreviewStrip({
           {session.mixChannel !== "stereo" ? ` ${session.mixChannel}` : null}
         </span>
       )}
+      {!compact && broadcast && (
+        <details className="audio-preview-bwf">
+          <summary>Broadcast WAV metadata</summary>
+          <dl>
+            {broadcast.rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       {!compact && (
         <span className="audio-preview-acoustid">
           <Button
@@ -567,4 +584,54 @@ export function AudioPreviewStrip({
       )}
     </div>
   );
+}
+
+type BroadcastWav = { rows: [string, string][] };
+
+const BEXT_LABELS: [string, string][] = [
+  ["bext_description", "Description"],
+  ["bext_originator", "Originator"],
+  ["bext_originator_reference", "Originator reference"],
+  ["bext_origination_date", "Origination date"],
+  ["bext_origination_time", "Origination time"],
+  ["bext_loudness_value", "Loudness (LUFS)"],
+  ["bext_loudness_range", "Loudness range (LU)"],
+  ["bext_max_true_peak", "Max true peak (dBTP)"],
+  ["bext_max_momentary_loudness", "Max momentary (LUFS)"],
+  ["bext_max_short_term_loudness", "Max short-term (LUFS)"],
+  ["bext_coding_history", "Coding history"],
+  ["bext_umid", "UMID"],
+];
+
+/** Readable BWF bext fields and chunk list, or null when the file carries none. */
+function readBroadcastWav(
+  bwf: { bext?: Record<string, unknown>; chunks?: unknown[] } | undefined,
+  sampleRate: number | undefined,
+): BroadcastWav | null {
+  const bext = bwf?.bext ?? {};
+  const text = (key: string) => (typeof bext[key] === "string" ? (bext[key] as string).trim() : "");
+  const rows: [string, string][] = [];
+  for (const [key, label] of BEXT_LABELS) {
+    const value = text(key);
+    if (value) rows.push([label, value]);
+  }
+  const reference = Number(text("bext_time_reference"));
+  if (Number.isFinite(reference) && reference > 0) {
+    rows.push(["Time reference", sampleRate
+      ? `${formatTimecode(reference / sampleRate)} (${reference.toLocaleString()} samples)`
+      : `${reference.toLocaleString()} samples`]);
+  }
+  if (text("bext_version")) rows.push(["BWF version", text("bext_version")]);
+  const chunks = (bwf?.chunks ?? []).filter((chunk): chunk is string => typeof chunk === "string");
+  const extra = chunks.filter((chunk) => !["fmt", "fmt ", "data"].includes(chunk));
+  if (!rows.length && !extra.some((chunk) => ["bext", "iXML", "axml"].includes(chunk))) return null;
+  if (chunks.length) rows.push(["Chunks", chunks.join(", ")]);
+  return { rows };
+}
+
+function formatTimecode(seconds: number) {
+  const whole = Math.floor(seconds);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const millis = Math.floor((seconds - whole) * 1000);
+  return `${pad(Math.floor(whole / 3600))}:${pad(Math.floor(whole / 60) % 60)}:${pad(whole % 60)}.${String(millis).padStart(3, "0")}`;
 }

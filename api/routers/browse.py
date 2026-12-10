@@ -177,6 +177,8 @@ def audio_acoustic_dedupe(body: dict = Body(default_factory=dict)) -> dict[str, 
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
+    if len(paths_raw) > 500:
+        raise HTTPException(status_code=400, detail="paths limited to 500")
     paths = [str(security.assert_library_path(str(p), label="path")) for p in paths_raw]
     return mask_payload(find_acoustic_duplicates(paths))
 

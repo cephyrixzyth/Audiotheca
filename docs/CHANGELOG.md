@@ -12,6 +12,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Each deck adds a volume fader, a level meter, low, mid and high kill switches, and a beat-timed echo.
 - Loops can be 1/4 or 1/2 beat long, and halve or double while they play. MIDI learn covers the new controls.
 - Decks refuse tracks too long to decode safely in memory instead of risking a browser crash.
+- The audio preview shows Broadcast WAV details: description, originator, recording date and time, timecode, loudness and coding history. Fields after the description are now read from the correct positions.
+- The Reference extras tab in duplicate review saves reference folders for a run and checks the library against them on demand.
+- Scan diagnostics list recent scan jobs with their status, mode, duration and library.
+- Service errors show their readable reason instead of raw JSON.
+- Reference library checks accept only folders inside the library roots and mask full paths in their results. Acoustic duplicate checks take at most 500 files per request, and reference checks list at most 2,000 extras.
+- The 3D room loads its rendering library as a separate, cacheable file.
 
 ## v1.2.5
 

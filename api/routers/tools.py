@@ -250,16 +250,19 @@ def scan_extension_archive_nest(
 
 @router.post("/api/reference-dedupe/engine-scan")
 def reference_dedupe_engine_scan(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    from path_mask import mask_payload
     from reference_dedupe_engine import find_scan_extras_against_references
 
     reference_roots = body.get("reference_roots") or []
     scan_roots = body.get("scan_roots") or []
     if not isinstance(reference_roots, list) or not isinstance(scan_roots, list):
         raise HTTPException(status_code=400, detail="reference_roots and scan_roots must be arrays")
-    return find_scan_extras_against_references(
-        [str(r) for r in scan_roots],
-        [str(r) for r in reference_roots],
-    )
+    if len(reference_roots) > 20 or len(scan_roots) > 20:
+        raise HTTPException(status_code=400, detail="reference_roots and scan_roots are limited to 20 folders each")
+    # Both sides are walked and their file paths returned, so both must be inside a library root.
+    scans = [str(security.assert_library_path(str(r), must_exist=True, label="scan_root")) for r in scan_roots]
+    references = [str(security.assert_library_path(str(r), must_exist=True, label="reference_root")) for r in reference_roots]
+    return mask_payload(find_scan_extras_against_references(scans, references))
 
 @router.post("/api/installations/manifest/sync")
 def sync_installation_manifest(body: dict = Body(default_factory=dict)) -> dict[str, object]:
