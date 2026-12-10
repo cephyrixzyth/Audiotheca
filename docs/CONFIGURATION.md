@@ -19,6 +19,7 @@ Copy [.env.example](../.env.example) to `.env` for local overrides (load manuall
 | `AUDIOTHECA_HOME` | *(repo root)* | Workspace for `dedupe_reports/`, cache, token, feedback |
 | `AUDIOTHECA_SCHEDULER` | `1` | Set to `0` to turn off the built-in scheduled-scan runner |
 | `AUDIOTHECA_SCHEDULER_TICK_S` | `30` | How often (seconds) the scheduler checks for due schedules |
+| `AUDIOTHECA_IMPORT_AUTO_INTERVAL_S` | `300` | How often (seconds) the scheduler files confident items from the Incoming folder when an import auto-apply threshold is set. `0` leaves auto-apply to the "File confident items now" button. Needs the scheduler. |
 | `AUDIOTHECA_INCOMING_DIRS` | *(empty)* | Comma-separated extra folders allowed as the import pipeline's incoming folder (it must otherwise sit under a library root) |
 | `AUDIOTHECA_EXTENSIONS` | `0` | Set to `1` to load Python extensions (see `EXTENSIONS.md`) |
 | `AUDIOTHECA_EXTENSIONS_DIR` | `<AUDIOTHECA_HOME>/extensions` | Folder extensions are loaded from |
