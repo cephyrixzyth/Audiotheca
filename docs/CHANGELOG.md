@@ -6,15 +6,17 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.3.0
+
 - The 3D rooms are redesigned. Every venue has new lighting with filmic tone mapping and reflections, and stage lights, LED video walls and LED trim follow the mix while it plays. The live stage, festival, club and theater each have a video wall. The festival adds side screens and festoon lights, and the club adds a glossy dance floor. Reduced-motion settings keep the lights still.
 - The mix station (transport desk, sample shelf and clip editor) takes its colours from the app theme and has larger, higher-contrast labels.
 - Source speakers stand on poles with floor markers, and rings around the mix position show each source's direction and distance.
 - On desktop, drag empty space in the room to look around, and double-click to reset the view. The room view is taller.
 - Venues can be picked from a picture strip, and changed from inside the headset with the arrows under the sample shelf.
 - Rooms merge their static scenery into far fewer draw calls, which helps standalone headsets hold their frame rate.
+- On desktop, only glossy floors, metal, screens and speaker cabinets show reflections, venue lights update at the meters' pace, and the room lowers its resolution while frames run slow, so Studio stays responsive on integrated and software GPUs.
 - DJ decks can auto-level tracks on load from their loudness. EQ, kills, filter and other mixer settings carry over when a new track loads.
 - MIDI learn covers deck EQ, kills, filter, trim, speed fader, sync, transport cue, beat jumps and hold-to-bend pitch.
-
 - DJ decks detect the first beat as well as the tempo, so cues, loops and sync land on the beat grid without manual alignment.
 - DJ decks show each track's key in Camelot notation and flag harmonic matches with the other deck.
 - Key lock keeps a deck's pitch when its speed changes. Speed ranges of ±8%, ±16% and ±50% give finer tempo control.
