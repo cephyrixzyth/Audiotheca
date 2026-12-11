@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Engine** | 11.0.0 |
-| **Web UI / API** | 1.2.5 |
+| **Web UI / API** | 1.3.0 |
 | **Primary platform** | Windows (CLI, browser UI, Tauri desktop) |
 
 ---
@@ -520,17 +520,17 @@ python scripts/library_probe.py                      # Lightweight library stats
 
 ## Docker (Unraid / Linux / Docker Desktop)
 
-Engine **11.0.0** · Web UI / API **1.2.5**
+Engine **11.0.0** · Web UI / API **1.3.0**
 
 ### Pull from GitHub Container Registry
 
-Release tags (`v*`) publish three images to GHCR (replace `1.2.5` with your release version):
+Release tags (`v*`) publish three images to GHCR (replace `1.3.0` with your release version):
 
 | Image | Use |
 | --- | --- |
-| `ghcr.io/cephyrixzyth/audiotheca:1.2.5` | All-in-one — API + nginx UI (Unraid Add Container) |
-| `ghcr.io/cephyrixzyth/audiotheca-api:1.2.5` | API / engine only (Docker Compose `api` service) |
-| `ghcr.io/cephyrixzyth/audiotheca-ui:1.2.5` | Static UI only (Docker Compose `ui` service) |
+| `ghcr.io/cephyrixzyth/audiotheca:1.3.0` | All-in-one — API + nginx UI (Unraid Add Container) |
+| `ghcr.io/cephyrixzyth/audiotheca-api:1.3.0` | API / engine only (Docker Compose `api` service) |
+| `ghcr.io/cephyrixzyth/audiotheca-ui:1.3.0` | Static UI only (Docker Compose `ui` service) |
 
 Each release tag also publishes `:latest` on the all-in-one, API, and UI images.
 
@@ -538,7 +538,7 @@ Each release tag also publishes `:latest` on the all-in-one, API, and UI images.
 # Log in once (read:packages is enough to pull public images)
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
 
-docker pull ghcr.io/cephyrixzyth/audiotheca:1.2.5
+docker pull ghcr.io/cephyrixzyth/audiotheca:1.3.0
 ```
 
 **All-in-one** — API + nginx UI in a single container (Unraid Add Container template):
@@ -550,7 +550,7 @@ docker run -d --name audiotheca \
   -p 4210:80 \
   -v /path/to/appdata:/data \
   -v /path/to/library:/library:ro \
-  ghcr.io/cephyrixzyth/audiotheca:1.2.5
+  ghcr.io/cephyrixzyth/audiotheca:1.3.0
 ```
 
 Open `http://localhost:4210`. Appdata holds reports, scan cache, and the API token (`AUDIOTHECA_HOME=/data`).
@@ -562,7 +562,7 @@ set the owner of files Audiotheca writes or moves (Unraid default `nobody:users`
 ```bash
 cd deploy/unraid
 cp .env.example .env   # set LIBRARY_HOST_PATH to your library on the host
-# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.2.5 in compose overrides
+# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.3.0 in compose overrides
 docker compose up -d --build
 ```
 

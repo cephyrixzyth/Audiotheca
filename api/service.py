@@ -15,7 +15,7 @@ from audiotheca.config import ENGINE_VERSION, REPORT_DIR
 logger = logging.getLogger("audiotheca.api")
 
 def _product_version() -> str:
-    fallback = "1.2.5"
+    fallback = "1.3.0"
     bundle = getattr(sys, "_MEIPASS", None)
     if bundle:
         try:

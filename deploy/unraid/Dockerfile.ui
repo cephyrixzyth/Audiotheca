@@ -1,8 +1,8 @@
 # Audiotheca UI — nginx + Vite static build
-# Web UI 1.2.5
+# Web UI 1.3.0
 # syntax=docker/dockerfile:1
 
-ARG AUDIOTHECA_VERSION=1.2.5
+ARG AUDIOTHECA_VERSION=1.3.0
 
 FROM node:24-alpine AS build
 
@@ -23,7 +23,7 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 
-ARG AUDIOTHECA_VERSION=1.2.5
+ARG AUDIOTHECA_VERSION=1.3.0
 ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="Audiotheca UI" \
