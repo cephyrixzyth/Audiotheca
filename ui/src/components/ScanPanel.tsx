@@ -20,7 +20,7 @@ import {
   saveCachedJobEvents,
   dedupeLogLines,
 } from "../utils/scanDisplay";
-import type { JobSnapshot, ProgressEvent, RunSummary, SystemMetrics } from "../types";
+import type { JobHistoryEntry, JobSnapshot, ProgressEvent, RunSummary, SystemMetrics } from "../types";
 import { Button } from "../ui";
 import { AiAnalyzer } from "./AiAnalyzer";
 import { FlowEditor } from "./FlowEditor";
@@ -126,6 +126,8 @@ function loadInitialReferenceMode(): boolean {
 }
 function loadInitialSkipPhases(): string[] {
   try {
+    const saved = JSON.parse(localStorage.getItem("audiotheca.scanFlowDraft.v1") ?? "null");
+    if (Array.isArray(saved?.skipPhases) && saved.skipPhases.every((phase: unknown) => typeof phase === "string")) return saved.skipPhases;
     const presetId = localStorage.getItem(FLOW_PRESET_STORAGE) || "almost_full";
     return FLOW_PRESETS.find((p) => p.id === presetId)?.skipPhases ?? ["malware_scan"];
   } catch {
@@ -135,6 +137,8 @@ function loadInitialSkipPhases(): string[] {
 
 function loadInitialPauseBetweenPhases(): boolean {
   try {
+    const saved = JSON.parse(localStorage.getItem("audiotheca.scanFlowDraft.v1") ?? "null");
+    if (typeof saved?.pauseBetweenPhases === "boolean") return saved.pauseBetweenPhases;
     const presetId = localStorage.getItem(FLOW_PRESET_STORAGE) || "almost_full";
     return FLOW_PRESETS.find((p) => p.id === presetId)?.pauseBetweenPhases ?? false;
   } catch {
@@ -216,6 +220,7 @@ function isLogEvent(e: ProgressEvent): boolean {
     e.type.startsWith("job") ||
     e.type.startsWith("ai_lookup") ||
     e.type === "control_ack" ||
+    e.type === "live_action" ||
     e.type === "engine_log" ||
     e.type === "step_log"
   );
@@ -225,6 +230,9 @@ function formatLogEvent(e: ProgressEvent): LogLine {
   const ts = e.ts ? new Date(e.ts).toLocaleTimeString() : "";
   const prefix = ts ? `[${ts}] ` : "";
   const key = progressEventKey(e);
+  if (e.type === "live_action") {
+    return { text: prefix + (e.line ?? ""), level: e.level ?? "info", kind: "job", key };
+  }
   if (e.type === "engine_log") {
     const level = e.level ?? "detail";
     const inferred = inferEngineLog(e.line ?? "", level);
@@ -276,6 +284,10 @@ function formatLogEvent(e: ProgressEvent): LogLine {
       kind: "phase-control",
       key,
     };
+  }
+  if (e.type === "phase_skipped") {
+    return { text: `${prefix}[SKIP] ${formatPhaseLabel(e.phase)} — ${e.note ?? "Disabled by scan options"}`,
+      level: "info", kind: "phase-control", key };
   }
   if (e.type === "phase_resumed") {
     return { text: `${prefix}[RESUMED] ${formatPhaseLabel(e.phase)}`, level: "info", kind: "phase-control", key };
@@ -362,6 +374,11 @@ export function ScanPanel({ onRunComplete }: Props) {
   const [referenceDedupe, setReferenceDedupe] = useState(loadInitialReferenceMode);
   const [pauseBetweenPhases, setPauseBetweenPhases] = useState(loadInitialPauseBetweenPhases);
   const [skipPhases, setSkipPhases] = useState<string[]>(loadInitialSkipPhases);
+  useEffect(() => {
+    try {
+      localStorage.setItem("audiotheca.scanFlowDraft.v1", JSON.stringify({ skipPhases, pauseBetweenPhases }));
+    } catch { /* The scan draft still works for the current tab. */ }
+  }, [skipPhases, pauseBetweenPhases]);
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [events, setEvents] = useState<ProgressEvent[]>([]);
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
@@ -375,6 +392,7 @@ export function ScanPanel({ onRunComplete }: Props) {
   const [stagingDay, setStagingDay] = useState(false);
   const [liveConfirmOpen, setLiveConfirmOpen] = useState(false);
   const [liveConfirmText, setLiveConfirmText] = useState("");
+  const [retry, setRetry] = useState<{ id: string; root: string; live: boolean; options: Record<string, unknown> } | null>(null);
   const [verboseLog, setVerboseLog] = useState(false);
   const [importedLogLines, setImportedLogLines] = useState<ImportedLogLine[]>([]);
   const logRef = useRef<HTMLDivElement | null>(null);
@@ -411,16 +429,24 @@ export function ScanPanel({ onRunComplete }: Props) {
         return dedupeProgressEvents([...prev, event].slice(-500));
       });
       if (event.type === "phase_start") {
-        setJob((j) => (j ? { ...j, status: "running", current_phase: event.phase ?? j.current_phase } : j));
+        setJob((j) => (j ? { ...j, current_phase: event.phase ?? j.current_phase } : j));
+      }
+      if (event.type === "phase_finish" && event.phase) {
+        setJob((j) => j ? { ...j, last_completed_phase: event.phase } : j);
       }
       if (event.type === "phase_paused") {
-        setJob((j) => (j ? { ...j, status: "paused", current_phase: event.phase ?? null } : j));
+        setJob((j) => (j ? { ...j, status: j.status === "stop_pending" ? j.status : "paused", current_phase: event.phase ?? null } : j));
       }
       if (event.type === "phase_resumed") {
-        setJob((j) => (j ? { ...j, status: "running" } : j));
+        setJob((j) => (j && j.status !== "stop_pending" ? { ...j, status: "running" } : j));
+      }
+      if (event.type === "live_preflight" || event.type === "live_actions_started" || event.type === "live_actions_finished") {
+        const live_actions = event.type === "live_preflight" ? "awaiting_approval"
+          : event.type === "live_actions_started" ? "applying" : "finished";
+        setJob((j) => j ? { ...j, live_actions } : j);
       }
       if (event.type === "control_ack" && event.action === "continue") {
-        setJob((j) => (j ? { ...j, status: "running" } : j));
+        setJob((j) => (j && j.status !== "stop_pending" ? { ...j, status: "running" } : j));
       }
       if (event.type === "job_done" && event.stamp) {
         setJob((j) =>
@@ -520,33 +546,6 @@ export function ScanPanel({ onRunComplete }: Props) {
   const attachActiveJob = useCallback(
     async (active: JobSnapshot, resetEvents = true) => {
       setJob(active);
-      setRoot(active.root);
-      const opts = active.scan_options as
-        | {
-            pause_between_phases?: boolean;
-            skip_phases?: string[];
-            staging_root?: string;
-            extra_scan_roots?: string[];
-            reference_roots?: string[];
-            reference_mode?: string;
-          }
-        | undefined;
-      if (opts) {
-        if (typeof opts.pause_between_phases === "boolean") {
-          setPauseBetweenPhases(opts.pause_between_phases);
-        }
-        if (Array.isArray(opts.skip_phases)) setSkipPhases(opts.skip_phases);
-        if (typeof opts.staging_root === "string") setStagingRoot(opts.staging_root);
-        if (Array.isArray(opts.extra_scan_roots)) {
-          setExtraRoots(opts.extra_scan_roots.join("\n"));
-        }
-        if (Array.isArray(opts.reference_roots)) {
-          setReferenceRoots(opts.reference_roots.join("\n"));
-        }
-        if (opts.reference_mode === "keep_reference") {
-          setReferenceDedupe(true);
-        }
-      }
       if (resetEvents || activeStream.current !== active.job_id) {
         const cached = loadCachedJobEvents(active.job_id);
         eventsOffsetRef.current = 0;
@@ -560,16 +559,16 @@ export function ScanPanel({ onRunComplete }: Props) {
   useEffect(() => {
     if (!job || !ACTIVE_STATUSES.includes(job.status)) return;
     const timer = setInterval(() => {
-      void fetchSystemMetrics(root).then(setMetrics).catch(() => undefined);
+      void fetchSystemMetrics(job.root).then(setMetrics).catch(() => undefined);
     }, 3000);
     return () => clearInterval(timer);
-  }, [job?.status, job?.job_id, root]);
+  }, [job?.status, job?.job_id, job?.root]);
 
   useEffect(() => {
     if (!job?.job_id || !ACTIVE_STATUSES.includes(job.status)) return;
     const timer = setInterval(() => {
       void fetchJob(job.job_id)
-        .then((snap) => setJob((prev) => (prev ? { ...prev, ...snap } : snap)))
+        .then((snap) => setJob((prev) => prev?.job_id === snap.job_id ? { ...prev, ...snap } : prev))
         .catch(async () => {
           const jobs = await fetchJobs().catch(() => []);
           const active = jobs.find((j) => ACTIVE_STATUSES.includes(j.status));
@@ -604,6 +603,21 @@ export function ScanPanel({ onRunComplete }: Props) {
     if (job?.job_id) saveCachedJobEvents(job.job_id, events);
   }, [job?.job_id, events]);
 
+  const splitRoots = (value: string) => value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
+  const selectedReferenceRoots = referenceDedupe ? splitRoots(referenceRoots) : [];
+  const launchRoot = retry?.root ?? root;
+  const launchOptions = retry?.options ?? {
+    pause_between_phases: pauseBetweenPhases,
+    skip_phases: skipPhases,
+    staging_root: stagingRoot.trim(),
+    extra_scan_roots: splitRoots(extraRoots),
+    verbose_log: verboseLog,
+    ...(selectedReferenceRoots.length ? {
+      reference_roots: selectedReferenceRoots, reference_mode: "keep_reference" as const,
+    } : {}),
+  };
+  const launchSkipped = Array.isArray(launchOptions.skip_phases) ? launchOptions.skip_phases : [];
+
   async function handleStart(live = false) {
     if (live && liveConfirmText.trim().toUpperCase() !== "STAGE LIVE") {
       setError('Type STAGE LIVE in the confirmation box to proceed');
@@ -614,31 +628,16 @@ export function ScanPanel({ onRunComplete }: Props) {
     setEvents([]);
     setMetrics(null);
     try {
-      const refRoots = referenceRoots
-        .split(/[\n,;]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
       const snapshot = await startScan({
         dry_run: !live,
-        root,
-        scan_options: {
-          pause_between_phases: pauseBetweenPhases || live,
-          skip_phases: skipPhases,
-          staging_root: stagingRoot.trim(),
-          extra_scan_roots: extraRoots
-            .split(/[\n,;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean),
-          verbose_log: verboseLog,
-          ...(referenceDedupe && refRoots.length
-            ? { reference_roots: refRoots, reference_mode: "keep_reference" as const }
-            : {}),
-        },
+        root: launchRoot,
+        scan_options: { ...launchOptions, approve_live_actions: live },
       });
       setJob(snapshot);
       setWorkspace("monitor");
       setLiveConfirmOpen(false);
       setLiveConfirmText("");
+      setRetry(null);
       eventsOffsetRef.current = 0;
       setEvents([]);
       connectWs(snapshot.job_id);
@@ -646,6 +645,20 @@ export function ScanPanel({ onRunComplete }: Props) {
       setError(err instanceof Error ? err.message : "Failed to start scan");
     } finally {
       setStarting(false);
+    }
+  }
+
+  function prepareRetry(record: JobHistoryEntry) {
+    if (!record.root || !record.scan_options_json) return;
+    try {
+      const options: unknown = JSON.parse(record.scan_options_json);
+      if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error("Invalid scan settings");
+      setRetry({ id: record.job_id, root: record.root, live: !record.dry_run, options: options as Record<string, unknown> });
+      setLiveConfirmOpen(false);
+      setLiveConfirmText("");
+      setWorkspace("setup");
+    } catch {
+      setError("Saved scan settings could not be read.");
     }
   }
 
@@ -659,16 +672,16 @@ export function ScanPanel({ onRunComplete }: Props) {
     }
   }
 
-  const latestProgress = latestPhaseProgress(events);
   const activePhase =
     job?.current_phase ??
     [...events].reverse().find((e) => e.type === "phase_start")?.phase;
+  const latestProgress = latestPhaseProgress(events, activePhase);
   const isActive = job != null && ACTIVE_STATUSES.includes(job.status);
   const paused = job?.status === "paused";
   const pausePending = job?.status === "pause_pending";
   const stopPending = job?.status === "stop_pending";
-  const showContinue =
-    paused || [...events].slice(-8).some((e) => e.type === "phase_paused");
+  const showContinue = paused;
+  const livePreflight = [...events].reverse().find((event) => event.type === "live_preflight");
   const phaseState = useMemo(() => phasesFromEvents(events), [events]);
   const logLines = useMemo(() => {
     const lines = events.filter(isLogEvent).map(formatLogEvent);
@@ -702,7 +715,14 @@ export function ScanPanel({ onRunComplete }: Props) {
   }
 
   function handleDownloadLog() {
-    const text = logLines.map((l) => l.text).join("\n");
+    const header = job ? [
+      `Job ${job.job_id} · ${job.status}`,
+      job.error ?? "",
+      `Last completed phase: ${job.last_completed_phase ?? "Unavailable"}`,
+      `Report: ${job.stamp ?? "Unavailable"}`,
+      "",
+    ] : [];
+    const text = [...header, ...logLines.map((l) => l.text)].join("\n");
     const blob = new Blob([text], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -791,10 +811,31 @@ export function ScanPanel({ onRunComplete }: Props) {
         groupTitle: "Scan execution",
         content: (
           <>
+            <p>
+              <strong>Next run</strong> · {root || "Default library"} · Malware heuristics {skipPhases.includes("malware_scan") ? "off" : "on"}
+              {" · "}{pauseBetweenPhases ? "Pause after phases" : "Scan continuously"}
+              {" · Staging: "}{stagingRoot.trim() || "Library default"}
+            </p>
+            <details>
+              <summary>Next-run settings</summary>
+              <dl>
+                <dt>Additional roots</dt><dd>{extraRoots.trim() || "None"}</dd>
+                <dt>Reference roots</dt><dd>{referenceDedupe ? referenceRoots.trim() || "None selected" : "Off"}</dd>
+                <dt>Skipped phases</dt><dd>{skipPhases.length ? skipPhases.map(formatPhaseLabel).join(", ") : "None"}</dd>
+                <dt>File actions</dt><dd>Dry runs write reports. Live runs require approval before staging, moves, or purge.</dd>
+              </dl>
+            </details>
+            {retry && (
+              <div className="banner dry">
+                <strong>Retry {retry.id}</strong> · {retry.root} · {retry.live ? "Live" : "Dry run"}
+                <details><summary>Saved options</summary><pre>{JSON.stringify(retry.options, null, 2)}</pre></details>
+                <Button variant="ghost" onClick={() => { setRetry(null); setLiveConfirmOpen(false); }}>Use next-run draft</Button>
+              </div>
+            )}
             <div className="toolbar">
               <Button
                 variant="primary"
-                disabled={starting || isActive}
+                disabled={starting || isActive || retry?.live === true}
                 title="Queue a dry-run scan — no files moved; reports written to dedupe_reports"
                 onClick={() => void handleStart(false)}
               >
@@ -811,7 +852,7 @@ export function ScanPanel({ onRunComplete }: Props) {
                 <input type="checkbox" checked={verboseLog} onChange={(e) => setVerboseLog(e.target.checked)} />
                 Verbose step log
               </label>
-              {stagingDay && (
+              {(stagingDay || retry?.live) && retry?.live !== false && (
                 <Button
                   variant="danger"
                   disabled={starting || isActive}
@@ -841,7 +882,7 @@ export function ScanPanel({ onRunComplete }: Props) {
                   </Button>
                   {(paused || showContinue) && (
                     <Button variant="primary" onClick={() => void handleControl("continue")}>
-                      Continue scan
+                      {activePhase === "Approve live file actions" ? "Approve live file actions" : "Continue scan"}
                     </Button>
                   )}
                 </>
@@ -860,7 +901,12 @@ export function ScanPanel({ onRunComplete }: Props) {
             )}
             {paused && (
               <div className="banner dry">
-                Paused at <strong>{formatPhaseLabel(activePhase)}</strong>. Review reports, then continue or stop.
+                {activePhase === "Approve live file actions"
+                  ? "Discovery finished. Inspect the live preflight in the log and approve file actions, or stop to keep the library unchanged."
+                  : <>Paused at <strong>{formatPhaseLabel(activePhase)}</strong>. Review progress, then continue or stop.</>}
+                {activePhase === "Approve live file actions" && livePreflight && (
+                  <p>{livePreflight.duplicate_groups} duplicate groups · {livePreflight.staging_candidates} staging candidates · {livePreflight.restructure_routes} planned routes · Empty-folder purge {livePreflight.purge_enabled ? "on" : "off"}</p>
+                )}
               </div>
             )}
             {stagingDay && !isActive && (
@@ -873,10 +919,16 @@ export function ScanPanel({ onRunComplete }: Props) {
               <div className="live-confirm-panel">
                 <h4>Confirm LIVE staging run</h4>
                 <ul className="live-warn-list">
+                  <li>Library: {launchRoot || "Default library"}</li>
+                  <li>Staging: {String(launchOptions.staging_root || "Library default")}</li>
                   <li>Files will be moved on disk — not reversible without backups.</li>
-                  <li>Duplicates may be staged to <code>_delete-canidates</code>.</li>
-                  <li>OS-lane items route to <code>_mac</code> / <code>_linux</code> / <code>_windows</code>.</li>
-                  <li>Pause-between-phases is forced ON for this run.</li>
+                  {!launchSkipped.includes("duplicates") && <li>Duplicates may be staged to <code>_delete-canidates</code>.</li>}
+                  {!launchSkipped.includes("quarantine") && !launchSkipped.includes("restructure") && !launchSkipped.includes("restructure_live") && (
+                    <li>OS-lane items route to <code>_mac</code> / <code>_linux</code> / <code>_windows</code>.</li>
+                  )}
+                  <li>Discovery pauses for a separate approval before any live file actions.</li>
+                  <li>Malware heuristics {launchSkipped.includes("malware_scan") ? "off" : "on"} · {launchOptions.pause_between_phases ? "Pause after phases" : "Scan continuously"}</li>
+                  {launchSkipped.length > 0 && <li>Skipped phases: {launchSkipped.map(formatPhaseLabel).join(", ")}</li>}
                 </ul>
                 <label className="context-field">
                   <span className="context-label">Type STAGE LIVE to confirm</span>
@@ -919,13 +971,16 @@ export function ScanPanel({ onRunComplete }: Props) {
         title: "Pipeline progress",
         subtitle: "Phase indicators for the active scan",
         group: "run",
-        hidden: !isActive && !phaseState.completed.length,
+        hidden: !job,
         content: (
           <PhaseProgressBar
+            key={job?.job_id}
             activePhase={activePhase ?? phaseState.active}
             completedPhases={phaseState.completed}
             isActive={isActive}
-            progress={latestProgress}
+            status={job?.status}
+            phaseStates={job?.phase_states}
+            progress={isActive && !paused ? latestProgress : null}
             events={events}
           />
         ),
@@ -938,6 +993,39 @@ export function ScanPanel({ onRunComplete }: Props) {
         hidden: !job,
         content: job ? (
           <div className="scan-status">
+            <p><strong>{isActive ? "Running now" : "Selected run"}</strong> · {job.dry_run ? "Dry run" : "Live"} · {job.root}
+              {Array.isArray(job.scan_options?.skip_phases) && ` · Malware heuristics ${job.scan_options.skip_phases.includes("malware_scan") ? "off" : "on"}`}
+            </p>
+            {job.status === "failed" && (
+              <div className="banner review" role="alert">
+                <strong>{job.error ?? "Scan failed"}</strong>
+                {job.current_phase && <div>Last phase · {formatPhaseLabel(job.current_phase)}</div>}
+                {job.last_completed_phase && <div>Last completed · {formatPhaseLabel(job.last_completed_phase)}</div>}
+                <div>{job.stamp ? `Report reference · ${job.stamp}` : "No report reference was recorded."}</div>
+                <div>{job.dry_run ? "Dry run. No live file actions requested."
+                  : job.scan_options?.approve_live_actions && (!job.live_actions || job.live_actions === "awaiting_approval")
+                    ? "The engine did not reach live file execution."
+                    : "File actions may have taken effect. Check the transaction ledger before retrying."}</div>
+                <Button variant="secondary" onClick={handleDownloadLog}>Download diagnostics</Button>
+              </div>
+            )}
+            {job.stamp && !isActive && (
+              <div className="toolbar">
+                <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>Review restructure</a>
+                <a href={`#/review/duplicates?run=${encodeURIComponent(job.stamp)}`}>Review duplicates</a>
+                <a href={`#/review/scene-renames?run=${encodeURIComponent(job.stamp)}`}>Review scene renames</a>
+                {!job.dry_run && <a href="#/system/environment?workspace=recovery">Transaction history and recovery</a>}
+              </div>
+            )}
+            {job.active_seconds != null && job.runtime_limit_seconds != null && (
+              <p className="count-muted">
+                Active {formatDuration(job.active_seconds)} · Paused {formatDuration(job.paused_seconds ?? 0)}
+                {isActive && ` · Active budget remaining ${formatDuration(Math.max(0, job.runtime_limit_seconds - job.active_seconds))}`}
+              </p>
+            )}
+            {isActive && job.worker_seen_at != null && (
+              <p className="count-muted">Worker last seen {formatDuration(Math.max(0, Date.now() / 1000 - job.worker_seen_at))} ago</p>
+            )}
             <div className="kpi-grid">
               <div className="kpi">
                 <div className="label">Job</div>
@@ -1050,7 +1138,7 @@ export function ScanPanel({ onRunComplete }: Props) {
         subtitle: "Every recorded scan job, including runs from before the last restart",
         group: "run",
         minBodyHeight: 200,
-        content: <ScanHistory refreshKey={completedSummary?.stamp} />,
+        content: <ScanHistory refreshKey={job?.status} onRetry={prepareRetry} />,
       },
       {
         id: "log",
@@ -1126,6 +1214,8 @@ export function ScanPanel({ onRunComplete }: Props) {
       referenceDedupe,
       handleControl,
       handleStart,
+      prepareRetry,
+      retry,
       isActive,
       job,
       latestProgress,
@@ -1168,7 +1258,7 @@ export function ScanPanel({ onRunComplete }: Props) {
 
       {completedSummary && (
         <div className="banner" style={{ marginBottom: "0.75rem" }}>
-          Run <code>{completedSummary.stamp}</code> complete —{" "}
+          Run <code>{completedSummary.stamp}</code> {job?.status === "failed" || job?.status === "stopped" ? "partial" : "complete"} —{" "}
           {(completedSummary.scan_failures ?? 0) > 0 && (
             <span>{completedSummary.scan_failures} scan failure(s) · </span>
           )}

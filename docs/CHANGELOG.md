@@ -6,6 +6,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.3.1
+
+- Scan setup keeps custom phase selections across reloads and shows the saved settings for the running job separately.
+- Disabled scan phases report that they were skipped and no longer pause. Malware heuristics report the actual number of files checked.
+- The scan monitor shows worker activity separately from item progress and preserves phase states when older log lines expire.
+- Acknowledged pauses no longer consume the active runtime budget. Run history keeps timeout reasons, retry settings, and diagnostics.
+- Live discovery can run continuously until a separate file-action approval. Staging and move receipts include transaction batch references when available.
+
 ## v1.3.0
 
 - The 3D rooms are redesigned. Every venue has new lighting with filmic tone mapping and reflections, and stage lights, LED video walls and LED trim follow the mix while it plays. The live stage, festival, club and theater each have a video wall. The festival adds side screens and festoon lights, and the club adds a glossy dance floor. Reduced-motion settings keep the lights still.
