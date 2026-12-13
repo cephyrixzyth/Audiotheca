@@ -8,7 +8,8 @@ import shutil
 import sys
 import threading
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
+from queue import Empty, Queue
 from datetime import datetime, timezone
 from audiotheca.run_identity import new_stamp, STAMP_RE
 from audiotheca.local_storage import write_json
@@ -33,6 +34,7 @@ from investigation_feedback import (
 )
 from job_control import PhaseStopRequested, phase_checkpoint
 from progress import PhaseProgress, tqdm_bar
+from progress_events import emit_progress_event
 from restructure_feedback import (
     apply_override_to_paths,
     get_section_approvals,
@@ -235,7 +237,7 @@ class DeduplicationEngine(
         for status in sorted(counts, key=lambda key: -counts[key]):
             print(f"    {status}: {counts[status]}")
         print(f"  Scene renames:      {len(self.scene_rename_plan)}", end="")
-        if SCENE_AUTO_RENAME:
+        if SCENE_AUTO_RENAME and not self.scan_options.approve_live_actions:
             print(" (will apply, item-by-item)")
         else:
             print(" (plan only — Stage 2)")
@@ -320,7 +322,15 @@ class DeduplicationEngine(
             phase_id,
             phase_label,
             pause_between_phases=self.scan_options.pause_between_phases,
+            skipped=self.scan_options.skip(phase_id),
         )
+
+    def _live_action_result(self, outcome: str, description: str, *, ledger: bool = False) -> None:
+        if self.scan_options.approve_live_actions:
+            batch = getattr(self, "_move_batch_id", None) if ledger else None
+            suffix = f" · ledger batch {batch}" if batch else ""
+            emit_progress_event({"type": "live_action", "line": f"{outcome} · {description}{suffix}",
+                                 "level": "error" if outcome == "Failed" else "info"})
 
     @staticmethod
     def _audit_flags(item: dict, *, inv_bucket: str = "", status: str = "") -> str:
@@ -633,15 +643,31 @@ class DeduplicationEngine(
         results: list[dict] = list(incremental_results)
         if payloads:
             with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-                futures = {
-                    executor.submit(self._scan_worker, path, bin_name): path
-                    for path, bin_name in payloads
-                }
-                for future in as_completed(futures):
+                completed = Queue()
+                remaining = iter(payloads)
+                pending = set()
+
+                def submit_next() -> None:
+                    target = next(remaining, None)
+                    if target is not None:
+                        future = executor.submit(self._scan_worker, *target)
+                        pending.add(future)
+                        future.add_done_callback(completed.put)
+
+                for _ in range(self.max_workers):
+                    submit_next()
+                while pending:
+                    try:
+                        future = completed.get(timeout=15)
+                    except Empty:
+                        scan_progress.pulse(workers_busy=sum(future.running() for future in pending))
+                        continue
+                    pending.remove(future)
                     result = future.result()
                     if result:
                         results.append(result)
                     scan_progress.update(1)
+                    submit_next()
         scan_progress.finish(f"{len(results):,} items scanned")
         self._checkpoint("parallel_scan", "Phase 1b - Parallel scan")
 
@@ -654,7 +680,7 @@ class DeduplicationEngine(
             )
 
             def _malware_progress(scanned: int, detail: str) -> None:
-                malware_progress.update(min(scanned, max_malware_files), detail=detail[:120])
+                malware_progress.update(min(scanned, max_malware_files) - malware_progress.done, detail=detail[:120])
 
             findings = ms.scan_tree(
                 self.root_dir,
@@ -1251,16 +1277,28 @@ class DeduplicationEngine(
                     ]
                 )
                 self._inc("routed")
-        elif not self._print_live_preflight():
-            print("[!] Duplicate staging, restructure and empty-directory purge declined.")
-            return
         else:
+            if not self._print_live_preflight():
+                print("[!] Duplicate staging, restructure and empty-directory purge declined.")
+                return
+            if self.scan_options.approve_live_actions:
+                emit_progress_event({
+                    "type": "live_preflight",
+                    "duplicate_groups": len(self.duplicate_groups),
+                    "staging_candidates": len(items_to_delete),
+                    "restructure_routes": len(self.restructure_plan) if not self.scan_options.skip("restructure_live") else 0,
+                    "purge_enabled": not self.scan_options.skip("purge"),
+                })
+                phase_checkpoint("approve_live_actions", "Approve live file actions", pause_between_phases=True)
+                emit_progress_event({"type": "live_actions_started"})
             self._stage_duplicate_candidates(items_to_delete, automatic_keepers, csv_writer)
             if not self.scan_options.skip("restructure_live"):
                 self._execute_restructure(csv_writer)
         self._checkpoint("restructure_live", "Phase 3 - Restructure moves")
 
-        if not self.dry_run and not self.scan_options.skip("purge"):
+        if not self.dry_run and self.scan_options.skip("purge"):
+            self._checkpoint("purge", "Phase 4 - Purge empty dirs")
+        elif not self.dry_run:
             purge_roots: list[Path] = []
             for top in self.root_dir.iterdir():
                 if not top.is_dir():
@@ -1271,6 +1309,7 @@ class DeduplicationEngine(
                     )
                 elif top.name not in IGNORE_BINS:
                     purge_roots.append(top)
+            purge_progress = PhaseProgress("Phase 4 - Purge empty dirs", len(purge_roots), "section")
 
             def _purge_bin(category_bin: Path, *, dry_run: bool = False) -> None:
                 if dry_run:
@@ -1285,6 +1324,8 @@ class DeduplicationEngine(
                                 pass
                 except (OSError, PermissionError) as exc:
                     self.logger.warning("Empty-dir purge failed in %s: %s", category_bin, exc)
+                finally:
+                    purge_progress.update(detail=category_bin.name)
 
             self._execute_actions(
                 "Phase 4: Purge empty wrapper directories",
@@ -1292,6 +1333,9 @@ class DeduplicationEngine(
                 lambda category_bin, dry_run=False: _purge_bin(category_bin, dry_run=dry_run),
                 lambda category_bin: f"Purge empty dirs under {category_bin.name}/",
             )
+            purge_progress.finish(f"{purge_progress.done} sections checked")
+        if not self.dry_run and self.scan_options.approve_live_actions:
+            emit_progress_event({"type": "live_actions_finished"})
 
     def _stage_duplicate_candidates(self, items_to_delete, automatic_keepers, csv_writer) -> None:
         for item in items_to_delete:
@@ -1309,6 +1353,7 @@ class DeduplicationEngine(
                 except (ValueError, OSError) as exc:
                     csv_writer.writerow(["Review required", item["original_name"], item["source_bin"],
                                          "", str(exc), item["company"] or "Unknown"])
+                    self._live_action_result("Skipped", f"Stage {item['original_name']} · {exc}")
                     continue
             dst = self.delete_candidates_dir / item["original_name"]
             moved = self.dry_run or (self.safe_move(src, dst, expected_identity=verified_identity)
@@ -1316,6 +1361,8 @@ class DeduplicationEngine(
             if moved:
                 self._inc("duplicates_confirmed")
             status = "[DRY RUN] Would stage" if self.dry_run else "Staged for deletion" if moved else "Stage failed"
+            if not self.dry_run:
+                self._live_action_result("Applied" if moved else "Failed", f"Stage {item['original_name']}", ledger=True)
             csv_writer.writerow([status, item["original_name"], item["source_bin"], self.delete_candidates_dir.name,
                                  reason, item["company"] or "Unknown"])
 
@@ -1342,6 +1389,7 @@ class DeduplicationEngine(
             self.logger.error("Cannot create %s: %s", dest_path.parent, exc)
             self._inc("errors")
             entry["status"] = "MOVE FAILED"
+            self._live_action_result("Failed", f"Move {entry['original_name']} · {exc}")
             csv_writer.writerow(
                 ["FAILED", entry["original_name"], entry["source_bin"], entry["relative_dest"], "mkdir failed — see log", entry["vendor"]]
             )
@@ -1352,6 +1400,8 @@ class DeduplicationEngine(
         else:
             moved = self.safe_move(item["path"], dest_path)
 
+        self._live_action_result("Applied" if moved else "Failed",
+                                 f"Move {entry['original_name']} → {entry['relative_dest']}", ledger=True)
         if moved:
             sidecar_data = {**item, "investigation_bucket": entry.get("investigation_bucket", "")}
             self.write_sidecar_metadata(dest_path, sidecar_data)
@@ -1414,6 +1464,7 @@ class DeduplicationEngine(
                 self.logger.info("Section %s skipped by user (%s items).", section, len(entries))
                 for entry in entries:
                     entry["status"] = "SKIPPED BY USER"
+                    self._live_action_result("Skipped", f"Move {entry['original_name']} · Section not approved")
                     csv_writer.writerow(
                         [
                             "Skipped by user",

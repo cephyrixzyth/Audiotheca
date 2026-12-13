@@ -38,7 +38,12 @@ export function FlowEditor({
   onPauseChange,
   activePhase,
 }: Props) {
-  const [presetId, setPresetId] = useState(loadPresetId);
+  const [presetId, setPresetId] = useState(() => {
+    const saved = FLOW_PRESETS.find((preset) => preset.id === loadPresetId());
+    return saved && saved.pauseBetweenPhases === pauseBetweenPhases &&
+      saved.skipPhases.length === skipPhases.length && saved.skipPhases.every((phase) => skipPhases.includes(phase))
+      ? saved.id : "custom";
+  });
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
 
   const skipSet = useMemo(() => new Set(skipPhases), [skipPhases]);

@@ -59,6 +59,7 @@ export function phasesAwaitingProgress(
 /** Map a raw engine/job phase string onto one flow phase (most specific hit wins). */
 export function matchesFlowPhase(raw: string, phase: FlowPhase): boolean {
   const norm = raw.toLowerCase();
+  if (phase.id === "restructure_live" && norm.includes("restructure moves")) return true;
   if (norm.includes(phase.id.replace(/_/g, " "))) return true;
   if (phase.skipKey && (norm === phase.skipKey || norm.includes(phase.skipKey.replace(/_/g, " ")))) {
     return true;
@@ -71,6 +72,7 @@ export function matchesFlowPhase(raw: string, phase: FlowPhase): boolean {
 
 function flowPhaseMatchScore(raw: string, phase: FlowPhase): number {
   const norm = raw.toLowerCase();
+  if (phase.id === "restructure_live" && norm.includes("restructure moves")) return 200;
   const idSpaced = phase.id.replace(/_/g, " ");
   let score = 0;
   if (norm === phase.id || norm === phase.skipKey || norm === idSpaced) score += 200;

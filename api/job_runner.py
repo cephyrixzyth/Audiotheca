@@ -49,6 +49,10 @@ class JobState:
     exit_code: int | None = None
     error: str | None = None
     current_phase: str | None = None
+    last_completed_phase: str | None = None
+    worker_seen_at: float | None = None
+    live_actions: str | None = None
+    phase_states: dict[str, str] = field(default_factory=dict)
     scan_options: dict = field(default_factory=dict)
     events: list[dict] = field(default_factory=list)
     first_event_index: int = 0
@@ -60,8 +64,31 @@ class JobState:
     _run_id: str | None = field(default=None, repr=False)
     _control_path: Path | None = field(default=None, repr=False)
     _progress_path: Path | None = field(default=None, repr=False)
+    _active_since: float | None = field(default_factory=time.monotonic, repr=False)
+    _paused_since: float | None = field(default=None, repr=False)
+    _active_seconds: float = field(default=0, repr=False)
+    _paused_seconds: float = field(default=0, repr=False)
+
+    def runtime(self, *, now: float | None = None) -> tuple[float, float]:
+        now = time.monotonic() if now is None else now
+        active = self._active_seconds + (now - self._active_since if self._active_since is not None else 0)
+        paused = self._paused_seconds + (now - self._paused_since if self._paused_since is not None else 0)
+        return active, paused
+
+    def update_runtime(self, event: str, *, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        if event == "phase_paused" and self._active_since is not None:
+            self._active_seconds, self._paused_seconds = self.runtime(now=now)
+            self._active_since, self._paused_since = None, now
+        if event in {"phase_resumed", "phase_stopped"} and self._paused_since is not None:
+            self._active_seconds, self._paused_seconds = self.runtime(now=now)
+            self._active_since, self._paused_since = now, None
+        if event in {"job_done", "job_stopped", "job_failed"}:
+            self._active_seconds, self._paused_seconds = self.runtime(now=now)
+            self._active_since = self._paused_since = None
 
     def snapshot(self) -> dict:
+        active, paused = self.runtime()
         return {
             "job_id": self.job_id,
             "status": self.status,
@@ -71,6 +98,13 @@ class JobState:
             "exit_code": self.exit_code,
             "error": self.error,
             "current_phase": self.current_phase,
+            "last_completed_phase": self.last_completed_phase,
+            "active_seconds": active,
+            "paused_seconds": paused,
+            "runtime_limit_seconds": ENGINE_MAX_RUNTIME_S,
+            "worker_seen_at": self.worker_seen_at,
+            "live_actions": self.live_actions,
+            "phase_states": dict(self.phase_states),
             "scan_options": self.scan_options,
             "event_count": self.first_event_index + len(self.events),
             "schedule_id": self.schedule_id,
@@ -185,6 +219,7 @@ class JobManager:
 
     async def _broadcast(self, job: JobState, event: dict) -> None:
         event_type = str(event.get("type", ""))
+        job.update_runtime(event_type)
         if event_type not in EPHEMERAL_EVENT_TYPES:
             event = {**event, "sequence": job.first_event_index + len(job.events)}
             job.events.append(event)
@@ -195,11 +230,32 @@ class JobManager:
             process_control.append_session_event(job.job_id, event)
         if event.get("type") == "phase_start":
             job.current_phase = str(event.get("phase", ""))
+        phase = event.get("phase")
+        if isinstance(phase, str):
+            if event_type == "phase_start":
+                job.phase_states[phase] = "starting"
+            elif event_type == "phase_progress":
+                job.phase_states[phase] = "active"
+            elif event_type == "phase_finish":
+                job.phase_states[phase] = "done"
+                job.last_completed_phase = phase
+            elif event_type == "phase_skipped":
+                job.phase_states[phase] = "skipped"
+        if event_type == "live_preflight":
+            job.live_actions = "awaiting_approval"
+        elif event_type == "live_actions_started":
+            job.live_actions = "applying"
+        elif event_type == "live_actions_finished":
+            job.live_actions = "finished"
+        if event_type in {"live_preflight", "live_actions_started", "live_actions_finished"}:
+            await asyncio.to_thread(self._persist_job, job)
         if event.get("type") == "phase_paused":
-            job.status = "paused"
+            if job.status != "stop_pending":
+                job.status = "paused"
             job.current_phase = str(event.get("phase", job.current_phase or ""))
         if event.get("type") == "phase_resumed":
-            job.status = "running"
+            if job.status != "stop_pending":
+                job.status = "running"
         if event.get("type") == "phase_stopped":
             job.user_stopped = True
             job.status = "stop_pending"
@@ -222,6 +278,10 @@ class JobManager:
             raise RuntimeError(f"Job is not active (status={job.status})")
         if not job._control_path:
             raise RuntimeError("Control file missing for job")
+        if job.status == "stop_pending" and action != "stop":
+            raise RuntimeError("A stop is already pending")
+        if action == "continue" and job.status != "paused":
+            raise RuntimeError("Wait until the worker acknowledges the pause before continuing")
 
         payload = {
             "command": {"pause": "pause", "stop": "stop", "continue": "continue"}[action],
@@ -408,6 +468,28 @@ class JobManager:
         last_net_check = 0.0
         net_pause_sent = False
 
+        async def drain_progress(*, final: bool = False) -> None:
+            nonlocal offset
+
+            def read_tail() -> bytes:
+                try:
+                    with progress_file.open("rb") as stream:
+                        stream.seek(offset)
+                        return stream.read()
+                except FileNotFoundError:
+                    return b""
+
+            tail = await asyncio.to_thread(read_tail)
+            end = len(tail) if final else tail.rfind(b"\n") + 1
+            offset += end
+            for line in tail[:end].splitlines():
+                try:
+                    event = json.loads(line)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    continue
+                if isinstance(event, dict):
+                    await self._broadcast(job, event)
+
         async def drain_stdout() -> None:
             nonlocal stdout_offset
             if not stdout_log.is_file():
@@ -437,35 +519,17 @@ class JobManager:
 
         try:
             while proc.poll() is None:
-                elapsed = time.time() - job.started_at
-                if elapsed > ENGINE_MAX_RUNTIME_S:
+                job.worker_seen_at = time.time()
+                await drain_progress()
+
+                elapsed, _ = job.runtime()
+                if job._active_since is not None and elapsed > ENGINE_MAX_RUNTIME_S:
                     proc.kill()
                     job.status = "failed"
-                    job.error = f"Engine exceeded max runtime ({ENGINE_MAX_RUNTIME_S}s)"
-                    await self._broadcast(
-                        job,
-                        {"type": "job_error", "error": job.error},
-                    )
+                    phase = f" during {job.current_phase}" if job.current_phase else ""
+                    job.error = f"Engine exceeded active runtime limit ({ENGINE_MAX_RUNTIME_S}s){phase}"
+                    await asyncio.to_thread(proc.wait, timeout=10)
                     break
-
-                if progress_file.is_file():
-                    text = await asyncio.to_thread(progress_file.read_text, encoding="utf-8")
-                    lines = text.splitlines()
-                    while offset < len(lines):
-                        try:
-                            event = json.loads(lines[offset])
-                        except json.JSONDecodeError:
-                            offset += 1
-                            continue
-                        if event.get("type") == "phase_paused":
-                            job.status = "paused"
-                        elif event.get("type") == "phase_resumed":
-                            job.status = "running"
-                        elif event.get("type") == "phase_stopped":
-                            job.user_stopped = True
-                            job.status = "stop_pending"
-                        await self._broadcast(job, event)
-                        offset += 1
 
                 now = time.monotonic()
                 if now - last_net_check >= 5.0:
@@ -476,11 +540,9 @@ class JobManager:
                     if net_status.get("should_pause") and job.status == "running" and not net_pause_sent:
                         if control_file.is_file():
                             payload = {"command": "pause", "updated": time.time(), "reason": net_status.get("reason")}
-                            await asyncio.to_thread(
-                                control_file.write_text,
-                                json.dumps(payload, indent=2),
-                                "utf-8",
-                            )
+                            # Keep control writes on the event loop so a later
+                            # operator Stop always wins over this automatic pause.
+                            control_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
                             net_pause_sent = True
                             job.status = "pause_pending"
                             await self._broadcast(
@@ -497,16 +559,7 @@ class JobManager:
                 await drain_stdout()
                 await asyncio.sleep(0.5)
 
-            if progress_file.is_file():
-                text = progress_file.read_text(encoding="utf-8")
-                lines = text.splitlines()
-                while offset < len(lines):
-                    try:
-                        event = json.loads(lines[offset])
-                        await self._broadcast(job, event)
-                    except json.JSONDecodeError:
-                        pass
-                    offset += 1
+            await drain_progress(final=True)
             await drain_stdout()
 
             job.exit_code = proc.returncode
@@ -518,7 +571,12 @@ class JobManager:
                 stderr_tail
                 and ("can't open file" in stderr_tail or "No such file or directory" in stderr_tail)
             )
-            if engine_start_failed:
+            if job.error and job.error.startswith("Engine exceeded active runtime"):
+                job.status = "failed"
+                await self._broadcast(job, {
+                    "type": "job_failed", "exit_code": job.exit_code, "error": job.error, "stamp": job.stamp,
+                })
+            elif engine_start_failed:
                 job.status = "failed"
                 job.error = f"Engine failed to start: {stderr_tail}"
                 await self._broadcast(
@@ -565,7 +623,8 @@ class JobManager:
             elif proc.returncode != 0:
                 job.status = "failed"
                 exit_label = _format_exit_code(proc.returncode)
-                job.error = f"Engine exited with code {exit_label}"
+                if not job.error:
+                    job.error = f"Engine exited with code {exit_label}"
                 if stderr_tail:
                     job.error = f"{job.error}: {stderr_tail}"
                 await self._broadcast(
@@ -579,8 +638,8 @@ class JobManager:
                 )
         except Exception as exc:  # noqa: BLE001
             job.status = "failed"
-            job.error = str(exc)
-            await self._broadcast(job, {"type": "job_failed", "error": str(exc)})
+            job.error = job.error or str(exc)
+            await self._broadcast(job, {"type": "job_failed", "error": job.error})
         finally:
             if job.status not in {"running", "paused", "pause_pending", "stop_pending"}:
                 self._persist_job(job, finished=True)

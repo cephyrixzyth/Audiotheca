@@ -271,9 +271,9 @@ class ArchiveMixin:
         self._build_scene_rename_plan()
         if self.scene_rename_plan:
             print(f"  Scene rename candidates: {len(self.scene_rename_plan)}", end="")
-            if SCENE_AUTO_RENAME:
+            if SCENE_AUTO_RENAME and not self.scan_options.approve_live_actions:
                 print(" (applying)")
                 self._apply_scene_renames(all_items, csv_writer)
             else:
-                print(" (plan only — enable SCENE_AUTO_RENAME for Stage 2)")
+                print(" (plan only — review scene renames before applying)")
 
