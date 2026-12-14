@@ -101,11 +101,11 @@ def test_runtime_budget_excludes_acknowledged_pause():
     job = JobState("test", "running", True, "", 0)
     job.update_runtime("phase_paused", now=job._active_since + 4)
     pause_start = job._paused_since
-    assert job.runtime(now=pause_start + 60) == (4, 60)
+    assert job.runtime(now=pause_start + 60) == pytest.approx((4, 60))
     job.update_runtime("phase_resumed", now=pause_start + 60)
-    assert job.runtime(now=pause_start + 62) == (6, 60)
+    assert job.runtime(now=pause_start + 62) == pytest.approx((6, 60))
     job.update_runtime("job_failed", now=pause_start + 63)
-    assert job.runtime(now=pause_start + 100) == (7, 60)
+    assert job.runtime(now=pause_start + 100) == pytest.approx((7, 60))
 
 
 def test_stop_from_pause_restarts_watchdog_for_report_finalization():
@@ -115,7 +115,7 @@ def test_stop_from_pause_restarts_watchdog_for_report_finalization():
     started = job._active_since
     job.update_runtime("phase_paused", now=started + 5)
     job.update_runtime("phase_stopped", now=started + 65)
-    assert job.runtime(now=started + 68) == (8, 60)
+    assert job.runtime(now=started + 68) == pytest.approx((8, 60))
 
 
 def test_stop_wins_when_it_arrives_during_continue(monkeypatch):
@@ -237,3 +237,4 @@ def test_watchdog_keeps_timeout_reason_after_reaping_child(tmp_path, monkeypatch
     assert job.status == "failed" and job.exit_code == -9
     assert job.error == "Engine exceeded active runtime limit (0s) during Vendor reconciliation"
     assert [event["type"] for event in job.events] == ["phase_start", "job_failed"]
+
