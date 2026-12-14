@@ -2019,8 +2019,11 @@ tr.inv-vendor-set {
 }
 
 .phase-progress-dot {
-  width: 7px;
-  height: 7px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  border: 4px solid var(--bg-surface, #20232a);
   border-radius: 50%;
   background: var(--text-dim);
 }
@@ -2032,6 +2035,24 @@ tr.inv-vendor-set {
 
 .phase-progress-node.state-done .phase-progress-dot {
   background: var(--accent-dim);
+}
+
+.phase-progress-node.state-paused .phase-progress-dot {
+  background: var(--warning, #e8a838);
+}
+
+.phase-progress-node.state-skipped .phase-progress-dot {
+  background: transparent;
+  border: 2px dashed var(--text-dim);
+}
+
+.phase-progress-node.state-failed .phase-progress-dot {
+  background: var(--danger);
+}
+
+.phase-progress-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .metrics-warnings {

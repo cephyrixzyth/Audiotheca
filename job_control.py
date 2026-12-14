@@ -16,6 +16,9 @@ class PhaseStopRequested(Exception):
     """Raised when the user stops the run at a checkpoint."""
 
 
+_consumed_continue: tuple[Path | None, Any] | None = None
+
+
 def control_file_path() -> Path | None:
     raw = os.environ.get("AUDIOTHECA_CONTROL_FILE")
     return Path(raw) if raw else None
@@ -66,6 +69,7 @@ def clear_control() -> None:
 
 def _wait_for_continue(*, phase_id: str, phase_label: str) -> None:
     """Block until continue or stop. Emits paused/proceed events."""
+    global _consumed_continue
     _emit_progress_event(
         {
             "type": "phase_paused",
@@ -75,9 +79,15 @@ def _wait_for_continue(*, phase_id: str, phase_label: str) -> None:
         }
     )
     while True:
-        cmd = read_control_command()
-        if cmd == "continue":
-            clear_control()
+        control = _read_control()
+        cmd = control.get("command")
+        request = (control_file_path(), control.get("updated"))
+        if cmd == "continue" and request != _consumed_continue:
+            # Only the controller writes commands. Clearing this file could
+            # overwrite a Stop that arrived after the Continue was read.
+            _consumed_continue = request
+            if read_control_command() == "stop":
+                _handle_stop(phase_id, phase_label)
             _emit_progress_event(
                 {
                     "type": "phase_resumed",
@@ -123,11 +133,16 @@ def phase_checkpoint(
     phase_label: str,
     *,
     pause_between_phases: bool = False,
+    skipped: bool = False,
 ) -> None:
     """Wait at phase boundary for step mode, or if pause/stop was requested."""
     cmd = read_control_command()
     if cmd == "stop":
         _handle_stop(phase_id, phase_label)
+    if skipped:
+        _emit_progress_event({"type": "phase_skipped", "phase": phase_label, "phase_id": phase_id,
+                              "note": "Disabled by scan options"})
+        return
     if pause_between_phases:
         _wait_for_continue(phase_id=phase_id, phase_label=phase_label)
         return

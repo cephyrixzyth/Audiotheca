@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchJobHistory } from "../api/client";
+import { fetchJobHistory, fetchSessionLog } from "../api/client";
 import type { JobHistoryEntry } from "../types";
 import { Badge, Button } from "../ui";
 import type { BadgeTone } from "../ui";
@@ -27,10 +27,24 @@ const STATUS_LABEL: Record<string, string> = {
 const when = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
 /** Every scan job the API has recorded, including runs from before the last restart. */
-export function ScanHistory({ refreshKey }: { refreshKey?: unknown }) {
+export function ScanHistory({ refreshKey, onRetry }: { refreshKey?: unknown; onRetry?: (job: JobHistoryEntry) => void }) {
   const [jobs, setJobs] = useState<JobHistoryEntry[] | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+
+  async function downloadDiagnostics(job: JobHistoryEntry) {
+    const session = await fetchSessionLog(`${job.job_id}.jsonl`, 10000).catch(() => null);
+    const text = JSON.stringify({
+      job,
+      session: session ?? "No retained session log was available.",
+    }, null, 2);
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `audiotheca-scan-${job.job_id}.json`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   useEffect(() => {
     let current = true;
@@ -71,6 +85,24 @@ export function ScanHistory({ refreshKey }: { refreshKey?: unknown }) {
                     {STATUS_LABEL[job.status] ?? job.status}
                   </Badge>
                   {job.exit_code != null && job.exit_code !== 0 && <span className="count-muted"> exit {job.exit_code}</span>}
+                  <details>
+                    <summary>Run details</summary>
+                    {job.current_phase && <p>Last phase · {job.current_phase}</p>}
+                    {job.last_completed_phase && <p>Last completed · {job.last_completed_phase}</p>}
+                    {job.error && <p>{job.error}</p>}
+                    {job.active_seconds != null && <p>Active {formatDuration(job.active_seconds)} · Paused {formatDuration(job.paused_seconds ?? 0)}</p>}
+                    {job.live_actions === "awaiting_approval" && <p>File actions were awaiting approval.</p>}
+                    {(job.live_actions === "applying" || job.live_actions === "finished") && (
+                      <a href="#/system/environment?workspace=recovery">Check file actions in transaction history</a>
+                    )}
+                    {job.stamp && <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>Open review</a>}
+                    {job.status === "failed" && (
+                      <Button variant="ghost" size="sm" onClick={() => void downloadDiagnostics(job)}>Download diagnostics</Button>
+                    )}
+                    {job.status === "failed" && job.scan_options_json && job.root && onRetry && (
+                      <Button variant="secondary" size="sm" onClick={() => onRetry(job)}>Review retry settings</Button>
+                    )}
+                  </details>
                 </td>
                 <td>{job.dry_run ? "Dry run" : "Live"}</td>
                 <td>{job.finished_at ? formatDuration(job.finished_at - job.started_at) : "—"}</td>
