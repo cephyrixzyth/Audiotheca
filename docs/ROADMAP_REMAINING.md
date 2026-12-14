@@ -1,6 +1,6 @@
-# Audiotheca — Remaining Roadmap (phases E–M)
+# Audiotheca — Remaining Roadmap (phases E–N)
 
-As of **2026-07-23** · Engine **10.0.0** · Web UI **1.0.12** · GitHub `main` tip includes review-hardening merge.
+As of **2026-12-14** · Engine **11.0.0** · Web UI **1.3.1**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.3.1. What is still open is listed under [Open backlog](#open-backlog).
 
 Phases **0–5** and spec waves **A–R** are complete ([PHASED_ROADMAP.md](PHASED_ROADMAP.md), [SPEC_CATALOG.md](SPEC_CATALOG.md)). Phases **E–L** below are complete as of v1.0.12. The **1.0.12 review upgrade** and follow-on **auth/path hardening** are on `main`. **Phase M** (external sources build-out) is complete — see [SOURCES.md](SOURCES.md).
 
@@ -137,6 +137,37 @@ Shipped from [SOURCES.md](SOURCES.md) candidates. Keep Audiotheca a **local oper
 ```
 M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standards) → M4/M6 → M7–M9
 ```
+
+---
+
+## Phase N — Studio, DJ and hardening (v1.1.0 – v1.3.1)
+
+| # | Item | Release | Status |
+|---|------|---------|--------|
+| N1 | Studio DAW: session v2, editing, mixer and effects, automation, recording and bounce, MIDI and piano roll, comping, time-stretch, video | 1.1.2 | ☑ |
+| N2 | Tempo map, sampler and granular instruments, clip scripts | 1.1.3 | ☑ |
+| N3 | Studio project files (`.audiotheca`) and DAW project import (DAWproject, AAF, REAPER, Ardour, Audition, OTIO, MIDI; partial OMF, Ableton, LMMS, Studio One, EDL) | 1.2.0 | ☑ |
+| N4 | Arrangeable Studio panels, layout presets, collapsible workspace nav | 1.2.0 – 1.2.4 | ☑ |
+| N5 | DJ mode: beat grids, key detection, key lock, mixer, MIDI learn, auto-level, headphone cue | 1.2.0 – 1.3.0 | ☑ |
+| N6 | 3D / WebXR rooms redesign: venue lighting, reactive stages, themed mix station | 1.3.0 | ☑ |
+| N7 | Security: spec invoke guards, bundle export path, reference-check root limits, read-only library warning | 1.1.4 – 1.3.0 | ☑ |
+| N8 | Archive integrity (RAR, tar/gz, 7z), NAS-safe incremental cache, S3 paging, vendor-rule cache invalidation | 1.1.4 – 1.3.0 | ☑ |
+| N9 | Backend features surfaced in the UI: BWF details, reference folders, scan history, readable errors, DAW project usage in duplicate review, import auto-apply | 1.3.0 | ☑ |
+| N10 | Scan operations: phase skips, pause budget, worker activity, continuous discovery | 1.3.1 | ☑ |
+
+---
+
+## Open backlog
+
+| # | Item | Needs | Status |
+|---|------|-------|--------|
+| O1 | Third-party plugin (VST3/CLAP) hosting in Studio | A native audio engine in the desktop app; browsers cannot host plugins | ☐ |
+| O2 | Verify AAF, OMF and Pro Tools import against real projects | Sample session files from real DAWs | ☐ |
+| O3 | Calibrate acoustic near-duplicate thresholds | A labelled corpus (synthetic variants first, then a real library) | ☐ |
+| O4 | DAW sidecar plugin beyond the scaffold | JUCE build on macOS and Windows | ☐ |
+| O5 | WebXR frame rate on a standalone headset; desktop (Tauri) smoke test of the 3D rooms | Hardware | ☐ |
+| O6 | Incremental scan cold/warm parity on SMB shares | A real SMB share | ☐ |
+| O7 | DJ mode on real music (beat grid, key, auto-level accuracy) | A real track set | ☐ |
 
 ---
 
