@@ -36,6 +36,7 @@ REFERENCE_MODES = frozenset({"keep_reference"})
 @dataclass
 class ScanOptions:
     pause_between_phases: bool = False
+    approve_live_actions: bool = False
     skip_phases: set[str] = field(default_factory=set)
     staging_root: str = ""
     extra_scan_roots: list[str] = field(default_factory=list)
@@ -58,6 +59,7 @@ class ScanOptions:
     def to_dict(self) -> dict:
         payload = {
             "pause_between_phases": self.pause_between_phases,
+            "approve_live_actions": self.approve_live_actions,
             "skip_phases": sorted(self.skip_phases),
             "staging_root": self.staging_root,
             "extra_scan_roots": self.extra_scan_roots,
@@ -94,6 +96,7 @@ class ScanOptions:
             reference_mode = ""
         return cls(
             pause_between_phases=bool(data.get("pause_between_phases")),
+            approve_live_actions=data.get("approve_live_actions") is True,
             skip_phases=skip,
             staging_root=str(data.get("staging_root") or "").strip(),
             extra_scan_roots=extra,

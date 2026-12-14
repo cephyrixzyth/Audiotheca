@@ -264,7 +264,14 @@ export interface JobSnapshot {
   exit_code: number | null;
   error: string | null;
   current_phase?: string | null;
+  last_completed_phase?: string | null;
   scan_options?: Record<string, unknown>;
+  active_seconds?: number;
+  paused_seconds?: number;
+  runtime_limit_seconds?: number;
+  worker_seen_at?: number | null;
+  live_actions?: string | null;
+  phase_states?: Record<string, string>;
 }
 
 export interface JobProgress {
@@ -284,12 +291,17 @@ export interface JobHistoryEntry {
   root: string | null;
   stamp: string | null;
   current_phase: string | null;
+  last_completed_phase?: string | null;
   exit_code: number | null;
   error: string | null;
   event_count: number;
   started_at: number;
   finished_at: number | null;
   updated_at: string;
+  scan_options_json?: string | null;
+  active_seconds?: number | null;
+  paused_seconds?: number | null;
+  live_actions?: string | null;
 }
 
 export interface FeedbackApplyEstimate {
@@ -331,8 +343,13 @@ export interface ProgressEvent {
   eta_s?: number | null;
   /** phase_progress re-emitted without advancing done (long NAS listing, etc.) */
   heartbeat?: boolean;
+  workers_busy?: number | null;
   stamp?: string;
   error?: string;
+  duplicate_groups?: number;
+  staging_candidates?: number;
+  restructure_routes?: number;
+  purge_enabled?: boolean;
   action?: string;
   /** engine_log / step_log events */
   line?: string;

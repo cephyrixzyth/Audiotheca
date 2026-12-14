@@ -6,7 +6,6 @@ import {
   formatDuration,
   formatPhaseLabel,
   isProgressStale,
-  latestProgressTimestamp,
   phasesAwaitingProgress,
   progressStaleSeconds,
   resolveFlowPhase,
@@ -33,6 +32,7 @@ export interface PhaseProgressState {
   ts?: string;
 
   heartbeat?: boolean;
+  workers_busy?: number | null;
 
 }
 
@@ -45,10 +45,12 @@ interface Props {
   completedPhases?: string[];
 
   isActive?: boolean;
+  status?: string;
+  phaseStates?: Record<string, string>;
 
   progress?: PhaseProgressState | null;
 
-  events?: { type: string; phase?: string }[];
+  events?: { type: string; phase?: string; ts?: string; heartbeat?: boolean }[];
 
 }
 
@@ -118,13 +120,18 @@ export function PhaseLinearProgress({
 
   if (!progress?.total) return null;
 
-  const pct =
+  const reported =
 
     progress.pct ??
 
     (progress.done != null && progress.total ? (100 * progress.done) / progress.total : 0);
 
-  const label = progress.detail || `${progress.done?.toLocaleString() ?? 0} / ${progress.total.toLocaleString()}`;
+  const capped = resolveFlowPhase(progress.phase)?.id === "malware_scan";
+  const outstanding = Math.max(0, progress.total - (progress.done ?? 0));
+  const pct = outstanding ? Math.min(99, Math.round(reported)) : Math.min(100, Math.round(reported));
+  const label = capped
+    ? `${progress.done?.toLocaleString() ?? 0} files checked · limit ${progress.total.toLocaleString()}`
+    : `${progress.done?.toLocaleString() ?? 0} / ${progress.total.toLocaleString()} · ${outstanding.toLocaleString()} remaining`;
 
   const stale = isProgressStale(lastProgressTs ?? progress.ts, nowMs);
 
@@ -134,13 +141,20 @@ export function PhaseLinearProgress({
 
     stale && staleSec != null
 
-      ? ` · last update ${formatDuration(staleSec)} ago — still working (slow folder listing on NAS is normal)`
+      ? ` · no counter update for ${formatDuration(staleSec)}`
 
       : "";
 
   const etaLabel =
 
-    progress.eta_s != null && !stale ? ` · ETA ${formatDuration(progress.eta_s)}` : stale ? " · ETA unavailable (waiting for update)" : "";
+    progress.eta_s != null && !stale && !capped && outstanding > 4 ? ` · ETA ${formatDuration(progress.eta_s)}` : "";
+
+  if (capped) {
+    return <div className="phase-linear-progress" role="status">
+      <span className="phase-linear-phase">{formatPhaseLabel(progress.phase)}</span>
+      <div className="phase-linear-detail count-muted">{label}{staleLabel}</div>
+    </div>;
+  }
 
   return (
 
@@ -167,6 +181,7 @@ export function PhaseLinearProgress({
         {etaLabel}
 
         {staleLabel}
+        {progress.workers_busy != null && ` · ${progress.workers_busy} workers busy at last check`}
 
       </div>
 
@@ -178,13 +193,14 @@ export function PhaseLinearProgress({
 
 
 
-type PhaseVisualState = "active" | "done" | "starting" | "pending";
+type PhaseVisualState = "active" | "done" | "starting" | "pending" | "skipped" | "paused" | "failed";
 
 
 
 /** Visual pipeline progress — mirrors scan phase banners in the progress log. */
 
-export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, progress, events = [] }: Props) {
+export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, status, phaseStates = {}, progress, events = [] }: Props) {
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -194,8 +210,10 @@ export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, 
     return () => window.clearInterval(id);
   }, [isActive]);
 
-  const lastProgressTs = latestProgressTimestamp(events);
-  const completed = new Set(completedPhases);
+  const lastProgressTs = [...events].reverse()
+    .find((event) => event.phase === progress?.phase && event.type === "phase_progress" && !event.heartbeat)?.ts
+    ?? progress?.ts;
+  const completed = new Set([...completedPhases, ...Object.keys(phaseStates).filter((phase) => phaseStates[phase] === "done")]);
 
   const awaiting = phasesAwaitingProgress(events);
 
@@ -237,7 +255,11 @@ export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, 
 
     const state: PhaseVisualState =
 
-      matchActive && isActive ? "active" : done ? "done" : starting ? "starting" : "pending";
+      (events.some((event) => event.type === "phase_skipped" && resolveFlowPhase(event.phase)?.id === phase.id) ||
+        Object.keys(phaseStates).some((raw) => phaseStates[raw] === "skipped" && resolveFlowPhase(raw)?.id === phase.id)) ? "skipped"
+        : matchActive && status === "failed" ? "failed"
+        : matchActive && status === "paused" ? "paused"
+        : matchActive && isActive ? "active" : done ? "done" : starting ? "starting" : "pending";
 
     return { phase, code, state };
 
@@ -263,7 +285,7 @@ export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, 
       <div className="phase-progress-bar" role="list" aria-label="Scan pipeline progress">
         {nodes.map(({ phase, code, state }) => {
           const isHovered = hoveredId === phase.id;
-          const compact = state === "pending" && !isHovered;
+          const compact = !["active", "paused", "failed"].includes(state) && !isHovered && pinnedId !== phase.id;
           return (
             <div
               key={phase.id}
@@ -274,7 +296,14 @@ export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, 
               onMouseLeave={() => setHoveredId((id) => (id === phase.id ? null : id))}
             >
 
-              <span className="phase-progress-dot" aria-hidden />
+              <button type="button" className="phase-progress-dot"
+                aria-label={phase.label + " · " + state}
+                aria-expanded={pinnedId === phase.id}
+                onFocus={() => setHoveredId(phase.id)}
+                onBlur={() => setHoveredId((id) => id === phase.id ? null : id)}
+                onClick={() => setPinnedId((id) => id === phase.id ? null : phase.id)}
+              />
+              {pinnedId === phase.id && <span className="count-muted">{state} · {phase.description}</span>}
 
               {!compact && (
 
@@ -373,16 +402,20 @@ export function latestPhaseProgress(
     ts?: string;
 
     heartbeat?: boolean;
+    workers_busy?: number | null;
 
   }[],
 
+  activePhase?: string | null,
 ): PhaseProgressState | null {
 
   for (let i = events.length - 1; i >= 0; i -= 1) {
 
     const event = events[i];
+    if (event.phase && (!activePhase || event.phase === activePhase) &&
+        ["phase_start", "phase_finish", "phase_skipped"].includes(event.type)) return null;
 
-    if (event.type === "phase_progress") {
+    if (event.type === "phase_progress" && (!activePhase || event.phase === activePhase)) {
 
       return {
 
@@ -403,6 +436,7 @@ export function latestPhaseProgress(
         ts: event.ts,
 
         heartbeat: event.heartbeat,
+        workers_busy: event.workers_busy,
 
       };
 

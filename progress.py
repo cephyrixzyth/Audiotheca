@@ -79,10 +79,10 @@ class PhaseProgress:
         elapsed = now - self.started
         rate = self.done / elapsed if elapsed > 0 else 0.0
         remaining = (self.total - self.done) / rate if rate > 0 else float("inf")
-        pct = 100.0 * self.done / self.total
+        pct = min(100.0 if self.done >= self.total else 99.9, 100.0 * self.done / self.total)
         msg = (
             f"  {self.done:,} / {self.total:,} {self.unit}  "
-            f"({pct:4.0f}%)  |  elapsed {format_duration(elapsed)}  "
+            f"({pct:5.1f}%)  |  elapsed {format_duration(elapsed)}  "
             f"|  ETA {format_duration(remaining)}"
         )
         if detail:
@@ -120,13 +120,13 @@ class PhaseProgress:
             }
         )
 
-    def pulse(self, detail: str = "") -> None:
+    def pulse(self, detail: str = "", *, workers_busy: int | None = None) -> None:
         """Re-emit progress without advancing done — for long-running sub-steps."""
         now = time.monotonic()
         elapsed = now - self.started
         rate = self.done / elapsed if elapsed > 0 and self.done > 0 else 0.0
         remaining = (self.total - self.done) / rate if rate > 0 else float("inf")
-        pct = 100.0 * self.done / self.total
+        pct = min(100.0 if self.done >= self.total else 99.9, 100.0 * self.done / self.total)
         _emit_progress_event(
             {
                 "type": "phase_progress",
@@ -139,6 +139,7 @@ class PhaseProgress:
                 "eta_s": None if remaining == float("inf") else round(remaining, 1),
                 "detail": detail[:120] if detail else "",
                 "heartbeat": True,
+                "workers_busy": workers_busy,
             }
         )
 

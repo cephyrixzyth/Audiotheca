@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     exit_code INTEGER,
     error TEXT,
     scan_options_json TEXT,
+    details_json TEXT,
     event_count INTEGER DEFAULT 0,
     started_at REAL NOT NULL,
     finished_at REAL,
@@ -128,6 +129,9 @@ def init_db() -> None:
         return
     with _connect() as conn:
         conn.executescript(_SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")
+        if not any(row["name"] == "details_json" for row in conn.execute("PRAGMA table_info(jobs)")):
+            conn.execute("ALTER TABLE jobs ADD COLUMN details_json TEXT")
         conn.commit()
     _initialized_paths.add(key)
 
@@ -140,14 +144,15 @@ def upsert_job(snapshot: dict[str, Any], *, finished: bool = False) -> None:
             """
             INSERT INTO jobs (
                 job_id, status, dry_run, root, stamp, current_phase, exit_code, error,
-                scan_options_json, event_count, started_at, finished_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                scan_options_json, details_json, event_count, started_at, finished_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(job_id) DO UPDATE SET
                 status=excluded.status,
                 stamp=excluded.stamp,
                 current_phase=excluded.current_phase,
                 exit_code=excluded.exit_code,
                 error=excluded.error,
+                details_json=excluded.details_json,
                 event_count=excluded.event_count,
                 finished_at=excluded.finished_at,
                 updated_at=excluded.updated_at
@@ -162,6 +167,9 @@ def upsert_job(snapshot: dict[str, Any], *, finished: bool = False) -> None:
                 snapshot.get("exit_code"),
                 snapshot.get("error"),
                 json.dumps(snapshot.get("scan_options") or {}),
+                json.dumps({key: snapshot.get(key) for key in (
+                    "active_seconds", "paused_seconds", "live_actions", "phase_states", "last_completed_phase",
+                )}),
                 int(snapshot.get("event_count") or 0),
                 float(snapshot.get("started_at") or 0),
                 now if finished else None,
@@ -178,7 +186,14 @@ def list_jobs(*, limit: int = 50) -> list[dict[str, Any]]:
             "SELECT * FROM jobs ORDER BY started_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    jobs = []
+    for row in rows:
+        job = dict(row)
+        details = job.pop("details_json", None)
+        if details:
+            job.update(json.loads(details))
+        jobs.append(job)
+    return jobs
 
 
 def _report_csv_path(stamp: str, prefix: str, suffix: str = ".csv") -> Path:

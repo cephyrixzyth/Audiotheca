@@ -233,6 +233,8 @@ test("taps tempo, aligns hot cues and shifts loops without moving the master cro
 });
 
 test("loads both decks, syncs tempo, recalls a hot cue and records the master mix", async ({ page }) => {
+  // Deck analysis, real-time recording, download, and navigation share one budget.
+  test.setTimeout(120_000);
   const a = page.getByRole("region", { name: "Deck A" });
   const b = page.getByRole("region", { name: "Deck B" });
   await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "one.wav", mimeType: "audio/wav", buffer: tone(440) });
@@ -265,9 +267,10 @@ test("loads both decks, syncs tempo, recalls a hot cue and records the master mi
   const recording = page.getByRole("link", { name: "Download mix" });
   const [download] = await Promise.all([page.waitForEvent("download"), recording.click()]);
   const bytes = await readFile((await download.path())!);
-  const result = await page.evaluate(async (samples) => {
+  const result = await page.evaluate(async (encodedRecording) => {
     const ctx = new OfflineAudioContext(1, 128, 16000);
-    const audio = await ctx.decodeAudioData(Uint8Array.from(samples).buffer);
+    const samples = Uint8Array.from(atob(encodedRecording), (byte) => byte.charCodeAt(0));
+    const audio = await ctx.decodeAudioData(samples.buffer);
     const channel = audio.getChannelData(0);
     const powerAt = (hz: number) => {
       let real = 0, imaginary = 0;
@@ -279,7 +282,7 @@ test("loads both decks, syncs tempo, recalls a hot cue and records the master mi
       return Math.hypot(real, imaginary) / channel.length;
     };
     return { duration: audio.duration, left: powerAt(440), right: powerAt(660 * 1.2) };
-  }, Array.from(bytes));
+  }, bytes.toString("base64"));
   expect(result.duration).toBeGreaterThan(0.5);
   expect(result.left).toBeGreaterThan(0.025);
   expect(result.right).toBeLessThan(result.left / 10);

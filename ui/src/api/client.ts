@@ -932,6 +932,7 @@ export function startScan(params: {
   root?: string;
   scan_options?: {
     pause_between_phases?: boolean;
+    approve_live_actions?: boolean;
     skip_phases?: string[];
     staging_root?: string;
     extra_scan_roots?: string[];
