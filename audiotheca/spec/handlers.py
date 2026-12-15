@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -476,8 +477,9 @@ def _dispatch(entry: SpecEntry, payload: dict[str, Any]) -> Callable[..., Any]:
         from version_verify import check_installation
 
         return lambda **kw: check_installation(
-            str(kw.get("install_path", "")),
-            expected_version=str(kw.get("expected_version", "")),
+            product_key=str(kw.get("product_key") or os.path.basename(str(kw.get("install_path", "")).rstrip("/\\"))),
+            install_path=str(kw.get("install_path", "")),
+            manifest_version=str(kw.get("manifest_version") or kw.get("expected_version") or ""),
         )
 
     if code == "ASYM-UPD":

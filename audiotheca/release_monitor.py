@@ -21,7 +21,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from api.paths import report_dir
 from audiotheca.local_storage import locked, write_json
@@ -164,12 +164,11 @@ def _fetch(url: str) -> bytes:
     from runtime_policy import require_outbound
 
     require_outbound("vendor release monitoring")
-    from api.security import validate_harvest_url
+    from api.security import open_outbound_url
 
-    validate_harvest_url(url)
     req = Request(url, headers={"User-Agent": "Audiotheca-ReleaseMonitor/1.0",
                                 "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"})
-    with urlopen(req, timeout=_TIMEOUT_S) as resp:  # noqa: S310 - https only, validated above
+    with open_outbound_url(req, timeout=_TIMEOUT_S) as resp:  # https only, redirects re-checked
         return resp.read(_MAX_FEED_BYTES + 1)[:_MAX_FEED_BYTES]
 
 

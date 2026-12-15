@@ -19,7 +19,7 @@ from audiotheca.local_storage import serialized_store, write_json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from audiotheca.config import KEYWORD_BLOCKLIST
 from audiotheca.vendor_overrides import add_user_vendor, load_user_vendors
@@ -29,6 +29,8 @@ FEEDBACK_DIR = report_dir() / "feedback"
 CANDIDATES_PATH = FEEDBACK_DIR / "vendor_harvest_candidates.json"
 
 USER_AGENT = "Audiotheca-VendorHarvest/1.0 (+local library organizer)"
+#: A vendor list page is HTML text; anything past this is not read.
+MAX_PAGE_BYTES = 8 * 1024 * 1024
 FETCH_DELAY_S = 1.5
 
 # Categories for harvested vendors (maps to vendor_db groups + extensions for stems/bootlegs)
@@ -332,8 +334,11 @@ def fetch_page(url: str, *, timeout: float = 30.0) -> tuple[str, int]:
     require_outbound("vendor harvest")
     started = time.monotonic()
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"})
-    with urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
+    from api.security import open_outbound_url
+
+    # Redirects are re-checked against the same rules as the first URL.
+    with open_outbound_url(req, timeout=timeout) as resp:
+        raw = resp.read(MAX_PAGE_BYTES + 1)[:MAX_PAGE_BYTES]
     elapsed = int((time.monotonic() - started) * 1000)
     charset = "utf-8"
     text = raw.decode(charset, errors="replace")

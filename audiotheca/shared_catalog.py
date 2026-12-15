@@ -33,7 +33,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 from api.paths import report_dir
 from audiotheca.local_storage import locked, write_json
@@ -410,24 +410,14 @@ def trust(fingerprint_text: str, name: str = "", *, trusted: bool = True) -> dic
 # --------------------------------------------------------------------------- subscriptions
 
 
-class _CheckedRedirects(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401, ANN001
-        from api.security import validate_harvest_url
-
-        validate_harvest_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 def _fetch(url: str) -> bytes:
     from runtime_policy import require_outbound
 
     require_outbound("shared catalog")
-    from api.security import validate_harvest_url
+    from api.security import open_outbound_url
 
-    validate_harvest_url(url)
-    opener = build_opener(_CheckedRedirects)
     req = Request(url, headers={"User-Agent": "Audiotheca-Catalog/1.0", "Accept": "application/json"})
-    with opener.open(req, timeout=_TIMEOUT_S) as resp:  # noqa: S310 - https only, validated above
+    with open_outbound_url(req, timeout=_TIMEOUT_S) as resp:  # https only, redirects re-checked
         raw = resp.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise CatalogError("Catalog file is larger than 2 MB")

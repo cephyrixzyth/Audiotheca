@@ -324,8 +324,8 @@ def tools_phonetic_search(body: dict = Body(default_factory=dict)) -> dict[str, 
         raise HTTPException(status_code=400, detail="query required")
     path = body.get("path")
     if path:
-        security.assert_library_path(str(path), label="path")
-        return search_file(str(path), query, phonetic=bool(body.get("phonetic", True)))
+        target = security.assert_library_path(str(path), label="path")
+        return search_file(str(target), query, phonetic=bool(body.get("phonetic", True)))
     text = str(body.get("text", ""))
     if not text:
         raise HTTPException(status_code=400, detail="path or text required")
@@ -338,8 +338,8 @@ def tools_carve_strings(body: dict = Body(default_factory=dict)) -> dict[str, ob
     path = body.get("path")
     if not path:
         raise HTTPException(status_code=400, detail="path required")
-    security.assert_library_path(str(path), label="path")
-    result = carve_strings(str(path), limit=int(body.get("limit", 200)))
+    target = security.assert_library_path(str(path), label="path")
+    result = carve_strings(str(target), limit=int(body.get("limit", 200)))
     return {
         "ok": True,
         "path": result.get("path"),
@@ -425,7 +425,7 @@ def tools_clean_sweep(body: dict = Body(default_factory=dict)) -> dict[str, obje
     root = body.get("root")
     if not root:
         raise HTTPException(status_code=400, detail="root required")
-    security.assert_library_path(str(root), must_exist=True, label="root")
+    root = security.assert_library_path(str(root), must_exist=True, label="root")
     patterns = tuple(body.get("patterns") or ())
     return scan_orphans(str(root), patterns=patterns or None, limit=int(body.get("limit", 200)))
 
@@ -435,7 +435,7 @@ def storage_tier(body: dict = Body(default_factory=dict)) -> dict[str, object]:
 
     path = body.get("path")
     if path:
-        security.assert_library_path(str(path), label="path")
+        path = security.assert_library_path(str(path), label="path")
     return recommend_tier(
         path=str(path) if path else None,
         age_days=body.get("age_days"),
@@ -480,7 +480,7 @@ def tools_prop_inject(body: dict = Body(default_factory=dict)) -> dict[str, obje
     path = body.get("path")
     if not path:
         raise HTTPException(status_code=400, detail="path required")
-    security.assert_library_path(str(path), must_exist=True, label="path")
+    path = security.assert_library_path(str(path), must_exist=True, label="path")
     if body.get("read"):
         return read_properties(str(path))
     tags = body.get("tags")
@@ -498,10 +498,11 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
         raise HTTPException(status_code=400, detail="paths list required")
     if not isinstance(tags, dict):
         raise HTTPException(status_code=400, detail="tags dict required")
-    for raw in paths:
-        security.assert_library_path(str(raw), must_exist=True, label="path")
+    # Work on the checked paths: the raw text can name a different file once the OS
+    # follows a symlinked folder that the logical ".." collapse stepped over.
+    checked = [str(security.assert_library_path(str(raw), must_exist=True, label="path")) for raw in paths]
     return propagate_tags(
-        [str(p) for p in paths],
+        checked,
         {str(k): str(v) for k, v in tags.items()},
         dry_run=bool(body.get("dry_run", False)),
     )
@@ -513,8 +514,8 @@ def tools_installer_inspect(body: dict = Body(default_factory=dict)) -> dict[str
     path = body.get("path")
     if not path:
         raise HTTPException(status_code=400, detail="path required")
-    security.assert_library_path(str(path), label="path")
-    result = inspect_installer(str(path))
+    target = security.assert_library_path(str(path), label="path")
+    result = inspect_installer(str(target))
     return {
         "ok": result.get("exists", False) and result.get("error") is None,
         "path": result.get("path"),
@@ -610,8 +611,7 @@ def orchestration_dist_scan(body: dict = Body(default_factory=dict)) -> dict[str
 
     workers = [str(w) for w in (body.get("workers") or []) if w]
     if body.get("root"):
-        root = str(body["root"])
-        security.assert_library_path(root, must_exist=True, label="root")
+        root = str(security.assert_library_path(str(body["root"]), must_exist=True, label="root"))
         return shard_tree(root, workers, limit=int(body.get("limit", 500)))
     paths = body.get("paths")
     if isinstance(paths, list) and paths:
@@ -909,7 +909,7 @@ async def spec_code_invoke(code: str, body: dict = Body(default_factory=dict)) -
         result = await asyncio.to_thread(invoke_handler, code, body)
         security.audit("spec_invoke", code=code.upper())
         return result
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}") from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
