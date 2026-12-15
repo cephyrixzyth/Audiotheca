@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import os
@@ -9,6 +10,7 @@ import os.path
 import re
 import secrets
 import socket
+import ssl
 import threading
 import time
 from collections import defaultdict
@@ -16,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlparse
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, build_opener
 
 from fastapi import HTTPException, Request
 
@@ -794,6 +796,26 @@ def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None
     require_writable_library()
 
 
+def _public_addresses(host: str, port: int) -> list[str]:
+    """Resolve *host* and return its addresses, refusing when any is not public."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, LookupError) as exc:
+        raise HTTPException(status_code=400, detail=f"Cannot resolve host: {host}") from exc
+    addresses: list[str] = []
+    for info in infos:
+        addr = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if _address_blocked(ip):
+            raise HTTPException(status_code=400, detail=f"URL host resolves to blocked network: {host}")
+        if addr not in addresses:
+            addresses.append(addr)
+    return addresses
+
+
 def validate_harvest_url(url: str) -> str:
     url = url.strip()
     parsed = urlparse(url)
@@ -805,18 +827,7 @@ def validate_harvest_url(url: str) -> str:
     host_lower = host.lower()
     if host_lower in {"localhost", "127.0.0.1", "::1"}:
         raise HTTPException(status_code=400, detail="Localhost URLs are not allowed")
-    try:
-        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
-    except (socket.gaierror, LookupError) as exc:
-        raise HTTPException(status_code=400, detail=f"Cannot resolve host: {host}") from exc
-    for info in infos:
-        addr = str(info[4][0]).split("%", 1)[0]
-        try:
-            ip = ipaddress.ip_address(addr)
-        except ValueError:
-            continue
-        if _address_blocked(ip):
-            raise HTTPException(status_code=400, detail=f"URL host resolves to blocked network: {host}")
+    _public_addresses(host, parsed.port or 443)
     return url
 
 
@@ -831,10 +842,51 @@ class _CheckedRedirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connects to an address that was checked in this same step.
+
+    Checking a name and then letting the HTTP library look it up again leaves a gap:
+    the second lookup can answer with a private address. Here the lookup, the check
+    and the connection use the same answer, while TLS still verifies the host name.
+    """
+
+    def connect(self) -> None:
+        if getattr(self, "_tunnel_host", None):
+            # Going through a configured proxy: the proxy makes the onward connection.
+            super().connect()
+            return
+        try:
+            addresses = _public_addresses(self.host, self.port)
+        except HTTPException as exc:
+            raise URLError(str(exc.detail)) from exc
+        if not addresses:
+            raise URLError(f"Cannot resolve host: {self.host}")
+        last_error: OSError | None = None
+        sock = None
+        for address in addresses:
+            try:
+                sock = socket.create_connection((address, self.port), self.timeout, self.source_address)
+                break
+            except OSError as exc:
+                last_error = exc
+        if sock is None:
+            raise last_error or OSError(f"Could not connect to {self.host}")
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPSHandler(HTTPSHandler):
+    def https_open(self, req):  # noqa: ANN001
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+
 def open_outbound_url(request, *, timeout: float):  # noqa: ANN001
-    """Open an HTTPS request whose URL and redirects all pass ``validate_harvest_url``."""
+    """Open an HTTPS request whose URL and redirects all pass ``validate_harvest_url``.
+
+    The connection goes to the address that was checked, not to a second lookup.
+    """
     validate_harvest_url(request.full_url)
-    return build_opener(_CheckedRedirects).open(request, timeout=timeout)
+    handler = _PinnedHTTPSHandler(context=ssl.create_default_context())
+    return build_opener(_CheckedRedirects, handler).open(request, timeout=timeout)
 
 
 def validate_harvest_urls(urls: list[str]) -> list[str]:
@@ -850,12 +902,30 @@ def redact_path(path: str, *, keep_segments: int = 2) -> str:
     return ".../" + "/".join(parts[-keep_segments:])
 
 
+AUDIT_LOG_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _rotate_audit_log() -> None:
+    """Start a fresh audit file past the size limit, keeping one older file."""
+    try:
+        if AUDIT_LOG_PATH.stat().st_size <= AUDIT_LOG_MAX_BYTES:
+            return
+    except OSError:
+        return
+    older = AUDIT_LOG_PATH.with_name(AUDIT_LOG_PATH.name + ".1")
+    try:
+        os.replace(AUDIT_LOG_PATH, older)
+    except OSError:
+        pass
+
+
 def audit(action: str, **details: object) -> None:
     from path_mask import mask_payload
 
     row = mask_payload({"ts": _now_iso(), "action": action, **details})
     try:
         AUDIT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _rotate_audit_log()
         with open(AUDIT_LOG_PATH, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, default=str) + "\n")
     except OSError:
