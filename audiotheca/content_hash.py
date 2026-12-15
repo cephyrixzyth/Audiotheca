@@ -12,7 +12,7 @@ _HASH_CHUNK = 1024 * 1024  # 1 MB read chunks
 
 def sparse_hash(filepath: str | Path, chunk_size: int = 4096) -> str | None:
     """MD5 of head, middle, and tail chunks — cheap content fingerprint over SMB."""
-    hasher = hashlib.md5()
+    hasher = hashlib.md5(usedforsecurity=False)
     try:
         file_size = os.path.getsize(filepath)
         with open(filepath, "rb") as handle:
@@ -35,7 +35,7 @@ def full_hash(filepath: str | Path, *, max_bytes: int = FULL_HASH_MAX_BYTES) -> 
         return None
     if file_size > max_bytes:
         return None
-    hasher = hashlib.md5()
+    hasher = hashlib.md5(usedforsecurity=False)
     try:
         with open(filepath, "rb") as handle:
             remaining = file_size

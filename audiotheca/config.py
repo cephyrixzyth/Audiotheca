@@ -167,7 +167,7 @@ GENERIC_BASE_NAMES = {
     "tonexpack", "capturepack", "presetpack",
     "documentation", "license", "licenses", "licenseagreement", "manual",
     "readme", "data", "resources", "snapshots", "multis", "updateonly",
-    "update", "singleinstruments", "samplerinstruments", "wallpapers",
+    "singleinstruments", "samplerinstruments", "wallpapers",
 }
 
 ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".iso", ".tar", ".gz", ".001"}

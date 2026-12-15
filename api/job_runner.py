@@ -126,6 +126,8 @@ def _stop_process(proc) -> None:
 class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, JobState] = {}
+        # The event loop keeps only weak references to tasks; hold the watchers here.
+        self._watchers: set[asyncio.Task] = set()
 
     def get(self, job_id: str) -> JobState | None:
         return self._jobs.get(job_id)
@@ -382,15 +384,22 @@ class JobManager:
         stdout_log = report_loader.REPORT_DIR / f".engine_stdout_{job_id}.log"
         stdout_handle = stdout_log.open("w", encoding="utf-8")
 
-        proc = subprocess.Popen(
-            cmd,
-            cwd=str(CODE_ROOT),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=stdout_handle,
-            stderr=stderr_handle,
-            shell=False,
-        )
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(CODE_ROOT),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=stdout_handle,
+                stderr=stderr_handle,
+                shell=False,
+            )
+        except OSError as exc:
+            for handle in (stdout_handle, stderr_handle):
+                handle.close()
+            for leftover in (stdout_log, stderr_log, control_file):
+                leftover.unlink(missing_ok=True)
+            raise RuntimeError(f"The scan engine could not be started: {exc}") from exc
         try:
             if not engine_lock.register(job_id=job_id, pid=proc.pid, root=root_dir, dry_run=dry_run):
                 holder = engine_lock.active_engine()
@@ -425,7 +434,7 @@ class JobManager:
         )
         self._jobs[job_id] = job
         self._prune_old_jobs()
-        asyncio.create_task(
+        watcher = asyncio.create_task(
             self._watch(
                 job,
                 proc,
@@ -438,6 +447,8 @@ class JobManager:
                 stdout_handle,
             )
         )
+        self._watchers.add(watcher)
+        watcher.add_done_callback(self._watchers.discard)
         await self._broadcast(
             job,
             {
@@ -490,25 +501,35 @@ class JobManager:
                 if isinstance(event, dict):
                     await self._broadcast(job, event)
 
-        async def drain_stdout() -> None:
-            nonlocal stdout_offset
-            if not stdout_log.is_file():
-                return
-            try:
-                text = stdout_log.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                return
-            lines = text.splitlines()
-            while stdout_offset < len(lines):
-                line = lines[stdout_offset].rstrip()
-                stdout_offset += 1
+        stdout_pending = b""
+
+        async def drain_stdout(*, final: bool = False) -> None:
+            """Forward new engine output. Reads only what was appended since the last call."""
+            nonlocal stdout_offset, stdout_pending
+
+            def read_tail() -> bytes:
+                try:
+                    with stdout_log.open("rb") as stream:
+                        stream.seek(stdout_offset)
+                        return stream.read()
+                except OSError:
+                    return b""
+
+            tail = await asyncio.to_thread(read_tail)
+            stdout_offset += len(tail)
+            data = stdout_pending + tail
+            # Keep a half-written last line until its newline arrives.
+            end = len(data) if final else data.rfind(b"\n") + 1
+            stdout_pending = data[end:]
+            verbose = bool(job.scan_options.get("verbose_log"))
+            for raw in data[:end].splitlines():
+                line = raw.decode("utf-8", errors="replace").rstrip()
                 if not line or set(line) <= {"-", "="}:
                     continue
                 # Phase banners and counter lines already arrive as structured
                 # phase_start / phase_progress / phase_finish events.
                 if line.startswith(">>> ") or _COUNTER_RE.match(line) or _FINISH_RE.match(line):
                     continue
-                verbose = bool(job.scan_options.get("verbose_log"))
                 level = _log_level(line)
                 if not verbose and level == "detail":
                     continue
@@ -560,7 +581,7 @@ class JobManager:
                 await asyncio.sleep(0.5)
 
             await drain_progress(final=True)
-            await drain_stdout()
+            await drain_stdout(final=True)
 
             job.exit_code = proc.returncode
             job.stamp = self._detect_stamp(job)
@@ -637,8 +658,14 @@ class JobManager:
                     },
                 )
         except Exception as exc:  # noqa: BLE001
+            # The lock and control file are released below, so an engine that is still
+            # running would be left changing the library with nothing tracking it.
+            if proc.poll() is None:
+                await asyncio.to_thread(_stop_process, proc)
+            job.exit_code = proc.returncode
             job.status = "failed"
-            job.error = job.error or str(exc)
+            job.error = job.error or f"Scan monitoring failed, so the engine was stopped: {exc}"
+            logging.getLogger("audiotheca.api").exception("Job %s watcher failed", job.job_id)
             await self._broadcast(job, {"type": "job_failed", "error": job.error})
         finally:
             if job.status not in {"running", "paused", "pause_pending", "stop_pending"}:
