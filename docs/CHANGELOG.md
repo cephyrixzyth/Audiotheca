@@ -31,6 +31,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - The process panel finds API port owners with one lookup instead of one per port, which took around ten seconds on Windows.
 - The security audit log and the plugin host log start a fresh file past a size limit (one older file is kept).
 - Opening or saving a large Studio project no longer freezes the desktop window, and a plugin request no longer waits forever if the plugin host exits at the wrong moment.
+- Review pages load faster on large runs: a report file is parsed once and reused until it changes, instead of on every page and filter change.
+- Studio stays responsive while playing sessions with many clips or MIDI notes: moving a fader no longer re-reads every clip to decide whether playback must restart.
 
 ## v1.3.1
 

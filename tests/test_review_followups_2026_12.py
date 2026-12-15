@@ -318,3 +318,37 @@ def test_archive_diff_opens_the_checked_archive_path(client, monkeypatch, tmp_pa
     assert res.status_code == 200, res.text
     text = json.dumps(res.json())
     assert "inside.txt" in text and "secret.txt" not in text
+
+
+# -------------------------------------------------------------- report CSV cache
+
+
+def test_report_csv_is_parsed_once_until_the_file_changes(monkeypatch, tmp_path):
+    from api import report_loader
+
+    report = tmp_path / "investigate_20261215_0102.csv"
+    report.write_text("Path,Bucket\n/a.wav,x\n", encoding="utf-8")
+    monkeypatch.setattr(report_loader, "_report_path", lambda stamp, prefix: report)
+    monkeypatch.setattr(report_loader, "_CSV_CACHE", type(report_loader._CSV_CACHE)())
+    parses: list[int] = []
+    real_reader = report_loader.csv.DictReader
+
+    def counting_reader(handle):
+        parses.append(1)
+        return real_reader(handle)
+
+    monkeypatch.setattr(report_loader.csv, "DictReader", counting_reader)
+    first = report_loader._read_csv("20261215_0102", "investigate")
+    second = report_loader._read_csv("20261215_0102", "investigate")
+    assert first == second == [{"Path": "/a.wav", "Bucket": "x"}]
+    assert len(parses) == 1
+    # A caller that trims its own list does not change what the next caller gets.
+    second.clear()
+    assert len(report_loader._read_csv("20261215_0102", "investigate")) == 1
+
+    report.write_text("Path,Bucket\n/a.wav,x\n/b.wav,y\n", encoding="utf-8")
+    assert len(report_loader._read_csv("20261215_0102", "investigate")) == 2
+    assert len(parses) == 2
+
+    report.unlink()
+    assert report_loader._read_csv("20261215_0102", "investigate") == []

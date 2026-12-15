@@ -77,7 +77,21 @@ export function structureKey(s: Session) {
 }
 /** Parts that need clips rescheduled. */
 export function clipKey(s: Session) {
-  return JSON.stringify([s.tracks.map((t) => t.clips), s.sources.map((x) => x.id)]);
+  return JSON.stringify([s.tracks.map((t) => clipListKey(t.clips)), s.sources.map((x) => x.id)]);
+}
+/**
+ * Edits replace a track's clip list instead of changing it in place, so the text of
+ * a list is worked out once. Moving a fader then compares the saved text rather than
+ * turning every clip (and every MIDI note) into text again on each change.
+ */
+const clipListKeys = new WeakMap<object, string>();
+function clipListKey(clips: Track["clips"]) {
+  let key = clipListKeys.get(clips);
+  if (key === undefined) {
+    key = JSON.stringify(clips);
+    clipListKeys.set(clips, key);
+  }
+  return key;
 }
 /** Parts that need automation rescheduled. */
 export function automationKey(s: Session) {
