@@ -17,6 +17,8 @@ import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
 import { MAX_SCRIPT } from "./clipScript";
+import { MAX_RENDER_NOTES, cleanChain } from "./plugins";
+import type { PluginRender } from "./plugins";
 import type { Instrument } from "./instrument";
 import { MIN_SPEED, MAX_SPEED } from "./stretch";
 import { CURVE_SHAPES, MAX_ENV } from "./shape";
@@ -95,6 +97,26 @@ const mode = (v: unknown): AutomationMode =>
 const fade = (v: unknown): FadeShape =>
   FADE_SHAPES.some((f) => f.id === v) ? (v as FadeShape) : "equalPower";
 
+/** A source's plugin render, or null when it is unusable. */
+function pluginRender(raw: unknown): PluginRender | null {
+  const p = obj(raw);
+  const chain = cleanChain(p.chain);
+  if (!chain) return null;
+  const out: PluginRender = { chain };
+  if (typeof p.from === "string") out.from = str(p.from, 80);
+  if (p.midi) {
+    const m = obj(p.midi);
+    const notes = list(m.notes, MAX_RENDER_NOTES)
+      .map((x) => {
+        const n = obj(x);
+        return { pitch: Math.round(num(n.pitch, 0, 127)), velocity: num(n.velocity, 0, 1), time: num(n.time, 0, MAX_TIME), length: num(n.length, 0, MAX_TIME) };
+      });
+    out.midi = { notes, length: num(m.length, 0.01, 3600), bpm: num(m.bpm, 20, 999) };
+  }
+  if (out.from === undefined && !out.midi) return null;
+  return out;
+}
+
 export function parseSession(raw: unknown): Session {
   const d = obj(raw);
   if (d.version !== 2) fail("Unsupported session version.");
@@ -105,6 +127,7 @@ export function parseSession(raw: unknown): Session {
     if (voice !== undefined && !["bass", "keys", "percussion"].includes(voice as string)) fail("Unknown demo voice.");
     const origin = s.origin ? obj(s.origin) : null;
     const script = s.script ? obj(s.script) : null;
+    const plugins = s.plugins ? pluginRender(s.plugins) : null;
     return {
       id: str(s.id, 80),
       name: str(s.name, 300),
@@ -124,12 +147,14 @@ export function parseSession(raw: unknown): Session {
       ...(script && typeof script.code === "string" && script.code.length <= MAX_SCRIPT
         ? { script: { from: str(script.from, 80), name: typeof script.name === "string" ? script.name.slice(0, 100) : "Script", code: script.code } }
         : {}),
+      ...(plugins ? { plugins } : {}),
     };
   });
   const sourceIds = new Set(sources.map((s) => s.id));
   if (sourceIds.size !== sources.length) fail("Duplicate source.");
   for (const x of sources) if (x.origin && (!sourceIds.has(x.origin.from) || x.origin.from === x.id)) delete x.origin;
   for (const x of sources) if (x.script && (!sourceIds.has(x.script.from) || x.script.from === x.id)) delete x.script;
+  for (const x of sources) if (x.plugins?.from !== undefined && (!sourceIds.has(x.plugins.from) || x.plugins.from === x.id)) delete x.plugins;
   const audioSource = (id: string) => {
     const source = sources.find((x) => x.id === id) ?? fail("Clip without audio.");
     if (source.kind === "video") fail("A clip points at a video.");
@@ -313,7 +338,7 @@ export function remapSources(s: Session, fresh: () => string): { session: Sessio
     map,
     session: {
       ...s,
-      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}), ...(x.script ? { script: { ...x.script, from: map.get(x.script.from)! } } : {}) })),
+      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}), ...(x.script ? { script: { ...x.script, from: map.get(x.script.from)! } } : {}), ...(x.plugins?.from !== undefined ? { plugins: { ...x.plugins, from: map.get(x.plugins.from)! } } : {}) })),
       tracks: s.tracks.map((t) => ({
         ...t,
         clips: t.clips.map(clip),

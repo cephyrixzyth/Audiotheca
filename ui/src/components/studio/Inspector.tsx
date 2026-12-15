@@ -11,6 +11,8 @@ import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
 import { linkCount } from "../../studio/link";
 import { EnvelopeEditor, ScriptEditor, WarpEditor } from "./ClipTools";
+import { PluginChainEditor } from "./PluginTools";
+import type { PluginSlot } from "../../studio/plugins";
 import type { Warp } from "../../studio/shape";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
 
@@ -34,6 +36,10 @@ export type InspectorApi = {
   warp: (warp: Warp | null) => void;
   /** Runs a clip script (or removes one with null); resolves to an error message or "". */
   script: (name: string, code: string | null) => Promise<string>;
+  /** Renders the clip through a plugin chain (or removes the plugins with null); resolves to an error message or "". */
+  plugins: (chain: PluginSlot[] | null) => Promise<string>;
+  /** Plays a MIDI clip through an instrument plugin chain into audio on a new track; resolves to an error message or "". */
+  instrument: (chain: PluginSlot[]) => Promise<string>;
   busy: boolean;
 };
 
@@ -450,6 +456,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           {!isMidi(c) && <TimePitch api={api} clip={c} />}
           {!isMidi(c) && <WarpEditor api={api} clip={c} color={t.color} />}
           {!isMidi(c) && <ScriptEditor api={api} clip={c} />}
+          <PluginChainEditor api={api} clip={c} />
           {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">

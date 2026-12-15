@@ -41,6 +41,8 @@ import { toRoot, warpAnchors, warpLength } from "../studio/shape";
 import type { Warp } from "../studio/shape";
 import type { AudioBank } from "../studio/engine";
 import { encodeWav } from "../studio/encode";
+import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
+import type { PluginSlot } from "../studio/plugins";
 import { History } from "../studio/history";
 import {
   GRID_SIZES,
@@ -62,6 +64,7 @@ import {
   mapTrack,
   newClip,
   newTrack,
+  tempoAt,
   sourceOf,
   beatSecondsAt,
   sessionFilename,
@@ -1050,6 +1053,109 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         }),
       }));
       change(next, code === null ? "Remove script" : "Run script");
+    });
+    return failure;
+  }
+
+  /* ---------------- Plugins (desktop app) ---------------- */
+
+  /**
+   * Renders the selected audio clip through a plugin chain and points the clip
+   * at the result, or goes back to the audio before the plugins when `chain`
+   * is null. A clip that already went through plugins is rendered again from
+   * the audio (or the notes) underneath, so chains never stack. Resolves to an
+   * error message, or "" when it worked.
+   */
+  async function pluginClip(chain: PluginSlot[] | null): Promise<string> {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x));
+    const src = c && s0.sources.find((x) => x.id === c.sourceId);
+    if (!owner || !c || !src) return "Select an audio clip first.";
+    let failure = "";
+    await task(chain ? "Rendering plugins…" : "Removing plugins…", async (player) => {
+      let target: Source;
+      const base = src.plugins?.from !== undefined ? s0.sources.find((x) => x.id === src.plugins!.from) : src.plugins ? undefined : src;
+      if (chain) {
+        let bytes: ArrayBuffer;
+        try {
+          if (src.plugins?.midi) {
+            const m = src.plugins.midi;
+            bytes = await renderChain(chain, { sampleRate: player.context.sampleRate, length: m.length, bpm: m.bpm, notes: m.notes });
+          } else {
+            if (!base) throw new Error("The audio under these plugins is missing.");
+            const audio = bank.current.get(base.id);
+            if (!audio) throw new Error("The audio for " + base.name + " is not loaded.");
+            const wav = assets.current.get(base.id) ?? encodeWav(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate, 24);
+            bytes = await renderChain(chain, { wav, sampleRate: audio.sampleRate, bpm: tempoAt(s0, c.start) });
+          }
+        } catch (e) {
+          failure = message(e);
+          return;
+        }
+        const buffer = await player.context.decodeAudioData(bytes.slice(0));
+        const name = src.plugins ? src.name.replace(/ \([^()]*\)$/, "") : src.name;
+        target = { id: newId(), name: `${name} (${chainLabel(chain)})`, duration: buffer.duration, plugins: { ...(src.plugins?.midi ? { midi: src.plugins.midi } : { from: base!.id }), chain } };
+        bank.current.set(target.id, buffer);
+        assets.current.set(target.id, new Blob([bytes], { type: "audio/wav" }));
+      } else {
+        if (!base) return;
+        target = base;
+      }
+      if (!mounted.current) return;
+      const s = current.current;
+      const now = s.tracks.flatMap((t) => t.clips).find((x) => x.id === c.id);
+      if (!now) return;
+      // Plugins keep time, so the clip's window stays where it was (a tail may follow it).
+      const offset = Math.min(Math.max(0, target.duration - 0.01), now.offset);
+      const length = Math.max(0.01, Math.min(target.duration - offset, now.length));
+      const sources = s.sources.some((x) => x.id === target.id) ? s.sources : [...s.sources, target];
+      const next = mapTrack({ ...s, sources }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => (x.id === c.id ? { ...x, sourceId: target.id, offset, length } : x)),
+      }));
+      change(next, chain ? "Plugins" : "Remove plugins");
+    });
+    return failure;
+  }
+
+  /**
+   * Plays the selected MIDI clip's notes through an instrument plugin (and any
+   * effects after it) into audio on a new track under the MIDI track, and mutes
+   * the MIDI clip. Resolves to an error message, or "" when it worked.
+   */
+  async function renderInstrument(chain: PluginSlot[]): Promise<string> {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
+    if (!owner || !c) return "Select a MIDI clip first.";
+    const notes = notesForRender(c.notes ?? [], c.offset, c.length);
+    if (!notes.length) return "This clip has no notes to play.";
+    let failure = "";
+    await task("Rendering instrument…", async (player) => {
+      const midi = { notes, length: c.length, bpm: tempoAt(s0, c.start) };
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await renderChain(chain, { sampleRate: player.context.sampleRate, ...midi });
+      } catch (e) {
+        failure = message(e);
+        return;
+      }
+      const buffer = await player.context.decodeAudioData(bytes.slice(0));
+      if (!mounted.current) return;
+      const source: Source = { id: newId(), name: `${c.name || owner.name} (${chainLabel(chain)})`, duration: buffer.duration, plugins: { chain, midi } };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, new Blob([bytes], { type: "audio/wav" }));
+      const s = current.current;
+      const index = s.tracks.findIndex((x) => x.id === owner.id);
+      if (index < 0) return;
+      const printed = newTrack(newId(), source.name, s.tracks.length, "audio");
+      printed.color = owner.color;
+      printed.clips = [newClip(newId(), source, c.start)];
+      const tracks = s.tracks.map((t) => (t.id === owner.id ? { ...t, clips: t.clips.map((x) => (x.id === c.id ? { ...x, mute: true } : x)) } : t));
+      tracks.splice(index + 1, 0, printed);
+      change({ ...s, sources: [...s.sources, source], tracks }, "Render instrument plugin");
+      select(printed.id, [printed.clips[0].id]);
     });
     return failure;
   }
@@ -2453,6 +2559,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   stretch: stretchClip,
                   warp: warpClip,
                   script: scriptClip,
+                  plugins: pluginClip,
+                  instrument: renderInstrument,
                   busy: !!busy,
                 }}
               />
