@@ -6,6 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio in the desktop app hosts third-party plugins: VST3, CLAP and LV2 everywhere, and Audio Units on macOS. Run audio clips through effect chains, or play MIDI clips through an instrument plugin onto a new audio track. Plugins open in their own windows, their settings are saved in the project, and the rendered audio is kept so projects still play without the plugins. Plugins run in a separate program, so a crashing plugin cannot take Studio down.
 - The DAW sidecar plugin is now a working VST3/AU: search the library from inside the DAW, preview hits through the track, drag them onto the timeline, and sort by closeness to the song's tempo. It connects to a local server by itself, or to a NAS with a pasted token and a library path mapping. The blueprint export writes the full plugin in packaged installs too.
 - Ableton Live import unrolls looped arrangement clips into one clip per pass instead of playing the loop once.
 - LMMS import places Beat/Bassline patterns wherever their tracks are used on the song.
