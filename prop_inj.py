@@ -22,7 +22,10 @@ def inject_properties(path: str, *, tags: dict[str, str] | None = None) -> dict[
         "tags": tags or {},
     }
     sidecar = sidecar_path(target)
-    sidecar.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    try:
+        sidecar.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    except OSError as exc:
+        return {"path": str(target), "applied": False, "error": f"could not write sidecar: {exc}"}
     return {
         "path": str(target),
         "sidecar": str(sidecar),
