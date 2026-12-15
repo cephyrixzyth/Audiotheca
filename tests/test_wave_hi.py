@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import struct
-from pathlib import Path
 
-import pytest
 
 from anti_phone import generate_hosts_block
 from btq_fpt import match_boutique
 from daw_val import validate_plugin
-from dist_scan import assign_worker, shard_paths
+from dist_scan import shard_paths
 from exe_intrcpt import evaluate_execution
 from node_sync import register_peer, sync_status
 from phn_speech import search_transcript

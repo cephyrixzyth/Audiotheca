@@ -1,6 +1,5 @@
 """Tests for vendor gap harvest from investigation reports."""
 
-from pathlib import Path
 
 import pytest
 

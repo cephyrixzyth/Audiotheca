@@ -1,46 +1,17 @@
 """Scan mixin for DeduplicationEngine."""
 from __future__ import annotations
 
-import csv
-import hashlib
 import json
-import logging
 import os
-import re
-import shutil
-import sys
-import threading
 import time
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 from pathlib import Path
 
-from archive_peek import (
-    find_7z,
-    normalize_inferred_product,
-    peek_scene_folders,
-    peek_sibling_groups,
-    scene_rename_blocked,
-    sibling_groups_from_coexistence,
-    write_peek_csv,
-)
-from duplicate_feedback import export_engine_hints, is_group_rejected, load_feedback_store
-from investigation_feedback import (
-    apply_hints_to_item,
-    export_engine_hints as export_investigation_hints,
-    get_bucket_override,
-    load_store as load_investigation_store,
-    merged_bucket_map,
-)
-from progress import PhaseProgress, tqdm_bar
-from vendor_db import VENDOR_DATABASE
 
 from audiotheca.content_signature import ManifestBuilder
 from audiotheca.incremental_scan import tree_signature
 from audiotheca.config import *  # noqa: F403
 from audiotheca.binary_arch import inspect_binary, merge_arch_flags
-from audiotheca.helpers import _archive_stem, _limit_walk, _squash, _walk_depth
+from audiotheca.helpers import _archive_stem, _squash
 from audiotheca.optional_deps import HAS_PEFILE, pefile
 from audiotheca.platform_routing import off_lane, os_status_label, platform_flags
 

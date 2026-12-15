@@ -7,7 +7,6 @@ import builtins
 import json
 import logging
 import re
-from pathlib import Path
 from types import SimpleNamespace
 
 from audiotheca import incremental_scan, scan as scan_module

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-import pytest
 
 from audiotheca.content_hash import full_hash, sparse_hash
 from audiotheca.dedupe_blocking import find_size_blocked_pairs, group_by_size_bucket, size_bucket
@@ -39,7 +38,6 @@ def test_full_hash_small_file(tmp_path):
 
 def test_sparse_hash():
     data = b"x" * 20000
-    path = Path(__file__)
     # use temp file instead
     import tempfile
 

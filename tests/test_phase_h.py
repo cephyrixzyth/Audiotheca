@@ -7,7 +7,7 @@ import pytest
 
 from api import report_loader
 from audiotheca import cli as audiotheca_cli
-from audiotheca.job_store import import_run_reports, list_jobs, query_items, resolve_latest_stamp
+from audiotheca.job_store import import_run_reports, query_items, resolve_latest_stamp
 
 
 def _write_scan_audit(path: Path, rows: list[list[str]]) -> None:

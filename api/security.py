@@ -7,7 +7,6 @@ import ipaddress
 import json
 import os
 import os.path
-import re
 import secrets
 import socket
 import ssl
@@ -28,7 +27,7 @@ from api.path_logic import (
     logical_path_from_parts,
     logical_path_parts,
 )
-from api.paths import report_dir, workspace_root
+from api.paths import report_dir
 from audiotheca.config import ROOT_DIR as DEFAULT_LIBRARY_ROOT
 
 from audiotheca.run_identity import STAMP_RE

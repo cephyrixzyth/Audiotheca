@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-import pytest
 
 from audiotheca import environment as env
 
@@ -27,7 +25,7 @@ def test_manifest_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(env, "MANIFEST_PATH", manifest_path)
     monkeypatch.setattr(env, "OPERATION_LOG_PATH", ops_path)
 
-    saved = env.save_manifest({"tool_preferences": {"seven_zip": "bundled", "fpcalc_path": ""}})
+    env.save_manifest({"tool_preferences": {"seven_zip": "bundled", "fpcalc_path": ""}})
     loaded = env.load_manifest()
     assert loaded["tool_preferences"]["seven_zip"] == "bundled"
     assert manifest_path.is_file()

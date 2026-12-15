@@ -8,7 +8,6 @@ import wave
 import zipfile
 from pathlib import Path
 
-import pytest
 
 import version_verify as vv
 from archive_nest import index_nested_archives, scan_folder_for_archives
