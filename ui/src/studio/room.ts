@@ -18,6 +18,9 @@ import { MixStation, type Rail } from "./roomStation";
 import { clamp } from "./session";
 import type { Project, Track } from "./session";
 
+/** One frame at 60 Hz. Anything a frame takes past this is render cost. */
+const FRAME_BUDGET_MS = 1_000 / 60;
+
 type RoomEvents = {
   select: (id: string) => void;
   drag: (id: string, patch: Partial<Track>, finish: boolean) => void;
@@ -79,6 +82,8 @@ export class StudioRoom {
   private lastMeter = 0;
   private lastFx = 0;
   private renderCost = 0;
+  /** rAF time of the frame that last rendered, while the frame after it has not run yet. */
+  private renderedAt = 0;
   private programme = 0;
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private controllers: ReturnType<THREE.WebXRManager["getController"]>[] = [];
@@ -615,8 +620,16 @@ export class StudioRoom {
   }
   private frame = (now: DOMHighResTimeStamp, xrFrame?: XRFrame) => {
     const seconds = this.frameTime ? clamp((now - this.frameTime) / 1_000, 0, 0.05) : 0;
+    const gap = this.frameTime ? now - this.frameTime : 0;
     this.frameTime = now;
-    if (now - this.lastMeter >= (this.reducedMotion.matches ? 250 : 65)) {
+    // The GPU finishes a frame after render() returns, so a slow GPU shows up as a late
+    // next frame rather than in render()'s own time. Charge that delay to the render.
+    if (this.renderedAt && !this.renderer.xr.isPresenting) this.adaptResolution(Math.max(0, gap - FRAME_BUDGET_MS));
+    this.renderedAt = 0;
+    // Slow renders (software or weak GPUs) stretch the cadence so the rest of Studio keeps
+    // at least two thirds of the main thread while the mix plays.
+    const cadence = this.reducedMotion.matches ? 250 : clamp(this.renderCost * 3, 65, 250);
+    if (now - this.lastMeter >= cadence) {
       this.lastMeter = now;
       if (this.gear?.readMeters(this.events.level)) this.dirty = true;
       if (this.playing) {
@@ -627,7 +640,7 @@ export class StudioRoom {
     }
     // Venue lights follow the mix. A headset renders every frame anyway; on desktop they
     // share the meters' cadence so playback adds no extra renders. Reduced motion keeps them still.
-    const fxInterval = this.renderer.xr.isPresenting ? 0 : this.reducedMotion.matches ? 250 : 65;
+    const fxInterval = this.renderer.xr.isPresenting ? 0 : cadence;
     if (now - this.lastFx >= fxInterval) {
       const animate = this.playing && !this.reducedMotion.matches;
       if (this.fx.update(animate ? this.programme : 0, (now - (this.lastFx || now)) / 1_000, animate)) this.dirty = true;
@@ -647,7 +660,10 @@ export class StudioRoom {
     }
     const started = performance.now();
     this.renderer.render(this.scene, this.camera);
-    if (!this.renderer.xr.isPresenting) this.adaptResolution(performance.now() - started);
+    if (!this.renderer.xr.isPresenting) {
+      this.adaptResolution(performance.now() - started);
+      this.renderedAt = now;
+    }
     this.dirty = false;
   };
   async enter() {
