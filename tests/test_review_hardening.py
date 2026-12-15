@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException
-from fastapi.testclient import TestClient
 
 from api import security
 from audiotheca.cli import _cmd_scan

@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import struct
 import wave
-import zipfile
 from pathlib import Path
 
-import pytest
 
 from audio_analyze import analyze_audio_file
 from audio_wave import measure_integrated_loudness_db

@@ -7,7 +7,6 @@ import wave
 import zipfile
 from pathlib import Path
 
-import pytest
 
 from audio_wave import analyze_silence_bounds, compute_peaks, read_wav_info
 from bpm_det import detect_bpm

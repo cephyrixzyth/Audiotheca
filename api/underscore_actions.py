@@ -11,7 +11,6 @@ from audiotheca.underscore_whitelist import (
     add_entries,
     is_underscore_scannable,
     load_whitelist,
-    remove_entries,
     whitelisted_names,
 )
 

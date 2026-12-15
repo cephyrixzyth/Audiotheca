@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
 
-from audiotheca.transaction_ledger import LEDGER_PATH, guarded_move, new_batch_id, rollback_batch
+from audiotheca.transaction_ledger import guarded_move, new_batch_id, rollback_batch
 
 
 def test_guarded_move_and_rollback(tmp_path, monkeypatch):

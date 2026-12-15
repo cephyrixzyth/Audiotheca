@@ -184,7 +184,7 @@ def main() -> None:
 
     from api.security import TOKEN_PATH, get_api_token
 
-    token = get_api_token()
+    get_api_token()  # creates the token file on first start
     if not os.environ.get("AUDIOTHECA_API_TOKEN"):
         print(f"API token (localhost bootstrap): see {TOKEN_PATH}")
     reload = os.environ.get("AUDIOTHECA_NO_RELOAD") != "1"

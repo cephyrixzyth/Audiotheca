@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import mimetypes
-import os
 import subprocess
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

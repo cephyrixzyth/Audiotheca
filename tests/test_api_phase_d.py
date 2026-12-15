@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pytest
 
 STAMP = "20260611_0208"
 

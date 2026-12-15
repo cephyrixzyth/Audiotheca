@@ -64,7 +64,7 @@ class PhaseProgress:
     def update(self, amount: int = 1, detail: str = "") -> None:
         self.done = min(self.done + amount, self.total)
         if os.environ.get("AUDIOTHECA_CONTROL_FILE"):
-            from job_control import PhaseStopRequested, cooperative_checkpoint
+            from job_control import cooperative_checkpoint
 
             cooperative_checkpoint(
                 self.phase.lower().replace(" ", "_")[:48],

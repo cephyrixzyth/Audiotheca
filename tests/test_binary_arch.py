@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 from audiotheca import binary_arch
 from audiotheca.binary_arch import inspect_pe, merge_arch_flags

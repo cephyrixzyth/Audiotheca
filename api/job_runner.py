@@ -22,7 +22,7 @@ from api.security import ensure_library_path
 from audiotheca.config import ROOT_DIR as DEFAULT_ROOT
 from audiotheca.run_identity import new_stamp
 from job_control import PARENT_PID_ENV, STOP_EXIT_CODE
-from scan_options import SKIPPABLE_PHASES, ScanOptions
+from scan_options import ScanOptions
 from system_metrics import collect_metrics
 
 PROJECT_ROOT = workspace_root()
