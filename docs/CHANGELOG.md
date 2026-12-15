@@ -23,6 +23,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - Studio meters cover the whole time between screen updates, so short peaks are no longer missed.
 - Fixed phonetic search of a file by path and the SEMVER-SCN spec code, which both always failed.
 - The DAW sidecar installs to `~/.vst3` on Linux and reports a refused copy instead of failing. The desktop app clears old plugin render files at startup.
+- Batch tag propagation (`/api/tools/tag-propagate`) previews by default; a live run needs `dry_run: false` and `confirm_live: true`, like the other bulk actions. Tag sidecar writes are refused up front on a read-only library.
+- A scan stops at its next checkpoint, with its partial reports written, if the app that started it has gone away, instead of running on untracked.
+- A scan stopped on request exits with code 3. Code 2, which Python also uses for a missing script or bad arguments, is now reported as a failure rather than "stopped by user".
+- Manifest catalog sync from a URL is HTTPS-only, refuses loopback and private addresses, re-checks redirects and caps the download at 8 MB. Set `AUDIOTHECA_CATALOG_ALLOW_PRIVATE=1` to sync from a server on your own network.
+- Outbound fetches connect to the address that was checked, so a host name cannot answer with a public address for the check and a private one for the connection.
+- The process panel finds API port owners with one lookup instead of one per port, which took around ten seconds on Windows.
+- The security audit log and the plugin host log start a fresh file past a size limit (one older file is kept).
+- Opening or saving a large Studio project no longer freezes the desktop window, and a plugin request no longer waits forever if the plugin host exits at the wrong moment.
 
 ## v1.3.1
 
