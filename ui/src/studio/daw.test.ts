@@ -16,7 +16,7 @@ import {
 } from "./edit";
 import { EFFECTS, EFFECT_TYPES, defaultEffect } from "./effects";
 import { crc32, encodeFlac, encodeWav, zipFiles } from "./encode";
-import { automationKey, clipKey, structureKey } from "./engine";
+import { automationKey, clipKey, meterWindow, structureKey } from "./engine";
 import { History } from "./history";
 import { integratedLoudness, normalizeGain, samplePeak, truePeak } from "./loudness";
 import {
@@ -321,5 +321,17 @@ describe("loudness", () => {
     const g = normalizeGain({ lufs: -30, peak: 0.5, truePeak: 0.5 }, { mode: "lufs", target: -14 });
     expect(0.5 * g).toBeCloseTo(10 ** (-1 / 20), 5);
     expect(normalizeGain({ lufs: -20, peak: 0.5, truePeak: 0.5 }, { mode: "peak", target: 0 })).toBe(2);
+  });
+});
+
+describe("meter window", () => {
+  it("spans more than one display frame at every sample rate", () => {
+    for (const rate of [22050, 44100, 48000, 88200, 96000, 192000]) {
+      const size = meterWindow(rate);
+      expect(Number.isInteger(Math.log2(size))).toBe(true);
+      expect(size / rate).toBeGreaterThanOrEqual(0.02);
+      expect(size).toBeLessThanOrEqual(32768);
+    }
+    expect(meterWindow(48000)).toBe(1024);
   });
 });

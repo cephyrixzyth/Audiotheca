@@ -14,7 +14,9 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import URLError
 from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, build_opener
 
 from fastapi import HTTPException, Request
 
@@ -54,6 +56,34 @@ _BLOCKED_NETS = (
     ipaddress.ip_network("fc00::/7"),
     ipaddress.ip_network("fe80::/10"),
 )
+# IPv6 forms that carry an IPv4 address: NAT64 (well-known and local-use) and 6to4.
+_NAT64_NETS = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+_SIXTOFOUR_NET = ipaddress.ip_network("2002::/16")
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if any(ip in net for net in _NAT64_NETS):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip in _SIXTOFOUR_NET:
+        return ip.sixtofour
+    return None
+
+
+def _address_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """True for loopback, private, link-local and other non-public addresses.
+
+    ``::ffff:127.0.0.1`` and similar IPv6 spellings of an IPv4 address are judged
+    by the IPv4 address they reach.
+    """
+    if isinstance(ip, ipaddress.IPv6Address):
+        inner = _embedded_ipv4(ip)
+        if inner is not None:
+            return _address_blocked(inner)
+    if any(ip in net for net in _BLOCKED_NETS):
+        return True
+    return not ip.is_global
 
 PUBLIC_HTTP_PATHS = frozenset({"/api/health", "/api/auth/token", "/api/auth/session"})
 
@@ -396,16 +426,21 @@ class RateLimiter:
 
     def __init__(self) -> None:
         self._hits: dict[str, list[float]] = defaultdict(list)
+        # Sync endpoints run on worker threads, so checks can overlap.
+        self._lock = threading.Lock()
 
     def check(self, key: str, *, limit: int, window_s: float) -> None:
         now = time.monotonic()
         window_start = now - window_s
-        hits = [ts for ts in self._hits[key] if ts >= window_start]
-        if len(hits) >= limit:
+        with self._lock:
+            hits = [ts for ts in self._hits[key] if ts >= window_start]
+            allowed = len(hits) < limit
+            if allowed:
+                hits.append(now)
+            self._hits[key] = hits
+        if not allowed:
             audit("rate_limit_exceeded", key=key, limit=limit, window_s=window_s)
             raise HTTPException(status_code=429, detail=f"Rate limit exceeded for {key}")
-        hits.append(now)
-        self._hits[key] = hits
 
 
 rate_limiter = RateLimiter()
@@ -423,11 +458,14 @@ def get_api_token() -> str:
         return TOKEN_PATH.read_text(encoding="utf-8").strip()
     TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
     token = secrets.token_urlsafe(32)
-    TOKEN_PATH.write_text(token, encoding="utf-8")
+    # Create the file owner-only from the start (never briefly world-readable), and
+    # exclusively, so two requests racing at first launch end up with the same token.
     try:
-        os.chmod(TOKEN_PATH, 0o600)
-    except OSError:
-        pass
+        fd = os.open(TOKEN_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return TOKEN_PATH.read_text(encoding="utf-8").strip()
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(token)
     audit("api_token_created", path=str(TOKEN_PATH))
     return token
 
@@ -772,15 +810,31 @@ def validate_harvest_url(url: str) -> str:
     except (socket.gaierror, LookupError) as exc:
         raise HTTPException(status_code=400, detail=f"Cannot resolve host: {host}") from exc
     for info in infos:
-        addr = info[4][0]
+        addr = str(info[4][0]).split("%", 1)[0]
         try:
             ip = ipaddress.ip_address(addr)
         except ValueError:
             continue
-        for net in _BLOCKED_NETS:
-            if ip in net:
-                raise HTTPException(status_code=400, detail=f"URL host resolves to blocked network: {host}")
+        if _address_blocked(ip):
+            raise HTTPException(status_code=400, detail=f"URL host resolves to blocked network: {host}")
     return url
+
+
+class _CheckedRedirects(HTTPRedirectHandler):
+    """Applies the outbound URL rules to every redirect hop, not only the first URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        try:
+            validate_harvest_url(newurl)
+        except HTTPException as exc:
+            raise URLError(f"Redirect refused: {exc.detail}") from exc
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_outbound_url(request, *, timeout: float):  # noqa: ANN001
+    """Open an HTTPS request whose URL and redirects all pass ``validate_harvest_url``."""
+    validate_harvest_url(request.full_url)
+    return build_opener(_CheckedRedirects).open(request, timeout=timeout)
 
 
 def validate_harvest_urls(urls: list[str]) -> list[str]:

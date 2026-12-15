@@ -599,9 +599,23 @@ export function ScanPanel({ onRunComplete }: Props) {
 
   useEffect(() => () => { activeStream.current = ""; wsRef.current?.close(); wsRef.current = null; }, []);
 
+  // Events can arrive many times a second; write the session cache once they settle,
+  // and once more when the panel closes so the last few are not lost.
+  const cacheState = useRef<{ jobId: string; events: ProgressEvent[] } | null>(null);
   useEffect(() => {
-    if (job?.job_id) saveCachedJobEvents(job.job_id, events);
+    const jobId = job?.job_id;
+    if (!jobId) return;
+    cacheState.current = { jobId, events };
+    const timer = window.setTimeout(() => saveCachedJobEvents(jobId, events), 750);
+    return () => window.clearTimeout(timer);
   }, [job?.job_id, events]);
+  useEffect(
+    () => () => {
+      const pending = cacheState.current;
+      if (pending) saveCachedJobEvents(pending.jobId, pending.events);
+    },
+    [],
+  );
 
   const splitRoots = (value: string) => value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
   const selectedReferenceRoots = referenceDedupe ? splitRoots(referenceRoots) : [];
@@ -1236,6 +1250,17 @@ export function ScanPanel({ onRunComplete }: Props) {
       importedLogLines,
       events,
       completedSummary?.stamp,
+      handleCopyLog,
+      handleDownloadLog,
+      launchOptions.pause_between_phases,
+      launchOptions.staging_root,
+      launchRoot,
+      launchSkipped,
+      livePreflight,
+      logSearch,
+      stagingDay,
+      starting,
+      stopPending,
     ],
   );
 

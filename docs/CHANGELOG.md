@@ -15,6 +15,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - LMMS import places Beat/Bassline patterns wherever their tracks are used on the song.
 - EDL import reads drop-frame timecode and 24 or 25 fps lists, stereo (AA), A1/A2 and AUD channels, and turns dissolves into crossfades.
 - Acoustic near-duplicates now find re-encoded, trimmed and padded copies. Matching used to need an optional Python package that was never installed, so only byte-identical audio was grouped; it now reads raw fingerprints from `fpcalc`, lines copies up in time, and groups all copies of a track together. The default threshold (0.72) is calibrated on a synthetic corpus (`scripts/calibrate_near_dupes.py`). The Docker images include `fpcalc`.
+- Outbound fetches (vendor harvest, release feeds, catalog subscriptions) refuse IPv6 spellings of loopback and private addresses such as `::ffff:127.0.0.1`, and vendor harvest and release feeds re-check every redirect.
+- Tool endpoints work on the checked library path, so a symlinked folder inside the library cannot be used with `..` to reach files outside it.
+- A scan whose monitoring fails now stops its engine instead of leaving it running untracked. Engine output is read incrementally, which keeps long scans from slowing the API down, and an engine that cannot start reports a readable error.
+- A Studio bounce whose upload is interrupted no longer leaves a partial file in the library.
+- Opening folders in the library browser no longer re-reads the whole scan-audit report each time.
+- Studio meters cover the whole time between screen updates, so short peaks are no longer missed.
+- Fixed phonetic search of a file by path and the SEMVER-SCN spec code, which both always failed.
+- The DAW sidecar installs to `~/.vst3` on Linux and reports a refused copy instead of failing. The desktop app clears old plugin render files at startup.
 
 ## v1.3.1
 

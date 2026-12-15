@@ -64,7 +64,7 @@ def search_transcript(text: str, query: str, *, phonetic: bool = True) -> dict[s
     }
 
 
-def search_file(path: str, query: str, *, encoding: str = "utf-8") -> dict[str, Any]:
+def search_file(path: str, query: str, *, encoding: str = "utf-8", phonetic: bool = True) -> dict[str, Any]:
     from pathlib import Path
 
     target = Path(path)
@@ -74,6 +74,6 @@ def search_file(path: str, query: str, *, encoding: str = "utf-8") -> dict[str, 
         text = target.read_text(encoding=encoding, errors="replace")
     except OSError as exc:
         return {"path": str(target), "error": str(exc), "token_hits": []}
-    result = search_transcript(text, query)
+    result = search_transcript(text, query, phonetic=phonetic)
     result["path"] = str(target)
     return result

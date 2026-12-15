@@ -840,6 +840,7 @@ function DashboardRun({
       identificationPct,
       identifyOnly,
       invPct,
+      libraryRoot,
       metrics,
       onNavigate,
       oneActionPct,
