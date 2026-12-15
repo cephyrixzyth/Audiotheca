@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { helpMedia } from "./helpMedia";
+import { helpMedia } from "./helpMedia.mts";
 
 const host = process.env.TAURI_DEV_HOST;
 

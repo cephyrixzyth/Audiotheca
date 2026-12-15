@@ -1458,7 +1458,7 @@ export function fetchVendorHints(path: string): Promise<Record<string, unknown>>
 
 export function runAcousticNearDupes(
   paths: string[],
-  threshold = 0.85,
+  threshold?: number,
 ): Promise<{
   scanned: number;
   fingerprinted: number;
