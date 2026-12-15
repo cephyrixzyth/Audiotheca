@@ -15,6 +15,7 @@ import type { Effect } from "./effects";
 import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
 import type { EnvPoint, Warp } from "./shape";
+import type { PluginRender } from "./plugins";
 
 export type { Point, Voice };
 export { clamp };
@@ -79,6 +80,8 @@ export type Source = {
   origin?: { from: string; speed: number; semitones: number; warp?: Warp };
   /** Audio made by running a clip script over another source. */
   script?: { from: string; name: string; code: string };
+  /** Audio rendered through third-party plugins: another source's audio, or a MIDI clip's notes. */
+  plugins?: PluginRender;
 };
 
 /** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
@@ -367,12 +370,12 @@ export function usedSources(s: Session): Set<string> {
     if (t.instrument?.sample) used.add(t.instrument.sample);
   }
   if (s.video) used.add(s.video.sourceId);
-  // Follow each source back through its renders (stretch, warp, scripts) to the original.
+  // Follow each source back through its renders (stretch, warp, scripts, plugins) to the original.
   for (let grew = true; grew; ) {
     grew = false;
     for (const x of s.sources) {
       if (!used.has(x.id)) continue;
-      for (const from of [x.origin?.from, x.script?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
+      for (const from of [x.origin?.from, x.script?.from, x.plugins?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
     }
   }
   return used;

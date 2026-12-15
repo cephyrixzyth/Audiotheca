@@ -1232,10 +1232,12 @@
 /* ---------- Inspector additions ---------- */
 .daw-instrument,
 .daw-timepitch,
+.daw-plugins,
 .daw-video {
   margin-top: 0.8rem;
 }
-.daw-timepitch summary {
+.daw-timepitch summary,
+.daw-plugins summary {
   cursor: pointer;
   font-size: 0.82rem;
 }
@@ -1657,3 +1659,57 @@
 .daw-import-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .daw-import-busy { color: var(--text-muted); margin: 0; }
 .daw-import-layer[role="dialog"] { width: min(760px, calc(100vw - 2rem)); }
+
+/* Plugin chains (desktop app) */
+.daw-plugin-chain {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.daw-plugin-chain li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+}
+.daw-plugin-chain li.is-bypassed .daw-plugin-name {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.daw-plugin-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daw-plugin-name small {
+  color: var(--text-muted);
+}
+.daw-plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.daw-plugin-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 0.4rem 0;
+}
+.daw-plugin-add select {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: 100%;
+}
