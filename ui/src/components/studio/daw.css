@@ -160,6 +160,7 @@
 .daw-timeline {
   position: relative;
   overflow: auto;
+  /* Replaced by a window-fitted height once measured. */
   max-height: 62vh;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -299,6 +300,32 @@
 .daw-track-buttons {
   display: flex;
   gap: 0.2rem;
+}
+/* Short rows (Track height: Fit with many tracks) keep the name and buttons readable. */
+.daw-row[data-density] .daw-track-head {
+  gap: 0.15rem;
+  padding-block: 0.15rem;
+}
+.daw-row[data-density] .daw-track-name small {
+  display: none;
+}
+.daw-row[data-density="tight"] .daw-clip-empty {
+  display: none;
+}
+.daw-row[data-density="tight"] .daw-track-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.daw-row[data-density="tight"] .daw-track-name {
+  flex: 1;
+}
+.daw-row[data-density="tight"] .daw-track-buttons {
+  flex: none;
+}
+.daw-row[data-density="tight"] .daw-track-buttons .daw-mini {
+  padding-block: 0;
 }
 .daw-lane-area {
   position: relative;
@@ -552,15 +579,19 @@
 .daw-mixer {
   display: flex;
   gap: 0.5rem;
-  overflow-x: auto;
+  overflow: auto;
   padding-bottom: 0.4rem;
 }
+/* Strips share the mixer's width (scrolling only when they can't fit) and fill its height. */
 .daw-strip {
-  flex: 0 0 132px;
+  flex: 1 0 96px;
+  max-width: 168px;
+  min-width: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  padding: 0.5rem;
+  padding: 0.5rem 0.4rem;
   border: 1px solid var(--border);
   border-top: 4px solid var(--clip-color);
   border-radius: 8px;
@@ -592,11 +623,13 @@
 }
 .daw-strip select {
   width: 100%;
+  min-width: 0;
   font-size: 0.72rem !important;
 }
 .daw-inserts,
 .daw-sends {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.2rem;
   min-height: 1.6rem;
 }
@@ -672,7 +705,8 @@
   display: flex;
   justify-content: center;
   gap: 0.35rem;
-  height: 170px;
+  flex: 1 1 170px;
+  min-height: 110px;
 }
 .daw-scale {
   position: relative;
@@ -797,6 +831,33 @@
   display: flex;
   justify-content: center;
   gap: 0.25rem;
+}
+
+/* Narrow strips (many tracks in a small window) drop labels and padding, keeping every control. */
+@container (max-width: 110px) {
+  .daw-route > span,
+  .daw-pan small {
+    display: none;
+  }
+  .daw-send span {
+    flex-basis: 1.6rem;
+  }
+  .daw-insert .daw-mini,
+  .daw-send .daw-mini {
+    min-width: 1rem;
+    padding-inline: 0.1rem;
+  }
+  .daw-insert,
+  .daw-send,
+  .daw-strip-buttons {
+    gap: 0.1rem;
+  }
+  .daw-scale {
+    width: 1.1rem;
+  }
+  .daw-fader-row {
+    gap: 0.2rem;
+  }
 }
 
 /* Effect editor */

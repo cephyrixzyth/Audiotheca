@@ -1,8 +1,8 @@
+/* The Studio uses the whole window: no width cap, so wide screens show more tracks and strips. */
 .spatial-studio {
   display: grid;
   gap: 0.85rem;
-  max-width: 1440px;
-  margin: 0 auto 2rem;
+  margin: 0 0 1rem;
   width: 100%;
 }
 .spatial-studio h2,
@@ -78,7 +78,7 @@
   white-space: nowrap;
 }
 .studio-seek {
-  flex: 1 1 12rem;
+  flex: 1 1 6rem;
   display: flex;
   align-items: center;
   gap: 0.65rem;

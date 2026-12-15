@@ -44,7 +44,8 @@ A **source** is a piece of audio (an imported file, a library file, a recording,
 
 - **Import audio**, drop files onto a track, or add from the library search. New files land at the playhead. MIDI files (`.mid`) dropped or imported the same way become MIDI tracks, one per part.
 - **Add track**, **Add MIDI track** and **Add bus** create new tracks. Double-click a track name to rename it.
-- Set **Track height** to Compact, Standard, Large, or Expanded to change how tall timeline tracks and their waveforms appear. Clear **Show waveforms** to keep audio clips and editing controls visible without drawing their waveforms. Both settings are remembered in this browser.
+- The Studio fills the window. With **Track height** on **Fit to window** (the default), the timeline reaches the bottom of the window and every track shares its height, so all tracks stay in view; rows grow when the window grows and switch to a one-line header when there are many tracks. The mixer works the same way: channel strips share the window's width and the faders lengthen or shorten with its height. Collapse the sidebar (`Ctrl+\` / `Cmd+\`) for more room.
+- Set **Track height** to Compact, Standard, Large, or Expanded instead for a fixed row height; the timeline then scrolls when the tracks don't fit. Clear **Show waveforms** to keep audio clips and editing controls visible without drawing their waveforms. Both settings are remembered in this browser.
 
 ## MIDI and instruments
 

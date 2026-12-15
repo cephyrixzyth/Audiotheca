@@ -6,6 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio fits the window. It uses the full window width, the timeline reaches the bottom of the window, and the new default **Track height: Fit to window** sizes the rows so every track is in view at once (with a one-line track header when there are many). Mixer strips share the window's width and the faders grow and shrink with its height, and the 3D room view grows with the window too.
 - Studio in the desktop app hosts third-party plugins: VST3, CLAP and LV2 everywhere, and Audio Units on macOS. Run audio clips through effect chains, or play MIDI clips through an instrument plugin onto a new audio track. Plugins open in their own windows, their settings are saved in the project, and the rendered audio is kept so projects still play without the plugins. Plugins run in a separate program, so a crashing plugin cannot take Studio down.
 - Track plugins: bounce a whole track through an effect chain onto a new track; the new clip keeps the chain so it can be changed or removed later.
 - The macOS release build of the plugin host targets macOS 10.15, which the newest macOS SDK otherwise refused to compile.
