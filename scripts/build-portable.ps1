@@ -84,6 +84,13 @@ foreach ($sidecar in @("api-server", "audiotheca-engine")) {
     if (Test-Path $suffixed) { Remove-Item -Force $suffixed }
 }
 
+# The plugin host, when this build has one; the app looks for it beside Audiotheca.exe.
+$PluginHost = @(Get-ChildItem -Path (Join-Path $ReleaseDir "plugin-host"), (Join-Path $UiDir "src-tauri\plugin-host") -File -Filter "audiotheca-plugin-host.exe" -ErrorAction SilentlyContinue) |
+    Select-Object -First 1
+if ($PluginHost) {
+    Copy-Item -LiteralPath $PluginHost.FullName -Destination (Join-Path $PortableRoot "audiotheca-plugin-host.exe") -Force
+}
+
 # Bundled 7-Zip tools folder when present (optional archive support offline)
 $Tools7z = Join-Path $Root "tools\7zip\win64"
 if (Test-Path $Tools7z) {
