@@ -3,7 +3,8 @@ from __future__ import annotations
 import csv
 import json
 import re
-from collections import defaultdict
+import threading
+from collections import OrderedDict, defaultdict
 from pathlib import Path
 
 from audiotheca.identification_metrics import compare_run_metrics
@@ -171,12 +172,41 @@ def load_run_summary(stamp: str) -> RunSummary:
     return RunSummary(**data)  # type: ignore[arg-type]
 
 
+# Parsed report files, newest use last. Pages of the same run ask for the same CSV
+# again and again (every page of a table, every filter change), and a large report
+# takes seconds to parse. An entry is reused only while the file's size and
+# modification time are unchanged.
+_CSV_CACHE: OrderedDict[str, tuple[tuple[int, int], list[dict[str, str]]]] = OrderedDict()
+_CSV_CACHE_LOCK = threading.Lock()
+_CSV_CACHE_FILES = 6
+_CSV_CACHE_MAX_BYTES = 96 * 1024 * 1024
+
+
 def _read_csv(stamp: str, prefix: str) -> list[dict[str, str]]:
+    """Rows of a report CSV. The row dicts are shared with the cache: treat them as read-only."""
     path = _report_path(stamp, prefix)
+    try:
+        stat = path.stat()
+    except OSError:
+        return []
     if not path.is_file():
         return []
+    key = str(path)
+    version = (stat.st_mtime_ns, stat.st_size)
+    with _CSV_CACHE_LOCK:
+        cached = _CSV_CACHE.get(key)
+        if cached and cached[0] == version:
+            _CSV_CACHE.move_to_end(key)
+            return list(cached[1])
     with open(path, encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
+        rows = list(csv.DictReader(handle))
+    if stat.st_size <= _CSV_CACHE_MAX_BYTES:
+        with _CSV_CACHE_LOCK:
+            _CSV_CACHE[key] = (version, rows)
+            _CSV_CACHE.move_to_end(key)
+            while len(_CSV_CACHE) > _CSV_CACHE_FILES:
+                _CSV_CACHE.popitem(last=False)
+    return list(rows)
 
 
 def load_investigation(
