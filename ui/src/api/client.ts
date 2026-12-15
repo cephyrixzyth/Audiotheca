@@ -1847,6 +1847,7 @@ export function propagateTags(body: {
   paths: string[];
   tags: Record<string, string>;
   dry_run?: boolean;
+  confirm_live?: boolean;
 }): Promise<Record<string, unknown>> {
   return postJson("/tools/tag-propagate", body);
 }
