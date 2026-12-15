@@ -1,3 +1,5 @@
+import { edlChannels, timecodeSeconds } from "./edl";
+import { clipSegments } from "./ableton";
 import { describe, expect, it } from "vitest";
 import { parseProject, formatFor } from "./index";
 import { buildSession } from "./build";
@@ -171,9 +173,55 @@ describe("Ableton Live", () => {
     expect(n.kind === "midi" && n.notes[0]).toEqual({ pitch: 36, velocity: 1, time: 0.5, length: 0.25 });
     expect(p.markers).toEqual([{ time: 2, name: "B" }]);
   });
+  it("unrolls looped clips into one clip per pass", async () => {
+    // A 2-beat loop that starts half a beat in, stretched to 5 beats on the arrangement.
+    expect(clipSegments(0, 5, true, 0, 2, 0.5)).toEqual([
+      { at: 0, content: 0.5, beats: 1.5 }, { at: 1.5, content: 0, beats: 2 }, { at: 3.5, content: 0, beats: 1.5 },
+    ]);
+    expect(clipSegments(0, 2, true, 0, 4, 0)).toEqual([{ at: 0, content: 0, beats: 2 }]);
+    const xml = `<?xml version="1.0"?><Ableton><LiveSet><Tracks>
+ <MidiTrack Id="2"><Name><EffectiveName Value="Hat"/></Name><DeviceChain><Mixer/><MainSequencer><ClipTimeable><ArrangerAutomation><Events>
+   <MidiClip Time="0"><CurrentStart Value="0"/><CurrentEnd Value="4"/><Loop><LoopStart Value="0"/><LoopEnd Value="1"/><StartRelative Value="0"/><LoopOn Value="true"/></Loop>
+    <Notes><KeyTracks><KeyTrack><Notes><MidiNoteEvent Time="0.5" Duration="0.25" Velocity="100"/></Notes><MidiKey Value="42"/></KeyTrack></KeyTracks></Notes></MidiClip>
+ </Events></ArrangerAutomation></ClipTimeable></MainSequencer></DeviceChain></MidiTrack>
+ <AudioTrack Id="1"><Name><EffectiveName Value="Loop"/></Name><DeviceChain><Mixer/><MainSequencer><Sample><ArrangerAutomation><Events>
+   <AudioClip Time="0"><CurrentStart Value="0"/><CurrentEnd Value="4"/><Loop><LoopStart Value="2"/><LoopEnd Value="4"/><StartRelative Value="0"/><LoopOn Value="true"/></Loop>
+    <SampleRef><FileRef><RelativePath Value="loop.wav"/></FileRef></SampleRef><IsWarped Value="true"/>
+    <WarpMarkers><WarpMarker SecTime="0" BeatTime="0"/><WarpMarker SecTime="2" BeatTime="4"/></WarpMarkers></AudioClip>
+ </Events></ArrangerAutomation></Sample></MainSequencer></DeviceChain></AudioTrack>
+</Tracks><MasterTrack><DeviceChain><Mixer><Tempo><Manual Value="120"/></Tempo></Mixer></DeviceChain></MasterTrack></LiveSet></Ableton>`;
+    const p = await parseProject("Set.als", await gzip(xml));
+    const hats = p.tracks[0].clips;
+    expect(hats.map((c) => c.start)).toEqual([0, 0.5, 1, 1.5]);
+    expect(hats.every((c) => c.kind === "midi" && c.notes.length === 1 && c.notes[0].time === 0.25)).toBe(true);
+    const loops = p.tracks[1].clips;
+    expect(loops.map((c) => [c.start, c.length, c.kind === "audio" && c.offset])).toEqual([[0, 1, 1], [1, 1, 1]]);
+    expect(p.report.some((l) => /2 looped clips unrolled/.test(l.text))).toBe(true);
+  });
 });
 
 describe("other open formats", () => {
+  it("places LMMS Beat/Bassline patterns where their tracks are used", async () => {
+    const xml = `<lmms-project><head bpm="120"/><song><trackcontainer>
+<track type="1" name="Beat A"><bbtrack><trackcontainer type="bbtrackcontainer">
+  <track type="0" name="Kick"><instrumenttrack vol="100"><instrument name="audiofileprocessor"/></instrumenttrack>
+    <pattern pos="0" len="192" steps="16"><note pos="0" len="-192" key="57" vol="100"/><note pos="96" len="-192" key="57" vol="50"/></pattern>
+    <pattern pos="192" len="192" steps="16"><note pos="48" len="-192" key="57" vol="100"/></pattern>
+  </track>
+</trackcontainer></bbtrack><bbtco pos="0" len="384"/></track>
+<track type="1" name="Beat B"><bbtrack><trackcontainer/></bbtrack><bbtco pos="384" len="192"/></track>
+</trackcontainer></song></lmms-project>`;
+    const p = await parseProject("x.mmp", enc(xml));
+    expect(p.tracks).toHaveLength(1);
+    const kick = p.tracks[0];
+    expect(kick).toMatchObject({ name: "Kick (beat editor)", kind: "midi", drums: true });
+    // Beat A plays two bars (2 s at 120 BPM): pattern 0 twice. Beat B plays pattern 1 once.
+    expect(kick.clips.map((c) => [c.name, c.start, c.length])).toEqual([["Beat A", 0, 2], ["Beat A", 2, 2], ["Beat B", 4, 2]]);
+    const [first, , last] = kick.clips;
+    expect(first.kind === "midi" && first.notes.map((n) => n.time)).toEqual([0, 1]);
+    expect(first.kind === "midi" && first.notes[0].length).toBeCloseTo(0.125);
+    expect(last.kind === "midi" && last.notes.map((n) => n.time)).toEqual([0.5]);
+  });
   it("reads LMMS patterns and sample tracks", async () => {
     const xml = `<lmms-project><head bpm="120" timesig_numerator="4" timesig_denominator="4"/><song><trackcontainer>
 <track type="0" name="Lead"><instrumenttrack vol="50" pan="-100"><instrument name="tripleoscillator"/></instrumenttrack><pattern pos="192" len="192" name="A"><note pos="0" len="48" key="57" vol="100"/></pattern></track>
@@ -231,6 +279,39 @@ FCM: NON-DROP FRAME
     expect(p.tracks).toHaveLength(2);
     expect(p.tracks[0].clips[0]).toMatchObject({ start: 0, length: 2, offset: 1 });
     expect(p.tracks[1].clips[0]).toMatchObject({ start: 2, length: 1.5 });
+  });
+  it("turns EDL dissolves into crossfades and reads stereo and extra channels", async () => {
+    const edl = `TITLE: Mix
+001  MUSIC    AA    C        00:00:00:00 00:00:04:00 00:00:00:00 00:00:04:00
+* FROM CLIP NAME: a.wav
+002  MUSIC    AA    C        00:00:04:00 00:00:04:00 00:00:04:00 00:00:04:00
+002  OTHER    AA    D    030 00:00:10:00 00:00:14:00 00:00:04:00 00:00:08:00
+* FROM CLIP NAME: b.wav
+003  FX       A     C        00:00:00:00 00:00:02:00 00:00:08:00 00:00:10:00
+AUD  3
+* FROM CLIP NAME: hit.wav
+M2   OTHER       050.0                00:00:10:00`;
+    const p = await parseProject("x.edl", enc(edl));
+    expect(p.tracks.map((t) => t.name)).toEqual(["Audio 1", "Audio 2", "Audio 3"]);
+    const [a, b, hit] = p.tracks[0].clips;
+    expect(a).toMatchObject({ name: "a.wav", start: 0, length: 5, fadeOut: 1 });
+    expect(b).toMatchObject({ name: "b.wav", start: 4, length: 4, offset: 10, fadeIn: 1 });
+    expect(hit).toMatchObject({ name: "hit.wav", start: 8 });
+    expect(p.tracks[1].clips).toHaveLength(2);
+    expect(p.tracks[2].clips.map((c) => c.name)).toEqual(["hit.wav"]);
+    expect(p.report.some((l) => /speed change/.test(l.text))).toBe(true);
+    expect(p.report.some((l) => /1 dissolve imported as crossfades/.test(l.text))).toBe(true);
+  });
+  it("reads drop-frame EDL timecode at 29.97 and infers 25 fps lists", async () => {
+    expect(timecodeSeconds("00:01:00;02", 30000 / 1001, true)).toBeCloseTo(60 * 1.001 - 0.002, 2);
+    expect(timecodeSeconds("00:10:00;00", 30000 / 1001, true)).toBeCloseTo(600, 1);
+    const edl = `001  AX  A  C  00:00:00:00 00:00:01:24 00:00:00:00 00:00:01:24
+* FROM CLIP NAME: pal.wav`;
+    const p = await parseProject("x.edl", enc(edl));
+    expect(p.tracks[0].clips[0].length).toBeCloseTo(1.96, 5);
+    expect(edlChannels("A1/A2")).toEqual([1, 2]);
+    expect(edlChannels("V")).toEqual([]);
+    expect(edlChannels("B")).toEqual([1]);
   });
 });
 
