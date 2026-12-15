@@ -14,6 +14,8 @@ import numpy as np
 import pytest
 
 BUILD = os.environ.get("AUDIOTHECA_PLUGIN_HOST_BUILD", "")
+if BUILD:
+    BUILD = str(Path(BUILD).resolve())  # the host only scans absolute folders
 pytestmark = pytest.mark.skipif(not BUILD, reason="set AUDIOTHECA_PLUGIN_HOST_BUILD to a plugin host build")
 
 

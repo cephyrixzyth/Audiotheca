@@ -1,7 +1,7 @@
 /** Third-party plugin chains (VST3, AU, LV2) for a clip, in the desktop app. */
 import { useEffect, useState } from "react";
 import { isMidi, sourceOf } from "../../studio/model";
-import type { Clip, Session } from "../../studio/model";
+import type { Clip, Session, Track } from "../../studio/model";
 import { MAX_CHAIN, editPlugin, knownPlugins, pluginSupport, scanPlugins, slotFor } from "../../studio/plugins";
 import type { PluginInfo, PluginSlot } from "../../studio/plugins";
 import { Button } from "../../ui";
@@ -22,21 +22,35 @@ const shortFile = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ??
  * new track. The chain is kept with the rendered audio, so it can be opened,
  * changed and rendered again, or removed.
  */
-export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip }) {
-  const midi = isMidi(clip);
-  const applied = midi ? undefined : sourceOf(api.session, clip.sourceId)?.plugins;
+type ChainEditorProps = {
+  /** Changes when the editor shows something else, which resets the draft chain. */
+  subject: string;
+  /** The chain already applied, if any. */
+  applied?: PluginSlot[];
+  /** Whether the chain starts with an instrument. */
+  instrument: boolean;
+  busy: boolean;
+  summary: string;
+  hint: string;
+  renderLabel: string;
+  renderTitle: string;
+  windowTitle: string;
+  render: (chain: PluginSlot[]) => Promise<string>;
+  remove?: () => void;
+};
+
+function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summary, hint, renderLabel, renderTitle, windowTitle, render: run, remove }: ChainEditorProps) {
   const [support, setSupport] = useState<string | null | undefined>(undefined);
   const [known, setKnown] = useState<PluginInfo[]>([]);
-  const [chain, setChain] = useState<PluginSlot[]>(applied?.chain ?? []);
+  const [chain, setChain] = useState<PluginSlot[]>(applied ?? []);
   const [pick, setPick] = useState("");
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
   const [working, setWorking] = useState(false);
-  const key = clip.id + ":" + clip.sourceId;
-  const [shown, setShown] = useState(key);
-  if (shown !== key) {
-    setShown(key);
-    setChain(applied?.chain ?? []);
+  const [shown, setShown] = useState(subject);
+  if (shown !== subject) {
+    setShown(subject);
+    setChain(applied ?? []);
     setProblem("");
   }
 
@@ -61,7 +75,7 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
   // A MIDI clip's chain starts with one instrument; everything after it is an effect.
   const needsInstrument = midi && !chain.length;
   const choices = known.filter((p) => (needsInstrument ? p.instrument : !p.instrument)).sort((a, b) => a.name.localeCompare(b.name));
-  const busy = api.busy || working;
+  const busy = outerBusy || working;
 
   async function scan(rescan: boolean) {
     setWorking(true);
@@ -85,7 +99,7 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
     setProblem("");
     setStatus("Close the " + slot.name + " window to keep its settings.");
     try {
-      const state = await editPlugin(slot, slot.name + " — " + (clip.name || "clip"));
+      const state = await editPlugin(slot, slot.name + " — " + windowTitle);
       setChain((c) => c.map((x, i) => (i === index ? { ...x, ...(state ? { state } : {}) } : x)));
       setStatus("");
     } catch (e) {
@@ -112,11 +126,9 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
 
   async function render() {
     setProblem("");
-    const err = midi ? await api.instrument(chain) : await api.plugins(chain);
-    setProblem(err);
+    setProblem(await run(chain));
   }
 
-  const summary = "Plugins" + (applied ? ": " + applied.chain.map((p) => p.name).join(", ") : "");
   if (support !== null) {
     return (
       <details className="daw-plugins">
@@ -129,13 +141,7 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
   return (
     <details className="daw-plugins" open={!!applied || undefined}>
       <summary>{summary}</summary>
-      <p className="daw-hint">
-        {applied?.midi
-          ? "This audio was played from MIDI notes through these plugins. Change the chain and render again; the notes are kept with it."
-          : midi
-          ? "Play this clip's notes through an instrument plugin, with effects after it. The result goes on a new audio track and the MIDI clip is muted."
-          : "Run this clip's audio through effect plugins. The result is new audio, so the original stays and the plugins can be changed or removed later."}
-      </p>
+      <p className="daw-hint">{hint}</p>
       {chain.length > 0 && (
         <ol className="daw-plugin-chain" aria-label="Plugin chain">
           {chain.map((slot, i) => (
@@ -192,15 +198,59 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
         </p>
       )}
       <div className="studio-switches">
-        <Button size="sm" variant="primary" disabled={busy || !chain.length || !firstIsInstrument} onClick={() => void render()} title={midi ? "Render the notes to audio on a new track" : "Render the clip through the chain"}>
-          {midi ? "Render to audio" : applied ? "Render again" : "Render plugins"}
+        <Button size="sm" variant="primary" disabled={busy || !chain.length || !firstIsInstrument} onClick={() => void render()} title={renderTitle}>
+          {renderLabel}
         </Button>
-        {!midi && (
-          <Button size="sm" variant="ghost" disabled={busy || !applied} onClick={() => void api.plugins(null)} title="Go back to the audio before the plugins">
+        {remove && (
+          <Button size="sm" variant="ghost" disabled={busy || !applied} onClick={remove} title="Go back to the audio before the plugins">
             Remove plugins
           </Button>
         )}
       </div>
     </details>
+  );
+}
+
+/** Plugins for one clip: effects on audio clips, an instrument and effects on MIDI clips. */
+export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip }) {
+  const midi = isMidi(clip);
+  const applied = midi ? undefined : sourceOf(api.session, clip.sourceId)?.plugins;
+  return (
+    <ChainEditor
+      subject={clip.id + ":" + clip.sourceId}
+      applied={applied?.chain}
+      instrument={midi || !!applied?.midi}
+      busy={api.busy}
+      summary={"Plugins" + (applied ? ": " + applied.chain.map((p) => p.name).join(", ") : "")}
+      hint={
+        applied?.midi
+          ? "This audio was played from MIDI notes through these plugins. Change the chain and render again; the notes are kept with it."
+          : midi
+            ? "Play this clip's notes through an instrument plugin, with effects after it. The result goes on a new audio track and the MIDI clip is muted."
+            : "Run this clip's audio through effect plugins. The result is new audio, so the original stays and the plugins can be changed or removed later."
+      }
+      renderLabel={midi ? "Render to audio" : applied ? "Render again" : "Render plugins"}
+      renderTitle={midi ? "Render the notes to audio on a new track" : "Render the clip through the chain"}
+      windowTitle={clip.name || "clip"}
+      render={(chain) => (midi ? api.instrument(chain) : api.plugins(chain))}
+      remove={midi ? undefined : () => void api.plugins(null)}
+    />
+  );
+}
+
+/** Plugins for a whole track: bounces the track through an effect chain onto a new track. */
+export function TrackPluginEditor({ busy, track, bounce }: { busy: boolean; track: Track; bounce: (chain: PluginSlot[]) => Promise<string> }) {
+  return (
+    <ChainEditor
+      subject={track.id}
+      instrument={false}
+      busy={busy || !track.clips.length}
+      summary="Track plugins"
+      hint="Bounce this track through effect plugins onto a new track, like Bounce in place. The original is muted, and the new clip keeps the chain, so it can be changed, rendered again or removed from its clip inspector."
+      renderLabel="Bounce through plugins"
+      renderTitle="Render the track through the chain onto a new track"
+      windowTitle={track.name}
+      render={bounce}
+    />
   );
 }
