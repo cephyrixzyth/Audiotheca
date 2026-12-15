@@ -161,7 +161,7 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 
 | # | Item | Needs | Status |
 |---|------|-------|--------|
-| O1 | Third-party plugin (VST3/CLAP) hosting in Studio | A native audio engine in the desktop app; browsers cannot host plugins | ☐ |
+| O1 | Third-party plugin (VST3/CLAP/LV2/AU) hosting in Studio | Built: offline renders of clip chains and instruments in the desktop app, tested on Linux with VST3, LV2 and CLAP test plugins. Needs a check with commercial plugins on Windows and macOS. Plugins playing live during playback are not built yet | ◐ |
 | O2 | Verify AAF, OMF and Pro Tools import against real projects | Sample session files from real DAWs | ☐ |
 | O3 | Calibrate acoustic near-duplicate thresholds | A labelled corpus (synthetic variants first, then a real library) | ☐ |
 | O4 | DAW sidecar plugin: library search, preview, drag into the DAW, tempo sort | Built and host-tested on Linux; needs a check in a macOS and a Windows DAW | ◐ |
