@@ -6,6 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The DAW sidecar plugin is now a working VST3/AU: search the library from inside the DAW, preview hits through the track, drag them onto the timeline, and sort by closeness to the song's tempo. It connects to a local server by itself, or to a NAS with a pasted token and a library path mapping. The blueprint export writes the full plugin in packaged installs too.
 - Ableton Live import unrolls looped arrangement clips into one clip per pass instead of playing the loop once.
 - LMMS import places Beat/Bassline patterns wherever their tracks are used on the song.
 - EDL import reads drop-frame timecode and 24 or 25 fps lists, stereo (AA), A1/A2 and AUD channels, and turns dissolves into crossfades.

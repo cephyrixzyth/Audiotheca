@@ -270,13 +270,24 @@ Requires [Rust](https://rustup.rs/) (`cargo` on PATH). Tauri desktop builds use 
 
 ## Optional: DAW sidecar plugin (JUCE)
 
-The **Environment → DAW sidecar plugin** panel exports a JUCE scaffold (spec **DAW-SIDE**). Full VST3/AU builds need CMake 3.22+, a C++17 compiler, and JUCE 7 — too heavy for CI.
+**Audiotheca Sidecar** is a VST3/AU effect you put on any DAW track. It passes the track's audio through untouched and adds a library browser:
 
-1. Export blueprint from the UI (or `POST /api/tools/daw-side/blueprint`).
-2. Build with the generated `build.ps1` / `build.sh` in the export folder, or from repo template:
+- **Search** the Audiotheca library by name or path (the same search as the Library explorer).
+- **Preview** a hit through the track's output with a double-click or Enter, and stop it with **Stop preview**.
+- **Drag** one or more hits onto the DAW's timeline. Files are offered as copies, never moved.
+- **Closest to song tempo first** sorts hits by the tempo in their names (`120bpm`, `128 BPM`, `drums-95`), counting half and double time as matches for the host's tempo.
+
+**Connecting.** With Audiotheca on the same computer, press **Connect** and the plugin fetches the API token itself. For a NAS or Docker server, set **Server** (for example `http://nas:8787`) and paste the API token. The token stays in memory and is never saved in the DAW project. If the server sees the library at another path (Docker's `/library`), set **Library path** to that prefix and **is on this computer at** to where the share is mounted, for example `Z:\Library` or `/Volumes/Library`.
+
+**Building.** You need CMake 3.22+, a C++17 compiler and JUCE 7 (set `JUCE_PATH`, or CMake fetches it).
+
+1. Export the blueprint from **Environment → DAW sidecar plugin** (or `POST /api/tools/daw-side/blueprint`), or use the repo template in `plugins/daw_side/template`.
+2. Build with the generated `build.ps1` / `build.sh`, or from the repo:
    - Windows: `.\scripts\build_daw_sidecar.ps1`
    - Linux/macOS: `./scripts/build_daw_sidecar.sh`
-3. Copy the VST3 from `build/AudiothecaSidecar_artefacts/VST3/` into your DAW plugin folder and rescan.
+3. Copy the VST3 from `build/AudiothecaSidecar_artefacts/Release/VST3/` (or the AU on macOS) into your plugin folder and rescan.
+
+Helper tests: configure with `-DSIDECAR_TESTS=ON`, build `AudiothecaSidecarTests` and run it. Set `SIDECAR_API=http://127.0.0.1:8787` to include a live search against a running server. After changing the template, run `python scripts/embed_daw_sidecar_template.py` so packaged installs export the same sources.
 
 ---
 
