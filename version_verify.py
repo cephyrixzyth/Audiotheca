@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -222,6 +223,14 @@ def refresh_manifest_entry(
     return record
 
 
+MAX_CATALOG_BYTES = 8 * 1024 * 1024
+PRIVATE_CATALOG_ENV = "AUDIOTHECA_CATALOG_ALLOW_PRIVATE"
+
+
+def _private_catalog_allowed() -> bool:
+    return os.environ.get(PRIVATE_CATALOG_ENV, "").strip().lower() in {"1", "true", "yes"}
+
+
 def sync_catalog_from_url(url: str, *, timeout_s: float = 8.0) -> dict[str, Any]:
     """Merge a remote JSON catalog into the local manifest (offline-first, optional sync)."""
     from runtime_policy import require_outbound
@@ -239,10 +248,28 @@ def sync_catalog_from_url(url: str, *, timeout_s: float = 8.0) -> dict[str, Any]
         elif parts.scheme in ("https", "http"):
             require_outbound("manifest catalog sync")
             req = urllib.request.Request(url, headers={"User-Agent": "Audiotheca/1.0"})
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-                raw = resp.read().decode("utf-8")
+            if _private_catalog_allowed():
+                # Opt-in for a catalog served from the local network.
+                opened = urllib.request.urlopen(req, timeout=timeout_s)
+            else:
+                from fastapi import HTTPException
+
+                from api.security import open_outbound_url
+
+                try:
+                    opened = open_outbound_url(req, timeout=timeout_s)  # https, public hosts only
+                except HTTPException as exc:
+                    detail = str(exc.detail)
+                    if parts.scheme == "http" or "blocked network" in detail or "Localhost" in detail:
+                        detail += f". Set {PRIVATE_CATALOG_ENV}=1 to allow a catalog on your own network."
+                    raise ValueError(detail) from exc
+            with opened as resp:
+                data = resp.read(MAX_CATALOG_BYTES + 1)
+            if len(data) > MAX_CATALOG_BYTES:
+                raise ValueError("The catalog is larger than 8 MB")
+            raw = data.decode("utf-8")
         else:
-            raise ValueError("Choose a local file or an HTTP(S) catalog URL")
+            raise ValueError("Choose a local file or an HTTPS catalog URL")
         payload = json.loads(raw)
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         return {"ok": False, "error": str(exc), "merged": 0}
