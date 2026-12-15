@@ -165,3 +165,21 @@ def test_audio_fingerprint_unsupported_ext():
 
     result = fingerprint_file(Path("test.xyz"))
     assert result["ok"] is False
+
+
+def test_daw_side_embedded_template_matches_repo():
+    import subprocess
+    import sys
+
+    result = subprocess.run([sys.executable, "scripts/embed_daw_sidecar_template.py", "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout
+
+
+def test_daw_side_blueprint_without_repo_template(tmp_path, monkeypatch):
+    import daw_side
+
+    monkeypatch.setattr(daw_side, "REPO_TEMPLATE", tmp_path / "missing")
+    result = daw_side.write_blueprint(home=tmp_path)
+    plugin = Path(result["plugin_dir"])
+    assert (plugin / "Source" / "LibraryClient.cpp").is_file()
+    assert "juce_generate_juce_header" in (plugin / "CMakeLists.txt").read_text(encoding="utf-8")
