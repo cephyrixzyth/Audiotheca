@@ -185,6 +185,10 @@ jobs:
       # so the app still builds and runs without it.
       - name: Build the plugin host
         shell: bash
+        env:
+          # JUCE builds a helper tool in its own CMake run; the environment variable reaches it too,
+          # which keeps APIs the newest macOS SDK made unavailable usable for older targets.
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
         run: |
           extra=()
           if [ "${{ matrix.platform }}" = "macos-latest" ]; then
