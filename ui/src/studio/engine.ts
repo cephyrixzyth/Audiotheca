@@ -49,6 +49,17 @@ export type GraphOptions = {
 
 const touchKey = (stripId: string, param: string) => stripId + "\n" + param;
 
+/**
+ * Samples a meter looks back over. Meters are read once per display frame (about
+ * 17 ms), so the window spans at least 20 ms at any sample rate: a shorter one
+ * leaves gaps between reads where a peak or clip would go unseen.
+ */
+export function meterWindow(sampleRate: number) {
+  let size = 512;
+  while (size < sampleRate / 50 && size < 32768) size *= 2;
+  return size;
+}
+
 /** Parts of a session that need a rebuilt graph when they change. */
 export function structureKey(s: Session) {
   const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type).join(",");
@@ -95,7 +106,7 @@ export class MixGraph {
   private extra: AudioScheduledSourceNode[] = [];
   private notes: Voice[] = [];
   private pending: PendingNote[] = [];
-  private readonly buf = new Float32Array(512);
+  private readonly buf: Float32Array<ArrayBuffer>;
   private readonly clipIn: GainNode;
   private readonly clipper: WaveShaperNode;
   readonly key: string;
@@ -110,6 +121,7 @@ export class MixGraph {
   ) {
     this.session = session;
     this.key = structureKey(session);
+    this.buf = new Float32Array(meterWindow(ctx.sampleRate));
     this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
     this.clipIn = ctx.createGain();
     this.clipper = new WaveShaperNode(ctx);
@@ -483,7 +495,7 @@ export class MixGraph {
     this.extra = [];
   }
 
-  /** Peak level per channel since the last read, 0..1+. */
+  /** Peak level per channel over the last meter window (a little over one display frame), 0..1+. */
   level(id: string): [number, number] {
     const s = id === MASTER ? this.master : this.strips.get(id);
     if (!s) return [0, 0];
