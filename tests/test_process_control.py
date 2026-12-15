@@ -59,7 +59,7 @@ def test_list_process_snapshot_shape(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(process_control, "_iter_workspace_processes", lambda: [])
     monkeypatch.setattr(process_control.engine_lock, "active_engine", lambda: None)
     monkeypatch.setattr(process_control.engine_lock, "find_orphan_engines", lambda: [])
-    monkeypatch.setattr(process_control, "_port_owner_pid", lambda _port: None)
+    monkeypatch.setattr(process_control, "_port_owner_pids", lambda _ports: {})
 
     snap = process_control.list_process_snapshot()
     assert "processes" in snap
