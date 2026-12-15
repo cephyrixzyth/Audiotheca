@@ -335,3 +335,18 @@ describe("meter window", () => {
     expect(meterWindow(48000)).toBe(1024);
   });
 });
+
+describe("clipKey reuse", () => {
+  it("gives the same key for the same clips and a new key when a clip list is replaced", () => {
+    const s = demoSession();
+    const first = clipKey(s);
+    const faderMove: Session = { ...s, tracks: s.tracks.map((t, i) => (i === 0 ? { ...t, volume: 0.25 } : t)) };
+    expect(clipKey(faderMove)).toBe(first);
+    const target = s.tracks.find((t) => t.clips.length > 0)!;
+    const edited: Session = {
+      ...s,
+      tracks: s.tracks.map((t) => (t === target ? { ...t, clips: t.clips.map((c, i) => (i === 0 ? { ...c, start: c.start + 1 } : c)) } : t)),
+    };
+    expect(clipKey(edited)).not.toBe(first);
+  });
+});
