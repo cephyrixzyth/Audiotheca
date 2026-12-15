@@ -7,6 +7,7 @@ existing one: a name that is taken gets a " (2)", " (3)" … suffix.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from pathlib import Path
 
@@ -82,20 +83,28 @@ async def save_bounce(
     target = _free_path(target_dir, clean)
     size = 0
     try:
-        with open(target, "xb") as handle:
+        handle = await asyncio.to_thread(open, target, "xb")
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail="A file with this name appeared while saving") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not save the bounce: {exc}") from exc
+    try:
+        try:
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > MAX_BOUNCE_BYTES:
                     raise HTTPException(status_code=413, detail="Bounce is larger than 2 GB")
-                handle.write(chunk)
-    except HTTPException:
-        target.unlink(missing_ok=True)
-        raise
-    except FileExistsError as exc:
-        raise HTTPException(status_code=409, detail="A file with this name appeared while saving") from exc
+                # Disk writes run off the event loop so a large bounce does not stall other requests.
+                await asyncio.to_thread(handle.write, chunk)
+        finally:
+            await asyncio.to_thread(handle.close)
     except OSError as exc:
         target.unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=f"Could not save the bounce: {exc}") from exc
+    except BaseException:
+        # Size limit, a dropped connection or a cancelled request: never leave half a file behind.
+        target.unlink(missing_ok=True)
+        raise
     if size == 0:
         target.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="The bounce is empty")

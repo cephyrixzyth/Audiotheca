@@ -120,7 +120,8 @@ def test_cancelled_or_failed_start_releases_reservation(harness, monkeypatch):
 
     with monkeypatch.context() as m:
         m.setattr(job_runner.subprocess, "Popen", broken_popen)
-        with pytest.raises(OSError):
+        # Reported as a readable "could not be started" conflict instead of a server error.
+        with pytest.raises(RuntimeError, match="could not be started"):
             asyncio.run(_start(job_runner.JobManager(), h))
     assert engine_lock.read_lock() is None
     # A later start is permitted and launches once.

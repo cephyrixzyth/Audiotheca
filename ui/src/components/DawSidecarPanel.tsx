@@ -109,10 +109,16 @@ export function DawSidecarPanel() {
               </div>
               {result.built === true && (
                 <div>
-                  <strong>Installed VST3:</strong>{" "}
+                  <strong>{result.installed_vst3 ? "Installed VST3:" : "Built VST3 (not installed):"}</strong>{" "}
                   {String(result.installed_vst3 || result.artefacts_dir || "see build log")}
                 </div>
               )}
+              {Array.isArray(result.install_errors) &&
+                result.install_errors.map((line) => (
+                  <p key={String(line)} className="error-text">
+                    {String(line)}
+                  </p>
+                ))}
               {Boolean(result.installed_au) && (
                 <div>
                   <strong>Installed AU:</strong> {String(result.installed_au)}

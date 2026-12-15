@@ -183,21 +183,46 @@ def list_archive_contents(path: str, *, limit: int = 200) -> dict[str, object]:
     }
 
 
+_AUDIT_FIELDS = ("vendor", "status", "id_method", "investigation_bucket")
+
+
+@lru_cache(maxsize=4)
+def _audit_index(stamp: str, version: tuple) -> dict[str, tuple[str, str, str, str]]:
+    """Path -> scan-audit fields for one run. ``version`` is the report file's identity."""
+    return {
+        normalize_logical_path(row.current_path): (row.vendor, row.status, row.id_method, row.investigation_bucket)
+        for row in _load_audit_map(stamp)
+    }
+
+
+def _audit_version(stamp: str) -> tuple:
+    """Changes when the run's audit report (or its fallback) is written or replaced."""
+    from api.report_loader import _report_path
+
+    version: list[object] = []
+    for prefix in ("Scan_Audit", "Restructure_Plan"):
+        try:
+            stat = _report_path(stamp, prefix).stat()
+            version.append((prefix, stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            version.append((prefix, None))
+    return tuple(version)
+
+
 def enrich_entries(entries: list[dict[str, object]], stamp: str) -> list[dict[str, object]]:
-    """Merge scan-audit metadata (vendor, status) into browse entries."""
-    audit: dict[str, object] = {}
-    for row in _load_audit_map(stamp):
-        audit[normalize_logical_path(row.current_path)] = row
+    """Merge scan-audit metadata (vendor, status) into browse entries.
+
+    The audit report of a finished run does not change, so its parsed index is kept
+    between requests instead of re-reading the whole CSV for every folder opened.
+    """
+    audit = _audit_index(stamp, _audit_version(stamp))
 
     enriched: list[dict[str, object]] = []
     for entry in entries:
         item = dict(entry)
         row = audit.get(normalize_logical_path(str(entry.get("path", ""))))
         if row is not None:
-            item["vendor"] = row.vendor
-            item["status"] = row.status
-            item["id_method"] = row.id_method
-            item["investigation_bucket"] = row.investigation_bucket
+            item.update(zip(_AUDIT_FIELDS, row, strict=True))
         enriched.append(item)
     return enriched
 
