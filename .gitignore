@@ -72,3 +72,7 @@ GEMINI.md
 **/skills/
 **/SKILL.md
 *.prompt.md
+
+# Plugin host build copied in for release bundles
+ui/src-tauri/plugin-host/
+build/plugin-host/

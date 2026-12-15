@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "plugin-host/": "plugin-host/"
+    }
+  }
+}

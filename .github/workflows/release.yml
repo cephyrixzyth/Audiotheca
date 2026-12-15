@@ -145,7 +145,18 @@ jobs:
             patchelf \
             xdg-utils \
             file \
-            libfuse2
+            libfuse2 \
+            libasound2-dev \
+            libfreetype-dev \
+            libfontconfig1-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxinerama-dev \
+            libxrandr-dev \
+            libxrender-dev \
+            libgl-dev
 
       - name: Build sidecars
         shell: bash
@@ -170,13 +181,33 @@ jobs:
           sidecar=$(ls ui/src-tauri/binaries/api-server-${{ matrix.sidecar_target }}* | head -1)
           python scripts/smoke_sidecar.py "$sidecar" --timeout 120 --version "$VERSION"
 
+      # Third-party plugin hosting (VST3, CLAP, LV2, AU). Bundled as a resource, not a sidecar,
+      # so the app still builds and runs without it.
+      - name: Build the plugin host
+        shell: bash
+        run: |
+          extra=()
+          if [ "${{ matrix.platform }}" = "macos-latest" ]; then
+            extra+=(-DCMAKE_OSX_ARCHITECTURES=${{ matrix.sidecar_arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15)
+          fi
+          cmake -S plugins/plugin_host -B build/plugin-host -DCMAKE_BUILD_TYPE=Release "${extra[@]}"
+          cmake --build build/plugin-host --config Release --target AudiothecaPluginHost --parallel
+          out=build/plugin-host/AudiothecaPluginHost_artefacts/Release
+          mkdir -p ui/src-tauri/plugin-host
+          case "${{ matrix.platform }}" in
+            macos-latest) cp -R "$out/audiotheca-plugin-host.app" ui/src-tauri/plugin-host/ ;;
+            windows-latest) cp "$out/audiotheca-plugin-host.exe" ui/src-tauri/plugin-host/ ;;
+            *) cp "$out/audiotheca-plugin-host" ui/src-tauri/plugin-host/ ;;
+          esac
+          ls -R ui/src-tauri/plugin-host | head -20
+
       # Build only. Publication happens once, in the publish job, from verified artifacts.
       - uses: tauri-apps/tauri-action@v0
         env:
           VITE_AUDIOTHECA_SOURCE_REVISION: ${{ github.sha }}
         with:
           projectPath: ui
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} --config src-tauri/tauri.plugin-host.conf.json
 
       - name: Build and validate the Windows portable ZIP
         if: matrix.asset_platform == 'windows-x64'

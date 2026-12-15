@@ -20,6 +20,15 @@ const PASS_THROUGH: &[&str] = &["ping", "list", "scan", "edit", "close-editor"];
 const MAX_AUDIO_BYTES: usize = 2 * 1024 * 1024 * 1024;
 
 type Pending = Arc<Mutex<HashMap<u64, Sender<Value>>>>;
+/// Where the host's progress events (scan steps) go.
+pub type EventSink = Arc<dyn Fn(Value) + Send + Sync>;
+
+fn app_events(app: &tauri::AppHandle) -> EventSink {
+    let app = app.clone();
+    Arc::new(move |value| {
+        let _ = app.emit("plugin-host-event", value);
+    })
+}
 
 struct Running {
     child: Child,
@@ -47,8 +56,11 @@ impl PluginHost {
         }
     }
 
-    fn ensure_started(&self, app: &tauri::AppHandle) -> Result<(), String> {
-        let mut guard = self.running.lock().map_err(|_| "plugin host lock poisoned")?;
+    fn ensure_started(&self, events: &EventSink) -> Result<(), String> {
+        let mut guard = self
+            .running
+            .lock()
+            .map_err(|_| "plugin host lock poisoned")?;
         if let Some(run) = guard.as_mut() {
             if run.child.try_wait().map(|s| s.is_none()).unwrap_or(false) {
                 return Ok(());
@@ -56,9 +68,10 @@ impl PluginHost {
             *guard = None;
             self.fail_all("The plugin host stopped (a plugin may have crashed).");
         }
-        let binary = self.binary.as_ref().ok_or(
-            "The plugin host is not installed with this copy of Audiotheca.",
-        )?;
+        let binary = self
+            .binary
+            .as_ref()
+            .ok_or("The plugin host is not installed with this copy of Audiotheca.")?;
         let mut child = Command::new(binary)
             .arg(self.work.join("cache"))
             .stdin(Stdio::piped())
@@ -70,17 +83,19 @@ impl PluginHost {
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let stderr = child.stderr.take();
         let pending = self.pending.clone();
-        let handle = app.clone();
+        let handle = events.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
-                let Ok(value) = serde_json::from_str::<Value>(&line) else { continue };
+                let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
                 if let Some(id) = value.get("id").and_then(Value::as_u64) {
                     if let Some(tx) = pending.lock().ok().and_then(|mut p| p.remove(&id)) {
                         let _ = tx.send(value);
                     }
                 } else if value.get("event").is_some() {
-                    let _ = handle.emit("plugin-host-event", value);
+                    handle(value);
                 }
             }
             // The host exited: wake everyone still waiting.
@@ -93,7 +108,11 @@ impl PluginHost {
         if let Some(stderr) = stderr {
             let log = self.work.join("host.log");
             std::thread::spawn(move || {
-                let mut file = std::fs::OpenOptions::new().create(true).append(true).open(log).ok();
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(log)
+                    .ok();
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                     if let Some(f) = file.as_mut() {
                         let _ = writeln!(f, "{line}");
@@ -115,8 +134,8 @@ impl PluginHost {
 
     /// Sends one request and waits for its answer (no time limit: plugin windows stay open
     /// as long as the person needs).
-    pub fn call(&self, app: &tauri::AppHandle, cmd: &str, args: Value) -> Result<Value, String> {
-        self.ensure_started(app)?;
+    pub fn call(&self, events: &EventSink, cmd: &str, args: Value) -> Result<Value, String> {
+        self.ensure_started(events)?;
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let mut request = match args {
             Value::Object(map) => map,
@@ -131,14 +150,23 @@ impl PluginHost {
             let mut guard = self.running.lock().map_err(|_| "lock")?;
             let run = guard.as_mut().ok_or("The plugin host is not running.")?;
             let line = serde_json::to_string(&Value::Object(request)).map_err(|e| e.to_string())?;
-            if writeln!(run.stdin, "{line}").and_then(|_| run.stdin.flush()).is_err() {
+            if writeln!(run.stdin, "{line}")
+                .and_then(|_| run.stdin.flush())
+                .is_err()
+            {
                 self.pending.lock().map_err(|_| "lock")?.remove(&id);
                 return Err("The plugin host is not responding.".into());
             }
         }
-        let answer = rx.recv().map_err(|_| "The plugin host stopped.".to_string())?;
+        let answer = rx
+            .recv()
+            .map_err(|_| "The plugin host stopped.".to_string())?;
         if answer.get("ok").and_then(Value::as_bool) == Some(false) {
-            return Err(answer.get("error").and_then(Value::as_str).unwrap_or("Plugin host error").to_string());
+            return Err(answer
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("Plugin host error")
+                .to_string());
         }
         Ok(answer)
     }
@@ -161,7 +189,9 @@ impl PluginHost {
 
     fn temp_file(&self, label: &str) -> PathBuf {
         let n = self.next.fetch_add(1, Ordering::SeqCst);
-        self.work.join("renders").join(format!("{}-{n}-{label}.wav", std::process::id()))
+        self.work
+            .join("renders")
+            .join(format!("{}-{n}-{label}.wav", std::process::id()))
     }
 }
 
@@ -181,21 +211,42 @@ pub fn find_binary(app: &tauri::App) -> Option<PathBuf> {
         }
     }
     let resource = app.path().resource_dir().ok()?;
-    [resource.join("plugin-host").join(&name), resource.join(&name)]
-        .into_iter()
-        .find(|p| p.is_file())
+    let host = resource.join("plugin-host");
+    [
+        host.join(&name),
+        // macOS keeps the host as an app bundle so its windows behave like any app's.
+        host.join("audiotheca-plugin-host.app")
+            .join("Contents")
+            .join("MacOS")
+            .join(&name),
+        resource.join(&name),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
 }
 
 /// Keeps only the request fields the host needs, so the web view cannot pass file paths.
-pub fn render_request(header: &Value, input: Option<&Path>, output: &Path) -> Result<Value, String> {
-    let chain = header.get("chain").and_then(Value::as_array).ok_or("A render needs a plugin chain.")?;
+pub fn render_request(
+    header: &Value,
+    input: Option<&Path>,
+    output: &Path,
+) -> Result<Value, String> {
+    let chain = header
+        .get("chain")
+        .and_then(Value::as_array)
+        .ok_or("A render needs a plugin chain.")?;
     if chain.is_empty() || chain.len() > 32 {
         return Err("A plugin chain holds 1 to 32 plugins.".into());
     }
     let mut out = serde_json::Map::new();
     out.insert("chain".into(), Value::Array(chain.clone()));
     out.insert("output".into(), json!(output.to_string_lossy()));
-    out.insert("input".into(), input.map(|p| json!(p.to_string_lossy())).unwrap_or(Value::Null));
+    out.insert(
+        "input".into(),
+        input
+            .map(|p| json!(p.to_string_lossy()))
+            .unwrap_or(Value::Null),
+    );
     for key in ["sampleRate", "length", "tail", "bpm"] {
         if let Some(v) = header.get(key).and_then(Value::as_f64) {
             if !v.is_finite() || v < 0.0 {
@@ -225,11 +276,13 @@ pub async fn plugin_host_call(
     args: Value,
 ) -> Result<Value, String> {
     if !PASS_THROUGH.contains(&cmd.as_str()) {
-        return Err(format!("The plugin host does not take '{cmd}' from Studio."));
+        return Err(format!(
+            "The plugin host does not take '{cmd}' from Studio."
+        ));
     }
     tauri::async_runtime::spawn_blocking(move || {
         let host = app.state::<PluginHost>();
-        host.call(&app, &cmd, args)
+        host.call(&app_events(&app), &cmd, args)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -239,7 +292,10 @@ pub async fn plugin_host_call(
 /// plugin chain described in the `x-render` header (JSON, percent-encoded). Answers with a
 /// 32-bit float WAV.
 #[tauri::command]
-pub async fn plugin_render(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+pub async fn plugin_render(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
     let header = request
         .headers()
         .get("x-render")
@@ -256,13 +312,17 @@ pub async fn plugin_render(app: tauri::AppHandle, request: tauri::ipc::Request<'
     }
     let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let host = app.state::<PluginHost>();
-        let input = if body.is_empty() { None } else { Some(host.temp_file("in")) };
+        let input = if body.is_empty() {
+            None
+        } else {
+            Some(host.temp_file("in"))
+        };
         let output = host.temp_file("out");
         if let Some(path) = &input {
             std::fs::write(path, &body).map_err(|e| e.to_string())?;
         }
         let args = render_request(&header, input.as_deref(), &output);
-        let result = args.and_then(|a| host.call(&app, "render", a));
+        let result = args.and_then(|a| host.call(&app_events(&app), "render", a));
         if let Some(path) = &input {
             let _ = std::fs::remove_file(path);
         }
@@ -305,7 +365,60 @@ mod tests {
     fn render_request_refuses_bad_input() {
         assert!(render_request(&json!({"chain": []}), None, Path::new("/o.wav")).is_err());
         assert!(render_request(&json!({}), None, Path::new("/o.wav")).is_err());
-        assert!(render_request(&json!({"chain": [{}], "length": 9999.0}), None, Path::new("/o.wav")).is_err());
-        assert!(render_request(&json!({"chain": [{}], "tail": -1.0}), None, Path::new("/o.wav")).is_err());
+        assert!(render_request(
+            &json!({"chain": [{}], "length": 9999.0}),
+            None,
+            Path::new("/o.wav")
+        )
+        .is_err());
+        assert!(render_request(
+            &json!({"chain": [{}], "tail": -1.0}),
+            None,
+            Path::new("/o.wav")
+        )
+        .is_err());
+    }
+
+    /// Talks to a real host build: AUDIOTHECA_PLUGIN_HOST names the binary and
+    /// AUDIOTHECA_PLUGIN_HOST_BUILD the CMake build holding the test plugins.
+    #[test]
+    fn renders_through_a_real_host_when_one_is_built() {
+        let (Ok(binary), Ok(build)) = (
+            std::env::var("AUDIOTHECA_PLUGIN_HOST"),
+            std::env::var("AUDIOTHECA_PLUGIN_HOST_BUILD"),
+        ) else {
+            return;
+        };
+        let home =
+            std::env::temp_dir().join(format!("audiotheca-host-test-{}", std::process::id()));
+        let host = PluginHost::new(Some(PathBuf::from(binary)), &home);
+        let seen = Arc::new(Mutex::new(0usize));
+        let counter = seen.clone();
+        let events: EventSink = Arc::new(move |_| *counter.lock().unwrap() += 1);
+        let pong = host.call(&events, "ping", json!({})).expect("ping");
+        assert!(pong["formats"].as_str().unwrap_or("").contains("CLAP"));
+        let clap = Path::new(&build).join("HostTestGain_artefacts/Release/CLAP");
+        let found = host
+            .call(&events, "scan", json!({"rescan": true, "paths": [clap]}))
+            .expect("scan");
+        let gain = found["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["format"] == "CLAP" && p["name"] == "Host Test Gain")
+            .cloned()
+            .expect("CLAP gain plugin");
+        assert!(*seen.lock().unwrap() > 0, "scan reports progress");
+        let output = host.temp_file("out");
+        let request = render_request(&json!({"chain": [{"id": gain["id"]}], "sampleRate": 48000.0, "length": 0.5, "tail": 0.0}), None, &output).unwrap();
+        let done = host.call(&events, "render", request).expect("render");
+        assert_eq!(done["sampleRate"].as_f64(), Some(48000.0));
+        assert!(std::fs::metadata(&output)
+            .map(|m| m.len() > 44)
+            .unwrap_or(false));
+        let err = host.call(&events, "render", json!({"chain": [{"id": "CLAP-Nothing"}], "output": host.temp_file("x").to_string_lossy(), "length": 0.1}));
+        assert!(err.unwrap_err().contains("Nothing"));
+        host.stop();
+        let _ = std::fs::remove_dir_all(home);
     }
 }
