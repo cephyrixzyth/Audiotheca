@@ -29,29 +29,52 @@ def session_dir() -> Path:
     return path
 
 
-def _port_owner_pid(port: int) -> int | None:
+def _port_owner_pids(ports: range | list[int]) -> dict[int, int]:
+    """Listening process per port, for all *ports* in one lookup.
+
+    On Windows each PowerShell start costs around a second, so the whole range is
+    asked for in a single call instead of one call per port.
+    """
+    wanted = {int(port) for port in ports}
+    owners: dict[int, int] = {}
+    if not wanted:
+        return owners
     if sys.platform == "win32":
+        port_list = ",".join(str(port) for port in sorted(wanted))
         script = (
-            f"(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | "
-            "Select-Object -First 1 -ExpandProperty OwningProcess)"
+            f"Get-NetTCPConnection -LocalPort {port_list} -State Listen -ErrorAction SilentlyContinue | "
+            "ForEach-Object { \"$($_.LocalPort) $($_.OwningProcess)\" }"
         )
-        proc = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        line = (proc.stdout or "").strip()
-        return int(line) if line.isdigit() else None
+        try:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=20,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return owners
+        for line in (proc.stdout or "").splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                port, pid = int(parts[0]), int(parts[1])
+                if port in wanted and pid:
+                    owners.setdefault(port, pid)
+        return owners
     try:
         import psutil  # type: ignore[import-untyped]
 
         for conn in psutil.net_connections(kind="inet"):
-            if conn.laddr.port == port and conn.status == "LISTEN":
-                return int(conn.pid) if conn.pid else None
-    except Exception:
+            if conn.status == "LISTEN" and conn.laddr and conn.laddr.port in wanted and conn.pid:
+                owners.setdefault(int(conn.laddr.port), int(conn.pid))
+    except Exception:  # noqa: BLE001 - psutil missing or not permitted: report no owners
         pass
-    return None
+    return owners
+
+
+def _port_owner_pid(port: int) -> int | None:
+    return _port_owner_pids([port]).get(port)
 
 
 def _kill_pid(pid: int) -> bool:
@@ -133,10 +156,8 @@ def _iter_workspace_processes() -> list[dict[str, Any]]:
 
 def list_process_snapshot() -> dict[str, Any]:
     ports: list[dict[str, Any]] = []
-    for port in range(PORT_MIN, PORT_MAX + 1):
-        pid = _port_owner_pid(port)
-        if pid:
-            ports.append({"port": port, "pid": pid, "listening": True})
+    for port, pid in sorted(_port_owner_pids(range(PORT_MIN, PORT_MAX + 1)).items()):
+        ports.append({"port": port, "pid": pid, "listening": True})
     active = engine_lock.active_engine()
     orphans = engine_lock.find_orphan_engines()
     return {
@@ -171,11 +192,9 @@ def hard_shutdown(
                 killed.append(pid)
 
     if kill_api_ports:
-        for port in range(PORT_MIN, PORT_MAX + 1):
-            pid = _port_owner_pid(port)
-            if pid and pid != keep_api_pid:
-                if _kill_pid(pid):
-                    killed.append(pid)
+        for _port, pid in sorted(_port_owner_pids(range(PORT_MIN, PORT_MAX + 1)).items()):
+            if pid != keep_api_pid and _kill_pid(pid):
+                killed.append(pid)
 
     if clear_lock:
         engine_lock.clear_lock()

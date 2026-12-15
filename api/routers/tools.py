@@ -274,7 +274,7 @@ def sync_installation_manifest(body: dict = Body(default_factory=dict)) -> dict[
     elif url.startswith(("https://", "http://")):
         result = vv.sync_catalog_from_url(url)
     else:
-        raise HTTPException(status_code=400, detail="Choose a local JSON file or supply an HTTP(S) catalog URL")
+        raise HTTPException(status_code=400, detail="Choose a local JSON file or supply an HTTPS catalog URL")
     if not result.get("ok"):
         raise HTTPException(status_code=502, detail=str(result.get("error") or "sync failed"))
     return result
@@ -486,6 +486,9 @@ def tools_prop_inject(body: dict = Body(default_factory=dict)) -> dict[str, obje
     tags = body.get("tags")
     if not isinstance(tags, dict):
         raise HTTPException(status_code=400, detail="tags dict required for write")
+    # The write is a small sidecar file beside the audio, never the audio itself,
+    # but it still lands in the library, so a read-only library refuses it up front.
+    security.require_writable_library()
     return inject_properties(str(path), tags={str(k): str(v) for k, v in tags.items()})
 
 @router.post("/api/tools/tag-propagate")
@@ -501,10 +504,14 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
     # Work on the checked paths: the raw text can name a different file once the OS
     # follows a symlinked folder that the logical ".." collapse stepped over.
     checked = [str(security.assert_library_path(str(raw), must_exist=True, label="path")) for raw in paths]
+    # Preview unless the caller asks for a live run and confirms it, like the other
+    # endpoints that write into the library in bulk.
+    dry_run = security.parse_dry_run(body.get("dry_run"))
+    security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
-        dry_run=bool(body.get("dry_run", False)),
+        dry_run=dry_run,
     )
 
 @router.post("/api/tools/installer/inspect")
