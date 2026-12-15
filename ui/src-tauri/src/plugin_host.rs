@@ -46,7 +46,9 @@ pub struct PluginHost {
 impl PluginHost {
     pub fn new(binary: Option<PathBuf>, home: &Path) -> Self {
         let work = home.join("plugin-host");
-        let _ = std::fs::create_dir_all(work.join("renders"));
+        let renders = work.join("renders");
+        let _ = std::fs::create_dir_all(&renders);
+        clear_stale_renders(&renders);
         PluginHost {
             running: Mutex::new(None),
             pending: Arc::new(Mutex::new(HashMap::new())),
@@ -192,6 +194,30 @@ impl PluginHost {
         self.work
             .join("renders")
             .join(format!("{}-{n}-{label}.wav", std::process::id()))
+    }
+}
+
+/// A render is refused past an hour of audio, so a file this old is no longer in use.
+const STALE_RENDER: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Removes render files a crash or forced quit left behind (each can be gigabytes).
+fn clear_stale_renders(renders: &Path) {
+    let Ok(entries) = std::fs::read_dir(renders) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_wav = path.extension().and_then(|e| e.to_str()) == Some("wav");
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .map(|age| age > STALE_RENDER)
+            .unwrap_or(false);
+        if is_wav && old && path.is_file() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -359,6 +385,30 @@ mod tests {
         assert_eq!(out["input"], Value::Null);
         assert_eq!(out["sampleRate"], 48000.0);
         assert_eq!(out["notes"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn startup_clears_only_old_render_files() {
+        let home =
+            std::env::temp_dir().join(format!("audiotheca-host-clean-{}", std::process::id()));
+        let renders = home.join("plugin-host").join("renders");
+        std::fs::create_dir_all(&renders).unwrap();
+        let long_ago = std::time::SystemTime::now() - STALE_RENDER - Duration::from_secs(60);
+        for name in ["123-4-out.wav", "notes.txt"] {
+            std::fs::write(renders.join(name), b"stale").unwrap();
+            let file = std::fs::File::options()
+                .write(true)
+                .open(renders.join(name))
+                .unwrap();
+            file.set_modified(long_ago).unwrap();
+        }
+        // A render another window is writing right now.
+        std::fs::write(renders.join("123-5-in.wav"), b"fresh").unwrap();
+        let _host = PluginHost::new(None, &home);
+        assert!(!renders.join("123-4-out.wav").exists());
+        assert!(renders.join("123-5-in.wav").exists());
+        assert!(renders.join("notes.txt").exists());
+        let _ = std::fs::remove_dir_all(home);
     }
 
     #[test]
