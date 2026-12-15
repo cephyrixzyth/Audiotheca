@@ -1,10 +1,6 @@
 import csv
-import hashlib
-import json
 import logging
 import os
-import re
-import shutil
 import sys
 import threading
 from collections import defaultdict
@@ -17,23 +13,14 @@ from pathlib import Path
 
 from archive_peek import (
     find_7z,
-    normalize_inferred_product,
-    peek_scene_folders,
-    peek_sibling_groups,
-    scene_rename_blocked,
-    sibling_groups_from_coexistence,
-    write_peek_csv,
 )
 from duplicate_feedback import export_engine_hints, is_group_rejected, load_feedback_store
 from investigation_feedback import (
-    apply_hints_to_item,
     export_engine_hints as export_investigation_hints,
-    get_bucket_override,
     load_store as load_investigation_store,
-    merged_bucket_map,
 )
 from job_control import PhaseStopRequested, phase_checkpoint
-from progress import PhaseProgress, tqdm_bar
+from progress import PhaseProgress
 from progress_events import emit_progress_event
 from restructure_feedback import (
     apply_override_to_paths,
@@ -47,13 +34,12 @@ from scan_options import (
     format_banner_flag,
     load_scan_options,
 )
-from vendor_db import VENDOR_DATABASE
 
 from audiotheca.config import *  # noqa: F403
 from audiotheca.coverage import discover_coverage_gaps
 from audiotheca.session_log import log_step
 from audiotheca.deep_identify import needs_deep_identify, run_deep_identify
-from audiotheca.helpers import _archive_stem, _limit_walk, _squash, _walk_depth
+from audiotheca.helpers import _limit_walk, _squash
 from audiotheca.incremental_scan import (
     cached_section_items,
     invalidate_sections,
@@ -70,7 +56,7 @@ from audiotheca.routing import RoutingMixin
 from audiotheca.scan import ScanMixin
 from audiotheca.platform_routing import OS_LANE_DIRS
 
-from audiotheca.optional_deps import HAS_FUZZ, HAS_PEFILE, fuzz, pefile, tqdm
+from audiotheca.optional_deps import HAS_FUZZ, HAS_PEFILE, tqdm
 
 try:
     if not HAS_PEFILE:

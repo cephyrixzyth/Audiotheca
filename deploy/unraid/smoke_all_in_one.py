@@ -102,7 +102,7 @@ def main() -> int:
         try:
             # 1. Valid startup.
             run(args.image, name, port, appdata, library)
-            ok = bool(wait_for(lambda: healthy(port) or state(name)[0] != "running", 120, "startup"))
+            wait_for(lambda: healthy(port) or state(name)[0] != "running", 120, "startup")
             record("valid startup serves UI and API", healthy(port), str(state(name)))
 
             # 2. Losing the API after startup stops the container non-zero.

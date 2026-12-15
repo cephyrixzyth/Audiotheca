@@ -32,7 +32,7 @@ const surfaces = {
 };
 const sky = sourceTexture(skyUrl, false);
 
-function useTexture(
+function applyTexture(
   material: THREE.Material,
   source: ReturnType<typeof sourceTexture>,
   apply: (texture: THREE.Texture) => void,
@@ -65,7 +65,7 @@ export function venueMaterials(invalidate?: () => void) {
     });
     // Its texture arrives later, so the room must not merge it with plain finishes.
     material.userData.live = true;
-    useTexture(material, source, (map) => {
+    applyTexture(material, source, (map) => {
       material.color.set(tint);
       material.map = map;
       material.bumpMap = map;
@@ -80,7 +80,7 @@ export type VenueMaterials = ReturnType<typeof venueMaterials>;
 export function festivalSky(invalidate?: () => void) {
   const material = new THREE.MeshBasicMaterial({ color: "#17233d", side: THREE.BackSide, depthWrite: false, fog: false });
   material.userData.live = true;
-  useTexture(material, sky, (map) => {
+  applyTexture(material, sky, (map) => {
     material.color.set("#ffffff");
     material.map = map;
   }, invalidate);

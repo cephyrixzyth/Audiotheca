@@ -17,7 +17,8 @@
     "sidecars": "python ../scripts/build_sidecars.py",
     "tauri:build": "npm run sidecars && node ./node_modules/@tauri-apps/cli/tauri.js build",
     "icons": "python ../scripts/setup_tauri_icons.py",
-    "audit:deps": "npm audit --audit-level=moderate"
+    "audit:deps": "npm audit --audit-level=moderate",
+    "lint": "eslint src"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",
@@ -44,7 +45,10 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.0.3",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
     "vite": "^8.1.3",
     "vitest": "^4.1.11"
   }

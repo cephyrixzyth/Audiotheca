@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from audiotheca.identification_metrics import compare_run_metrics, compute_run_metrics
+from audiotheca.identification_metrics import compare_run_metrics
 from api.paths import report_dir
 from api.models import (
     ArchiveDeleteItem,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import struct
 import wave
-from pathlib import Path
 
 from cld_cache import cache_entry, cache_status
 from s3_conn import s3_status

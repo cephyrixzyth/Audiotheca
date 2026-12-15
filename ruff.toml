@@ -1,0 +1,11 @@
+# Checked in CI: real mistakes only (syntax errors, undefined names, unused
+# imports and variables). Formatting is not enforced.
+target-version = "py311"
+extend-exclude = ["ui", "build", "dist", "plugins", "harvest_data"]
+
+[lint]
+select = ["E9", "F"]
+
+[lint.per-file-ignores]
+# The engine mixins share one settings namespace through a star import.
+"audiotheca/*.py" = ["F403", "F405"]

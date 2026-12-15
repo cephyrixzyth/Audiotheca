@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
 
 TEMPLATE_USER = "TemplateUser"
 WIN_TEMPLATE = "C:\\Users\\" + TEMPLATE_USER

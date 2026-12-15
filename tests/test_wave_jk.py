@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-import pytest
 
-from ctx_prof import check_admin_permissions, require_permission
+from ctx_prof import check_admin_permissions
 from dkr_tun import gluetun_config, parse_compose_services
 from drv_cooldwn import apply_cooldown_before_scan, queue_scan_request, queue_status
 from mmap_eng import list_tree_preview, stat_summary
 from pth_nrm import normalize_long_path, path_info
 from shred_erase import secure_delete
 from sig_cap import capture_status, list_input_devices
-from sym_agg import build_virtual_tree, load_mappings, resolve_virtual_path, save_mappings
+from sym_agg import build_virtual_tree, resolve_virtual_path, save_mappings
 from version_verify import architecture_warning
 
 

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-import pytest
 
 from audiotheca.spec import catalog_summary, get_entry, invoke_handler, list_entries
 from audiotheca.spec.schema import SPEC_ENTRIES

@@ -1,6 +1,5 @@
 """Regression: scan tree must not crash when probing plugin binaries."""
 
-from pathlib import Path
 
 import pytest
 
