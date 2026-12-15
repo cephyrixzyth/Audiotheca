@@ -13,7 +13,7 @@
 ## Table of contents
 
 - [What Audiotheca does](#what-audiotheca-does)
-- [Capabilities overview (UI 1.0.12)](#capabilities-overview-ui-1012)
+- [Capabilities overview](#capabilities-overview)
 - [Who should read what](#who-should-read-what)
 - [Quick start (Windows)](#quick-start-windows)
 - [First scan walkthrough](#first-scan-walkthrough)
@@ -50,9 +50,9 @@ When you are ready, live runs support **per-section or per-item approval** with 
 
 ---
 
-## Capabilities overview (UI 1.0.12)
+## Capabilities overview
 
-Web UI **1.0.12** ships the full **94-code architecture spec catalog** (waves A–R) plus review-hardening from the 1.0.12 upgrade: domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, Vitest + Playwright smoke tests, and dedupe **VERSION_COEXIST** grouping. See [Spec catalog](docs/SPEC_CATALOG.md) and [Changelog](docs/CHANGELOG.md).
+The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), and since 1.1 the **Studio** DAW with DJ mode and 3D rooms. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
 
 | Area | What you get in the UI |
 |------|-------------------------|
@@ -208,7 +208,7 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 | **Environment** | Dependency health & repairs, **theme studio**, mount watcher (MNT-LSTN), **cloud & S3 telemetry**, **orchestration tools** (NET-SAFE, CLN-SWEEP, XFER-BNDL, …), **94-code spec catalog** panel, virtual paths, preview session, audit log |
 | **Vendors** | Vendor gaps, web harvest inbox, keyword export |
 
-**Cross-cutting UI features (engine 10 / UI 1.0.12):**
+**Cross-cutting UI features:**
 
 - **Hash routes** — every tab/sub-tab is a shareable URL (`#/dashboard`, `#/review/duplicates`, …); back/forward works.
 - **Command palette** — ⌘K / Ctrl+K or top-bar **Search**; jumps to tabs, library explorer, and all 94 spec codes.

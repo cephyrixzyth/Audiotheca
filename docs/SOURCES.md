@@ -4,7 +4,7 @@ Inventory of products, libraries, standards, and tools that shape Audiotheca.
 **Considered** = already cited or shipped against. **Candidates** = remaining
 deepeners after Phase M (not a new product pivot).
 
-Engine **10.0.0** · Web UI **1.0.12** · Related: [Architecture roadmap](ARCHITECTURE_AND_UI_ROADMAP.md) · [Remaining roadmap](ROADMAP_REMAINING.md)
+Engine **11.0.0** · Web UI **1.3.1** · Related: [Architecture roadmap](ARCHITECTURE_AND_UI_ROADMAP.md) · [Remaining roadmap](ROADMAP_REMAINING.md)
 
 ---
 
