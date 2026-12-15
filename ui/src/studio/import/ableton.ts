@@ -24,6 +24,29 @@ function fileOf(ref: XmlNode | undefined): string | undefined {
   return name ? [...dirs, name].filter(Boolean).join("/") : undefined;
 }
 
+type Segment = { at: number; content: number; beats: number };
+
+/**
+ * The passes a clip plays on the arrangement: from its start position to the loop end, then
+ * the loop region again and again until the clip ends. Unlooped clips are one pass.
+ */
+export function clipSegments(startB: number, endB: number, loopOn: boolean, loopStart: number, loopEnd: number, startRel: number): Segment[] {
+  const total = endB - startB;
+  const first = loopStart + startRel;
+  const span = loopEnd - loopStart;
+  if (!loopOn || span <= 1e-6 || total <= loopEnd - first + 1e-6) return [{ at: startB, content: first, beats: total }];
+  const out: Segment[] = [];
+  let at = startB, content = first, left = total;
+  while (left > 1e-6 && out.length < 512) {
+    const beats = Math.min(left, loopEnd - content);
+    if (beats > 1e-6) out.push({ at, content, beats });
+    at += beats;
+    left -= beats;
+    content = loopStart;
+  }
+  return out;
+}
+
 export function parseAbleton(text: string, fileName: string): ImportedProject {
   const doc = parseXml(text);
   const set = path(doc, "Ableton", "LiveSet");
@@ -42,6 +65,8 @@ export function parseAbleton(text: string, fileName: string): ImportedProject {
   if (descendants(path(master, "AutomationEnvelopes"), "AutomationEnvelope").length) report.skip("Tempo and master automation was not imported");
   const media = new Map<string, MediaRef>();
   const tracks: ImportTrack[] = [];
+  let looped = 0;
+  let stretched = false;
   for (const tr of child(set, "Tracks")?.children ?? []) {
     if (!/^(AudioTrack|MidiTrack|ReturnTrack|GroupTrack)$/.test(tr.name)) continue;
     const name = path(tr, "Name", "UserName")?.attrs.Value || path(tr, "Name", "EffectiveName")?.attrs.Value || tr.name;
@@ -74,52 +99,61 @@ export function parseAbleton(text: string, fileName: string): ImportedProject {
         startRel = val(child(loop, "StartRelative"));
       const clipName = child(clip, "Name")?.attrs.Value || track.name;
       const disabled = bool(child(clip, "Disabled"));
-      const start = startB * beat,
-        length = (endB - startB) * beat;
-      if (length <= 0) continue;
-      if (bool(child(loop, "LoopOn")) && endB - startB > loopEnd - loopStart + 1e-6) report.skip("Looped clips were imported as one pass");
+      if (endB - startB <= 0) continue;
+      const segments = clipSegments(startB, endB, bool(child(loop, "LoopOn")), loopStart, loopEnd, startRel);
+      if (segments.length > 1) looped++;
       if (clip.name === "MidiClip") {
-        const notes: Note[] = [];
+        const notes: { pitch: number; velocity: number; beat: number; beats: number }[] = [];
         for (const key of descendants(child(clip, "Notes"), "KeyTrack")) {
           const pitch = val(child(key, "MidiKey"), 60);
           for (const n of descendants(key, "MidiNoteEvent")) {
             if (n.attrs.IsEnabled === "false") continue;
-            const t = (num(n.attrs.Time) - loopStart - startRel) * beat;
-            notes.push({ pitch, velocity: Math.max(0.01, Math.min(1, num(n.attrs.Velocity, 100) / 127)), time: t, length: Math.max(0.01, num(n.attrs.Duration, 0.25) * beat) });
+            notes.push({ pitch, velocity: Math.max(0.01, Math.min(1, num(n.attrs.Velocity, 100) / 127)), beat: num(n.attrs.Time), beats: num(n.attrs.Duration, 0.25) });
           }
         }
-        track.clips.push({ kind: "midi", name: clipName, start, length, notes: notes.filter((n) => n.time + n.length > 0 && n.time < length), mute: disabled });
+        for (const seg of segments) {
+          const segLength = seg.beats * beat;
+          const segNotes: Note[] = notes
+            .map((n) => ({ pitch: n.pitch, velocity: n.velocity, time: (n.beat - seg.content) * beat, length: Math.max(0.01, n.beats * beat) }))
+            .filter((n) => n.time + n.length > 0 && n.time < segLength);
+          track.clips.push({ kind: "midi", name: clipName, start: seg.at * beat, length: segLength, notes: segNotes, mute: disabled });
+        }
       } else if (clip.name === "AudioClip") {
         const file = fileOf(child(clip, "SampleRef"));
         if (!file) continue;
         const ref = media.get(file) ?? pathMedia(file);
         media.set(file, ref);
         const warped = bool(child(clip, "IsWarped"));
-        let offset: number;
         const markers = descendants(child(clip, "WarpMarkers"), "WarpMarker").map((w) => ({ sec: num(w.attrs.SecTime), beat: num(w.attrs.BeatTime) }));
-        const contentBeat = loopStart + startRel;
-        if (warped && markers.length >= 2) {
-          // Content position in the file, following the warp markers.
-          let i = 0;
-          while (i < markers.length - 2 && markers[i + 1].beat < contentBeat) i++;
-          const a = markers[i],
-            b = markers[i + 1];
-          offset = a.sec + ((contentBeat - a.beat) * (b.sec - a.sec)) / Math.max(1e-6, b.beat - a.beat);
-          const fileSecondsPerBeat = (b.sec - a.sec) / Math.max(1e-6, b.beat - a.beat);
-          if (Math.abs(fileSecondsPerBeat - beat) / beat > 0.01) report.skip("Warped audio plays at its original speed (Live stretched it to the set's tempo)");
-        } else offset = warped ? contentBeat * beat : contentBeat;
+        /** Position in the file, seconds, of a content beat (following warp markers when warped). */
+        const fileSeconds = (contentBeat: number) => {
+          if (warped && markers.length >= 2) {
+            let i = 0;
+            while (i < markers.length - 2 && markers[i + 1].beat < contentBeat) i++;
+            const a = markers[i],
+              b = markers[i + 1];
+            const fileSecondsPerBeat = (b.sec - a.sec) / Math.max(1e-6, b.beat - a.beat);
+            if (Math.abs(fileSecondsPerBeat - beat) / beat > 0.01) stretched = true;
+            return a.sec + (contentBeat - a.beat) * fileSecondsPerBeat;
+          }
+          return warped ? contentBeat * beat : contentBeat;
+        };
         const fades = child(clip, "Fades");
-        track.clips.push({
-          kind: "audio",
-          name: clipName,
-          start,
-          length,
-          offset: Math.max(0, offset),
-          media: ref,
-          gain: val(child(clip, "SampleVolume"), 1),
-          fadeIn: fades ? val(child(fades, "FadeInLength")) * (warped ? beat : 1) : 0,
-          fadeOut: fades ? val(child(fades, "FadeOutLength")) * (warped ? beat : 1) : 0,
-          mute: disabled,
+        const fadeIn = fades ? val(child(fades, "FadeInLength")) * (warped ? beat : 1) : 0;
+        const fadeOut = fades ? val(child(fades, "FadeOutLength")) * (warped ? beat : 1) : 0;
+        segments.forEach((seg, i) => {
+          track.clips.push({
+            kind: "audio",
+            name: clipName,
+            start: seg.at * beat,
+            length: seg.beats * beat,
+            offset: Math.max(0, fileSeconds(seg.content)),
+            media: ref,
+            gain: val(child(clip, "SampleVolume"), 1),
+            fadeIn: i === 0 ? fadeIn : 0,
+            fadeOut: i === segments.length - 1 ? fadeOut : 0,
+            mute: disabled,
+          });
         });
         if (val(child(clip, "PitchCoarse")) || val(child(clip, "PitchFine"))) report.skip("Clip transposition was not imported");
       }
@@ -127,6 +161,8 @@ export function parseAbleton(text: string, fileName: string): ImportedProject {
     if (descendants(child(tr, "AutomationEnvelopes"), "AutomationEnvelope").length) report.skip("Automation was not imported");
     tracks.push(track);
   }
+  if (looped) report.ok(`${looped} looped clip${looped === 1 ? "" : "s"} unrolled into one clip per pass`);
+  if (stretched) report.skip("Warped audio plays at its original speed (Live stretched it to the set's tempo)");
   const markers = descendants(child(set, "Locators"), "Locator").map((l) => ({ time: val(child(l, "Time")) * beat, name: child(l, "Name")?.attrs.Value || "Locator" }));
   report.ok(`${tracks.length} tracks and ${tracks.reduce((n, t) => n + t.clips.length, 0)} arrangement clips, tempo ${tempo} BPM`);
   report.info("Samples are referenced by path; add the set's Project folder (with its Samples folder) when asked for audio.");

@@ -6,6 +6,9 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Ableton Live import unrolls looped arrangement clips into one clip per pass instead of playing the loop once.
+- LMMS import places Beat/Bassline patterns wherever their tracks are used on the song.
+- EDL import reads drop-frame timecode and 24 or 25 fps lists, stereo (AA), A1/A2 and AUD channels, and turns dissolves into crossfades.
 - Acoustic near-duplicates now find re-encoded, trimmed and padded copies. Matching used to need an optional Python package that was never installed, so only byte-identical audio was grouped; it now reads raw fingerprints from `fpcalc`, lines copies up in time, and groups all copies of a track together. The default threshold (0.72) is calibrated on a synthetic corpus (`scripts/calibrate_near_dupes.py`). The Docker images include `fpcalc`.
 
 ## v1.3.1
