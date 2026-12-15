@@ -97,6 +97,7 @@ import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
 import { Timeline, TRACK_HEIGHTS } from "./studio/Timeline";
+import { useFitHeight } from "./studio/useFitHeight";
 import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
 import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
@@ -125,14 +126,25 @@ type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars"
 type Selection = { track: string; clips: string[] };
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
+/**
+ * Saved as `rowSize` since rows learned to fit the window. An older saved "standard" was the
+ * old default, so it moves to "fit"; a size someone picked on purpose is kept.
+ */
+function readTrackHeight(raw: { rowSize?: unknown; trackHeight?: unknown }, fallback: TrackHeight): TrackHeight {
+  const valid = (v: unknown): v is TrackHeight => typeof v === "string" && Object.hasOwn(TRACK_HEIGHTS, v);
+  if (valid(raw.rowSize)) return raw.rowSize;
+  if (valid(raw.trackHeight) && raw.trackHeight !== "standard") return raw.trackHeight;
+  return fallback;
+}
+
 function readPrefs(): Prefs {
-  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic", trackHeight: "standard", showWaveforms: true };
+  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic", trackHeight: "fit", showWaveforms: true };
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS) || "{}");
     const view = raw.view === "mix" || raw.view === "room" ? raw.view : "arrange";
     return { ...base, ...raw, view, inputId: typeof raw.inputId === "string" ? raw.inputId : "",
       roomConsole: ROOM_CONSOLE_IDS.includes(raw.roomConsole) ? raw.roomConsole : base.roomConsole,
-      trackHeight: Object.hasOwn(TRACK_HEIGHTS, raw.trackHeight) ? raw.trackHeight : base.trackHeight,
+      trackHeight: readTrackHeight(raw, base.trackHeight),
       showWaveforms: typeof raw.showWaveforms === "boolean" ? raw.showWaveforms : base.showWaveforms,
       bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
   } catch {
@@ -261,6 +273,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [dawImport, setDawImport] = useState(false);
   const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
   const [roomHost, setRoomHost] = useState<HTMLDivElement | null>(null);
+  // The 3D room grows with the window instead of staying a fixed strip.
+  const roomHeight = useFitHeight(roomHost, { min: 275, floor: 0.55 });
   const [roomConsole, setRoomConsole] = useState(initialPrefs.roomConsole);
   const [roomStripId, setRoomStripId] = useState(MASTER);
   const [roomTrackId, setRoomTrackId] = useState("");
@@ -317,7 +331,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings, inputId, roomConsole, trackHeight, showWaveforms }));
+      localStorage.setItem(PREFS, JSON.stringify({ view, editMode, grid, rulerMode, bounce: bounceSettings, inputId, roomConsole, rowSize: trackHeight, showWaveforms }));
     } catch {
       /* storage unavailable */
     }
@@ -2343,6 +2357,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             <label className="daw-field">
               <span>Track height</span>
               <select value={trackHeight} onChange={(event) => setTrackHeight(event.target.value as TrackHeight)}>
+                <option value="fit">Fit to window</option>
                 <option value="compact">Compact</option>
                 <option value="standard">Standard</option>
                 <option value="large">Large</option>
@@ -2657,7 +2672,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               {inVR ? "In headset" : "Enter VR"}
             </Button>
           </div>
-          <div className="studio-scene" ref={setRoomHost}>
+          <div className="studio-scene" ref={setRoomHost} style={roomHeight ? { height: roomHeight } : undefined}>
             {!roomReady && !roomError && (
               <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? "Preparing the 3D room…" : "Opening your studio…"}</LoadingStatus>}</div>
             )}
