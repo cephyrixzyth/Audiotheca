@@ -94,6 +94,8 @@ test("scales and hides Studio waveforms without hiding clips", async ({ page }) 
   const height = page.getByRole("combobox", { name: "Track height" });
   const waveform = page.locator(".daw-row-group canvas.daw-clip-wave").first();
   const clip = page.locator(".daw-row-group .daw-clip").first();
+  await expect(height).toHaveValue("fit");
+  await height.selectOption("compact");
   await expect(waveform).toBeVisible();
   const before = await waveform.evaluate((canvas) => canvas.getBoundingClientRect().height);
   await height.selectOption("large");
@@ -127,4 +129,27 @@ test("docks Library, reorders panels by keyboard, and restores side widths and h
   await expect(page.getByRole("separator", { name: "Resize right dock" })).toHaveAttribute("aria-valuenow", "320");
   await expect(right.locator(library)).toBeVisible();
   await expect(page.getByText("Drag clips to move", { exact: false })).toHaveCount(0);
+});
+
+test("fits every track and mixer strip to the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Add MIDI track" }).click();
+  const timeline = page.locator(".daw-timeline");
+  await expect(page.getByRole("combobox", { name: "Track height" })).toHaveValue("fit");
+  // Ten tracks and the master row fit without a vertical scrollbar, inside the window.
+  await expect.poll(() => timeline.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await expect.poll(() => timeline.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1080);
+
+  await page.setViewportSize({ width: 1920, height: 1300 });
+  const row = page.locator(".daw-row-group .daw-row").first();
+  const short = await row.evaluate((el) => el.getBoundingClientRect().height);
+  await expect.poll(() => row.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(short);
+
+  await page.getByRole("tab", { name: "Mix" }).click();
+  const mixer = page.getByRole("group", { name: "Mixer" });
+  await expect.poll(() => mixer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const fader = page.locator(".daw-fader").first();
+  const tall = await fader.evaluate((el) => el.getBoundingClientRect().height);
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect.poll(() => fader.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(tall);
 });

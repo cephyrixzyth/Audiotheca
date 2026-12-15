@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
+import { useFitHeight } from "./useFitHeight";
 import type { CSSProperties } from "react";
 import { lane, laneActive, valueAt } from "../../studio/automation";
 import {
@@ -513,6 +514,9 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
 export function Mixer({ api }: { api: MixerApi }) {
   const s = api.session;
   const [open, setOpen] = useState("");
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  // The strips stretch to the window's height and the faders take the extra room.
+  const height = useFitHeight(box, { min: 380 });
   const strips: Strip[] = [
     ...s.tracks.map((t) => ({ id: t.id, name: t.name, color: t.color, track: t })),
     { id: MASTER, name: "Master", color: "#d9d9d9", master: s.master },
@@ -535,7 +539,7 @@ export function Mixer({ api }: { api: MixerApi }) {
         </button>
         <small>Sends feed busses; a soloed track keeps its busses open. Double-click a fader for 0 dB.</small>
       </div>
-      <div className="daw-mixer" role="group" aria-label="Mixer">
+      <div className="daw-mixer" role="group" aria-label="Mixer" ref={setBox} style={height ? { height } : undefined}>
         {strips.map((st) => (
           <ChannelStrip key={st.id} api={api} strip={st} open={open} setOpen={setOpen} />
         ))}
