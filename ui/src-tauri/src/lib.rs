@@ -318,7 +318,8 @@ fn take_pending_opens(pending: State<PendingOpens>) -> Vec<String> {
 }
 
 /// Reads a Studio project (or, later, another supported file) the person chose.
-#[tauri::command]
+/// Runs off the main thread so a large project does not freeze the window.
+#[tauri::command(async)]
 fn read_studio_file(path: String) -> Result<tauri::ipc::Response, String> {
     let path = PathBuf::from(path);
     if !has_extension(&path, STUDIO_READ_EXTENSIONS) {
@@ -330,7 +331,8 @@ fn read_studio_file(path: String) -> Result<tauri::ipc::Response, String> {
 }
 
 /// Saves a Studio project. Only `.audiotheca` files that start with the project signature are written.
-#[tauri::command]
+/// Runs off the main thread so a large project does not freeze the window.
+#[tauri::command(async)]
 fn write_studio_project(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected the project's bytes.".into());
