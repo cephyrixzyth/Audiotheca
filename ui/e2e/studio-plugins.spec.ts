@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 test.use({ launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"] } });
 
@@ -7,8 +8,7 @@ test.use({ launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-gl=angl
  * by a fake Tauri bridge: an instrument renders a MIDI clip to a new audio
  * track, and effects render an audio clip and can be removed again.
  */
-test("plugin chains render MIDI and audio clips through the desktop plugin host", async ({ page }) => {
-  test.slow();
+async function openWithFakeHost(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("audiotheca.firstRunComplete", "1");
     const plugins = [
@@ -59,9 +59,15 @@ test("plugin chains render MIDI and audio clips through the desktop plugin host"
     await route.fulfill({ response, headers: { ...response.headers(), "access-control-allow-origin": "*" } });
   });
   await page.goto("/#/studio");
+}
+
+type Render = { chain: { name: string; state: string; bypass: boolean }[]; notes?: unknown[]; bytes: number };
+const renders = (page: Page) => page.evaluate(() => (window as unknown as { __pluginRenders: Render[] }).__pluginRenders);
+
+test("plugin chains render MIDI and audio clips through the desktop plugin host", async ({ page }) => {
+  test.slow();
+  await openWithFakeHost(page);
   const editor = page.getByRole("region", { name: "Clip editor" });
-  type Render = { chain: { name: string; state: string; bypass: boolean }[]; notes?: unknown[]; bytes: number };
-  const renders = () => page.evaluate(() => (window as unknown as { __pluginRenders: Render[] }).__pluginRenders);
 
   // Effects on an audio clip, then back to the original audio.
   await page.getByRole("button", { name: /^Clip Low tide/ }).click();
@@ -72,7 +78,7 @@ test("plugin chains render MIDI and audio clips through the desktop plugin host"
   await editor.getByRole("button", { name: "Render plugins" }).click();
   await expect(editor.getByText("Plugins: Test Gain")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Clip name" })).toHaveValue("Low tide");
-  const effect = (await renders())[0];
+  const effect = (await renders(page))[0];
   expect(effect.bytes).toBeGreaterThan(44);
   expect(effect.chain).toEqual([expect.objectContaining({ name: "Test Gain", state: "c3RhdGU=", bypass: false })]);
   await editor.getByRole("button", { name: "Remove plugins" }).click();
@@ -99,7 +105,7 @@ test("plugin chains render MIDI and audio clips through the desktop plugin host"
   await editor.getByRole("button", { name: "Render to audio" }).click();
   await expect(editor.getByText("Plugins: Test Synth, Test Gain")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Render again" })).toBeVisible();
-  const instrument = (await renders())[1];
+  const instrument = (await renders(page))[1];
   expect(instrument.bytes).toBe(0);
   expect(instrument.notes).toHaveLength(2);
   expect(instrument.chain.map((p) => [p.name, p.bypass])).toEqual([["Test Synth", false], ["Test Gain", true]]);
@@ -107,4 +113,27 @@ test("plugin chains render MIDI and audio clips through the desktop plugin host"
   await expect(page.locator(".daw-clip.is-midi.is-muted")).toHaveCount(1);
   await editor.locator(".daw-plugins").scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("plugins.png") });
+});
+
+test("a track bounces through plugins onto a new track that keeps the chain", async ({ page }) => {
+  test.slow();
+  await openWithFakeHost(page);
+  await page.getByRole("button", { name: /^Clip Low tide/ }).click();
+  const panel = page.locator(".daw-plugins").filter({ hasText: "Track plugins" });
+  await panel.getByText("Track plugins", { exact: true }).click();
+  await panel.getByLabel("Effect plugin").selectOption({ label: "Test Gain (LV2, Audiotheca)" });
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.getByRole("button", { name: "Bounce through plugins" }).click();
+  await expect(page.getByRole("button", { name: /^Clip Low tide \(Test Gain\)/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Bounce through plugins");
+  await expect(page.getByRole("button", { name: "Mute Low tide", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const [bounce] = await renders(page);
+  expect(bounce.bytes).toBeGreaterThan(44);
+  expect(bounce.chain.map((p) => p.name)).toEqual(["Test Gain"]);
+  // The new clip carries the chain: removing it goes back to the plain bounce.
+  const editor = page.getByRole("region", { name: "Clip editor" });
+  await expect(editor.getByText("Plugins: Test Gain")).toBeVisible();
+  await editor.getByRole("button", { name: "Remove plugins" }).click();
+  await expect(page.getByRole("textbox", { name: "Clip name" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Remove plugins");
 });

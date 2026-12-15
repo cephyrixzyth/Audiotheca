@@ -593,7 +593,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         break;
       }
       case "bounceTrack":
-        bounceTrack();
+        void bounceTrack();
         break;
       case "sampleClip": {
         // A new MIDI track whose sampler plays the clip's audio, from where the clip starts in it.
@@ -722,18 +722,24 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
    * Renders a track (its instrument, inserts, fader and sends) to audio on a
    * new track below it, and mutes the original so it can be edited later.
    */
-  function bounceTrack() {
+  /**
+   * Renders the selected track to audio on a new track under it and mutes the
+   * original; with a plugin chain, the audio also goes through the plugins and
+   * the new clip keeps the chain. Resolves to an error message, or "".
+   */
+  async function bounceTrack(chain?: PluginSlot[]): Promise<string> {
     const s0 = current.current;
     const t = s0.tracks.find((x) => x.id === sel.current.track);
-    if (!t || !holdsClips(t)) return;
+    if (!t || !holdsClips(t)) return "Select a track with clips first.";
     const live = t.clips.filter((c) => !c.mute);
     if (!live.length) {
       setError("This track has no clips to bounce.");
-      return;
+      return "This track has no clips to bounce.";
     }
     const from = Math.min(...live.map((c) => c.start));
     const to = Math.max(...live.map((c) => c.start + c.length));
-    void task("Bouncing " + t.name + "…", async (player) => {
+    let failure = "";
+    await task((chain ? "Bouncing " + t.name + " through plugins…" : "Bouncing " + t.name + "…"), async (player) => {
       const rate = player.context.sampleRate;
       const rendered = await renderSession({ ...s0, tracks: s0.tracks.map((x) => (x.id === t.id ? { ...x, mute: false, solo: false } : { ...x, solo: false })) }, bank.current, {
         from,
@@ -745,21 +751,41 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       });
       if (!mounted.current) return;
       const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
-      const source: Source = { id: newId(), name: t.name + " (bounced)", duration: rendered.duration };
-      bank.current.set(source.id, rendered);
-      assets.current.set(source.id, encodeWav(channels, rate, 24));
+      const bounced: Source = { id: newId(), name: t.name + " (bounced)", duration: rendered.duration };
+      const wav = encodeWav(channels, rate, 24);
+      const added: Source[] = [bounced];
+      let printedSource = bounced;
+      let printedBuffer: AudioBuffer = rendered;
+      if (chain) {
+        let bytes: ArrayBuffer;
+        try {
+          bytes = await renderChain(chain, { wav, sampleRate: rate, bpm: tempoAt(s0, from) });
+        } catch (e) {
+          failure = message(e);
+          return;
+        }
+        printedBuffer = await player.context.decodeAudioData(bytes.slice(0));
+        if (!mounted.current) return;
+        printedSource = { id: newId(), name: `${t.name} (${chainLabel(chain)})`, duration: printedBuffer.duration, plugins: { from: bounced.id, chain } };
+        assets.current.set(printedSource.id, new Blob([bytes], { type: "audio/wav" }));
+        added.push(printedSource);
+      }
+      bank.current.set(bounced.id, rendered);
+      assets.current.set(bounced.id, wav);
+      bank.current.set(printedSource.id, printedBuffer);
       const s = current.current;
       const index = s.tracks.findIndex((x) => x.id === t.id);
       if (index < 0) return;
-      const printed = newTrack(newId(), source.name, s.tracks.length, "audio");
+      const printed = newTrack(newId(), printedSource.name, s.tracks.length, "audio");
       printed.color = t.color;
-      printed.clips = [newClip(newId(), source, from)];
+      printed.clips = [newClip(newId(), printedSource, from)];
       const tracks = [...s.tracks];
       tracks[index] = { ...tracks[index], mute: true };
       tracks.splice(index + 1, 0, printed);
-      change({ ...s, sources: [...s.sources, source], tracks }, "Bounce track in place");
+      change({ ...s, sources: [...s.sources, ...added], tracks }, chain ? "Bounce through plugins" : "Bounce track in place");
       select(printed.id, [printed.clips[0].id]);
     });
+    return failure;
   }
 
   /** Opens a MIDI clip in the piano roll. */
@@ -2561,6 +2587,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   script: scriptClip,
                   plugins: pluginClip,
                   instrument: renderInstrument,
+                  bounceThrough: (chain) => bounceTrack(chain),
                   busy: !!busy,
                 }}
               />
