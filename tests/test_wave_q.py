@@ -6,8 +6,6 @@ from audiotheca.environment import probe_environment
 from audiotheca.spec import invoke_handler
 from cln_sweep import scan_orphans
 from cue_log import export_cue
-from dkr_tun import gluetun_config
-from drv_cooldwn import queue_status
 from net_safe import set_paused, status
 from path_rloc import translate_path
 from sym_agg import build_virtual_tree

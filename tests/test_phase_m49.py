@@ -11,7 +11,7 @@ from audiotheca.acoustid_lookup import lookup_fingerprint
 from audiotheca.fuzzy_file_hash import find_fuzzy_duplicates, fuzzy_compare, fuzzy_hash
 from audiotheca.license_oracle import discover_licensed_products, reconcile_installs
 from audiotheca.pe_capabilities import assess_pe_capabilities
-from audiotheca.rf64 import detect_wav_container, parse_ds64, read_wav_info_rf64_aware
+from audiotheca.rf64 import detect_wav_container, parse_ds64
 from audiotheca.sample_facets import collect_facets, facet_for_path
 from bwf_metadata import parse_wav_metadata
 from searx_client import PRESETS

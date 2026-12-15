@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any
 
 DEFAULT_BASE = os.environ.get("SEARXNG_URL", "http://127.0.0.1:8080").rstrip("/")

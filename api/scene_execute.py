@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 from api import report_loader
 from api.execute_paths import validate_execute_path

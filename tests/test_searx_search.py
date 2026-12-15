@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import json
 
-import pytest
 
 from scripts import searx_search as ss
 

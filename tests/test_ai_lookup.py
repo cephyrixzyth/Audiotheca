@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from audiotheca.ai_lookup.cache import LookupCache
 from audiotheca.ai_lookup.disambiguation import LookupResult

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 import zipfile
-from pathlib import Path
 
-import pytest
 
 import archive_crc
 from archive_crc import diagnose_zip

@@ -7,7 +7,6 @@ import struct
 import wave
 from pathlib import Path
 
-import pytest
 
 import installation_registry as ir
 import version_verify as vv
