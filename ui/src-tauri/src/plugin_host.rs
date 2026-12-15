@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager, State};
@@ -109,6 +109,7 @@ impl PluginHost {
         });
         if let Some(stderr) = stderr {
             let log = self.work.join("host.log");
+            rotate_log(&log, HOST_LOG_LIMIT);
             std::thread::spawn(move || {
                 let mut file = std::fs::OpenOptions::new()
                     .create(true)
@@ -124,6 +125,16 @@ impl PluginHost {
         }
         *guard = Some(Running { child, stdin });
         Ok(())
+    }
+
+    fn is_running(&self) -> bool {
+        match self.running.lock() {
+            Ok(mut guard) => guard
+                .as_mut()
+                .map(|run| run.child.try_wait().map(|s| s.is_none()).unwrap_or(false))
+                .unwrap_or(false),
+            Err(_) => false,
+        }
     }
 
     fn fail_all(&self, message: &str) {
@@ -160,9 +171,30 @@ impl PluginHost {
                 return Err("The plugin host is not responding.".into());
             }
         }
-        let answer = rx
-            .recv()
-            .map_err(|_| "The plugin host stopped.".to_string())?;
+        // The host can exit between the start check and the write above, after its
+        // reader thread has already woken everyone who was waiting. Nothing would
+        // then answer this request, so keep checking that the host is still alive.
+        let answer = loop {
+            match rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(value) => break value,
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("The plugin host stopped.".to_string())
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.is_running() {
+                        continue;
+                    }
+                    // Leave time for an answer that was already on its way.
+                    if let Ok(value) = rx.recv_timeout(Duration::from_millis(500)) {
+                        break value;
+                    }
+                    if let Ok(mut pending) = self.pending.lock() {
+                        pending.remove(&id);
+                    }
+                    return Err("The plugin host stopped (a plugin may have crashed).".to_string());
+                }
+            }
+        };
         if answer.get("ok").and_then(Value::as_bool) == Some(false) {
             return Err(answer
                 .get("error")
@@ -194,6 +226,22 @@ impl PluginHost {
         self.work
             .join("renders")
             .join(format!("{}-{n}-{label}.wav", std::process::id()))
+    }
+}
+
+/// The host log starts a fresh file once it passes this size; one older file is kept.
+const HOST_LOG_LIMIT: u64 = 2 * 1024 * 1024;
+
+fn rotate_log(log: &Path, limit: u64) {
+    let too_big = std::fs::metadata(log)
+        .map(|m| m.len() > limit)
+        .unwrap_or(false);
+    if too_big {
+        let mut old = log.as_os_str().to_owned();
+        old.push(".1");
+        let old = PathBuf::from(old);
+        let _ = std::fs::remove_file(&old);
+        let _ = std::fs::rename(log, old);
     }
 }
 
@@ -385,6 +433,44 @@ mod tests {
         assert_eq!(out["input"], Value::Null);
         assert_eq!(out["sampleRate"], 48000.0);
         assert_eq!(out["notes"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn host_log_rotates_past_the_limit() {
+        let dir = std::env::temp_dir().join(format!("audiotheca-host-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("host.log");
+        std::fs::write(&log, vec![b'x'; 64]).unwrap();
+        rotate_log(&log, 1024);
+        assert!(log.is_file(), "a small log is left alone");
+        rotate_log(&log, 16);
+        assert!(!log.exists());
+        assert_eq!(std::fs::read(dir.join("host.log.1")).unwrap().len(), 64);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn call_fails_instead_of_waiting_when_the_host_is_gone() {
+        let home =
+            std::env::temp_dir().join(format!("audiotheca-host-gone-{}", std::process::id()));
+        // A program that exits at once stands in for a host that crashed on start.
+        let quick_exit = if cfg!(windows) { "cmd" } else { "true" };
+        let binary = which(quick_exit);
+        let Some(binary) = binary else { return };
+        let host = PluginHost::new(Some(binary), &home);
+        let sink: EventSink = Arc::new(|_| {});
+        let started = std::time::Instant::now();
+        let result = host.call(&sink, "list", Value::Null);
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    fn which(name: &str) -> Option<PathBuf> {
+        let paths = std::env::var_os("PATH")?;
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+            .find(|p| p.is_file())
     }
 
     #[test]
