@@ -1,0 +1,400 @@
+/* --- Grafana-style dashboard --- */
+
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dash-run-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.dash-run-banner.dry {
+  border-color: var(--border-bright);
+  box-shadow: inset 0 1px 0 var(--accent-soft);
+}
+
+.dash-run-meta {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 0.85rem;
+  align-items: start;
+}
+
+@media (min-width: 1400px) {
+  .dash-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.dash-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  min-width: 0;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.dash-panel.span-2 {
+  grid-column: span 2;
+}
+
+.dash-panel.span-3 {
+  grid-column: span 3;
+}
+
+.dash-panel.span-4,
+.dash-panel.widget-full-width {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+  .dash-panel.span-2,
+  .dash-panel.span-3,
+  .dash-panel.span-4 {
+    grid-column: span 1;
+  }
+}
+
+.dash-panel-header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--accent-soft), transparent);
+}
+
+.dash-panel-header h3 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.run-list-compact {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.run-list-compact li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.dash-panel-header p {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.dash-panel-body {
+  padding: 1rem;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.65rem;
+}
+
+.stat-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+}
+
+.stat-tile.tone-accent .stat-value {
+  color: var(--accent);
+}
+
+.stat-tile.tone-warning .stat-value {
+  color: var(--warning);
+}
+
+.stat-tile.tone-danger .stat-value {
+  color: var(--danger);
+}
+
+.stat-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.stat-value {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.gauge-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.finding-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.finding-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.finding-row .finding-detail {
+  color: var(--text-muted, #9aa4b2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-row.sev-warning .finding-detail {
+  color: var(--warning);
+}
+
+.gauge-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.gauge-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.gauge-value {
+  font-size: 0.78rem;
+  font-family: var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+}
+
+.gauge-track {
+  height: 8px;
+  background: var(--bg-hover);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+  transition: width 0.4s ease;
+}
+
+.gauge-fill.tone-warning {
+  background: linear-gradient(90deg, var(--bg-hover), var(--warning));
+}
+
+.gauge-fill.tone-danger {
+  background: linear-gradient(90deg, var(--bg-hover), var(--danger));
+}
+
+.bar-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 28%) 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bar-label {
+  font-size: 0.72rem;
+  font-family: var(--mono);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  height: 10px;
+  background: var(--bg-hover);
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+  border-radius: 4px;
+  min-width: 2px;
+}
+
+.bar-count {
+  font-size: 0.72rem;
+  font-family: var(--mono);
+  color: var(--text-muted);
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+.sparkline {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  height: 120px;
+  padding-top: 0.5rem;
+}
+
+.spark-bar-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.spark-bar {
+  width: 100%;
+  max-width: 36px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-dim));
+  border-radius: 4px 4px 0 0;
+  min-height: 4px;
+  opacity: 0.85;
+}
+
+.spark-label {
+  font-size: 0.62rem;
+  color: var(--text-dim);
+  margin-top: 0.35rem;
+  font-family: var(--mono);
+}
+
+.job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.job-card.idle p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.job-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+}
+
+.job-phase {
+  font-size: 0.78rem;
+  text-align: right;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 65%;
+}
+
+.quick-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.5rem;
+}
+
+.quick-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.75rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 0.82rem;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.quick-link:hover {
+  border-color: var(--accent-dim);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.quick-link span {
+  color: var(--text-dim);
+}
+
+.dash-table tr.row-active td {
+  background: var(--accent-soft);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+/* VirtualTable scroll box. Layouts override --table-max-height (or max-height)
+   when the table should fill a fixed-height slot. In a short window the box
+   never grows taller than the viewport, so all of it fits on screen once the
+   page is scrolled to it and its last rows stay reachable. */
+.table-wrap[data-virtualized] {
+  max-height: min(var(--table-max-height, 560px), max(14rem, calc(100dvh - 7rem)));
+  overflow: auto;
+}
+
+.muted-row {
+  opacity: 0.65;
+}

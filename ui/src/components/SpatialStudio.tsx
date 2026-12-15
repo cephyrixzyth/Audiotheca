@@ -6,7 +6,8 @@ import { Button } from "../ui";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import type { Command } from "../studio/commands";
 import { listeningPosition, poseListener, synthesize } from "../studio/audio";
-import { lane, laneActive, paramInfo, setPoints, writePass } from "../studio/automation";
+import { lane, laneActive, writePass } from "../studio/automation";
+import { controlValue, setControl, withLane } from "../studio/controls";
 import type { AutomationPoint } from "../studio/model";
 import {
   clipsAt,
@@ -86,12 +87,12 @@ import type { MediaStatus } from "../studio/import/resolve";
 import { InputRecorder, listInputs, recordingSupport } from "../studio/recorder";
 import type { StudioRoom } from "../studio/room";
 import { applyRoomPatch, roomBuffer, roomProject } from "../studio/roomAdapter";
-import { applyRoomGearEdit, ROOM_CONSOLE_IDS, roomMixStrips, type RoomConsoleId, type RoomGearEdit } from "../studio/roomGear";
+import { applyRoomGearEdit, ROOM_CONSOLE_IDS, roomMixStrips, type RoomGearEdit } from "../studio/roomGear";
 import type { RoomGearActions } from "../studio/roomGearMesh";
 import { StudioStore } from "../studio/store";
 import { useTheme } from "../contexts/ThemeContext";
 import { randomId } from "../utils/randomId";
-import { DEFAULT_BOUNCE, ExportPanel, bounce, bounceStems, zipFiles } from "./studio/ExportPanel";
+import { ExportPanel, bounce, bounceStems, zipFiles } from "./studio/ExportPanel";
 import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
 import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
@@ -106,101 +107,28 @@ import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import type { StudioView as View } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT, takeStudioCommands } from "../studio/events";
+import {
+  PREFS,
+  audioName,
+  download,
+  downloadUrl,
+  isVideoFile,
+  message,
+  midiName,
+  projectName,
+  readPrefs,
+  supportedFiles,
+  type EditMode,
+  type TrackHeight,
+} from "./studio/studioPrefs";
 import "./SpatialStudio.css";
 import "./studio/daw.css";
 
-const audioName = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a|opus)$/i;
-const midiName = /\.(mid|midi|smf)$/i;
-const videoName = /\.(mp4|m4v|mov|webm|mkv|ogv)$/i;
-const projectName = /\.audiotheca$/i;
-const isVideoFile = (f: { name: string; type?: string }) => videoName.test(f.name) || !!f.type?.startsWith("video/");
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
-const PREFS = "audiotheca.studio.prefs";
 const DEFAULT_ROOM_VOICE = "Concert grand";
 const DEFAULT_ROOM_INSTRUMENT = instrumentFromPreset(DEFAULT_ROOM_VOICE);
 
-type EditMode = "slip" | "grid" | "shuffle";
-type TrackHeight = keyof typeof TRACK_HEIGHTS;
-type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId; trackHeight: TrackHeight; showWaveforms: boolean };
 type Selection = { track: string; clips: string[] };
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
-
-/**
- * Saved as `rowSize` since rows learned to fit the window. An older saved "standard" was the
- * old default, so it moves to "fit"; a size someone picked on purpose is kept.
- */
-function readTrackHeight(raw: { rowSize?: unknown; trackHeight?: unknown }, fallback: TrackHeight): TrackHeight {
-  const valid = (v: unknown): v is TrackHeight => typeof v === "string" && Object.hasOwn(TRACK_HEIGHTS, v);
-  if (valid(raw.rowSize)) return raw.rowSize;
-  if (valid(raw.trackHeight) && raw.trackHeight !== "standard") return raw.trackHeight;
-  return fallback;
-}
-
-function readPrefs(): Prefs {
-  const base: Prefs = { view: "arrange", editMode: "grid", grid: "beat", rulerMode: "bars", bounce: DEFAULT_BOUNCE, inputId: "", roomConsole: "classic", trackHeight: "fit", showWaveforms: true };
-  try {
-    const raw = JSON.parse(localStorage.getItem(PREFS) || "{}");
-    const view = raw.view === "mix" || raw.view === "room" ? raw.view : "arrange";
-    return { ...base, ...raw, view, inputId: typeof raw.inputId === "string" ? raw.inputId : "",
-      roomConsole: ROOM_CONSOLE_IDS.includes(raw.roomConsole) ? raw.roomConsole : base.roomConsole,
-      trackHeight: readTrackHeight(raw, base.trackHeight),
-      showWaveforms: typeof raw.showWaveforms === "boolean" ? raw.showWaveforms : base.showWaveforms,
-      bounce: { ...DEFAULT_BOUNCE, ...(raw.bounce || {}) } };
-  } catch {
-    return base;
-  }
-}
-
-function downloadUrl(url: string, name: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-}
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  downloadUrl(url, name);
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
-/** Reads a control's current value from the session. */
-function controlValue(s: Session, stripId: string, param: string): number {
-  const strip = stripId === MASTER ? { ...s.master, sends: [] as Track["sends"], pan: 0, mute: false } : s.tracks.find((t) => t.id === stripId);
-  if (!strip) return 0;
-  if (param === "volume") return strip.volume;
-  if (param === "pan") return strip.pan;
-  if (param === "mute") return strip.mute ? 1 : 0;
-  if (param.startsWith("send:")) return strip.sends.find((x) => x.id === param.slice(5))?.level ?? 0;
-  const [, fxId, key] = param.split(":");
-  return strip.inserts.find((f) => f.id === fxId)?.params[key] ?? 0;
-}
-
-/** Sets a control's static value. */
-function setControl(s: Session, stripId: string, param: string, value: number): Session {
-  if (param.startsWith("fx:")) {
-    const [, fxId, key] = param.split(":");
-    const patch = (inserts: Track["inserts"]) => inserts.map((f) => (f.id === fxId ? { ...f, params: { ...f.params, [key]: value } } : f));
-    if (stripId === MASTER) return { ...s, master: { ...s.master, inserts: patch(s.master.inserts) } };
-    return mapTrack(s, stripId, (t) => ({ ...t, inserts: patch(t.inserts) }));
-  }
-  if (stripId === MASTER) return param === "volume" ? { ...s, master: { ...s.master, volume: clamp(value, 0, 2) } } : s;
-  if (param === "volume") return editTrack(s, stripId, { volume: value });
-  if (param === "pan") return editTrack(s, stripId, { pan: value });
-  if (param === "mute") return editTrack(s, stripId, { mute: value >= 0.5 });
-  if (param.startsWith("send:"))
-    return mapTrack(s, stripId, (t) => ({ ...t, sends: t.sends.map((x) => (x.id === param.slice(5) ? { ...x, level: clamp(value, 0, 2) } : x)) }));
-  return s;
-}
-
-function withLane(s: Session, stripId: string, param: string, points: AutomationPoint[]): Session {
-  const strip = stripId === MASTER ? { ...s.master, sends: [] } : s.tracks.find((t) => t.id === stripId);
-  const info = strip && paramInfo(strip, param, s, stripId === MASTER);
-  if (!info) return s;
-  if (stripId === MASTER)
-    return { ...s, master: { ...s.master, automation: setPoints(s.master.automation, param, points, randomId(), info.min, info.max) } };
-  return mapTrack(s, stripId, (t) => ({ ...t, automation: setPoints(t.automation, param, points, randomId(), info.min, info.max) }));
-}
 
 export type StudioMixImport = { file: File; settled: () => void };
 
