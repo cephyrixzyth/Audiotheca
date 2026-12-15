@@ -65,7 +65,7 @@ class Host:
 
 def _plugin_dirs() -> list[str]:
     root = Path(BUILD)
-    return sorted({str(p.parent) for p in root.glob("HostTest*_artefacts/**/*.vst3")} | {str(p.parent) for p in root.glob("HostTest*_artefacts/**/*.lv2")})
+    return sorted({str(p.parent) for ext in ("vst3", "lv2", "clap") for p in root.glob(f"HostTest*_artefacts/**/*.{ext}")})
 
 
 def _write(path: Path, data: np.ndarray, rate: int) -> None:
@@ -111,17 +111,17 @@ def plugins(host):
 
 def test_ping_lists_formats(host):
     pong = host.call("ping")
-    assert pong["ok"] and "VST3" in pong["formats"]
+    assert pong["ok"] and "VST3" in pong["formats"] and "CLAP" in pong["formats"]
 
 
 def test_scan_finds_test_plugins_in_each_format(plugins):
-    for fmt in ("VST3", "LV2"):
+    for fmt in ("VST3", "LV2", "CLAP"):
         assert ("Host Test Gain", fmt) in plugins, sorted(plugins)
         synth = plugins[("Host Test Synth", fmt)]
         assert synth["instrument"] is True
 
 
-@pytest.mark.parametrize("fmt", ["VST3", "LV2"])
+@pytest.mark.parametrize("fmt", ["VST3", "LV2", "CLAP"])
 def test_effect_render_halves_the_input(host, plugins, tmp_path, fmt):
     rate = 48_000
     t = np.arange(rate) / rate
@@ -151,10 +151,11 @@ def test_bypassed_plugin_leaves_audio_alone(host, plugins, tmp_path):
     assert 0.48 < np.abs(data).max() < 0.52
 
 
-def test_instrument_renders_notes_into_a_chain(host, plugins, tmp_path):
-    synth = plugins[("Host Test Synth", "VST3")]
+@pytest.mark.parametrize("fmt", ["VST3", "CLAP"])
+def test_instrument_renders_notes_into_a_chain(host, plugins, tmp_path, fmt):
+    synth = plugins[("Host Test Synth", fmt)]
     gain = plugins[("Host Test Gain", "LV2")]
-    out = tmp_path / "synth.wav"
+    out = tmp_path / f"synth-{fmt}.wav"
     notes = [{"pitch": 69, "velocity": 1.0, "time": 0.25, "length": 0.5}]
     result = host.call("render", chain=[{"id": synth["id"]}, {"id": gain["id"]}], input=None, output=str(out),
                        sampleRate=48_000, length=1.0, tail=0, notes=notes, bpm=128)
@@ -176,8 +177,9 @@ def test_missing_plugin_is_a_clear_error(host, tmp_path):
     assert "Nothing" in result["error"]
 
 
-def test_editor_window_returns_the_plugin_state(host, plugins, tmp_path):
-    gain = plugins[("Host Test Gain", "VST3")]
+@pytest.mark.parametrize("fmt", ["VST3", "CLAP"])
+def test_editor_window_returns_the_plugin_state(host, plugins, tmp_path, fmt):
+    gain = plugins[("Host Test Gain", fmt)]
     ref = {"id": gain["id"], "name": gain["name"]}
     edit = host.send("edit", plugin=ref, title="Gain on Vocals")
     closed = host.call("close-editor", edit=str(edit))
@@ -191,3 +193,5 @@ def test_editor_window_returns_the_plugin_state(host, plugins, tmp_path):
     _write(source, 0.8 * np.sin(2 * np.pi * 440 * np.arange(rate // 4) / rate), rate)
     rendered = host.call("render", chain=[{**ref, "state": result["state"]}], input=str(source), output=str(out), tail=0)
     assert rendered["ok"], rendered
+    data, _ = _read_float_wav(out)
+    assert 0.38 < np.abs(data).max() < 0.42  # the saved default gain of 0.5

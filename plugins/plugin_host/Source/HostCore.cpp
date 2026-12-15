@@ -1,5 +1,7 @@
 #include "HostCore.h"
 
+#include "ClapFormat.h"
+
 PluginRef PluginRef::fromVar(const juce::var& v) {
   PluginRef r;
   r.id = v["id"].toString();
@@ -26,6 +28,7 @@ HostCore::HostCore(juce::File cacheFolder)
     : cache(std::move(cacheFolder)), knownFile(cache.getChildFile("known-plugins.xml")), pedalFile(cache.getChildFile("scan-in-progress.txt")) {
   cache.createDirectory();
   formats.addDefaultFormats();
+  formats.addFormat(new ClapPluginFormat());
   if (auto xml = juce::parseXML(knownFile)) known.recreateFromXml(*xml);
 }
 
