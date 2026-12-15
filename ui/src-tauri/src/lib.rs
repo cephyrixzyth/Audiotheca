@@ -10,6 +10,7 @@ use tauri::{
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
+mod plugin_host;
 mod studio_files;
 
 const API_PORT_MIN: u16 = 8787;
@@ -64,7 +65,7 @@ fn queue_opens(app: &tauri::AppHandle, files: Vec<String>) {
     let _ = app.emit("studio-open-files", ());
 }
 
-fn percent_decode(text: &str) -> Option<String> {
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -438,7 +439,10 @@ pub fn run() {
             quit_app,
             take_pending_opens,
             read_studio_file,
-            write_studio_project
+            write_studio_project,
+            plugin_host::plugin_host_call,
+            plugin_host::plugin_render,
+            plugin_host::plugin_host_available
         ])
         .setup(|app| {
             let root = app_home_dir(app);
@@ -452,6 +456,7 @@ pub fn run() {
             app.manage(ApiPort(api_port));
             let child = api_port.and_then(|port| spawn_api_server(app, &root, port));
             app.manage(ApiChild(Mutex::new(child)));
+            app.manage(plugin_host::PluginHost::new(plugin_host::find_binary(app), &root));
 
             #[cfg(desktop)]
             {
@@ -485,6 +490,9 @@ pub fn run() {
                 RunEvent::Exit | RunEvent::ExitRequested { .. } => {
                     if let Some(state) = app_handle.try_state::<ApiChild>() {
                         stop_api_server(&state);
+                    }
+                    if let Some(host) = app_handle.try_state::<plugin_host::PluginHost>() {
+                        host.stop();
                     }
                 }
                 _ => {}
