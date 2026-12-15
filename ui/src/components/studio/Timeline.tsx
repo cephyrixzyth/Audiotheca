@@ -31,8 +31,13 @@ import {
 } from "../../studio/model";
 import type { AutomationMode, Clip, Session, StripView, Take, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
+import { useFitHeight } from "./useFitHeight";
 
-export const TRACK_HEIGHTS = { compact: 60, standard: 76, large: 116, expanded: 164 } as const;
+/** Fixed track heights; "fit" (0) sizes the rows so every track fits the timeline's height. */
+export const TRACK_HEIGHTS = { fit: 0, compact: 60, standard: 76, large: 116, expanded: 164 } as const;
+/** Bounds for fitted rows: small enough for big sessions, never taller than "expanded". */
+export const FIT_ROW_MIN = 30;
+export const FIT_ROW_MAX = 164;
 export const LANE_ROW = 64;
 export const TAKE_ROW = 46;
 export const VIDEO_ROW = 34;
@@ -50,6 +55,7 @@ export type TimelineApi = {
   /** Snaps a time to the grid (following tempo changes); returns it unchanged when the grid is off. */
   snapTime: (t: number) => number;
   rulerMode: "bars" | "clock";
+  /** Track row height in px; 0 fits every track into the height the window leaves. */
   rowHeight: number;
   showWaveforms: boolean;
   select: (trackId: string, clips: string[]) => void;
@@ -912,9 +918,33 @@ function SessionMap({ api, scroller, total }: { api: TimelineApi; scroller: RefO
   );
 }
 
-export function Timeline({ api }: { api: TimelineApi }) {
-  const { session: s, pps } = api;
+const RULER_ROW = 30;
+const MASTER_ROW = 40;
+/** Room for a horizontal scrollbar and the row borders, so fitted rows never force a vertical one. */
+const FIT_SLACK = 14;
+
+/** Row height that fits every track (plus the rows that don't scale) into `height`. */
+export function fittedRowHeight(s: Session, height: number) {
+  if (!s.tracks.length) return FIT_ROW_MAX;
+  const fixed =
+    RULER_ROW +
+    (s.video ? VIDEO_ROW : 0) +
+    MASTER_ROW +
+    (s.master.automation.some((l) => l.show) ? LANE_ROW : 0) +
+    s.tracks.reduce((sum, t) => sum + (t.showTakes ? (t.takes?.length ?? 0) * TAKE_ROW : 0) + (t.automation.some((l) => l.show) ? LANE_ROW : 0), 0) +
+    s.tracks.length +
+    FIT_SLACK;
+  return clamp(Math.floor((height - fixed) / s.tracks.length), FIT_ROW_MIN, FIT_ROW_MAX);
+}
+
+export function Timeline({ api: given }: { api: TimelineApi }) {
+  const { session: s, pps } = given;
   const scroller = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const fitted = given.rowHeight === 0;
+  const height = useFitHeight(box, { min: fitted ? 200 : 240 });
+  const rowHeight = fitted ? fittedRowHeight(s, height ?? 480) : given.rowHeight;
+  const api = useMemo(() => (rowHeight === given.rowHeight ? given : { ...given, rowHeight }), [given, rowHeight]);
   const drag = useRef<Drag | null>(null);
   const [view, setView] = useState(800);
   useEffect(() => {
@@ -949,7 +979,15 @@ export function Timeline({ api }: { api: TimelineApi }) {
   return (
     <>
     {s.tracks.length > 0 && <SessionMap api={api} scroller={scroller} total={width / pps} />}
-    <div className="daw-timeline" ref={scroller} style={{ "--header": HEADER + "px" } as CSSProperties}>
+    <div
+      className="daw-timeline"
+      ref={(el) => {
+        scroller.current = el;
+        setBox(el);
+      }}
+      data-fit={fitted || undefined}
+      style={{ "--header": HEADER + "px", ...(height ? { maxHeight: height, ...(fitted ? { height } : {}) } : {}) } as CSSProperties}
+    >
       <div className="daw-canvas" style={{ width: width + HEADER }}>
         <div className="daw-ruler-row">
           <div className="daw-corner">
@@ -964,7 +1002,7 @@ export function Timeline({ api }: { api: TimelineApi }) {
           const strip = stripOf(s, t.id)!;
           return (
             <div key={t.id} className="daw-row-group" data-track={t.id}>
-              <div className="daw-row" style={{ height: api.rowHeight }}>
+              <div className="daw-row" style={{ height: api.rowHeight }} data-density={api.rowHeight < 44 ? "tight" : api.rowHeight < 60 ? "compact" : undefined}>
                 <TrackHeader api={api} track={t} />
                 <div
                   className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : t.kind === "midi" ? " is-midi" : "")}
