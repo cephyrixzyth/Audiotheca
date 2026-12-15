@@ -120,7 +120,7 @@ def _install_instructions(plugin_dir: Path) -> list[str]:
         f"2. Run build script: {plugin_dir / ('build.ps1' if os.name == 'nt' else 'build.sh')}",
         "   Repo template (no export): scripts/build_daw_sidecar.ps1 (Windows) or scripts/build_daw_sidecar.sh",
         "3. Copy VST3 from build/AudiothecaSidecar_artefacts/VST3/ to your DAW plugin folder.",
-        "   Windows: %COMMONPROGRAMFILES%/VST3/  ·  macOS: ~/Library/Audio/Plug-Ins/VST3/",
+        "   Windows: %COMMONPROGRAMFILES%/VST3/  ·  macOS: ~/Library/Audio/Plug-Ins/VST3/  ·  Linux: ~/.vst3/",
         "4. Rescan plugins in your DAW and add Audiotheca Sidecar to any track (it passes audio through).",
         "5. Press Connect (Audiotheca on this computer), or paste the API token for a remote server.",
         "6. For a NAS or Docker library, map the server's library path to where it is mounted on this computer.",
@@ -129,6 +129,15 @@ def _install_instructions(plugin_dir: Path) -> list[str]:
 
 
 BUILD_TIMEOUT_SEC = 45 * 60
+
+
+def system_vst3_dir() -> Path:
+    """The per-machine (Windows) or per-user (macOS, Linux) VST3 folder DAWs scan."""
+    if os.name == "nt":
+        return Path(os.environ.get("COMMONPROGRAMFILES", r"C:\Program Files\Common Files")) / "VST3"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3"
+    return Path.home() / ".vst3"
 
 
 def install_daw_sidecar(
@@ -209,31 +218,35 @@ def install_daw_sidecar(
     au_src = artefacts / "AU"
     installed_to = ""
     installed_au = ""
-    if copy_to_system and vst3_src.is_dir():
-        if os.name == "nt":
-            common = os.environ.get("COMMONPROGRAMFILES", r"C:\Program Files\Common Files")
-            dest_root = Path(common) / "VST3"
-        else:
-            dest_root = Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3"
-        dest_root.mkdir(parents=True, exist_ok=True)
-        for bundle in vst3_src.glob("*.vst3"):
+    install_errors: list[str] = []
+
+    def install_bundles(bundles: list[Path], dest_root: Path, label: str) -> str:
+        """Copy built bundles into a plugin folder. A refused copy is reported, not raised."""
+        last = ""
+        for bundle in bundles:
             target = dest_root / bundle.name
-            if target.exists():
-                shutil.rmtree(target)
-            shutil.copytree(bundle, target)
-            installed_to = str(target)
-            log.append(f"Installed {bundle.name} -> {target}")
+            try:
+                dest_root.mkdir(parents=True, exist_ok=True)
+                if target.exists():
+                    shutil.rmtree(target)
+                shutil.copytree(bundle, target)
+            except OSError as exc:
+                message = f"Could not install {label} {bundle.name} to {dest_root}: {exc}"
+                if isinstance(exc, PermissionError) and os.name == "nt":
+                    message += " (run Audiotheca as administrator, or copy the bundle there yourself)"
+                install_errors.append(message)
+                log.append(message)
+                continue
+            last = str(target)
+            log.append(f"Installed {label} {bundle.name} -> {target}")
+        return last
+
+    if copy_to_system and vst3_src.is_dir():
+        installed_to = install_bundles(sorted(vst3_src.glob("*.vst3")), system_vst3_dir(), "VST3")
 
     if copy_to_system and sys.platform == "darwin" and au_src.is_dir():
         au_dest = Path.home() / "Library" / "Audio" / "Plug-Ins" / "Components"
-        au_dest.mkdir(parents=True, exist_ok=True)
-        for bundle in list(au_src.glob("*.component")) + list(au_src.glob("*.au")):
-            target = au_dest / bundle.name
-            if target.exists():
-                shutil.rmtree(target)
-            shutil.copytree(bundle, target)
-            installed_au = str(target)
-            log.append(f"Installed AU {bundle.name} -> {target}")
+        installed_au = install_bundles(sorted([*au_src.glob("*.component"), *au_src.glob("*.au")]), au_dest, "AU")
 
     manifest = plugin_manifest(api_base=api_base)
     manifest["built"] = True
@@ -247,5 +260,6 @@ def install_daw_sidecar(
         "artefacts_dir": str(artefacts),
         "installed_vst3": installed_to,
         "installed_au": installed_au,
+        "install_errors": install_errors,
         "log": log,
     }
