@@ -112,6 +112,18 @@ Mistakes are shown with their line number as you type. **Run script** (Ctrl+Ente
 
 Open **Time and pitch** in the clip inspector to change a clip's **Speed** (25% to 400%) without changing its pitch, or its **Pitch** (±12 semitones) without changing its length. Type the source's tempo and press **Match** to fit it to the session tempo. **Apply** renders a new copy of the audio (WSOLA time-stretching, then resampling for pitch); the original is kept, so **Reset** or another setting always starts again from the original rather than stretching a stretch.
 
+### Plugins (desktop app)
+
+In the desktop app, clips can go through third-party **VST3**, **CLAP** and **LV2** plugins (and **Audio Units** on macOS). Open **Plugins** in the clip inspector and press **Scan for plugins**; Audiotheca looks in each format's standard folders (for CLAP, also the folders in `CLAP_PATH`). A plugin that crashes during a scan is skipped on the next one.
+
+- **Audio clips:** add effects to the chain, put them in order, bypass any of them, and press **Render plugins**. The clip then plays the rendered audio. The original is kept, so **Remove plugins** goes back to it, and **Render again** after a change always starts from the original rather than stacking chains.
+- **MIDI clips:** choose an instrument first, then any effects, and press **Render to audio**. The notes are played through the chain onto a new audio track under the MIDI track, and the MIDI clip is muted. The notes and the chain are kept with the audio, so it can be rendered again with other settings.
+- **Edit** opens the plugin's own window. Close it to keep its settings; they are stored with the chain.
+
+Plugins render offline at the session's sample rate, with the session tempo at the clip and a two-second tail (longer when a plugin reports a longer one); latency the plugins report is removed so the result lines up with the original. Chains and plugin settings are saved in the project, and so is the rendered audio, so a project still plays on a computer, browser or server that does not have the plugins. Re-rendering needs the plugins installed.
+
+Plugins run in a separate program (`audiotheca-plugin-host`), so a plugin that crashes stops that program and the render reports an error; Studio keeps running and the next render starts the host again. The web UI (Docker, Unraid, browsers) cannot load plugins and shows why in the Plugins panel.
+
 ### Comping
 
 Recording over audio that is already on a track keeps the earlier audio as a take. Recording with the loop on keeps every pass through the loop as its own take; the last full pass becomes the comp. Press **T** on the track header to show the take lanes, then:
@@ -340,6 +352,7 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `encode.ts`, `loudness.ts` | WAV, FLAC and ZIP writers; BS.1770 loudness and true peak |
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
+| `plugins.ts` | Plugin chains on sources, and the desktop bridge to the plugin host (scan, edit, render) |
 | `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
 
 The optional `onControls` callback on `DjMode` receives a `DjControlDispatch` while DJ mode is active. Use this dispatcher for another surface so the same engine and state handle transport, seeking, cues, loops, tempo, crossfader and master level. Cue slots are numbered 1 through 4. The callback receives `null` when DJ mode is deactivated.
@@ -348,4 +361,4 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 
 ### Not yet included
 
-Third-party plugins (VST3, CLAP, AU). Browsers cannot load them, so they would need a native audio engine in the desktop app; the web UI on Docker and Unraid could not use them. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.

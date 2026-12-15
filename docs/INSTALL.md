@@ -289,6 +289,21 @@ Requires [Rust](https://rustup.rs/) (`cargo` on PATH). Tauri desktop builds use 
 
 Helper tests: configure with `-DSIDECAR_TESTS=ON`, build `AudiothecaSidecarTests` and run it. Set `SIDECAR_API=http://127.0.0.1:8787` to include a live search against a running server. After changing the template, run `python scripts/embed_daw_sidecar_template.py` so packaged installs export the same sources.
 
+## Optional: plugin host for Studio (JUCE)
+
+The desktop installers include `audiotheca-plugin-host`, which runs VST3, CLAP, LV2 and (on macOS) Audio Unit plugins for Studio. The app looks for it beside its executable, in its resources (`plugin-host/`), or at the path in `AUDIOTHECA_PLUGIN_HOST`. Without it, Studio works as before and the Plugins panel says the host is not installed.
+
+**Building.** You need CMake 3.22+ and a C++17 compiler. JUCE 7 and the CLAP headers are fetched by CMake (or set `JUCE_PATH` and `CLAP_PATH_SOURCE` to local checkouts). On Linux, install the ALSA, X11, freetype and fontconfig development packages first.
+
+```bash
+cmake -S plugins/plugin_host -B build/plugin-host -DCMAKE_BUILD_TYPE=Release
+cmake --build build/plugin-host --config Release --target AudiothecaPluginHost
+```
+
+Put the binary from `build/plugin-host/AudiothecaPluginHost_artefacts/Release/` beside the Audiotheca executable (on macOS, `audiotheca-plugin-host.app` into `Audiotheca.app/Contents/Resources/plugin-host/`), or point `AUDIOTHECA_PLUGIN_HOST` at it.
+
+Tests: configure with `-DPLUGIN_HOST_TESTS=ON` to also build a gain plugin and a synth in VST3, LV2 and CLAP, then run `AUDIOTHECA_PLUGIN_HOST_BUILD=build/plugin-host python -m pytest tests/test_plugin_host.py` (on a Linux server without a display, install `xvfb`; the tests use `xvfb-run`). The host keeps its plugin list and scan state in the app's data folder under `plugin-host/cache/` and writes plugin messages to `plugin-host/host.log`.
+
 ---
 
 ## Performance (network shares)
