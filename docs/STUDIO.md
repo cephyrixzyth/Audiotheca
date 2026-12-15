@@ -252,10 +252,10 @@ Where Save writes depends on where Studio runs. The desktop app saves straight t
 | OpenTimelineIO (`.otio`) | Full | Audio tracks, clips, markers |
 | Standard MIDI file (`.mid`) | Full | One MIDI track per part, with tempo |
 | OMF 2.0 (`.omf`) | Partial | Audio tracks, clips, gain and fades. Prefer AAF when the other app offers it |
-| Ableton Live (`.als`) | Partial | Arrangement clips, levels, tempo, locators. Warping, devices and session clips are left out |
-| LMMS (`.mmp`, `.mmpz`) | Partial | Patterns as MIDI, sample tracks, levels, tempo |
+| Ableton Live (`.als`) | Partial | Arrangement clips with loops unrolled, levels, tempo, locators. Tempo stretching, devices and session clips are left out |
+| LMMS (`.mmp`, `.mmpz`) | Partial | Instrument and Beat/Bassline patterns as MIDI, sample tracks, levels, tempo |
 | Studio One (`.song`) | Partial | Audio tracks and events, best effort |
-| CMX 3600 EDL (`.edl`) | Partial | Audio events placed by timecode |
+| CMX 3600 EDL (`.edl`) | Partial | Audio events by timecode (24, 25, 30 and 29.97 drop-frame), stereo and extra channels, dissolves as crossfades |
 | Pro Tools (`.ptx`, `.ptf`) | Audio only | The audio the session uses, one track per file. Export AAF for the arrangement |
 | Cubase / Nuendo (`.cpr`, `.npr`) | Audio only | The audio the project uses. Export AAF or DAWproject for the arrangement |
 | FL Studio (`.flp`) | Audio only | Tempo and the samples the project uses |

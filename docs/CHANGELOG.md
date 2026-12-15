@@ -6,6 +6,10 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Ableton Live import unrolls looped arrangement clips into one clip per pass instead of playing the loop once.
+- LMMS import places Beat/Bassline patterns wherever their tracks are used on the song.
+- EDL import reads drop-frame timecode and 24 or 25 fps lists, stereo (AA), A1/A2 and AUD channels, and turns dissolves into crossfades.
+
 ## v1.3.1
 
 - Scan setup keeps custom phase selections across reloads and shows the saved settings for the running job separately.
