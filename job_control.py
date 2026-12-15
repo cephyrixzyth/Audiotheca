@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +17,67 @@ class PhaseStopRequested(Exception):
     """Raised when the user stops the run at a checkpoint."""
 
 
+# Exit code of a scan that stopped on request. Kept clear of 1 (error) and of 2,
+# which Python and argparse use for a missing script or bad arguments.
+STOP_EXIT_CODE = 3
+
+PARENT_PID_ENV = "AUDIOTHECA_PARENT_PID"
+_PARENT_CHECK_INTERVAL_S = 1.0
+
 _consumed_continue: tuple[Path | None, Any] | None = None
+_parent_checked_at = 0.0
+_parent_gone = False
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def parent_gone() -> bool:
+    """True once the app that launched this scan has exited.
+
+    The launcher names itself in AUDIOTHECA_PARENT_PID. With no launcher (a scan
+    started from the command line) this is always False. Checked at most once a
+    second because checkpoints run per file.
+    """
+    global _parent_checked_at, _parent_gone
+    if _parent_gone:
+        return True
+    raw = os.environ.get(PARENT_PID_ENV, "").strip()
+    if not raw:
+        return False
+    now = time.monotonic()
+    if _parent_checked_at and now - _parent_checked_at < _PARENT_CHECK_INTERVAL_S:
+        return False
+    _parent_checked_at = now
+    try:
+        pid = int(raw)
+    except ValueError:
+        return False
+    _parent_gone = not _pid_alive(pid)
+    return _parent_gone
 
 
 def control_file_path() -> Path | None:
@@ -79,6 +140,8 @@ def _wait_for_continue(*, phase_id: str, phase_label: str) -> None:
         }
     )
     while True:
+        if parent_gone():
+            _handle_parent_gone(phase_id, phase_label)
         control = _read_control()
         cmd = control.get("command")
         request = (control_file_path(), control.get("updated"))
@@ -119,8 +182,23 @@ def _handle_stop(phase_id: str, phase_label: str) -> None:
     raise PhaseStopRequested(phase_id)
 
 
+def _handle_parent_gone(phase_id: str, phase_label: str) -> None:
+    """Stop like a user stop so the partial reports are still written."""
+    _emit_progress_event(
+        {
+            "type": "phase_stopped",
+            "phase": phase_label,
+            "phase_id": phase_id,
+            "note": "The app that started this scan has closed",
+        }
+    )
+    raise PhaseStopRequested(phase_id)
+
+
 def cooperative_checkpoint(phase_id: str, phase_label: str) -> None:
     """Pause/stop at the next item boundary within a long-running phase."""
+    if parent_gone():
+        _handle_parent_gone(phase_id, phase_label)
     cmd = read_control_command()
     if cmd == "stop":
         _handle_stop(phase_id, phase_label)
@@ -136,6 +214,8 @@ def phase_checkpoint(
     skipped: bool = False,
 ) -> None:
     """Wait at phase boundary for step mode, or if pause/stop was requested."""
+    if parent_gone():
+        _handle_parent_gone(phase_id, phase_label)
     cmd = read_control_command()
     if cmd == "stop":
         _handle_stop(phase_id, phase_label)

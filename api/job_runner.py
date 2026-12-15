@@ -21,6 +21,7 @@ from api.paths import code_root, engine_executable, engine_main_script, workspac
 from api.security import ensure_library_path
 from audiotheca.config import ROOT_DIR as DEFAULT_ROOT
 from audiotheca.run_identity import new_stamp
+from job_control import PARENT_PID_ENV, STOP_EXIT_CODE
 from scan_options import SKIPPABLE_PHASES, ScanOptions
 from system_metrics import collect_metrics
 
@@ -372,6 +373,8 @@ class JobManager:
         env["AUDIOTHECA_JOB_ID"] = job_id
         env["AUDIOTHECA_PROGRESS_FILE"] = str(progress_file)
         env["AUDIOTHECA_CONTROL_FILE"] = str(control_file)
+        # Lets the engine stop itself at its next checkpoint if this process dies.
+        env[PARENT_PID_ENV] = str(os.getpid())
         env["AUDIOTHECA_SCAN_OPTIONS"] = json.dumps(options.to_dict())
         env["PYTHONUNBUFFERED"] = "1"
         if options.verbose_log:
@@ -586,8 +589,8 @@ class JobManager:
             job.exit_code = proc.returncode
             job.stamp = self._detect_stamp(job)
             stderr_tail = _read_log_tail(stderr_log)
-            # Python exits 2 when the script path is missing; the CLI also uses 2
-            # for an intentional PhaseStopRequested stop. Prefer stderr + flag.
+            # Python exits 2 when the script path is missing or the arguments are
+            # wrong, so a requested stop has its own code (STOP_EXIT_CODE).
             engine_start_failed = bool(
                 stderr_tail
                 and ("can't open file" in stderr_tail or "No such file or directory" in stderr_tail)
@@ -609,7 +612,7 @@ class JobManager:
                         "stamp": job.stamp,
                     },
                 )
-            elif job.user_stopped or proc.returncode == 2:
+            elif job.user_stopped or proc.returncode == STOP_EXIT_CODE:
                 job.status = "stopped"
                 job.error = job.error or "Scan stopped by user"
                 await self._broadcast(
