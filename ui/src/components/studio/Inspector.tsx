@@ -11,7 +11,7 @@ import { useEffect, useRef } from "react";
 import { waveformPeaks } from "../../studio/waveform";
 import { linkCount } from "../../studio/link";
 import { EnvelopeEditor, ScriptEditor, WarpEditor } from "./ClipTools";
-import { PluginChainEditor } from "./PluginTools";
+import { PluginChainEditor, TrackPluginEditor } from "./PluginTools";
 import type { PluginSlot } from "../../studio/plugins";
 import type { Warp } from "../../studio/shape";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
@@ -40,6 +40,8 @@ export type InspectorApi = {
   plugins: (chain: PluginSlot[] | null) => Promise<string>;
   /** Plays a MIDI clip through an instrument plugin chain into audio on a new track; resolves to an error message or "". */
   instrument: (chain: PluginSlot[]) => Promise<string>;
+  /** Bounces the selected track through a plugin chain onto a new track; resolves to an error message or "". */
+  bounceThrough: (chain: PluginSlot[]) => Promise<string>;
   busy: boolean;
 };
 
@@ -322,6 +324,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
         </details>
       )}
+      {t.kind !== "bus" && <TrackPluginEditor busy={api.busy} track={t} bounce={api.bounceThrough} />}
       {t.kind !== "bus" && (
         <div className="daw-choke">
           <label className="daw-check" title={t.kind === "midi" ? "Each note stops when the next one starts (monophonic)" : "Each clip stops when the next one starts, like a hi-hat choke"}>
