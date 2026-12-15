@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Acoustic near-duplicates now find re-encoded, trimmed and padded copies. Matching used to need an optional Python package that was never installed, so only byte-identical audio was grouped; it now reads raw fingerprints from `fpcalc`, lines copies up in time, and groups all copies of a track together. The default threshold (0.72) is calibrated on a synthetic corpus (`scripts/calibrate_near_dupes.py`). The Docker images include `fpcalc`.
+
 ## v1.3.1
 
 - Scan setup keeps custom phase selections across reloads and shows the saved settings for the running job separately.

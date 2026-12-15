@@ -193,7 +193,9 @@ def audio_near_dupes(body: dict = Body(default_factory=dict)) -> dict[str, objec
         raise HTTPException(status_code=400, detail="paths list required")
     if len(paths_raw) > 500:
         raise HTTPException(status_code=400, detail="paths limited to 500")
-    threshold = float(body.get("threshold") or 0.85)
+    from audiotheca.acoustic_near_dupe import DEFAULT_THRESHOLD
+
+    threshold = float(body.get("threshold") or DEFAULT_THRESHOLD)
     threshold = max(0.5, min(1.0, threshold))
     paths = [str(security.assert_library_path(str(p), label="path")) for p in paths_raw]
     return mask_payload(find_near_duplicates(paths, threshold=threshold))
