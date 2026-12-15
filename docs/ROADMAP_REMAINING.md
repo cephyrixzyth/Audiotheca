@@ -164,7 +164,7 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 | O1 | Third-party plugin (VST3/CLAP) hosting in Studio | A native audio engine in the desktop app; browsers cannot host plugins | ☐ |
 | O2 | Verify AAF, OMF and Pro Tools import against real projects | Sample session files from real DAWs | ☐ |
 | O3 | Calibrate acoustic near-duplicate thresholds | A labelled corpus (synthetic variants first, then a real library) | ☐ |
-| O4 | DAW sidecar plugin beyond the scaffold | JUCE build on macOS and Windows | ☐ |
+| O4 | DAW sidecar plugin: library search, preview, drag into the DAW, tempo sort | Built and host-tested on Linux; needs a check in a macOS and a Windows DAW | ◐ |
 | O5 | WebXR frame rate on a standalone headset; desktop (Tauri) smoke test of the 3D rooms | Hardware | ☐ |
 | O6 | Incremental scan cold/warm parity on SMB shares | A real SMB share | ☐ |
 | O7 | DJ mode on real music (beat grid, key, auto-level accuracy) | A real track set | ☐ |

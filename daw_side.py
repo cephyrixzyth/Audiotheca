@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.2.0"
 REPO_TEMPLATE = Path(__file__).resolve().parent / "plugins" / "daw_side" / "template"
 
 
@@ -29,7 +29,7 @@ def plugin_manifest(
         "version": PLUGIN_VERSION,
         "formats": list(formats),
         "built": False,
-        "features": ["drag_from_library", "cue_markers", "tempo_sync"],
+        "features": ["library_search", "drag_from_library", "preview", "tempo_sort"],
         "api_base": base if base.endswith("/api") else f"{base}/api",
         "juce_minimum": "7.0.9",
     }
@@ -85,129 +85,11 @@ def write_blueprint(
 
 
 def _emit_inline_scaffold(plugin_dir: Path) -> None:
-    _write_file(
-        plugin_dir / "CMakeLists.txt",
-        """cmake_minimum_required(VERSION 3.22)
-project(AudiothecaSidecar VERSION 0.1.0)
+    """Write the plugin sources from the copy embedded in the package (no plugins/ folder)."""
+    from audiotheca.daw_side_template import TEMPLATE_FILES
 
-# Fetch JUCE — set JUCE_PATH env or clone alongside this project.
-if(DEFINED ENV{JUCE_PATH})
-  add_subdirectory($ENV{JUCE_PATH} juce)
-else()
-  include(FetchContent)
-  FetchContent_Declare(juce
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG        7.0.9)
-  FetchContent_MakeAvailable(juce)
-endif()
-
-juce_add_plugin(AudiothecaSidecar
-  COMPANY_NAME "Audiotheca"
-  PLUGIN_MANUFACTURER_CODE Atca
-  PLUGIN_CODE Atsc
-  FORMATS VST3 AU
-  PRODUCT_NAME "Audiotheca Sidecar")
-
-target_sources(AudiothecaSidecar PRIVATE
-  Source/PluginProcessor.cpp
-  Source/PluginProcessor.h
-  Source/PluginEditor.cpp
-  Source/PluginEditor.h)
-
-target_compile_definitions(AudiothecaSidecar
-  PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-
-target_link_libraries(AudiothecaSidecar
-  PRIVATE juce::juce_audio_utils
-  PUBLIC juce::juce_recommended_config_flags
-         juce::juce_recommended_lto_flags
-         juce::juce_recommended_warning_flags)
-""",
-    )
-    _write_file(
-        plugin_dir / "Source" / "PluginProcessor.h",
-        """#pragma once
-#include <JuceHeader.h>
-
-class AudiothecaSidecarProcessor : public juce::AudioProcessor {
-public:
-  AudiothecaSidecarProcessor();
-  ~AudiothecaSidecarProcessor() override = default;
-  void prepareToPlay(double, int) override {}
-  void releaseResources() override {}
-  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
-  juce::AudioProcessorEditor* createEditor() override;
-  bool hasEditor() const override { return true; }
-  const juce::String getName() const override { return "Audiotheca Sidecar"; }
-  bool acceptsMidi() const override { return false; }
-  bool producesMidi() const override { return false; }
-  double getTailLengthSeconds() const override { return 0.0; }
-  int getNumPrograms() override { return 1; }
-  int getCurrentProgram() override { return 0; }
-  void setCurrentProgram(int) override {}
-  const juce::String getProgramName(int) override { return {}; }
-  void changeProgramName(int, const juce::String&) override {}
-  void getStateInformation(juce::MemoryBlock&) override {}
-  void setStateInformation(const void*, int) override {}
-  static juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
-};
-""",
-    )
-    _write_file(
-        plugin_dir / "Source" / "PluginProcessor.cpp",
-        """#include "PluginProcessor.h"
-#include "PluginEditor.h"
-
-AudiothecaSidecarProcessor::AudiothecaSidecarProcessor()
-  : juce::AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)) {}
-
-juce::AudioProcessorEditor* AudiothecaSidecarProcessor::createEditor() {
-  return new AudiothecaSidecarEditor(*this);
-}
-
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-  return new AudiothecaSidecarProcessor();
-}
-""",
-    )
-    _write_file(
-        plugin_dir / "Source" / "PluginEditor.h",
-        """#pragma once
-#include <JuceHeader.h>
-#include "PluginProcessor.h"
-
-class AudiothecaSidecarEditor : public juce::AudioProcessorEditor {
-public:
-  explicit AudiothecaSidecarEditor(AudiothecaSidecarProcessor&);
-  void paint(juce::Graphics&) override;
-  void resized() override;
-private:
-  AudiothecaSidecarProcessor& processor;
-  juce::Label statusLabel;
-};
-""",
-    )
-    _write_file(
-        plugin_dir / "Source" / "PluginEditor.cpp",
-        """#include "PluginEditor.h"
-
-AudiothecaSidecarEditor::AudiothecaSidecarEditor(AudiothecaSidecarProcessor& p)
-  : juce::AudioProcessorEditor(&p), processor(p) {
-  setSize(420, 120);
-  statusLabel.setText("Audiotheca Sidecar — connect to http://127.0.0.1:8787", juce::dontSendNotification);
-  statusLabel.setJustificationType(juce::Justification::centred);
-  addAndMakeVisible(statusLabel);
-}
-
-void AudiothecaSidecarEditor::paint(juce::Graphics& g) {
-  g.fillAll(juce::Colour(0xff1a1a2e));
-}
-
-void AudiothecaSidecarEditor::resized() {
-  statusLabel.setBounds(getLocalBounds().reduced(12));
-}
-""",
-    )
+    for rel, content in TEMPLATE_FILES.items():
+        _write_file(plugin_dir / rel, content)
 
 
 def _build_script_content(plugin_dir: Path) -> str:
@@ -239,7 +121,10 @@ def _install_instructions(plugin_dir: Path) -> list[str]:
         "   Repo template (no export): scripts/build_daw_sidecar.ps1 (Windows) or scripts/build_daw_sidecar.sh",
         "3. Copy VST3 from build/AudiothecaSidecar_artefacts/VST3/ to your DAW plugin folder.",
         "   Windows: %COMMONPROGRAMFILES%/VST3/  ·  macOS: ~/Library/Audio/Plug-Ins/VST3/",
-        "4. Rescan plugins in your DAW; sidecar connects to Audiotheca API on port 8787.",
+        "4. Rescan plugins in your DAW and add Audiotheca Sidecar to any track (it passes audio through).",
+        "5. Press Connect (Audiotheca on this computer), or paste the API token for a remote server.",
+        "6. For a NAS or Docker library, map the server's library path to where it is mounted on this computer.",
+        "7. Search, double-click to preview on the track, and drag files onto the DAW timeline.",
     ]
 
 

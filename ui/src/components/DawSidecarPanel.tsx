@@ -68,7 +68,7 @@ export function DawSidecarPanel() {
     <div className="env-section">
       <h3>DAW Sidecar (VST3 / AU)</h3>
       <p className="muted">
-        Export a JUCE plugin scaffold that connects to the Audiotheca API for drag-from-library and cue markers.
+        Export the Audiotheca Sidecar plugin (VST3/AU) to build with JUCE. In your DAW it searches this library, previews hits on the track and lets you drag them onto the timeline.
         Use <strong>Auto-install</strong> to export (if needed), compile with CMake, and copy VST3 (plus AU on macOS)
         into your system plugin folder. Requires CMake 3.22+, a C++17 compiler, and JUCE 7. Builds time out after 45
         minutes.
