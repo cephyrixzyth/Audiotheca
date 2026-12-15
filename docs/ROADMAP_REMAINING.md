@@ -1,6 +1,6 @@
 # Audiotheca — Remaining Roadmap (phases E–N)
 
-As of **2026-12-14** · Engine **11.0.0** · Web UI **1.3.1**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.3.1. What is still open is listed under [Open backlog](#open-backlog).
+As of **2026-12-15** · Engine **11.0.0** · Web UI **1.4.0**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.4.0. What is still open is listed under [Open backlog](#open-backlog).
 
 Phases **0–5** and spec waves **A–R** are complete ([PHASED_ROADMAP.md](PHASED_ROADMAP.md), [SPEC_CATALOG.md](SPEC_CATALOG.md)). Phases **E–L** below are complete as of v1.0.12. The **1.0.12 review upgrade** and follow-on **auth/path hardening** are on `main`. **Phase M** (external sources build-out) is complete — see [SOURCES.md](SOURCES.md).
 
@@ -140,7 +140,7 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 
 ---
 
-## Phase N — Studio, DJ and hardening (v1.1.0 – v1.3.1)
+## Phase N — Studio, DJ and hardening (v1.1.0 – v1.4.0)
 
 | # | Item | Release | Status |
 |---|------|---------|--------|
@@ -154,6 +154,7 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 | N8 | Archive integrity (RAR, tar/gz, 7z), NAS-safe incremental cache, S3 paging, vendor-rule cache invalidation | 1.1.4 – 1.3.0 | ☑ |
 | N9 | Backend features surfaced in the UI: BWF details, reference folders, scan history, readable errors, DAW project usage in duplicate review, import auto-apply | 1.3.0 | ☑ |
 | N10 | Scan operations: phase skips, pause budget, worker activity, continuous discovery | 1.3.1 | ☑ |
+| N11 | Plugin hosting (VST3, CLAP, LV2, AU), DAW sidecar VST3/AU, acoustic near-duplicates, Studio fit-to-window, review hardening | 1.4.0 | ☑ |
 
 ---
 
