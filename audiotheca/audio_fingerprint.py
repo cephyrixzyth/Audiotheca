@@ -141,3 +141,56 @@ def fingerprint_file(path: Path, *, duration: int = 120, prefer_native: bool = T
             return native
 
     return _fingerprint_fpcalc(path, duration=duration)
+
+
+def raw_fingerprint(path: Path, *, duration: int = 120) -> dict[str, Any]:
+    """Return the uncompressed Chromaprint items (32-bit ints, ~8 per second) via ``fpcalc -raw``.
+
+    Near-duplicate matching needs the raw items; the compressed string only supports exact
+    comparison. Falls back to decoding the compressed fingerprint when pyacoustid is installed.
+    """
+    if path.suffix.lower() not in AUDIO_EXTS:
+        return {"ok": False, "error": f"unsupported extension: {path.suffix}"}
+    fpcalc = find_fpcalc()
+    if fpcalc is not None:
+        try:
+            proc = subprocess.run(
+                [str(fpcalc), "-raw", "-json", "-length", str(duration), str(path)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=FPCALC_TIMEOUT_S,
+                check=False,
+                shell=False,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"fpcalc timed out ({FPCALC_TIMEOUT_S}s)"}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()
+            return {"ok": False, "error": err[:200] or f"fpcalc exit {proc.returncode}"}
+        try:
+            payload = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            return {"ok": False, "error": "invalid fpcalc JSON output"}
+        items = payload.get("fingerprint")
+        if not isinstance(items, list) or not items:
+            return {"ok": False, "error": "fpcalc returned no fingerprint"}
+        return {"ok": True, "items": [int(x) & 0xFFFFFFFF for x in items],
+                "duration": payload.get("duration"), "backend": "fpcalc-raw"}
+
+    compressed = fingerprint_file(path, duration=duration)
+    if not compressed.get("ok") or not compressed.get("fingerprint"):
+        return {"ok": False, "error": compressed.get("error") or "no fingerprint"}
+    try:
+        import acoustid  # type: ignore[import-untyped]
+
+        decoded, _version = acoustid.chromaprint.decode_fingerprint(compressed["fingerprint"])
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"cannot decode fingerprint without fpcalc: {exc}"}
+    if not decoded:
+        return {"ok": False, "error": "empty fingerprint"}
+    return {"ok": True, "items": [int(x) & 0xFFFFFFFF for x in decoded],
+            "duration": compressed.get("duration"), "backend": f"{compressed.get('backend')}-decoded"}

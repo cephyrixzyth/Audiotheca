@@ -12,7 +12,7 @@ ARG ENGINE_VERSION=11.0.0
 ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends p7zip-full curl clamav gosu \
+    && apt-get install -y --no-install-recommends p7zip-full curl clamav gosu libchromaprint-tools \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

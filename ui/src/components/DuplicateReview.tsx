@@ -464,7 +464,7 @@ export function DuplicateReview({ stamp }: Props) {
     setNearMsg(null);
     setNearLane("acoustic");
     try {
-      const res = await runAcousticNearDupes(paths, 0.85);
+      const res = await runAcousticNearDupes(paths);
       setNearGroups(res.groups ?? []);
       setNearMsg(
         `Acoustic near-dupes: ${res.group_count} group(s) from ${res.fingerprinted}/${res.scanned} fingerprinted`,
