@@ -2,7 +2,7 @@
 
 Native Windows app with **bundled Python sidecars** — end users do not need Python installed.
 
-Engine **11.0.0** · Web UI **1.4.0** (see `ui/package.json` / `ui/src-tauri/tauri.conf.json`).
+Engine **11.0.0** · Web UI **1.4.1** (see `ui/package.json` / `ui/src-tauri/tauri.conf.json`).
 
 For day-to-day use without building an installer, prefer the **browser UI**: `.\start-ui.ps1` (Node.js + Python only, no Rust). Overview: [main README](../README.md).
 
@@ -90,8 +90,8 @@ Installer:
 
 ```
 ui/src-tauri/target/release/bundle/
-  msi/Audiotheca_1.4.0_x64_en-US.msi
-  nsis/Audiotheca_1.4.0_x64-setup.exe
+  msi/Audiotheca_1.4.1_x64_en-US.msi
+  nsis/Audiotheca_1.4.1_x64-setup.exe
 ```
 
 Sidecars are embedded in the app bundle automatically via `externalBin`.

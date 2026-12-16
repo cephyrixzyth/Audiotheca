@@ -1,6 +1,6 @@
 [package]
 name = "audiotheca"
-version = "1.4.0"
+version = "1.4.1"
 description = "Audiotheca desktop shell"
 license = "AGPL-3.0-or-later"
 authors = ["Audiotheca"]
