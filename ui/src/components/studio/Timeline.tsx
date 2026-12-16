@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, RefObject } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
@@ -11,6 +11,8 @@ import type { AudioBank } from "../../studio/engine";
 import {
   AUTOMATION_MODES,
   MASTER,
+  TRACK_ROW_MAX,
+  TRACK_ROW_MIN,
   barAt,
   barTime,
   beatGrid,
@@ -43,6 +45,34 @@ export const TAKE_ROW = 46;
 export const VIDEO_ROW = 34;
 export const HEADER = 196;
 
+/** What a right-click landed on in the arrange view. */
+export type TimelineMenuTarget =
+  | { kind: "clip"; track: string; clip: string; time: number }
+  | { kind: "track"; track: string; height: number; rename: () => void }
+  | { kind: "lane"; track: string; height: number; time: number }
+  | { kind: "ruler"; time: number }
+  | { kind: "marker"; marker: string; rename: () => void }
+  | { kind: "master" }
+  | { kind: "empty" };
+
+/** A track's row height: the size someone dragged it to, or the Track height setting. */
+export const rowHeightOf = (t: Pick<Track, "height">, fallback: number) => t.height ?? fallback;
+
+/** Sets (or, with undefined, clears) the dragged row height of the given tracks. */
+export function setTrackHeights(s: Session, ids: string[], height: number | undefined): Session {
+  const h = height === undefined ? undefined : Math.round(clamp(height, TRACK_ROW_MIN, TRACK_ROW_MAX));
+  let changed = false;
+  const tracks = s.tracks.map((t) => {
+    if (!ids.includes(t.id) || t.height === h) return t;
+    changed = true;
+    const next = { ...t };
+    if (h === undefined) delete next.height;
+    else next.height = h;
+    return next;
+  });
+  return changed ? { ...s, tracks } : s;
+}
+
 export type TimelineApi = {
   session: Session;
   bank: AudioBank;
@@ -66,6 +96,8 @@ export type TimelineApi = {
   zoomBy: (factor: number, anchor?: number) => void;
   /** Opens a MIDI clip in the piano roll. */
   openClip: (clipId: string) => void;
+  /** Opens the right-click menu for what was clicked. */
+  menu?: (e: ReactMouseEvent, target: TimelineMenuTarget) => void;
 };
 
 /* ---------- Waveform peaks, cached per decoded buffer ---------- */
@@ -245,6 +277,13 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
         if (drag.current?.mode === "loop") api.commit();
         drag.current = null;
       }}
+      onContextMenu={(e) => {
+        if (!api.menu) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect();
+        const raw = e.clientX ? Math.max(0, (e.clientX - r.left) / pps) : api.cursor;
+        api.menu(e, { kind: "ruler", time: api.snapStep ? api.snapTime(raw) : raw });
+      }}
     >
       {loop.end > loop.start && (
         <div
@@ -278,6 +317,13 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
             else api.seek(m.time);
           }}
           onDoubleClick={(event) => setRename({ id: m.id, trigger: event.currentTarget })}
+          onContextMenu={(event) => {
+            if (!api.menu) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const trigger = event.currentTarget;
+            api.menu(event, { kind: "marker", marker: m.id, rename: () => setRename({ id: m.id, trigger }) });
+          }}
           onKeyDown={(event) => {
             if (event.key !== "F2") return;
             event.preventDefault();
@@ -303,6 +349,30 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
 }
 
 /* ---------- Clips ---------- */
+
+/**
+ * How many tracks of the clip's kind a dragged clip has moved down (or up),
+ * from the track row under the pointer, so rows of any height line up.
+ */
+function rowShift(now: Session, origin: Session, anchor: Clip, x: number, y: number): number {
+  const from = origin.tracks.find((t) => t.clips.some((c) => c.id === anchor.id));
+  if (!from) return 0;
+  const lanes = now.tracks.filter((t) => t.kind === from.kind).map((t) => t.id);
+  const under = (document.elementFromPoint?.(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-track]")?.dataset.track;
+  const to = under ? lanes.indexOf(under) : -1;
+  if (to < 0) {
+    // Over a track of another kind, the ruler or empty space: stay on the nearest lane we know.
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".daw-row-group[data-track]")).filter((el) => lanes.includes(el.dataset.track!));
+    if (!rows.length) return 0;
+    let best = rows[0];
+    for (const el of rows) {
+      const r = el.getBoundingClientRect();
+      if (y >= r.top) best = el;
+    }
+    return lanes.indexOf(best.dataset.track!) - lanes.indexOf(from.id);
+  }
+  return to - lanes.indexOf(from.id);
+}
 
 type Drag =
   | { kind: "move"; origin: Session; x: number; y: number; ids: string[]; anchor: Clip }
@@ -337,7 +407,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       if (!d.ids.length) return;
       let delta = dt;
       if (step && !e.altKey) delta = api.snapTime(d.anchor.start + dt) - d.anchor.start;
-      const rows = Math.round((e.clientY - d.y) / api.rowHeight);
+      const rows = rowShift(api.session, d.origin, d.anchor, e.clientX, e.clientY);
       if (Math.abs(e.clientX - d.x) < 3 && !rows) return;
       api.preview(moveClips(d.origin, d.ids, delta, rows), "Move clips");
       return;
@@ -378,6 +448,16 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
+      onContextMenu={(e) => {
+        if (!api.menu) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // Right-clicking a clip outside the selection selects just that clip, as in other DAWs.
+        if (!selected) api.select(track.id, [clip.id]);
+        const r = e.currentTarget.getBoundingClientRect();
+        const time = e.clientX ? clip.start + clamp((e.clientX - r.left) / pps, 0, clip.length) : clip.start;
+        api.menu(e, { kind: "clip", track: track.id, clip: clip.id, time });
+      }}
     >
       {midi ? <ClipNotes clip={clip} width={width} /> : api.showWaveforms &&
         <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} rowHeight={api.rowHeight} />}
@@ -573,13 +653,79 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
 
 /* ---------- Track rows ---------- */
 
-function TrackHeader({ api, track }: { api: TimelineApi; track: Track }) {
+/**
+ * The bottom edge of a track header: drag it to size the row. Shift or Alt
+ * sizes every track together; double-click goes back to the Track height
+ * setting. Arrow keys resize from the keyboard.
+ */
+function RowResizer({ api, track, height }: { api: TimelineApi; track: Track; height: number }) {
+  const drag = useRef<{ y: number; h: number; ids: string[]; origin: Session } | null>(null);
+  const [active, setActive] = useState(false);
+  const all = (e: { shiftKey: boolean; altKey: boolean }) => (e.shiftKey || e.altKey ? api.session.tracks.map((t) => t.id) : [track.id]);
+  return (
+    <i
+      className={"daw-row-resize" + (active ? " is-active" : "")}
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={"Height of " + track.name}
+      aria-valuemin={TRACK_ROW_MIN}
+      aria-valuemax={TRACK_ROW_MAX}
+      aria-valuenow={height}
+      tabIndex={0}
+      title="Drag to size this track (Shift: all tracks). Double-click to reset."
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { y: e.clientY, h: height, ids: all(e), origin: api.session };
+        setActive(true);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const h = clamp(d.h + e.clientY - d.y, TRACK_ROW_MIN, TRACK_ROW_MAX);
+        api.preview(setTrackHeights(d.origin, d.ids, h), d.ids.length > 1 ? "Resize tracks" : "Resize track");
+      }}
+      onPointerUp={() => {
+        if (drag.current) api.commit();
+        drag.current = null;
+        setActive(false);
+      }}
+      onPointerCancel={() => {
+        if (drag.current) api.commit();
+        drag.current = null;
+        setActive(false);
+      }}
+      onDoubleClick={(e) => api.change(setTrackHeights(api.session, all(e), undefined), "Reset track height")}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowDown" ? 8 : e.key === "ArrowUp" ? -8 : 0;
+        if (!step) return;
+        e.preventDefault();
+        e.stopPropagation();
+        api.change(setTrackHeights(api.session, all(e), height + step), "Resize track");
+      }}
+    />
+  );
+}
+
+function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; height: number }) {
   const s = api.session;
   const [renaming, setRenaming] = useState(false);
   const shown = track.automation.find((l) => l.show);
   const set = (patch: Partial<Track>, label: string) => api.change(editTrack(s, track.id, patch), label);
   return (
-    <div className={"daw-track-head" + (api.track === track.id ? " is-selected" : "")} style={{ "--clip-color": track.color } as CSSProperties}>
+    <div
+      className={"daw-track-head" + (api.track === track.id ? " is-selected" : "")}
+      style={{ "--clip-color": track.color } as CSSProperties}
+      onContextMenu={(e) => {
+        if (!api.menu || (e.target as HTMLElement).closest("input")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (api.track !== track.id) api.select(track.id, []);
+        api.menu(e, { kind: "track", track: track.id, height, rename: () => setRenaming(true) });
+      }}
+    >
       {renaming ? (
         <input
           autoFocus
@@ -659,6 +805,7 @@ function TrackHeader({ api, track }: { api: TimelineApi; track: Track }) {
           A
         </button>
       </div>
+      <RowResizer api={api} track={track} height={height} />
     </div>
   );
 }
@@ -806,7 +953,14 @@ function MasterRow({ api, width }: { api: TimelineApi; width: number }) {
   return (
     <div className="daw-row-group daw-master-group" data-track={MASTER}>
       <div className="daw-row" style={{ height: 40 }}>
-        <div className="daw-track-head is-master">
+        <div
+          className="daw-track-head is-master"
+          onContextMenu={(e) => {
+            if (!api.menu) return;
+            e.preventDefault();
+            api.menu(e, { kind: "master" });
+          }}
+        >
           <span className="daw-track-name">
             <b>Master</b>
             <small>{s.master.automation.some((l) => l.points.length) ? "Automated" : "Mix bus"}</small>
@@ -925,16 +1079,20 @@ const FIT_SLACK = 14;
 
 /** Row height that fits every track (plus the rows that don't scale) into `height`. */
 export function fittedRowHeight(s: Session, height: number) {
-  if (!s.tracks.length) return FIT_ROW_MAX;
+  // Tracks someone sized by hand keep their height; the rest share what is left.
+  const sized = s.tracks.filter((t) => t.height !== undefined);
+  const free = s.tracks.length - sized.length;
+  if (!free) return FIT_ROW_MAX;
   const fixed =
     RULER_ROW +
     (s.video ? VIDEO_ROW : 0) +
     MASTER_ROW +
     (s.master.automation.some((l) => l.show) ? LANE_ROW : 0) +
     s.tracks.reduce((sum, t) => sum + (t.showTakes ? (t.takes?.length ?? 0) * TAKE_ROW : 0) + (t.automation.some((l) => l.show) ? LANE_ROW : 0), 0) +
+    sized.reduce((sum, t) => sum + (t.height ?? 0), 0) +
     s.tracks.length +
     FIT_SLACK;
-  return clamp(Math.floor((height - fixed) / s.tracks.length), FIT_ROW_MIN, FIT_ROW_MAX);
+  return clamp(Math.floor((height - fixed) / free), FIT_ROW_MIN, FIT_ROW_MAX);
 }
 
 export function Timeline({ api: given }: { api: TimelineApi }) {
@@ -986,6 +1144,12 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
         setBox(el);
       }}
       data-fit={fitted || undefined}
+      onContextMenu={(e) => {
+        // Anything that has its own menu has already handled the event.
+        if (!api.menu || e.defaultPrevented || (e.target as HTMLElement).closest("input, select, textarea")) return;
+        e.preventDefault();
+        api.menu(e, { kind: "empty" });
+      }}
       style={{ "--header": HEADER + "px", ...(height ? { maxHeight: height, ...(fitted ? { height } : {}) } : {}) } as CSSProperties}
     >
       <div className="daw-canvas" style={{ width: width + HEADER }}>
@@ -1000,10 +1164,11 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
           const shown = t.automation.find((l) => l.show);
           const info = shown && automatableParams(t, s).find((p) => p.param === shown.param);
           const strip = stripOf(s, t.id)!;
+          const h = rowHeightOf(t, api.rowHeight);
           return (
             <div key={t.id} className="daw-row-group" data-track={t.id}>
-              <div className="daw-row" style={{ height: api.rowHeight }} data-density={api.rowHeight < 44 ? "tight" : api.rowHeight < 60 ? "compact" : undefined}>
-                <TrackHeader api={api} track={t} />
+              <div className="daw-row" style={{ height: h }} data-density={h < 44 ? "tight" : h < 60 ? "compact" : undefined} data-sized={t.height !== undefined || undefined}>
+                <TrackHeader api={api} track={t} height={h} />
                 <div
                   className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : t.kind === "midi" ? " is-midi" : "")}
                   style={{ width }}
@@ -1024,6 +1189,14 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
                     const time = (e.clientX - r.left) / pps;
                     api.select(t.id, []);
                     api.seek(api.snapStep ? api.snapTime(time) : time);
+                  }}
+                  onContextMenu={(e) => {
+                    if (!api.menu) return;
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const raw = e.clientX ? Math.max(0, (e.clientX - r.left) / pps) : api.cursor;
+                    if (api.track !== t.id || api.selection.length) api.select(t.id, []);
+                    api.menu(e, { kind: "lane", track: t.id, height: h, time: api.snapStep ? api.snapTime(raw) : raw });
                   }}
                 >
                   {t.kind === "bus" && <span className="daw-bus-note">Bus · fed by sends and track outputs</span>}

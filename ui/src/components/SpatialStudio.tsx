@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
 import type { BrowseEntry } from "../api/client";
@@ -52,6 +53,7 @@ import {
   clamp,
   demoSession,
   emptySession,
+  editClip,
   editTrack,
   findClip,
   formatBars,
@@ -99,7 +101,14 @@ import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
 import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
-import { Timeline, TRACK_HEIGHTS } from "./studio/Timeline";
+import { Timeline, TRACK_HEIGHTS, setTrackHeights } from "./studio/Timeline";
+import type { TimelineMenuTarget } from "./studio/Timeline";
+import { ContextMenu, menuPoint } from "./studio/ContextMenu";
+import type { MenuState } from "./studio/ContextMenu";
+import { NameDialog } from "./studio/NameDialog";
+import { stripMenu, timelineMenu } from "./studio/studioMenus";
+import type { MenuActions } from "./studio/studioMenus";
+import { removeTrack } from "../studio/trackOps";
 import { useFitHeight } from "./studio/useFitHeight";
 import { PianoRoll } from "./studio/PianoRoll";
 import { VideoPanel } from "./studio/VideoPanel";
@@ -189,6 +198,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [grid, setGrid] = useState<GridSize>(initialPrefs.grid);
   const [rulerMode, setRulerMode] = useState<"bars" | "clock">(initialPrefs.rulerMode);
   const [trackHeight, setTrackHeight] = useState<TrackHeight>(initialPrefs.trackHeight);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [naming, setNaming] = useState<{ kind: "clip" | "track"; id: string } | null>(null);
   const [showWaveforms, setShowWaveforms] = useState(initialPrefs.showWaveforms);
   const [bounceSettings, setBounceSettings] = useState<BounceSettings>(initialPrefs.bounce);
   const [pps, setPps] = useState(60);
@@ -482,9 +493,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (sel.current.clips.length) return sel.current.clips;
     return clipsAt(s, [sel.current.track], transport.current?.cursor ?? 0);
   }
-  function editCommand(name: string) {
+  /** Runs an edit command at the playhead, or at `atTime` (a right-click menu's position). */
+  function editCommand(name: string, atTime?: number) {
     const s = current.current;
-    const at = transport.current?.cursor ?? 0;
+    const at = atTime ?? transport.current?.cursor ?? 0;
     const ids = targetClips();
     const shuffle = editMode === "shuffle";
     switch (name) {
@@ -613,15 +625,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       case "removeTrack": {
         const t = s.tracks.find((x) => x.id === sel.current.track);
         if (!t) return;
-        const tracks = s.tracks
-          .filter((x) => x.id !== t.id)
-          .map((x) => ({
-            ...x,
-            output: x.output === t.id ? MASTER : x.output,
-            sends: x.sends.filter((y) => y.target !== t.id),
-            automation: x.automation.filter((l) => !x.sends.some((y) => y.target === t.id && l.param === "send:" + y.id)),
-          }));
-        change({ ...s, tracks }, "Remove track");
+        change(removeTrack(s, t.id), "Remove track");
         break;
       }
       case "marker": {
@@ -642,6 +646,56 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       }
     }
   }
+
+  /* ---------------- Right-click menus ---------------- */
+
+  /** Picking a Track height applies it to every track, so hand-sized rows follow it again. */
+  function chooseTrackHeight(next: TrackHeight) {
+    setTrackHeight(next);
+    const s = current.current;
+    if (s.tracks.some((t) => t.height !== undefined)) change(setTrackHeights(s, s.tracks.map((t) => t.id), undefined), "Track height");
+  }
+  function menuActions(): MenuActions {
+    const keys = resolveKeys(keyOverrides);
+    return {
+      session: current.current,
+      clips: sel.current.clips,
+      cursor: transport.current?.cursor ?? cursor,
+      canPaste: !!clipboard.current,
+      heightSetting: trackHeight,
+      rulerMode,
+      shortcut: (id) => keys.get(id)?.[0],
+      command: (name, at) => editCommand(name, at),
+      change,
+      select,
+      seek,
+      openClip,
+      addTrack: (kind) => void addTrack(kind),
+      setHeightSetting: chooseTrackHeight,
+      setRulerMode,
+      zoom: (how) => (how === "fit" ? zoomFit() : zoomBy(how === "in" ? 1.5 : 1 / 1.5)),
+      renameClip: (id) => setNaming({ kind: "clip", id }),
+      renameTrack: (id) => setNaming({ kind: "track", id }),
+      control: (strip, param, value) => control(strip, param, value, "end"),
+      openEffect: () => {},
+      newId,
+    };
+  }
+  function openMenu(e: ReactMouseEvent, built: { label: string; items: MenuState["items"] }) {
+    if (!built.items.length) return;
+    const { x, y } = menuPoint(e);
+    const focus = document.activeElement;
+    setMenu({ x, y, ...built, returnFocus: focus instanceof HTMLElement && focus !== document.body ? focus : null });
+  }
+  function timelineContextMenu(e: ReactMouseEvent, target: TimelineMenuTarget) {
+    openMenu(e, timelineMenu(menuActions(), target));
+  }
+  function mixerContextMenu(e: ReactMouseEvent, strip: string, openEffect: (id: string) => void) {
+    if (strip !== MASTER) select(strip, []);
+    openMenu(e, stripMenu({ ...menuActions(), openEffect: (_, id) => openEffect(id) }, strip));
+  }
+  const namingTrack = naming?.kind === "track" ? session.tracks.find((t) => t.id === naming.id) : undefined;
+  const namingClip = naming?.kind === "clip" ? session.tracks.flatMap((t) => t.clips).find((c) => c.id === naming.id) : undefined;
 
   function addTrack(kind: Track["kind"] = "audio", preset?: string) {
     const s = current.current;
@@ -1761,7 +1815,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (el && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) {
       if (!(el instanceof HTMLInputElement && el.type === "range" && e.key === " ")) return;
     }
-    if (el?.closest("[role=dialog]")) return;
+    if (el?.closest("[role=dialog], [role=menu]")) return;
     const action = actionFor(resolveKeys(keyOverrides), comboOf(e));
     let handled = true;
     switch (action) {
@@ -2343,7 +2397,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             </span>
             <label className="daw-field">
               <span>Track height</span>
-              <select value={trackHeight} onChange={(event) => setTrackHeight(event.target.value as TrackHeight)}>
+              <select value={trackHeight} onChange={(event) => chooseTrackHeight(event.target.value as TrackHeight)}>
                 <option value="fit">Fit to window</option>
                 <option value="compact">Compact</option>
                 <option value="standard">Standard</option>
@@ -2474,6 +2528,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     change,
                     zoomBy: (f) => zoomBy(f),
                     openClip,
+                    menu: timelineContextMenu,
                   }}
                 />
               )}
@@ -2639,6 +2694,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             change,
             control,
             level,
+            menu: mixerContextMenu,
           }}
         />
         ) : null,
@@ -2704,6 +2760,21 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         meters: ready ? <MetersPanel session={session} level={level} /> : null,
         history: <HistoryPanel history={history} undo={undo} />,
       }} />
+      <ContextMenu menu={menu} close={() => setMenu(null)} />
+      {namingTrack && (
+        <NameDialog title="Rename track" label="Track name" action="Rename track" initial={namingTrack.name} limit={100} required
+          close={() => setNaming(null)}
+          save={(name) => {
+            if (name !== namingTrack.name) change(editTrack(current.current, namingTrack.id, { name }), "Rename track");
+          }} />
+      )}
+      {namingClip && (
+        <NameDialog title="Rename clip" label="Clip name" action="Rename clip" initial={namingClip.name} limit={200} required
+          close={() => setNaming(null)}
+          save={(name) => {
+            if (name !== namingClip.name) change(editClip(current.current, namingClip.id, { name }), "Rename clip");
+          }} />
+      )}
     </section>
   );
 }
