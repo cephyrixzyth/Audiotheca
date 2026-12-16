@@ -1,7 +1,7 @@
 {
   "name": "audiotheca-ui",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.5.0",
   "engines": {
     "node": ">=24.0.0"
   },
