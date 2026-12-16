@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
 import { useFitHeight } from "./useFitHeight";
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { lane, laneActive, valueAt } from "../../studio/automation";
 import {
   DELAY_SYNC_LABELS,
@@ -41,6 +41,8 @@ export type MixerApi = {
   /** A continuous control gesture; the controller decides between plain edits and automation writes. */
   control: (stripId: string, param: string, value: number, phase: ControlPhase) => void;
   level: (id: string) => [number, number];
+  /** Opens the right-click menu for a strip; `openEffect` shows an insert's settings. */
+  menu?: (e: ReactMouseEvent, stripId: string, openEffect: (id: string) => void) => void;
 };
 
 const FADER_MIN = -60;
@@ -402,6 +404,12 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
       style={{ "--clip-color": strip.color } as CSSProperties}
       aria-label={"Channel " + strip.name}
       onPointerDown={() => t && api.track !== t.id && api.select(t.id)}
+      onContextMenu={(e) => {
+        // Fields keep the browser's own menu (copy, paste) for their text.
+        if (!api.menu || (e.target as HTMLElement).closest("select, input:not([type=range]), textarea")) return;
+        e.preventDefault();
+        api.menu(e, strip.id, setOpen);
+      }}
     >
       <header>
         <b title={strip.name}>{strip.name}</b>
