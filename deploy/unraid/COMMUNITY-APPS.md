@@ -17,9 +17,9 @@ Because that repo is already in CA, a template merged to its `main` branch is pi
 
 ## Docker Hub mirror
 
-The Docker Hub mirror of the all-in-one image is `docker.io/cephyrixzyth/audiotheca`. It copies the versioned GHCR image and verifies the manifest digest. The mirror advances `latest` when the copied image is also current on GHCR. The Community Applications template pulls from GHCR.
+The Docker Hub mirror of the all-in-one image is `docker.io/cephyrixzyth/audiotheca`. It copies the versioned GHCR image and verifies the manifest digest. The mirror advances `latest` when the copied image is also current on GHCR. The Community Applications template pulls from GHCR. The mirror also sets the Docker Hub short description and overview from `deploy/dockerhub/README.md`, so edit that file to change what Docker Hub shows.
 
-Configure the repository variable `DOCKERHUB_USERNAME` and add `DOCKERHUB_TOKEN` as a secret in the `DOCKERHUB` GitHub Actions environment. The token needs write access to the Audiotheca repository. To retry after configuring access, run **Docker Hub Mirror** from the default branch and provide the published release tag.
+Configure the repository variable `DOCKERHUB_USERNAME` and add `DOCKERHUB_TOKEN` as a secret in the `DOCKERHUB` GitHub Actions environment. The token needs Read, Write & Delete scope (Write is enough for the images, but Docker Hub only accepts description updates from a Read, Write & Delete token). Create the `audiotheca` repository on Docker Hub first if it does not exist yet. To retry after configuring access, run **Docker Hub Mirror** from the default branch and provide the published release tag.
 
 ## Changing the template
 
