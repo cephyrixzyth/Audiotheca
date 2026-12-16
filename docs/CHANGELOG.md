@@ -6,9 +6,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.5.0
+
 - New app icon: a backlit VU meter with a glowing green scale and needle. It replaces the old waveform disc everywhere (desktop and mobile app icons, the web UI logo and favicon, the Unraid icon and the project hub). Browser favicons use a simplified version (`ui/brand/audiotheca-favicon.png`) so the meter stays readable at 16 and 32 px; `scripts/setup_tauri_icons.py` regenerates every size from the two masters.
 - User accounts. The web UI can ask everyone to sign in, and each person keeps their own settings and Studio projects. Use **Set up sign-in** in the top bar to create the admin account (or set `AUDIOTHECA_ADMIN_USERNAME` / `AUDIOTHECA_ADMIN_PASSWORD`); after that, admins add people under the account menu → **People and access**. Members can browse, scan, preview and use the Studio; live changes to the library need an admin. In the Studio, **File → Save to your account** and **Open from your account** keep projects on the server. Settings follow each person to any browser. The desktop app is unchanged. See deploy/unraid/README.md → Accounts and sign-in.
 - The left navigation has three modes: full, icons only, and hidden. The icons-only toggle is now a small tab on the navigation's edge that stays in the same spot instead of dropping below the logo (`Ctrl+\` / `Cmd+\`). **Hidden** removes the navigation completely for the most working room, for example while tracking, mixing or editing in Studio; the sidebar button at the start of the top bar (or `Ctrl+Shift+\` / `Cmd+Shift+\`, or the command palette) brings it back the way it was. The choice is remembered in this browser.
+- Studio right-click menus for clips, track headers, empty lane space, the ruler, markers, the master row and mixer channel strips (also Shift+F10 or the Menu key).
+- Drag a Studio track header's bottom edge to size that row; hold Shift to size every track, double-click to reset, or use the arrow keys. Row heights are saved in the project, count as one undo step, and **Fit to window** shares out the remaining space. Clips dragged between tracks follow the row under the pointer, so rows of different heights line up.
+- The repository no longer carries unused helper scripts or generated mobile icon sets; `scripts/setup_tauri_icons.py` regenerates the icons.
 
 ## v1.4.2
 
