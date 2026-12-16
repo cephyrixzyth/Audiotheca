@@ -1,3 +1,4 @@
+import { accountNamespace } from "../account/prefsSync";
 import type { Project } from "./session";
 import { migrateLegacy } from "./model";
 import type { Session } from "./model";
@@ -11,7 +12,7 @@ export class StudioStore {
 
   static async open(): Promise<StudioStore> {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open("audiotheca.spatial-studio", 1);
+      const request = indexedDB.open("audiotheca.spatial-studio" + accountNamespace(), 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore("sessions");
         request.result.createObjectStore("audio");

@@ -23,6 +23,7 @@ def get_library_roots() -> dict[str, object]:
 
 @router.put("/api/security/library-roots")
 def put_library_roots(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("change library folders")
     roots_raw = body.get("roots")
     if not isinstance(roots_raw, list) or not roots_raw:
         raise HTTPException(status_code=400, detail="roots must be a non-empty array of paths")

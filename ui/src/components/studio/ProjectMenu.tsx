@@ -16,6 +16,8 @@ export type ProjectMenuApi = {
   openRecent: (recent: RecentProject) => void;
   /** Extra entries (other DAW imports) shown after the Studio project entries. */
   extra?: DropdownItem[];
+  /** Saving to and opening from the signed-in account, when the server keeps projects. */
+  account?: { label: string; save: () => void; open: () => void };
 };
 
 /** The Studio's File menu: new, open, recent, import into this session, save and save as. */
@@ -28,13 +30,19 @@ export function ProjectMenu({ api }: { api: ProjectMenuApi }) {
     ...(api.extra ?? []),
     { id: "save", label: api.file ? "Save" : "Save project file", title: api.file ? "Save to " + api.file : "Save a portable .audiotheca file", onSelect: api.save },
     { id: "saveAs", label: "Save as…", title: "Save a copy under a new name", onSelect: api.saveAs },
+    ...(api.account
+      ? [
+          { id: "account-save", label: "Save to " + api.account.label, title: "Keep a copy on the Audiotheca server, in " + api.account.label, onSelect: api.account.save },
+          { id: "account-open", label: "Open from " + api.account.label + "…", title: "Open a project saved in " + api.account.label, onSelect: api.account.open },
+        ]
+      : []),
     ...(recent.length ? [{ id: "recent-label", label: <small className="daw-menu-label">Recent projects</small>, disabled: true }] : []),
     ...recent.map((r) => ({
       id: "recent-" + r.id,
       label: (
         <span className="daw-recent">
           <span>{r.name}</span>
-          <small>{r.target.kind === "path" ? r.target.path : new Date(r.at).toLocaleDateString()}</small>
+          <small>{r.target.kind === "path" ? r.target.path : r.target.kind === "account" ? "Saved in your account" : new Date(r.at).toLocaleDateString()}</small>
         </span>
       ),
       title: r.target.kind === "path" ? r.target.path : r.name,

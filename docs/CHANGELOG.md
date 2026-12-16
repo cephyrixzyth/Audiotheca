@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- User accounts. The web UI can ask everyone to sign in, and each person keeps their own settings and Studio projects. Use **Set up sign-in** in the top bar to create the admin account (or set `AUDIOTHECA_ADMIN_USERNAME` / `AUDIOTHECA_ADMIN_PASSWORD`); after that, admins add people under the account menu → **People and access**. Members can browse, scan, preview and use the Studio; live changes to the library need an admin. In the Studio, **File → Save to your account** and **Open from your account** keep projects on the server. Settings follow each person to any browser. The desktop app is unchanged. See deploy/unraid/README.md → Accounts and sign-in.
+
 ## v1.4.2
 
 - Behind Nginx Proxy Manager, SWAG or Traefik on an HTTPS domain, the login session cookie is marked Secure again. The container's nginx used to overwrite the outer proxy's `X-Forwarded-Proto: https` with `http`; it now passes `https` through. deploy/unraid/README.md has Nginx Proxy Manager setup steps (Websockets, Let's Encrypt, Force SSL, and the Advanced-tab lines for large uploads and long scans).
