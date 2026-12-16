@@ -8,6 +8,7 @@ import { pathForTab, workspaceLocation } from "../routes";
 import type { TabId } from "../types";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { ALL_TABS } from "./NavTabs";
+import { requestNavMode } from "../utils/navMode";
 import styles from "./CommandPalette.module.css";
 
 /** Event other components (e.g. a topbar button) dispatch to open the palette. */
@@ -201,6 +202,13 @@ export function CommandPalette() {
           sendStudioCommand(action);
         },
       });
+    const navModes: [string, string, string, Parameters<typeof requestNavMode>[0]][] = [
+      ["nav-expanded", "Show the full navigation", "sidebar expand labels menu left", "expanded"],
+      ["nav-icons", "Shrink the navigation to icons", "sidebar collapse narrow rail menu left", "icons"],
+      ["nav-hidden", "Hide or show the navigation", "sidebar hide focus full screen more room space menu left", "toggle-hidden"],
+    ];
+    for (const [id, label, keywords, mode] of navModes)
+      list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
     list.push({
       id: "act-uikit",
       label: "UI kit gallery",
