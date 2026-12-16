@@ -104,7 +104,8 @@ def test_nginx_templates_include_https_and_never_redirect_health_checks(name):
     assert "include /etc/nginx/audiotheca/server-*.conf;" in text
     assert "$audiotheca_redirect_https" in text
     assert '"~^http:(127\\.0\\.0\\.1|::1)$" 0;' in text
-    assert "proxy_set_header X-Forwarded-Proto $scheme;" in text
+    assert "proxy_set_header X-Forwarded-Proto $audiotheca_forwarded_proto;" in text
+    assert "map $http_x_forwarded_proto $audiotheca_forwarded_proto" in text
 
 
 def test_images_and_template_publish_https():
