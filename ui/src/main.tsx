@@ -10,6 +10,7 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import App from "./App";
+import { AuthGate } from "./account/AuthGate";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
@@ -55,11 +56,13 @@ function DesktopStartup() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <HashRouter>
-      <ThemeProvider>
-        <TooltipProvider>
-          {isTauri() ? <DesktopStartup /> : <App />}
-        </TooltipProvider>
-      </ThemeProvider>
+      <AuthGate>
+        <ThemeProvider>
+          <TooltipProvider>
+            {isTauri() ? <DesktopStartup /> : <App />}
+          </TooltipProvider>
+        </ThemeProvider>
+      </AuthGate>
     </HashRouter>
   </StrictMode>,
 );

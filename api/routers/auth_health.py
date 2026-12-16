@@ -4,7 +4,7 @@ import os
 
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 
-from api import security
+from api import accounts, security
 from api import service as api_service
 from api.job_runner import job_manager
 
@@ -25,14 +25,26 @@ def establish_session(request: Request, response: Response) -> dict[str, object]
     The cookie holds an opaque session id — never the long-lived API token —
     so XSS/log leakage cannot exfiltrate the permanent credential.
     """
+    existing = request.cookies.get(security.SESSION_COOKIE)
+    signed_in = accounts.resolve_session(existing) if existing else None
+    if signed_in is not None:
+        # Already signed in to an account: keep that session.
+        return {"ok": True, "session": True, "user": accounts.identity_payload(signed_in)}
     if not security.can_establish_session(request):
         raise HTTPException(status_code=403, detail="Session bootstrap not allowed for this client")
+    local = (
+        security.is_localhost(request)
+        and not security.has_proxy_secret(request)
+        and os.environ.get("AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP") != "1"
+    )
+    if accounts.login_required() and not local:
+        raise HTTPException(status_code=401, detail="Sign in to continue")
     security.rate_limiter.check(
         f"session:{security._client_host(request) or 'unknown'}",
         limit=30,
         window_s=60.0,
     )
-    session_id = security.create_session()
+    session_id = security.create_session(local=local)
     secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     max_age = int(max(300.0, security._SESSION_TTL_S))
     response.set_cookie(

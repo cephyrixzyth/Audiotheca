@@ -179,6 +179,18 @@ See `.env.example`. Key variables:
 - `UI_HTTPS_PORT` — host port for HTTPS (default `4211`); `AUDIOTHECA_TLS_HOSTNAMES`, `AUDIOTHECA_HTTPS_REDIRECT` and `AUDIOTHECA_HTTPS` as described under [HTTPS](#https)
 - `SEARXNG_URL` — in-compose URL for the API (`http://searxng:8080`); host UI is `127.0.0.1:${SEARXNG_PORT:-8081}`
 
+## Accounts and sign-in
+
+Audiotheca can give each person their own sign-in, settings and Studio projects.
+
+- Until an account exists the web UI works as before (one shared workspace) and shows **Set up sign-in** in the top bar. Use it to create the admin account; your current settings move into it.
+- Once any account exists, everyone opening the web UI signs in first. Admins add people under the account menu → **People and access** (name, username, password, Member or Admin), can set a new password for someone, block their sign-in or delete them.
+- **Members** can browse, scan, preview and use the Studio. Live changes to the library (moves, deletes, quarantine, shred, live runs) and changing library folders need an **Admin**.
+- Each person's settings (theme, layouts, Studio preferences and the rest) follow them to any browser. In the Studio, **File → Save to your account** keeps a project on the server and **Open from your account** lists them; only that person can open them. Projects are stored in `appdata/accounts/projects/`, users and sessions in `appdata/accounts/accounts.sqlite3` (passwords hashed with scrypt, only hashes of session ids are stored). Upload limit per project: `AUDIOTHECA_MAX_PROJECT_MB` (default 2048).
+- To have the admin created on first start instead, set `AUDIOTHECA_ADMIN_USERNAME` and `AUDIOTHECA_ADMIN_PASSWORD` (only used while no account exists). `AUDIOTHECA_REQUIRE_LOGIN=1` makes the UI ask for sign-in even before then. If the instance is reachable from the internet, create the admin straight after upgrading, or use these variables.
+- Signed-in sessions last `AUDIOTHECA_SESSION_TTL_S` (default 30 days). Changing a password signs that account out everywhere else.
+- Forgot a password and no admin can sign in? From the Unraid console or a shell: `docker exec -it -u 99:100 audiotheca python -m api.accounts set-password <username>` (use your PUID:PGID; `list` shows the accounts). It also unblocks that account.
+
 ## Security
 
 - API binds `0.0.0.0` inside the Docker network only and is **not published** to the host by default.

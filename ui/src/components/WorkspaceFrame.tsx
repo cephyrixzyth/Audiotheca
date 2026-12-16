@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavTabs } from "./NavTabs";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import { AccountMenu } from "../account/AccountMenu";
 import { OPEN_COMMAND_PALETTE_EVENT } from "./CommandPalette";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { useFileExplorer } from "../contexts/FileExplorerContext";
@@ -101,7 +102,7 @@ export function WorkspaceFrame({ tab, scanActive, version, root, children }: Pro
       <header className="topbar workspace-topbar">
         <button ref={trigger} className="mobile-menu" aria-label={menu ? "Close workspace menu" : "Open workspace menu"} aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(value => !value)}><WorkspaceIcon name={menu ? "close" : "route"} /></button>
         <span className="workspace-breadcrumb"><span>{family}</span><WorkspaceIcon name="chevron" size={13}/><strong>{tabDef(tab).label}</strong></span>
-        <div className="topbar-tools"><button className="workspace-search" aria-label={`Search ${commandKey}K`} onClick={(event) => window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail: event.currentTarget }))}><WorkspaceIcon name="search" size={16}/><span>Search commands</span><kbd>{commandKey} K</kbd></button><ThemeSwitcher /></div>
+        <div className="topbar-tools"><button className="workspace-search" aria-label={`Search ${commandKey}K`} onClick={(event) => window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail: event.currentTarget }))}><WorkspaceIcon name="search" size={16}/><span>Search commands</span><kbd>{commandKey} K</kbd></button><ThemeSwitcher /><AccountMenu /></div>
       </header>
       {children}
     </div>

@@ -75,10 +75,12 @@ import {
 import type { Clip, GridSize, Session, Source, Track } from "../studio/model";
 import { PROJECT_EXTENSION, packProject, unpackProject } from "../studio/projectFile";
 import { mergeSession } from "../studio/merge";
-import { STUDIO_OPEN_EVENT, STUDIO_PROJECT, forgetRecent, hasNativeOpen, pickFile, readTarget, rememberRecent, takeQueuedOpens, writeProject } from "../studio/projectIo";
+import { STUDIO_OPEN_EVENT, STUDIO_PROJECT, forgetRecent, hasNativeOpen, pickFile, readTarget, rememberRecent, saveToAccount, takeQueuedOpens, writeProject } from "../studio/projectIo";
 import type { ProjectTarget, RecentProject } from "../studio/projectIo";
 import { ProjectMenu } from "./studio/ProjectMenu";
 import { ImportDialog } from "./studio/ImportDialog";
+import { AccountProjectsDialog } from "../account/AccountProjectsDialog";
+import { useAccount } from "../account/AccountContext";
 import type { ImportMode } from "./studio/ImportDialog";
 import { buildSession } from "../studio/import/build";
 import type { DecodedMedia } from "../studio/import/build";
@@ -199,6 +201,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [projectFile, setProjectFile] = useState<ProjectTarget | undefined>();
   const importInput = useRef<HTMLInputElement>(null);
   const [dawImport, setDawImport] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const account = useAccount();
+  // Web app: projects can be kept on the server, per signed-in person.
+  const accountLabel = account.web && account.state.user ? (account.state.user.kind === "user" ? "your account" : "this server") : "";
   const openRef = useRef<(file: Blob, target?: ProjectTarget) => void>(() => undefined);
   const [roomHost, setRoomHost] = useState<HTMLDivElement | null>(null);
   // The 3D room grows with the window instead of staying a fixed strip.
@@ -1526,6 +1532,21 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       else rememberFile(where, "Saved to " + where.name);
     });
   }
+  /** Saves to the signed-in account on the server (over the same project when it came from there). */
+  function saveToAccountFile() {
+    let blob: Blob;
+    try {
+      blob = packProject(current.current, assets.current);
+    } catch (e) {
+      setError(message(e));
+      return;
+    }
+    void task("Saving to " + accountLabel + "…", async () => {
+      const where = await saveToAccount(blob, sessionFilename(current.current), projectFile?.kind === "account" ? projectFile.id : undefined);
+      if (!mounted.current) return;
+      rememberFile(where, "Saved to " + accountLabel + " as " + where.name);
+    });
+  }
   /** Decodes a project's audio so it can play. */
   async function decodeProject(opened: Session, blobs: Map<string, Blob>, player: Transport) {
     const decoded = new Map<string, AudioBuffer>();
@@ -2212,8 +2233,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             saveAs: () => saveFile(true),
             openRecent,
             extra: [{ id: "daw", label: "Import from another DAW…", title: "DAWproject, AAF, OMF, REAPER, Ableton, Pro Tools and more, with a report of what came across", onSelect: () => setDawImport(true) }],
+            account: accountLabel ? { label: accountLabel, save: saveToAccountFile, open: () => setAccountOpen(true) } : undefined,
           }}
         />
+        {accountLabel && (
+          <AccountProjectsDialog
+            open={active && accountOpen}
+            label={accountLabel}
+            onClose={() => setAccountOpen(false)}
+            onOpen={(p) => {
+              setAccountOpen(false);
+              openRecent({ id: "account:" + p.id, name: p.name, at: Date.now(), target: { kind: "account", id: p.id, name: p.name } });
+            }}
+          />
+        )}
         <ImportDialog
           api={{
             open: active && dawImport,

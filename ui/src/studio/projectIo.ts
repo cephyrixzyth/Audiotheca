@@ -8,11 +8,15 @@
  * - Other browsers: a file picker to open and a download to save.
  */
 import { isTauri } from "../platform";
+import { accountNamespace } from "../account/prefsSync";
+import { readAccountProject, saveAccountProject } from "../api/account";
 import { PROJECT_EXTENSION } from "./projectFile";
 
 export type ProjectTarget =
   | { kind: "path"; path: string; name: string }
-  | { kind: "handle"; handle: FileSystemFileHandleLike; name: string };
+  | { kind: "handle"; handle: FileSystemFileHandleLike; name: string }
+  /** Saved in the signed-in person's account on the Audiotheca server. */
+  | { kind: "account"; id: string; name: string };
 export type OpenedFile = { file: Blob; name: string; target?: ProjectTarget };
 export type FileKind = { description: string; extensions: string[] };
 export type RecentProject = { id: string; name: string; at: number; target: ProjectTarget };
@@ -85,6 +89,7 @@ export async function pickFile(kinds: FileKind[]): Promise<OpenedFile | null> {
 }
 
 export async function readTarget(target: ProjectTarget): Promise<OpenedFile> {
+  if (target.kind === "account") return { file: await readAccountProject(target.id), name: target.name, target };
   if (target.kind === "path") return { file: await tauriRead(target.path), name: target.name, target };
   const h = target.handle;
   if (h.queryPermission && (await h.queryPermission({ mode: "read" })) !== "granted" && h.requestPermission && (await h.requestPermission({ mode: "read" })) !== "granted")
@@ -98,6 +103,7 @@ export async function readTarget(target: ProjectTarget): Promise<OpenedFile> {
  * download, or null when the person cancelled.
  */
 export async function writeProject(blob: Blob, suggested: string, target?: ProjectTarget): Promise<ProjectTarget | "downloaded" | null> {
+  if (target?.kind === "account") return saveToAccount(blob, target.name, target.id);
   if (isTauri()) {
     let path = target?.kind === "path" ? target.path : null;
     if (!path) {
@@ -135,18 +141,26 @@ export async function writeProject(blob: Blob, suggested: string, target?: Proje
   }
 }
 
+const projectName = (name: string) => name.replace(new RegExp(PROJECT_EXTENSION.replace(".", "\\.") + "$", "i"), "") || "Untitled project";
+
+/** Saves to the signed-in account: a new project, or over `id` when given. */
+export async function saveToAccount(blob: Blob, name: string, id?: string): Promise<ProjectTarget> {
+  const saved = await saveAccountProject(blob, projectName(name), id);
+  return { kind: "account", id: saved.id, name: saved.name };
+}
+
 /* ---------------- Recent projects ---------------- */
 
 const RECENT_LIMIT = 8;
 function recentDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("audiotheca.studio.recent", 1);
+    const request = indexedDB.open("audiotheca.studio.recent" + accountNamespace(), 1);
     request.onupgradeneeded = () => request.result.createObjectStore("recent", { keyPath: "id" });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-const keyOf = (t: ProjectTarget) => (t.kind === "path" ? "path:" + t.path : "handle:" + t.name);
+const keyOf = (t: ProjectTarget) => (t.kind === "path" ? "path:" + t.path : t.kind === "account" ? "account:" + t.id : "handle:" + t.name);
 
 export async function listRecent(): Promise<RecentProject[]> {
   try {

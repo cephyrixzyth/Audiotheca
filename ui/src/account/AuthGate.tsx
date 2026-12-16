@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { fetchAuthState, setUpFirstAdmin, signIn, signOut as apiSignOut, type AuthState } from "../api/account";
+import { LOGIN_REQUIRED_EVENT } from "../api/http";
+import { isTauri } from "../platform";
+import { bootstrapTheme } from "../themes/themeEngine";
+import { LoadingStatus } from "../ui/LoadingStatus";
+import { Button } from "../ui";
+import { AccountContext } from "./AccountContext";
+import { forgetAccountOnSignOut, hydrateAccount } from "./prefsSync";
+import "./account.css";
+
+const DESKTOP_STATE: AuthState = {
+  accounts_enabled: false,
+  login_required: false,
+  setup_allowed: false,
+  signed_in: false,
+  user: { kind: "local", id: null, username: "", display_name: "This computer", role: "admin", owner: true },
+};
+
+type Phase = "loading" | "signin" | "ready" | "error";
+
+/**
+ * Decides whether the app can open: on the web, once accounts are set up, people
+ * sign in first and their own settings are loaded before anything renders.
+ */
+export function AuthGate({ children }: { children: ReactNode }) {
+  const web = !isTauri();
+  const [state, setState] = useState<AuthState>(DESKTOP_STATE);
+  const [phase, setPhase] = useState<Phase>(web ? "loading" : "ready");
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!web) return;
+    try {
+      const next = await fetchAuthState();
+      setState(next);
+      if (next.login_required && !next.signed_in) {
+        setPhase("signin");
+        return;
+      }
+      if (next.user) await hydrateAccount(next.user);
+      bootstrapTheme();
+      setPhase("ready");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase("error");
+    }
+  }, [web]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!web) return;
+    const expired = () => void load();
+    window.addEventListener(LOGIN_REQUIRED_EVENT, expired);
+    return () => window.removeEventListener(LOGIN_REQUIRED_EVENT, expired);
+  }, [web, load]);
+
+  const signOut = useCallback(async () => {
+    await forgetAccountOnSignOut();
+    await apiSignOut();
+    // Start clean so nothing of the previous person stays in memory.
+    window.location.reload();
+  }, []);
+
+  if (phase === "loading") {
+    return (
+      <main className="signin-page">
+        <LoadingStatus>Opening Audiotheca…</LoadingStatus>
+      </main>
+    );
+  }
+  if (phase === "error") {
+    return (
+      <main className="signin-page">
+        <div className="signin-card">
+          <Brand />
+          <p role="alert">Could not reach the Audiotheca service. {error}</p>
+          <Button onClick={() => { setPhase("loading"); void load(); }}>Try again</Button>
+        </div>
+      </main>
+    );
+  }
+  if (phase === "signin") return <SignInScreen state={state} onSignedIn={() => { setPhase("loading"); void load(); }} />;
+  return (
+    <AccountContext.Provider value={{ state, web, refresh: load, signOut }}>
+      {children}
+    </AccountContext.Provider>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="signin-brand">
+      <img src={import.meta.env.BASE_URL + "logo.png"} alt="" />
+      <h1>Audiotheca</h1>
+    </div>
+  );
+}
+
+function SignInScreen({ state, onSignedIn }: { state: AuthState; onSignedIn: () => void }) {
+  const setup = state.setup_allowed && !state.accounts_enabled;
+  return (
+    <main className="signin-page">
+      <div className="signin-card">
+        <Brand />
+        {setup ? (
+          <>
+            <h2>Create the admin account</h2>
+            <p>This Audiotheca asks everyone to sign in. Make the first account now; it can add other people and change the library.</p>
+            <SetupForm onDone={onSignedIn} />
+          </>
+        ) : (
+          <>
+            <h2>Sign in</h2>
+            <p>Sign in to open your library, settings and Studio projects.</p>
+            <SignInForm onDone={onSignedIn} />
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function SignInForm({ onDone }: { onDone: () => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await signIn(username, password);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="account-form" onSubmit={submit}>
+      <label>
+        Username
+        <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+      </label>
+      <label>
+        Password
+        <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      </label>
+      {error && <p className="account-error" role="alert">{error}</p>}
+      <Button type="submit" variant="primary" block disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+      <p className="account-note">Forgot your password? Ask an admin of this Audiotheca to set a new one.</p>
+    </form>
+  );
+}
+
+export function SetupForm({ onDone, submitLabel = "Create account and sign in" }: { onDone: () => void; submitLabel?: string }) {
+  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password !== confirm) {
+      setError("The two passwords don't match.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await setUpFirstAdmin(username, password, displayName);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="account-form" onSubmit={submit}>
+      <label>
+        Your name
+        <input autoFocus autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Shown in the app" />
+      </label>
+      <label>
+        Username
+        <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} maxLength={32} />
+      </label>
+      <label>
+        Password
+        <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+      </label>
+      <label>
+        Password again
+        <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} />
+      </label>
+      {error && <p className="account-error" role="alert">{error}</p>}
+      <Button type="submit" variant="primary" block disabled={busy}>{busy ? "Creating…" : submitLabel}</Button>
+    </form>
+  );
+}
