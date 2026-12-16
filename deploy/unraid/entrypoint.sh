@@ -27,6 +27,9 @@ elif [ -f /etc/nginx/conf.d/default.conf.template ]; then
         > /etc/nginx/conf.d/default.conf
 fi
 
+# HTTPS on port 443 (self-signed unless you supply a certificate); see tls-setup.sh.
+/usr/local/bin/audiotheca-tls-setup
+
 # Supervise both processes under tini (PID 1). The container exits non-zero when the
 # API fails to become ready or either process exits unexpectedly, so the restart policy
 # brings the whole app back instead of serving a UI without an API (or the reverse).

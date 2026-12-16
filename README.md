@@ -547,14 +547,18 @@ docker pull ghcr.io/cephyrixzyth/audiotheca:1.4.0
 docker run -d --name audiotheca \
   -e AUDIOTHECA_PROXY_SECRET="$(openssl rand -hex 32)" \
   -e PUID=99 -e PGID=100 -e UMASK=000 \
-  -p 4210:80 \
+  -e AUDIOTHECA_TLS_HOSTNAMES=192.168.1.10 \
+  -p 4211:443 -p 4210:80 \
   -v /path/to/appdata:/data \
   -v /path/to/library:/library:ro \
   ghcr.io/cephyrixzyth/audiotheca:1.4.0
 ```
 
-Open `http://localhost:4210`. Appdata holds reports, scan cache, and the API token (`AUDIOTHECA_HOME=/data`).
-The API listens on loopback inside the container; nginx on port 80 is the only entry point. `PUID`/`PGID`/`UMASK`
+Open `https://localhost:4211` (self-signed certificate, created in `/data/tls` on first start; accept it once) or
+`http://localhost:4210`. Studio recording, MIDI, audio-output choice, VR and the DJ key lock need the HTTPS address;
+see [HTTPS in deploy/unraid/README.md](deploy/unraid/README.md#https) for your own certificate and the redirect.
+Appdata holds reports, scan cache, and the API token (`AUDIOTHECA_HOME=/data`).
+The API listens on loopback inside the container; nginx (ports 443 and 80) is the only entry point. `PUID`/`PGID`/`UMASK`
 set the owner of files Audiotheca writes or moves (Unraid default `nobody:users`); set `PUID=0` to run as root.
 
 **Docker Compose** — API + UI + SearXNG (optional ClamAV / VPN profiles):
