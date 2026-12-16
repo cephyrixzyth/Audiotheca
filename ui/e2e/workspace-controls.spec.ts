@@ -58,3 +58,38 @@ test("the Library explorer contains focus only while modal and restores the open
   await expect(explorer).toHaveCount(0);
   await expect(launcher).toBeFocused();
 });
+
+test("the navigation shrinks to icons, hides completely and comes back the way it was", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/studio");
+  const rail = page.getByRole("complementary", { name: "Workspace navigation" });
+  const edge = page.getByRole("button", { name: "Show icons only" });
+  await expect(rail).toBeVisible();
+  const { y: edgeTop } = (await edge.boundingBox())!;
+
+  await edge.click();
+  const expand = page.getByRole("button", { name: "Show navigation labels" });
+  await expect(expand).toBeVisible();
+  // The toggle stays level instead of dropping below the logo.
+  expect((await expand.boundingBox())!.y).toBeCloseTo(edgeTop, 0);
+  expect((await rail.boundingBox())!.width).toBeLessThan(80);
+
+  await page.getByRole("button", { name: "Hide navigation" }).click();
+  await expect(rail).toBeHidden();
+  await expect(expand).toHaveCount(0);
+  const content = page.locator(".workspace-main-column");
+  expect((await content.boundingBox())!.x).toBe(0);
+
+  await page.reload();
+  await expect(rail).toBeHidden();
+  await page.keyboard.press("Control+Shift+Backslash");
+  await expect(rail).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show navigation labels" })).toBeVisible();
+
+  await page.keyboard.press("Control+Backslash");
+  await expect(page.getByRole("button", { name: "Show icons only" })).toBeVisible();
+  await page.getByRole("button", { name: /^Search / }).click();
+  await page.getByRole("combobox", { name: "Command search" }).fill("Hide or show the navigation");
+  await page.getByRole("option", { name: /Hide or show the navigation/ }).click();
+  await expect(rail).toBeHidden();
+});
