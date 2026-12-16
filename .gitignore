@@ -17,6 +17,9 @@ ui/node_modules.bak/
 ui/test-results/
 ui/dist/
 ui/src-tauri/binaries/
+ui/src-tauri/gen/
+ui/src-tauri/icons/android/
+ui/src-tauri/icons/ios/
 build/sidecars/
 build/sidecars-work/
 sidecars/bin/
@@ -32,7 +35,6 @@ docs/demo/capture_ws/
 docs/assets/screenshots/page-*.png
 pytest_*.txt
 ui_build_out.txt
-6.0.0
 # Accidental nested copies of this repo (do not commit)
 /audiotheca-[0-9]*/
 
