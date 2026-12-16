@@ -81,3 +81,28 @@ jobs:
           if [[ "$latest" == "$digest" ]]; then
             mirror latest
           fi
+
+      - name: Check out the Docker Hub description
+        if: steps.settings.outputs.configured == 'true'
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: deploy/dockerhub
+          sparse-checkout-cone-mode: false
+
+      - name: Update the Docker Hub description
+        if: steps.settings.outputs.configured == 'true'
+        env:
+          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          SHORT: "Self-hosted audio library organizer with a built-in DAW, DJ decks and 3D rooms. Dry run first."
+        run: |
+          login=$(jq -n --arg u "$HUB_USER" --arg p "$HUB_TOKEN" '{username: $u, password: $p}')
+          jwt=$(curl -fsS -H 'Content-Type: application/json' -d "$login" https://hub.docker.com/v2/users/login | jq -r .token)
+          echo "::add-mask::$jwt"
+          body=$(jq -n --arg d "$SHORT" --rawfile f deploy/dockerhub/README.md '{description: $d, full_description: $f}')
+          if curl -fsS -o /dev/null -X PATCH -H "Authorization: Bearer $jwt" -H 'Content-Type: application/json' \
+              -d "$body" "https://hub.docker.com/v2/repositories/$HUB_USER/audiotheca/"; then
+            echo "* Docker Hub description updated" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Docker Hub description was not updated (the access token needs Read, Write and Delete scope)."
+          fi
