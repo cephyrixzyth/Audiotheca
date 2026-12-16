@@ -79,7 +79,27 @@ nginx serves the UI on HTTPS (container port `443`, host `4211` by default) next
 - **Your own certificate** (e.g. from your router, Let's Encrypt via DNS challenge, or a local CA): either set `AUDIOTHECA_TLS_CERT` / `AUDIOTHECA_TLS_KEY` to PEM files inside the container, or replace `audiotheca.crt` / `audiotheca.key` in `<appdata>/tls/` and delete `audiotheca.names` there so the container never regenerates them.
 - **Redirect:** `AUDIOTHECA_HTTPS_REDIRECT=1` sends `http://` visitors to `https://<host>:AUDIOTHECA_HTTPS_PORT` (keep that equal to the published HTTPS port). Health checks from inside the container are never redirected.
 - **Off switch:** `AUDIOTHECA_HTTPS=0` serves HTTP only, as before.
-- **Behind your own reverse proxy** (Nginx Proxy Manager, SWAG, Traefik): proxy to port `80` and let the proxy terminate TLS; the API marks the session cookie `Secure` whenever the proxy sends `X-Forwarded-Proto: https`.
+- **Behind your own reverse proxy** (Nginx Proxy Manager, SWAG, Traefik): proxy to the plain HTTP port and let the proxy terminate TLS; the API marks the session cookie `Secure` whenever the proxy sends `X-Forwarded-Proto: https`. See [Nginx Proxy Manager](#nginx-proxy-manager).
+
+### Nginx Proxy Manager
+
+To reach Audiotheca at a domain such as `https://audiotheca.example.com` with a real certificate:
+
+1. Point the name at your proxy (a DNS record, or a local DNS entry on your router/Pi-hole for LAN-only use).
+2. In Nginx Proxy Manager → **Hosts → Proxy Hosts → Add Proxy Host**:
+   - **Domain Names:** `audiotheca.example.com`
+   - **Scheme:** `http`, **Forward Hostname / IP:** the Unraid IP (or the container name `Audiotheca` when both share a custom Docker network), **Forward Port:** `4210` (or `80` on a shared network)
+   - Turn on **Websockets Support** (scan progress streams over a WebSocket) and **Block Common Exploits**
+3. **SSL** tab: request a new Let's Encrypt certificate (use a DNS challenge if the name is not reachable from the internet), and turn on **Force SSL** and **HTTP/2 Support**.
+4. **Advanced** tab (large uploads and long scans):
+
+   ```nginx
+   client_max_body_size 32m;
+   proxy_read_timeout 3600s;
+   proxy_send_timeout 3600s;
+   ```
+
+With a proxy in front, `AUDIOTHECA_HTTPS_REDIRECT` can stay `0`; keep the built-in HTTPS port only if you also want direct access without the proxy.
 
 ## Volume mappings
 
