@@ -1,12 +1,14 @@
 # Audiotheca
 
-**Audio library dedupe & routing engine** — scan, classify, peek inside archives, deduplicate, and reorganize large VST, sample, and installer libraries on local disks or network shares.
+**Audio library dedupe & routing engine** — scan, classify, peek inside archives, deduplicate, and reorganize large VST, sample, and installer libraries on local disks or network shares. Includes **Studio**, a multitrack DAW with DJ decks and walkable 3D rooms.
+
+**Website:** [chrisjrovira.com/Audiotheca](https://chrisjrovira.com/Audiotheca/) · **Releases:** [latest](https://github.com/cephyrixzyth/Audiotheca/releases/latest) · **Unraid:** search *Audiotheca* in Community Apps
 
 | | |
 |---|---|
 | **Engine** | 11.0.0 |
 | **Web UI / API** | 1.4.1 |
-| **Primary platform** | Windows (CLI, browser UI, Tauri desktop) |
+| **Platforms** | Windows, macOS and Linux desktop (Tauri), Docker / Unraid (HTTPS web UI), CLI |
 
 ---
 
@@ -52,7 +54,7 @@ When you are ready, live runs support **per-section or per-item approval** with 
 
 ## Capabilities overview
 
-The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), and since 1.1 the **Studio** DAW with DJ mode and 3D rooms. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
+The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), since 1.1 the **Studio** DAW with DJ mode and 3D rooms, since 1.4 VST3/CLAP/LV2/AU plugin hosting in the desktop app, a DAW sidecar VST3/AU and acoustic near-duplicate matching, and since 1.4.1 an HTTPS web UI in the Docker images. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
 
 | Area | What you get in the UI |
 |------|-------------------------|
@@ -63,6 +65,7 @@ The Web UI ships the full **94-code architecture spec catalog** (waves A–R), t
 | **Security** | Malware heuristics, ClamAV deep scan, quarantine/shred, SHA-256 hash lookup, MEM-SCAN, CTX-PROF elevation gate |
 | **Environment** | Toolchain health & repairs, **theme studio**, mount watcher, **cloud cache / S3** telemetry, **orchestration tools**, **spec catalog** registry, virtual paths, preview session (tempo/pitch/mix) |
 | **System ops** | Space recovery (underscore whitelist, hardlink/bloat plans), Vendors (gaps, harvest, keywords) |
+| **Studio** | Multitrack DAW (audio + MIDI, 14 built-in effects, automation, comping, bounce to WAV/FLAC), DJ decks with club mixer and MIDI learn, 3D/WebXR venues, DAW project import, desktop plugin hosting (VST3, CLAP, LV2, AU) |
 | **Layout** | Reorderable panels, named layout presets, 22 illustrated built-in themes, dashboard before first scan, **⌘K** command palette, hash deep-links, `?run=` persistence |
 
 Primary navigation is grouped: **Dashboard** · **Scan** · **Review** · **Library** · **System** · **Help** (not a flat 14-tab row).
@@ -184,7 +187,7 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 | **Dashboard** | Open the library or studio, revisit scans and review queues, or choose Run analysis for gauges, comparison and configurable panels |
 | **Scan** | Start jobs, processing flow editor, skippable phases, live WebSocket log, **AI lookup** analyzer |
 | **Library** | Browse or compare folders, search across pages, audition an asset and carry its selected source range into a mix |
-| **Studio** | A multitrack DAW: record and arrange audio and MIDI clips on a bar/beat timeline, write notes in a piano roll for the built-in synth and drum kit, comp takes, time-stretch clips, score to video, edit with split, fades and crossfades, mix with busses, sends and nine built-in effects, draw or record automation, place sources in a 3D room (desktop or WebXR), and bounce the mix or stems to WAV or FLAC with a loudness report. See [Studio](docs/STUDIO.md) |
+| **Studio** | A multitrack DAW: record and arrange audio and MIDI clips on a bar/beat timeline, write notes in a piano roll for the built-in synth and drum kit, comp takes, time-stretch clips, score to video, edit with split, fades and crossfades, mix with busses, sends and fourteen built-in effects (plus VST3, CLAP, LV2 and AU plugins in the desktop app), draw or record automation, place sources in a 3D room (desktop or WebXR), and bounce the mix or stems to WAV or FLAC with a loudness report. See [Studio](docs/STUDIO.md) |
 | **Help** | Searchable offline task guides with screenshots and seekable walkthroughs |
 
 ### Review (sub-tabs)
@@ -534,10 +537,9 @@ Release tags (`v*`) publish three images to GHCR (replace `1.4.1` with your rele
 
 Each release tag also publishes `:latest` on the all-in-one, API, and UI images.
 
-```bash
-# Log in once (read:packages is enough to pull public images)
-echo "$GITHUB_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
+The all-in-one image is public, so no login is needed:
 
+```bash
 docker pull ghcr.io/cephyrixzyth/audiotheca:1.4.1
 ```
 
@@ -570,11 +572,9 @@ cp .env.example .env   # set LIBRARY_HOST_PATH to your library on the host
 docker compose up -d --build
 ```
 
-Build locally instead: `bash deploy/unraid/build-image.sh` (tags `audiotheca/unraid:1.0.12`, `:latest`).
+Build locally instead: `bash deploy/unraid/build-image.sh` (tags `audiotheca/unraid:<UI version>` and `:latest`).
 
-**Windows Docker Desktop:** `deploy/unraid/start-local.ps1` after copying `.env.example` → `.env`.
-
-On Windows with Docker Desktop: `.\deploy\unraid\start-local.ps1` (after editing `.env`).
+**Windows Docker Desktop:** `.\deploy\unraid\start-local.ps1` after copying `.env.example` → `.env`.
 
 Full NAS volume mappings, profiles, and smoke tests: **[deploy/unraid/README.md](deploy/unraid/README.md)**.
 
