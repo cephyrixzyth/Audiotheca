@@ -13,6 +13,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - The left navigation has three modes: full, icons only, and hidden. The icons-only toggle is now a small tab on the navigation's edge that stays in the same spot instead of dropping below the logo (`Ctrl+\` / `Cmd+\`). **Hidden** removes the navigation completely for the most working room, for example while tracking, mixing or editing in Studio; the sidebar button at the start of the top bar (or `Ctrl+Shift+\` / `Cmd+Shift+\`, or the command palette) brings it back the way it was. The choice is remembered in this browser.
 - Studio right-click menus for clips, track headers, empty lane space, the ruler, markers, the master row and mixer channel strips (also Shift+F10 or the Menu key).
 - Drag a Studio track header's bottom edge to size that row; hold Shift to size every track, double-click to reset, or use the arrow keys. Row heights are saved in the project, count as one undo step, and **Fit to window** shares out the remaining space. Clips dragged between tracks follow the row under the pointer, so rows of different heights line up.
+- When the service cannot be reached at all, the web UI still opens (the offline help keeps working) instead of stopping at a connection error; the sign-in screen appears as soon as the service answers and asks for it.
 - The repository no longer carries unused helper scripts or generated mobile icon sets; `scripts/setup_tauri_icons.py` regenerates the icons.
 
 ## v1.4.2

@@ -17,6 +17,15 @@ const DESKTOP_STATE: AuthState = {
   user: { kind: "local", id: null, username: "", display_name: "This computer", role: "admin", owner: true },
 };
 
+/** Used when the service cannot be reached at all: the app opens with its offline parts. */
+const OFFLINE_STATE: AuthState = {
+  accounts_enabled: false,
+  login_required: false,
+  setup_allowed: false,
+  signed_in: false,
+  user: null,
+};
+
 type Phase = "loading" | "signin" | "ready" | "error";
 
 /**
@@ -42,6 +51,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
       bootstrapTheme();
       setPhase("ready");
     } catch (e) {
+      // No answer at all (service down, offline): open the app anyway, the way it
+      // was before accounts existed. Nothing private is reachable without the
+      // service, the offline help still works, and the first request that needs
+      // a sign-in brings the sign-in screen back through LOGIN_REQUIRED_EVENT.
+      if (e instanceof TypeError) {
+        setState(OFFLINE_STATE);
+        bootstrapTheme();
+        setPhase("ready");
+        return;
+      }
       setError(e instanceof Error ? e.message : String(e));
       setPhase("error");
     }
