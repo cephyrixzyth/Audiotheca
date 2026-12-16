@@ -152,7 +152,13 @@ export type Track = {
   /** Recorded passes for comping (audio tracks). */
   takes?: Take[];
   showTakes?: boolean;
+  /** Row height in the arrange view, in px, when someone dragged it to a size; unset follows the Track height setting. */
+  height?: number;
 };
+
+/** Bounds for a track row someone sized by hand. */
+export const TRACK_ROW_MIN = 30;
+export const TRACK_ROW_MAX = 480;
 
 /** Tracks that hold clips (audio or MIDI). */
 export const holdsClips = (t: Pick<Track, "kind">) => t.kind !== "bus";

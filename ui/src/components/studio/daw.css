@@ -1774,3 +1774,34 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* Drag the bottom edge of a track header to size the row. */
+.daw-row-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  z-index: 4;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.daw-row-resize::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.daw-row-resize:hover::after,
+.daw-row-resize:focus-visible::after,
+.daw-row-resize.is-active::after {
+  background: var(--accent);
+}
+.daw-row-resize:focus-visible {
+  outline: none;
+}

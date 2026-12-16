@@ -12,7 +12,7 @@ import type {
   Source,
   Track,
 } from "./model";
-import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, clamp, emptySession, normalizeClip } from "./model";
+import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, TRACK_ROW_MAX, TRACK_ROW_MIN, clamp, emptySession, normalizeClip } from "./model";
 import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
@@ -263,6 +263,7 @@ export function parseSession(raw: unknown): Session {
       ...(instrument ? { instrument } : {}),
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
+      ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),
     };
   });
   // Routing must point at busses that exist; anything else goes to the master.
