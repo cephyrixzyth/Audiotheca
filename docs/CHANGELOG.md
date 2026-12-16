@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The left navigation has three modes: full, icons only, and hidden. The icons-only toggle is now a small tab on the navigation's edge that stays in the same spot instead of dropping below the logo (`Ctrl+\` / `Cmd+\`). **Hidden** removes the navigation completely for the most working room, for example while tracking, mixing or editing in Studio; the sidebar button at the start of the top bar (or `Ctrl+Shift+\` / `Cmd+Shift+\`, or the command palette) brings it back the way it was. The choice is remembered in this browser.
+
 ## v1.4.2
 
 - Behind Nginx Proxy Manager, SWAG or Traefik on an HTTPS domain, the login session cookie is marked Secure again. The container's nginx used to overwrite the outer proxy's `X-Forwarded-Proto: https` with `http`; it now passes `https` through. deploy/unraid/README.md has Nginx Proxy Manager setup steps (Websockets, Let's Encrypt, Force SSL, and the Advanced-tab lines for large uploads and long scans).
