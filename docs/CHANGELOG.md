@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The Docker images serve the web UI over HTTPS. nginx listens on port 443 next to port 80 and, unless you point it at your own certificate, creates a self-signed one in `appdata/tls` on first start (covering the names in `AUDIOTHECA_TLS_HOSTNAMES`, renewed before it expires). The Unraid template publishes it on host port 4211, opens the WebUI link over HTTPS and redirects plain HTTP there (`AUDIOTHECA_HTTPS_REDIRECT`); Compose publishes `UI_HTTPS_PORT` (4211). Microphone recording, MIDI, audio-output choice, VR and the DJ key lock now work on a NAS install, since browsers only allow them on HTTPS pages. `AUDIOTHECA_HTTPS=0` turns it off. Existing Unraid containers need the 443 → 4211 port added by hand (see deploy/unraid/README.md).
+
 ## v1.4.0
 
 - Studio fits the window. It uses the full window width, the timeline reaches the bottom of the window, and the new default **Track height: Fit to window** sizes the rows so every track is in view at once (with a one-line track header when there are many). Mixer strips share the window's width and the faders grow and shrink with its height, and the 3D room view grows with the window too.

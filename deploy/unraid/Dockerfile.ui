@@ -33,11 +33,18 @@ LABEL org.opencontainers.image.title="Audiotheca UI" \
     org.opencontainers.image.version="${AUDIOTHECA_VERSION}"
 
 # Official nginx image runs envsubst on /etc/nginx/templates/*.template at start.
+RUN apk add --no-cache openssl
+
 COPY deploy/unraid/nginx.conf.template /etc/nginx/templates/default.conf.template
+# Runs before the image's envsubst step: HTTPS on 443 with a certificate in /tls.
+COPY deploy/unraid/tls-setup.sh /docker-entrypoint.d/15-audiotheca-tls.sh
+RUN chmod +x /docker-entrypoint.d/15-audiotheca-tls.sh
 COPY --from=build /app/ui/dist /usr/share/nginx/html
 COPY LICENSE /usr/share/licenses/audiotheca/LICENSE
 
-EXPOSE 80
+ENV AUDIOTHECA_TLS_DIR=/tls
+
+EXPOSE 80 443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
