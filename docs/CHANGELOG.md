@@ -6,6 +6,11 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.4.2
+
+- Behind Nginx Proxy Manager, SWAG or Traefik on an HTTPS domain, the login session cookie is marked Secure again. The container's nginx used to overwrite the outer proxy's `X-Forwarded-Proto: https` with `http`; it now passes `https` through. deploy/unraid/README.md has Nginx Proxy Manager setup steps (Websockets, Let's Encrypt, Force SSL, and the Advanced-tab lines for large uploads and long scans).
+- The Docker Hub overview is kept in the repository (`deploy/dockerhub/README.md`) and updated on Docker Hub with each release. The README overview is refreshed.
+
 ## v1.4.1
 
 - The Docker images serve the web UI over HTTPS. nginx listens on port 443 next to port 80 and, unless you point it at your own certificate, creates a self-signed one in `appdata/tls` on first start (covering the names in `AUDIOTHECA_TLS_HOSTNAMES`, renewed before it expires). The Unraid template publishes it on host port 4211, opens the WebUI link over HTTPS and redirects plain HTTP there (`AUDIOTHECA_HTTPS_REDIRECT`); Compose publishes `UI_HTTPS_PORT` (4211). Microphone recording, MIDI, audio-output choice, VR and the DJ key lock now work on a NAS install, since browsers only allow them on HTTPS pages. `AUDIOTHECA_HTTPS=0` turns it off. Existing Unraid containers need the 443 → 4211 port added by hand (see deploy/unraid/README.md).
