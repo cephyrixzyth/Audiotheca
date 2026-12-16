@@ -27,6 +27,7 @@ from api.path_logic import (
     logical_path_from_parts,
     logical_path_parts,
 )
+from api import accounts
 from api.paths import report_dir
 from audiotheca.config import ROOT_DIR as DEFAULT_LIBRARY_ROOT
 
@@ -86,7 +87,17 @@ def _address_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         return True
     return not ip.is_global
 
-PUBLIC_HTTP_PATHS = frozenset({"/api/health", "/api/auth/token", "/api/auth/session"})
+PUBLIC_HTTP_PATHS = frozenset(
+    {
+        "/api/health",
+        "/api/auth/token",
+        "/api/auth/session",
+        "/api/auth/state",
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/api/auth/setup",
+    }
+)
 
 SESSION_COOKIE = "audiotheca_session"
 PROXY_SECRET_HEADER = "x-audiotheca-proxy-secret"
@@ -98,6 +109,10 @@ _SESSION_TTL_S = float(os.environ.get("AUDIOTHECA_SESSION_TTL_S", str(60 * 60 * 
 _tickets: dict[str, dict[str, object]] = {}
 # Opaque session id -> expiry (monotonic). Cookie never holds the long-lived API token.
 _sessions: dict[str, float] = {}
+# Anonymous sessions minted for the local owner (desktop / dev on loopback, not via
+# the web proxy). They keep working after accounts are set up; proxy-minted
+# anonymous sessions do not, so web visitors have to sign in.
+_local_sessions: set[str] = set()
 _ticket_lock = threading.Lock()
 _session_lock = threading.Lock()
 
@@ -202,6 +217,8 @@ def issue_access_ticket(
             "scope": scope_text,
             "single_use": bool(single_use),
             "resource": resource_text,
+            # Requests made with the ticket act as whoever asked for it.
+            "identity": accounts.current_identity_var.get(),
         }
     audit(
         "access_ticket_issued",
@@ -267,7 +284,7 @@ def verify_access_ticket(
         return True
 
 
-def create_session() -> str:
+def create_session(*, local: bool = False) -> str:
     """Mint an opaque session id (not the long-lived API token)."""
     now = time.monotonic()
     ttl = max(300.0, _SESSION_TTL_S)
@@ -276,7 +293,10 @@ def create_session() -> str:
         expired = [key for key, exp in _sessions.items() if float(exp) <= now]
         for key in expired:
             _sessions.pop(key, None)
+            _local_sessions.discard(key)
         _sessions[sid] = now + ttl
+        if local:
+            _local_sessions.add(sid)
     return sid
 
 
@@ -290,8 +310,48 @@ def resolve_session(session_id: str | None) -> bool:
             return False
         if float(expires) <= now:
             _sessions.pop(session_id, None)
+            _local_sessions.discard(session_id)
             return False
-        return True
+        is_local = session_id in _local_sessions
+    if not is_local and accounts.login_required():
+        return False
+    return True
+
+
+def _ticket_identity(ticket: str | None) -> "accounts.Identity | None":
+    if not ticket:
+        return None
+    with _ticket_lock:
+        meta = _tickets.get(ticket)
+        if meta is None:
+            return None
+        identity = meta.get("identity")
+    return identity if isinstance(identity, accounts.Identity) else None
+
+
+def request_identity(request: Request) -> "accounts.Identity | None":
+    """Who an already-authenticated request is from (see AuthMiddleware)."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer ") and verify_token(auth[7:].strip()):
+        return accounts.LOCAL_OWNER
+    cookie_token = request.cookies.get(SESSION_COOKIE)
+    if cookie_token:
+        user = accounts.resolve_session(cookie_token)
+        if user is not None:
+            return user
+        if resolve_session(cookie_token) or verify_token(cookie_token):
+            return accounts.LOCAL_OWNER
+    ticket = request.query_params.get("ticket")
+    if ticket:
+        identity = _ticket_identity(ticket)
+        if identity is not None:
+            return identity
+        if not accounts.login_required():
+            return accounts.LOCAL_OWNER
+        return None
+    if request.query_params.get("token") and query_token_allowed():
+        return accounts.LOCAL_OWNER
+    return None
 
 
 def extract_bearer_token(request: Request, *, consume_tickets: bool = True) -> str | None:
@@ -324,6 +384,8 @@ def extract_bearer_token(request: Request, *, consume_tickets: bool = True) -> s
     cookie_token = request.cookies.get(SESSION_COOKIE)
     if cookie_token:
         if resolve_session(cookie_token):
+            return get_api_token()
+        if accounts.resolve_session(cookie_token) is not None:
             return get_api_token()
         # Legacy: older builds stored the API token itself in the cookie.
         if verify_token(cookie_token):
@@ -784,6 +846,15 @@ def require_writable_library() -> None:
         )
 
 
+def require_admin_role(action: str = "") -> None:
+    """Refuse when the signed-in account is not an admin."""
+    try:
+        accounts.require_admin(action=action)
+    except accounts.PermissionDenied as exc:
+        audit("role_denied", denied_action=action, user=accounts.current_identity().username)
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
 def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None:
     if dry_run:
         return
@@ -792,6 +863,7 @@ def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None
             status_code=400,
             detail=f"Live {action} requires confirm_live: true in request body",
         )
+    require_admin_role(f"live {action}")
     require_writable_library()
 
 

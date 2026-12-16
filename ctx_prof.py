@@ -59,6 +59,14 @@ def check_admin_permissions(*, action: str = "scan", admin_credential: str | Non
 
 
 def require_permission(action: str) -> None:
+    if action in _DESTRUCTIVE:
+        # With user accounts, only admins may change the shared library.
+        from api import accounts
+
+        if not accounts.current_identity().is_admin:
+            raise PermissionError(
+                f"Only an admin can run '{action}'. Ask an admin of this Audiotheca."
+            )
     result = check_admin_permissions(action=action)
     if not result["allowed"]:
         if result["mode"] == "admin_token":

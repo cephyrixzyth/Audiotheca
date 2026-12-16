@@ -6,6 +6,9 @@ export async function apiUrl(path: string): Promise<string> {
   return `${base}${path}`;
 }
 
+/** Fired when the server says this browser has to sign in. */
+export const LOGIN_REQUIRED_EVENT = "audiotheca:login-required";
+
 let cachedToken: string | null = null;
 let sessionReady = false;
 let authInFlight: Promise<void> | null = null;
@@ -27,6 +30,11 @@ async function ensureAuth(): Promise<void> {
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
+    if (sessionRes.status === 401) {
+      // Accounts are set up and this browser is not signed in (or its sign-in ended).
+      window.dispatchEvent(new Event(LOGIN_REQUIRED_EVENT));
+      throw new Error("Sign in to continue.");
+    }
     if (sessionRes.ok) {
       sessionReady = true;
       const data = (await sessionRes.json()) as { token?: string };
