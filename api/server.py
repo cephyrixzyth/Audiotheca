@@ -18,10 +18,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from api import deps, security
+from api import accounts, deps, security
 from api import service as api_service
 from api.service import API_VERSION
 from api.routers import (
+    accounts_routes,
     auth_health,
     automation,
     discovery,
@@ -62,6 +63,7 @@ async def lifespan(app: FastAPI):
         format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
     )
     api_service.startup_checks()
+    accounts.seed_admin_from_env()
     from audiotheca.watcher import LibraryWatcher, watcher_enabled
 
     if watcher_enabled():
@@ -128,9 +130,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if not security.cookie_csrf_ok(request):
             security.audit("csrf_rejected", path=path, client=security._client_host(request))
             return JSONResponse(status_code=403, content={"detail": "CSRF check failed"})
+        identity = security.request_identity(request)
+        if identity is None:
+            security.audit("auth_failed", path=path, client=security._client_host(request), reason="no_identity")
+            return JSONResponse(status_code=401, content={"detail": "Sign in to continue", "login_required": True})
         # Auth + CSRF passed — consume single-use tickets now.
         security.extract_bearer_token(request, consume_tickets=True)
         request.state.api_token = security.get_api_token()
+        request.state.identity = identity
+        accounts.current_identity_var.set(identity)
         from ctx_prof import ADMIN_HEADER, admin_credential_var
 
         admin_credential_var.set(request.headers.get(ADMIN_HEADER, ""))
@@ -164,6 +172,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_health.router)
+app.include_router(accounts_routes.router)
 app.include_router(environment.router)
 app.include_router(security_routes.router)
 app.include_router(runs.router)

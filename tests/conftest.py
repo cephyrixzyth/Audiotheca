@@ -35,6 +35,19 @@ def _not_elevated(monkeypatch):
     monkeypatch.delenv("AUDIOTHECA_ADMIN_TOKEN", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_accounts(monkeypatch, tmp_path_factory):
+    """Each test starts with no user accounts, in its own accounts folder."""
+    from api import accounts
+
+    monkeypatch.setenv("AUDIOTHECA_ACCOUNTS_DIR", str(tmp_path_factory.mktemp("accounts")))
+    monkeypatch.delenv("AUDIOTHECA_REQUIRE_LOGIN", raising=False)
+    accounts._invalidate_enabled()
+    accounts.current_identity_var.set(None)
+    yield
+    accounts._invalidate_enabled()
+
+
 @pytest.fixture
 def api_token(monkeypatch, tmp_path):
     token = "test-token-for-pytest-only"
