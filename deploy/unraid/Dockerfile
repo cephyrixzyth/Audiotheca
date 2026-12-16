@@ -26,7 +26,7 @@ ARG ENGINE_VERSION=11.0.0
 ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx p7zip-full curl tini clamav gettext-base gosu libchromaprint-tools \
+    && apt-get install -y --no-install-recommends nginx p7zip-full curl tini clamav gettext-base gosu openssl libchromaprint-tools \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /etc/nginx/sites-enabled/default
 
@@ -44,7 +44,8 @@ COPY --from=ui-build /app/ui/dist /usr/share/nginx/html
 COPY deploy/unraid/nginx-local.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/unraid/entrypoint.sh /entrypoint.sh
 COPY deploy/unraid/run-as-user.sh /usr/local/bin/run-as-user
-RUN chmod +x /entrypoint.sh /usr/local/bin/run-as-user
+COPY deploy/unraid/tls-setup.sh /usr/local/bin/audiotheca-tls-setup
+RUN chmod +x /entrypoint.sh /usr/local/bin/run-as-user /usr/local/bin/audiotheca-tls-setup
 # Official nginx image layout is not used here; entrypoint runs envsubst into conf.d.
 
 LABEL org.opencontainers.image.title="Audiotheca" \
@@ -70,8 +71,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PGID=100 \
     UMASK=000
 
-# The API listens on loopback only; nginx on port 80 is the single entry point.
-EXPOSE 80
+# The API listens on loopback only; nginx is the single entry point: HTTP on 80,
+# HTTPS on 443 (self-signed certificate in /data/tls unless you supply one).
+EXPOSE 80 443
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=45s --retries=3 \
     CMD curl -f http://127.0.0.1/api/health && curl -sf http://127.0.0.1:8787/api/health

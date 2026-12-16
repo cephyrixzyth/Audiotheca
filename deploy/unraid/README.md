@@ -46,10 +46,13 @@ This copies `my-audiotheca.xml` → `/boot/config/plugins/dockerMan/templates-us
 3. Confirm paths:
    - **Appdata** → `/mnt/user/appdata/audiotheca`
    - **Library** → `/mnt/user/media/_audio` (your local array path)
-4. Ports: **WebUI** `4210`, **API** `4211` (optional)
-5. **Apply**
+4. Ports: **WebUI (HTTPS)** `4211`, **WebUI (HTTP)** `4210`
+5. Set **AUDIOTHECA_TLS_HOSTNAMES** to your server's IP and hostname (e.g. `192.168.1.10,tower.local`)
+6. **Apply**
 
-Open `http://<unraid-ip>:4210`.
+Open `https://<unraid-ip>:4211` and accept the certificate warning once (see [HTTPS](#https)). `http://<unraid-ip>:4210` redirects there.
+
+**Updating an existing container:** Unraid keeps your old settings, so the new HTTPS port is not added for you. Edit the container → **Add another Path, Port, Variable…** → Port, container port `443`, host port `4211`, then (optionally) add the variables `AUDIOTHECA_TLS_HOSTNAMES`, `AUDIOTHECA_HTTPS_REDIRECT=1` and `AUDIOTHECA_HTTPS_PORT=4211`, and change the WebUI link to `https://[IP]:[PORT:4211]/`.
 
 The all-in-one image runs nginx (UI) and the FastAPI engine in one container (`deploy/unraid/Dockerfile`).
 
@@ -66,7 +69,17 @@ cd /mnt/user/appdata/audiotheca/compose
 docker compose up -d --build
 ```
 
-6. Open `http://<unraid-ip>:4210` in a browser on your LAN. SearXNG is on `http://127.0.0.1:8081` on the Unraid host (localhost only).
+6. Open `https://<unraid-ip>:4211` (or `http://<unraid-ip>:4210`) in a browser on your LAN. SearXNG is on `http://127.0.0.1:8081` on the Unraid host (localhost only).
+
+## HTTPS
+
+nginx serves the UI on HTTPS (container port `443`, host `4211` by default) next to plain HTTP (`80`, host `4210`). Browsers only allow microphone recording, MIDI input, audio-output selection, WebXR/VR and the DJ key lock on HTTPS pages (or `localhost`), so use the HTTPS address for Studio and DJ work.
+
+- **Certificate:** on first start the container creates a self-signed certificate in `<appdata>/tls/` (`audiotheca.crt` / `audiotheca.key`), valid for 825 days and renewed automatically 30 days before it expires. It covers `localhost`, `audiotheca` and every name or IP in `AUDIOTHECA_TLS_HOSTNAMES`; changing that list makes a new one. The browser warns once per certificate. To skip the warning on every device, import `audiotheca.crt` into the OS or browser trust store.
+- **Your own certificate** (e.g. from your router, Let's Encrypt via DNS challenge, or a local CA): either set `AUDIOTHECA_TLS_CERT` / `AUDIOTHECA_TLS_KEY` to PEM files inside the container, or replace `audiotheca.crt` / `audiotheca.key` in `<appdata>/tls/` and delete `audiotheca.names` there so the container never regenerates them.
+- **Redirect:** `AUDIOTHECA_HTTPS_REDIRECT=1` sends `http://` visitors to `https://<host>:AUDIOTHECA_HTTPS_PORT` (keep that equal to the published HTTPS port). Health checks from inside the container are never redirected.
+- **Off switch:** `AUDIOTHECA_HTTPS=0` serves HTTP only, as before.
+- **Behind your own reverse proxy** (Nginx Proxy Manager, SWAG, Traefik): proxy to port `80` and let the proxy terminate TLS; the API marks the session cookie `Secure` whenever the proxy sends `X-Forwarded-Proto: https`.
 
 ## Volume mappings
 
@@ -143,6 +156,7 @@ See `.env.example`. Key variables:
 - `APPDATA_PATH` — persistent config and reports
 - `AUDIOTHECA_API_TOKEN` — **required** fixed bearer (server-side / never in the JS bundle)
 - `AUDIOTHECA_PROXY_SECRET` — **required** shared secret for opaque HttpOnly session minting via nginx
+- `UI_HTTPS_PORT` — host port for HTTPS (default `4211`); `AUDIOTHECA_TLS_HOSTNAMES`, `AUDIOTHECA_HTTPS_REDIRECT` and `AUDIOTHECA_HTTPS` as described under [HTTPS](#https)
 - `SEARXNG_URL` — in-compose URL for the API (`http://searxng:8080`); host UI is `127.0.0.1:${SEARXNG_PORT:-8081}`
 
 ## Security
@@ -163,6 +177,8 @@ See `.env.example`. Key variables:
 ```bash
 # UI (includes proxied /api/)
 curl -sf http://127.0.0.1:4210/ | head
+# Same over HTTPS (-k: the certificate is self-signed)
+curl -sfk https://127.0.0.1:4211/api/health
 # Direct bearer still works for scripting; the browser uses a session cookie instead.
 curl -sf -H "Authorization: Bearer $AUDIOTHECA_API_TOKEN" \
   http://127.0.0.1:4210/api/security/library-roots | jq .
@@ -206,6 +222,6 @@ LIBRARY_HOST_PATH=//nas-host/share/_software/_audio
 | Layout | UI | API |
 |--------|-----|-----|
 | Windows + Tauri dev | Vite `:5173` | `:8787` localhost |
-| Unraid Docker | nginx `:4210` | host `:4211` / internal `:8787` |
+| Unraid Docker | nginx `:4211` (HTTPS) / `:4210` (HTTP) | internal `:8787` (proxied at `/api`) |
 
 Both layouts share the same API and UI codebase; library root comes from env on Unraid and from `Z:\` defaults on Windows.

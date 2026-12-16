@@ -8,8 +8,8 @@ Modes:
   single  docker compose -f docker-compose.yml -f docker-compose.single.yml up -d
 
 Each mode must give every host port one owner, run exactly one API against the appdata
-folder, mount the library read-only at the configured path and allowlist it, and keep
-token bootstrap disabled. Exits non-zero and prints the failures otherwise.
+folder, serve the web UI on both HTTP and HTTPS, mount the library read-only at the
+configured path and allowlist it, and keep token bootstrap disabled. Exits non-zero and prints the failures otherwise.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ PLACEHOLDERS = {
     "LIBRARY_CONTAINER_PATH": "/library",
     "APPDATA_PATH": "/mnt/user/appdata/placeholder-audiotheca",
     "UI_PORT": "4210",
+    "UI_HTTPS_PORT": "4211",
     "SEARXNG_PORT": "8081",
     "AUDIOTHECA_API_TOKEN": "placeholder-api-token",
     "AUDIOTHECA_PROXY_SECRET": "placeholder-proxy-secret",
@@ -69,6 +70,11 @@ def check(mode: str, config: dict) -> list[str]:
     for key, names in owners.items():
         if len(names) > 1:
             errors.append(f"host port {key} is published by {', '.join(names)}")
+
+    for name, service in services.items():
+        published = {(str(p.get("published")), int(p.get("target"))) for p in service.get("ports") or []}
+        if (PLACEHOLDERS["UI_PORT"], 80) in published and (PLACEHOLDERS["UI_HTTPS_PORT"], 443) not in published:
+            errors.append(f"{name}: serves the web UI on UI_PORT but does not publish HTTPS on UI_HTTPS_PORT")
 
     appdata = PLACEHOLDERS["APPDATA_PATH"]
     writers = [name for name, service in services.items()
