@@ -72,7 +72,8 @@ test("the navigation shrinks to icons, hides completely and comes back the way i
   await expect(expand).toBeVisible();
   // The toggle stays level instead of dropping below the logo.
   expect((await expand.boundingBox())!.y).toBeCloseTo(edgeTop, 0);
-  expect((await rail.boundingBox())!.width).toBeLessThan(80);
+  // The rail narrows with a transition, so wait for it to settle.
+  await expect.poll(async () => (await rail.boundingBox())!.width).toBeLessThan(80);
 
   await page.getByRole("button", { name: "Hide navigation" }).click();
   await expect(rail).toBeHidden();
@@ -81,6 +82,8 @@ test("the navigation shrinks to icons, hides completely and comes back the way i
   expect((await content.boundingBox())!.x).toBe(0);
 
   await page.reload();
+  // Wait for the app itself (not just an empty page) before using its shortcut.
+  await expect(page.getByRole("button", { name: "Show navigation" })).toBeVisible();
   await expect(rail).toBeHidden();
   await page.keyboard.press("Control+Shift+Backslash");
   await expect(rail).toBeVisible();
