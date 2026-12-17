@@ -308,3 +308,8 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
 .library-filter-active { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-1); }
 .library-filter-save { display: inline-flex; gap: var(--ui-space-1); align-items: center; }
 .library-filter-save input { font-size: var(--ui-fs-sm); min-width: 10rem; }
+
+/* Batch convert */
+.convert-options { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); align-items: end; border: 0; padding: 0; margin: 0 0 var(--ui-space-2); }
+.convert-options label:not(.checkbox-label) { display: grid; gap: 2px; font-size: var(--ui-fs-sm); }
+.convert-progress progress { width: 12rem; vertical-align: middle; }
