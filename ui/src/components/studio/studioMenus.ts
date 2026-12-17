@@ -21,6 +21,7 @@ import {
 } from "../../studio/model";
 import { newMidiClip } from "../../studio/midi";
 import type { Clip, Session, Track } from "../../studio/model";
+import { libraryPathOf } from "../../studio/swapSound";
 import { duplicateTrack, moveTrack } from "../../studio/trackOps";
 import { SEPARATOR, tidy } from "./ContextMenu";
 import type { MenuItem } from "./ContextMenu";
@@ -54,6 +55,8 @@ export type MenuActions = {
   /** Sets a mixer control the way a fader gesture would (so automation writes still work). */
   control: (strip: string, param: string, value: number) => void;
   openEffect: (strip: string, effect: string) => void;
+  /** Opens the list of Library sounds like this clip's, to swap its audio. Absent when the index is unavailable. */
+  swapSimilar?: (clip: string) => void;
   newId: () => string;
 };
 
@@ -181,6 +184,7 @@ function clipItems(a: MenuActions, track: Track, clip: Clip, time: number): Menu
     { label: "Loop these clips", onSelect: () => a.command("loopSelection") },
     { label: "Select all on track", shortcut: k("selectAll"), onSelect: () => a.select(track.id, track.clips.map((c) => c.id)) },
     !many && audio.length === 1 && { label: "Play on a sampler", onSelect: () => a.command("sampleClip") },
+    !many && audio.length === 1 && a.swapSimilar && !!libraryPathOf(s, clip) && { label: "Swap for a similar sound…", onSelect: () => a.swapSimilar?.(clip.id) },
     { label: "Bounce track in place", onSelect: () => a.command("bounceTrack") },
   ]);
 }

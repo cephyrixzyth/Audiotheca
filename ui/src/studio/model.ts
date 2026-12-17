@@ -76,6 +76,8 @@ export type Source = {
   voice?: Voice;
   /** "video" for an imported film; audio otherwise. */
   kind?: "video";
+  /** The Library file this audio came from, when it was added from the Library. */
+  library?: string;
   /** A time-stretched, pitch-shifted or warped render of another source. */
   origin?: { from: string; speed: number; semitones: number; warp?: Warp };
   /** Audio made by running a clip script over another source. */

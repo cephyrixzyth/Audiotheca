@@ -1912,3 +1912,31 @@
 .daw .studio-inspector h3 {
   font-size: clamp(1.05rem, 1.6vw, 1.35rem);
 }
+
+/* Swap for a similar sound */
+.swap-similar-list {
+  list-style: none;
+  margin: var(--ui-space-2, 8px) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ui-space-2, 8px);
+}
+.swap-similar-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+}
+.swap-similar-list li > :nth-child(2) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.swap-similar-name {
+  display: grid;
+  min-width: 0;
+}
+.swap-similar-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
