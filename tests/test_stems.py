@@ -102,3 +102,18 @@ def test_demucs_command_line(monkeypatch, tmp_path):
     assert sorted(p.name for p in written) == ["no_vocals.wav", "vocals.wav"]
     assert calls[0][:3] == [sys.executable, "-m", "demucs"]
     assert "--two-stems" in calls[0] and calls[0][-1] == str(song)
+
+
+def test_existing_lists_separated_stems_in_order(client, library):
+    root, song = library
+    folder = root / stems.STEM_FOLDER / "My Song"
+    folder.mkdir(parents=True)
+    for name in ("other", "vocals", "drums", "bass"):
+        (folder / f"{name}.wav").write_bytes(b"RIFF")
+    (folder / "notes.txt").write_text("x")
+    res = client.get("/api/stems/existing", params={"path": str(song)})
+    assert res.status_code == 200, res.text
+    assert [s["name"] for s in res.json()["stems"]] == ["drums", "bass", "vocals", "other"]
+    other = root / "songs" / "Other Song.wav"
+    other.write_bytes(b"RIFF")
+    assert client.get("/api/stems/existing", params={"path": str(other)}).json()["stems"] == []

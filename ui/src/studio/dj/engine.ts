@@ -19,6 +19,10 @@ function smooth(param: AudioParam, value: number, time: number) {
 
 export class DjDeck {
   private source: AudioBufferSourceNode | null = null;
+  /** Stem players started alongside the first one. */
+  private stemSources: AudioBufferSourceNode[] = [];
+  /** When set, the deck plays these in sync instead of the full track, each through its own level. */
+  private stems: { name: string; buffer: AudioBuffer; gain: GainNode }[] = [];
   private buffer: AudioBuffer | null = null;
   private offset = 0;
   private started = 0;
@@ -120,7 +124,11 @@ export class DjDeck {
     this.keyLockLatency = latencySeconds;
     node.connect(this.eq.low);
     this.updateKeyLock(this.context.currentTime);
-    if (this.source) {
+    for (const stem of this.stems) {
+      stem.gain.disconnect();
+      stem.gain.connect(node);
+    }
+    if (this.source && !this.stems.length) {
       // Re-route the running source without a gap in the transport.
       this.source.disconnect();
       this.source.connect(node);
@@ -147,6 +155,7 @@ export class DjDeck {
 
   load(buffer: AudioBuffer) {
     this.pause();
+    this.clearStemNodes();
     this.buffer = buffer;
     this.offset = 0;
     this.rate = 1;
@@ -155,20 +164,65 @@ export class DjDeck {
     this.updateEcho();
   }
 
-  play() {
-    if (this.source || !this.buffer) return;
-    if (this.offset >= this.buffer.duration) this.offset = 0;
+  /** Names of the stems the deck is playing, or none for the full track. */
+  get stemNames() { return this.stems.map((stem) => stem.name); }
+
+  /** Plays separated stems of the loaded track in sync, each with its own level, in place of the full mix. */
+  loadStems(list: { name: string; buffer: AudioBuffer }[]) {
+    const playing = this.playing;
+    this.pause();
+    this.clearStemNodes();
+    this.stems = list.map(({ name, buffer }) => {
+      const gain = this.context.createGain();
+      gain.connect(this.keyLock ?? this.eq.low);
+      return { name, buffer, gain };
+    });
+    if (playing) this.play();
+  }
+
+  clearStems() {
+    const playing = this.playing;
+    this.pause();
+    this.clearStemNodes();
+    if (playing) this.play();
+  }
+
+  private clearStemNodes() {
+    for (const stem of this.stems) stem.gain.disconnect();
+    this.stems = [];
+  }
+
+  setStemLevel(name: string, level: number) {
+    const stem = this.stems.find((s) => s.name === name);
+    if (stem) smooth(stem.gain.gain, clamp(level, 0, 1.5), this.context.currentTime);
+  }
+
+  private startSource(buffer: AudioBuffer, destination: AudioNode, when: number) {
     const source = this.context.createBufferSource();
-    source.buffer = this.buffer;
+    source.buffer = buffer;
     source.playbackRate.value = this.rate;
     source.loop = !!this.loop;
     if (this.loop) {
       source.loopStart = this.loop.start;
       source.loopEnd = this.loop.end;
     }
-    source.connect(this.keyLock ?? this.eq.low);
+    source.connect(destination);
+    source.start(when, Math.min(this.offset, buffer.duration));
+    return source;
+  }
+
+  play() {
+    if (this.source || !this.buffer) return;
+    if (this.offset >= this.buffer.duration) this.offset = 0;
     this.started = this.context.currentTime;
-    source.start(this.started, this.offset);
+    let source: AudioBufferSourceNode;
+    if (this.stems.length) {
+      const [first, ...rest] = this.stems.map((stem) => this.startSource(stem.buffer, stem.gain, this.started));
+      source = first;
+      this.stemSources = rest;
+    } else {
+      source = this.startSource(this.buffer, this.keyLock ?? this.eq.low, this.started);
+    }
     this.source = source;
     source.onended = () => {
       source.disconnect();
@@ -186,6 +240,11 @@ export class DjDeck {
     source.onended = null;
     source.stop();
     source.disconnect();
+    for (const extra of this.stemSources) {
+      extra.stop();
+      extra.disconnect();
+    }
+    this.stemSources = [];
   }
 
   seek(position: number) {
@@ -209,6 +268,7 @@ export class DjDeck {
     this.started = this.context.currentTime;
     this.rate = clamp(rate, MIN_RATE, MAX_RATE);
     if (this.source) this.source.playbackRate.setValueAtTime(this.rate, this.started);
+    for (const extra of this.stemSources) extra.playbackRate.setValueAtTime(this.rate, this.started);
     this.updateKeyLock(this.started);
     this.updateEcho();
   }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { mediaStreamUrl, type BrowseEntry } from "../../api/client";
+import { fetchExistingStems, mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
 import { autoTrim } from "../../studio/dj/level";
 import { carriedSettings, createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
@@ -11,7 +11,7 @@ import { detectKey } from "../../studio/dj/key";
 import { fromDb } from "../../studio/model";
 import { bandPeaks } from "../../studio/dj/bands";
 import { waveformPeaks } from "../../studio/waveform";
-import { DjDeckPanel } from "./DjDeckPanel";
+import { DjDeckPanel, type DeckStemsControl } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
 import { DjAudioDevices, type HeadphoneCue } from "./DjAudioDevices";
@@ -22,6 +22,9 @@ import { DJ_TAP_OPTIONS, djTapSource } from "../../studio/eidolariumTaps";
 import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjMixer } from "./DjMixer";
 import "./dj.css";
+
+type DeckStems = { files: { name: string; path: string }[]; playing: { name: string; level: number }[]; busy: boolean };
+const NO_STEMS: DeckStems = { files: [], playing: [], busy: false };
 
 const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
 
@@ -92,6 +95,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   activeNow.current = active;
   const requests = useRef<Partial<Record<DeckId, AbortController>>>({});
   const [decks, setDecks] = useState<Record<DeckId, DeckState>>(() => ({ A: newDeckState(), B: newDeckState() }));
+  const [stems, setStems] = useState<Record<DeckId, DeckStems>>(() => ({ A: NO_STEMS, B: NO_STEMS }));
+  const updateStems = (id: DeckId, patch: Partial<DeckStems>) => setStems((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
   const liveDecks = useRef(decks);
   const [reading, setReading] = useState(INITIAL);
   const [levels, setLevels] = useState({ crossfader: 0, master: 1 });
@@ -226,6 +231,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const request = new AbortController();
     requests.current[id] = request;
     updateDeck(id, { loading: true });
+    updateStems(id, NO_STEMS);
     setError("");
     try {
       const player = currentEngine();
@@ -317,11 +323,59 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     } else if (loaded && recording === "idle" && typeof MediaRecorder !== "undefined") void record();
   }
   function loadLibraryTrack(id: DeckId, entry: BrowseEntry) {
-    void load(id, "lib:" + entry.path, entry.name, async (signal) => {
+    const key = "lib:" + entry.path;
+    void load(id, key, entry.name, async (signal) => {
       const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
       if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
       return response.blob();
+    }).then(async () => {
+      if (liveDecks.current[id]?.track?.key !== key) return;
+      try {
+        const found = await fetchExistingStems(entry.path);
+        if (mounted.current && liveDecks.current[id]?.track?.key === key) updateStems(id, { files: found.stems });
+      } catch {
+        // Stems are optional; the deck plays the full track either way.
+      }
     });
+  }
+  async function playStems(id: DeckId) {
+    const key = liveDecks.current[id]?.track?.key;
+    const files = stems[id].files;
+    if (!key || !files.length) return;
+    updateStems(id, { busy: true });
+    setError("");
+    try {
+      const player = currentEngine();
+      const buffers = await Promise.all(files.map(async (file) => {
+        const response = await fetch(await mediaStreamUrl(file.path), { credentials: "include" });
+        if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
+        return { name: file.name, buffer: await player.context.decodeAudioData(await (await response.blob()).arrayBuffer()) };
+      }));
+      if (!mounted.current || liveDecks.current[id]?.track?.key !== key) return;
+      player.decks[id].loadStems(buffers);
+      updateStems(id, { playing: buffers.map(({ name }) => ({ name, level: 1 })) });
+    } catch (err) {
+      if (mounted.current) setError(`Deck ${id} could not load its stems. ${errorText(err)}`);
+    } finally {
+      if (mounted.current) updateStems(id, { busy: false });
+    }
+  }
+  function stemControl(id: DeckId): DeckStemsControl {
+    const state = stems[id];
+    return {
+      available: state.files.length,
+      playing: state.playing,
+      busy: state.busy,
+      load: () => void playStems(id),
+      clear: () => {
+        engine.current?.decks[id].clearStems();
+        updateStems(id, { playing: [] });
+      },
+      setLevel: (name, level) => {
+        engine.current?.decks[id].setStemLevel(name, level);
+        updateStems(id, { playing: state.playing.map((stem) => (stem.name === name ? { ...stem, level } : stem)) });
+      },
+    };
   }
   const boothTrack = libraryTracks[libraryIndex];
   return (
@@ -404,7 +458,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
               otherBpm={other.bpm ? other.bpm * other.speed : null}
               otherKey={other.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
               load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}
-              dispatch={controls.dispatch} />
+              dispatch={controls.dispatch} stems={stemControl(id)} />
           );
         })}
         <DjMixer decks={decks} levels={{ A: reading.A.level, B: reading.B.level }} peak={reading.peak} headphones={headphones}
