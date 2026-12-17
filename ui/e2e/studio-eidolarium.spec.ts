@@ -60,7 +60,7 @@ test("sends a DJ deck and the master as two separate sends", async ({ page }) =>
   await expect(panel.getByRole("combobox", { name: "Send 1 source" })).toHaveValue("A:mix");
 });
 
-test("sends MIDI clock and time code from the Studio transport", async ({ page }) => {
+async function fakeMidi(page: Page) {
   await page.addInitScript(() => {
     const sent: { data: number[]; at?: number }[] = [];
     (window as unknown as { midiSent: typeof sent }).midiSent = sent;
@@ -70,6 +70,10 @@ test("sends MIDI clock and time code from the Studio transport", async ({ page }
     });
   });
   await page.reload();
+}
+
+test("sends MIDI clock and time code from the Studio transport", async ({ page }) => {
+  await fakeMidi(page);
   const panel = page.getByLabel("Studio", { exact: true }).locator("details", { hasText: "Sync out (MIDI clock and time code)" });
   await panel.getByText("Sync out (MIDI clock and time code)", { exact: true }).click();
   await panel.getByRole("combobox", { name: "MIDI output" }).selectOption({ label: "Eidolarium in" });
@@ -86,4 +90,19 @@ test("sends MIDI clock and time code from the Studio transport", async ({ page }
   expect(status.filter((s) => s === 0xf8).length).toBeGreaterThan(24);
   expect(status.filter((s) => s === 0xf1).length).toBeGreaterThan(100);
   expect(status[status.length - 1]).toBe(0xfc);
+});
+
+test("mirrors the DJ mixer as MIDI control changes", async ({ page }) => {
+  await fakeMidi(page);
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  const panel = page.getByLabel("DJ mode").locator("details", { hasText: "Sync out (MIDI clock and time code)" });
+  await panel.getByText("Sync out (MIDI clock and time code)", { exact: true }).click();
+  await panel.getByRole("combobox", { name: "MIDI output" }).selectOption({ label: "Eidolarium in" });
+  await panel.getByRole("combobox", { name: "Mixer as MIDI CC" }).selectOption("1");
+  await panel.getByRole("button", { name: "Send sync" }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { midiSent: { data: number[] }[] }).midiSent.filter((m) => m.data[0] === 0xb0).length)).toBe(16);
+  const crossfader = await page.evaluate(() =>
+    (window as unknown as { midiSent: { data: number[] }[] }).midiSent.find((m) => m.data[0] === 0xb0 && m.data[1] === 20)?.data);
+  expect(crossfader).toEqual([0xb0, 20, 64]);
 });

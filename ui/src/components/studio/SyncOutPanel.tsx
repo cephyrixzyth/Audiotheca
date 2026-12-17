@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../ui";
-import { SyncSender, type ClockReading, type MtcRate, type SyncOptions } from "../../studio/syncOut";
+import { controlChanges, SyncSender, type ClockReading, type MirroredControl, type MtcRate, type SyncOptions } from "../../studio/syncOut";
 import "./eidolarium.css";
 
-type Saved = SyncOptions & { port: string };
-const DEFAULTS: Saved = { port: "", clock: true, mtc: 0, markerChannel: 0 };
+type Saved = SyncOptions & { port: string; ccChannel: number };
+const DEFAULTS: Saved = { port: "", clock: true, mtc: 0, markerChannel: 0, ccChannel: 0 };
+const channel = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 16 ? (n as number) : 0);
 
 function load(key: string): Saved {
   try {
@@ -14,7 +15,8 @@ function load(key: string): Saved {
       port: typeof s.port === "string" ? s.port : "",
       clock: s.clock !== false,
       mtc: s.mtc === 24 || s.mtc === 25 || s.mtc === 30 ? s.mtc : 0,
-      markerChannel: Number.isInteger(s.markerChannel) && s.markerChannel! >= 0 && s.markerChannel! <= 16 ? s.markerChannel! : 0,
+      markerChannel: channel(s.markerChannel),
+      ccChannel: channel(s.ccChannel),
     };
   } catch {
     return DEFAULTS;
@@ -26,12 +28,14 @@ function load(key: string): Saved {
  * Eidolarium (or lights, visuals and other software) follow the tempo and
  * position of this mix.
  */
-export function SyncOutPanel({ heading, storageKey, read, markers, children }: {
+export function SyncOutPanel({ heading, storageKey, read, markers, controls, children }: {
   heading: string;
   storageKey: string;
   read: () => ClockReading;
   /** Studio markers; when given, marker notes can be sent. */
   markers?: () => readonly { time: number }[];
+  /** Controller values to mirror as MIDI control changes (DJ mixer). */
+  controls?: () => MirroredControl[];
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -44,8 +48,12 @@ export function SyncOutPanel({ heading, storageKey, read, markers, children }: {
   const sender = useRef<SyncSender | null>(null);
   const readRef = useRef(read);
   const markersRef = useRef(markers);
+  const controlsRef = useRef(controls);
+  const settingsRef = useRef(settings);
   readRef.current = read;
   markersRef.current = markers;
+  controlsRef.current = controls;
+  settingsRef.current = settings;
   const supported = typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function";
 
   useEffect(() => {
@@ -95,7 +103,16 @@ export function SyncOutPanel({ heading, storageKey, read, markers, children }: {
     };
     const s = new SyncSender(sink, () => readRef.current(), settings, () => markersRef.current?.() ?? []);
     sender.current = s;
-    const timer = setInterval(() => s.tick(), 15);
+    const sentControls = new Map<number, number>();
+    let lastChannel = 0;
+    const timer = setInterval(() => {
+      s.tick();
+      const ch = settingsRef.current.ccChannel;
+      if (ch !== lastChannel) sentControls.clear();
+      lastChannel = ch;
+      const list = ch ? controlsRef.current?.() : undefined;
+      if (list) for (const message of controlChanges(list, sentControls, ch)) sink.send(message);
+    }, 15);
     return () => {
       clearInterval(timer);
       s.dispose();
@@ -156,6 +173,15 @@ export function SyncOutPanel({ heading, storageKey, read, markers, children }: {
                 </select>
               </label>
             )}
+            {controls && (
+              <label>
+                <span>Mixer as MIDI CC</span>
+                <select value={settings.ccChannel} onChange={(e) => set({ ccChannel: Number(e.target.value) })}>
+                  <option value={0}>Off</option>
+                  {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>Channel {i + 1}</option>)}
+                </select>
+              </label>
+            )}
             {children}
           </div>
           <div className="eidolarium-actions">
@@ -166,6 +192,7 @@ export function SyncOutPanel({ heading, storageKey, read, markers, children }: {
           <p className="eidolarium-muted">
             Clock starts on the next bar line after playback starts or jumps, so a follower's beat 1 lands on the downbeat.
             {markers && " Marker notes play note 0 for the first marker, 1 for the second and so on, as the playhead passes them."}
+            {controls && " Mixer as MIDI CC sends CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30: volume, filter, low, mid, high, echo, playing. Learn them in Eidolarium's MIDI settings."}
             {settings.mtc !== 0 && !sysex && " Without SysEx permission, time code is sent as quarter frames only."}
           </p>
           {message && <p className="eidolarium-message" aria-live="polite">{message}</p>}

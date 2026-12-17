@@ -343,6 +343,7 @@ Each send is its own connection with its own level, so you can run up to eight a
 - **MIDI clock**: 24 pulses per quarter note with start and stop. The clock starts on the next bar line after playback starts or jumps, so a follower's beat 1 is the downbeat. Eidolarium uses it as its MIDI tempo source. Studio follows the tempo map; DJ mode follows the playing deck's beatgrid and pitch (or the deck you pick, or the crossfader side when both play).
 - **Time code**: MIDI Time Code quarter frames at 24, 25 or 30 fps, plus a full-frame message on each jump when the browser allows SysEx. Eidolarium's cue list show clock can chase it.
 - **Marker notes** (Studio): a note on the chosen channel as the playhead passes each marker: note 0 for the first marker, 1 for the second and so on. Map them to cues in Eidolarium's MIDI settings to fire visuals on song sections.
+- **Mixer as MIDI CC** (DJ mode): the mixer's controls as control changes on the chosen channel, sent whenever they move: CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30 (volume, filter, low, mid, high, echo, playing). Use MIDI learn in Eidolarium to tie them to visual parameters.
 
 ## Files and compatibility
 
