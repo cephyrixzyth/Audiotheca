@@ -199,3 +199,52 @@ export function deckReading(deck: DeckClock): ClockReading {
   const quarter = deck.bpm ? ((deck.position - (deck.beatOrigin ?? 0)) * deck.bpm) / 60 : 0;
   return { playing: deck.playing && bpm > 0, quarter, bpm, seconds: deck.position, barQuarters: 4 };
 }
+
+/** A controller value to mirror as a MIDI control change. */
+export type MirroredControl = { cc: number; value: number; label: string };
+
+const to7 = (x: number, lo: number, hi: number) => Math.round(Math.max(0, Math.min(1, (x - lo) / (hi - lo))) * 127);
+
+type DjMix = {
+  crossfader: number;
+  master: number;
+  decks: Record<"A" | "B", { volume: number; filter: number; eq: { low: number; mid: number; high: number }; echo: { amount: number }; playing: boolean }>;
+};
+
+/**
+ * The DJ mixer as MIDI control changes, so a follower can map them with MIDI
+ * learn: CC 20 crossfader, 21 master, then per deck (A from 22, B from 30)
+ * volume, filter, low, mid, high, echo and playing.
+ */
+export function djControls(mix: DjMix): MirroredControl[] {
+  const out: MirroredControl[] = [
+    { cc: 20, value: to7(mix.crossfader, -1, 1), label: "Crossfader" },
+    { cc: 21, value: to7(mix.master, 0, 1.5), label: "Master" },
+  ];
+  (["A", "B"] as const).forEach((id, n) => {
+    const d = mix.decks[id];
+    const base = 22 + n * 8;
+    out.push(
+      { cc: base, value: to7(d.volume, 0, 1), label: `Deck ${id} volume` },
+      { cc: base + 1, value: to7(d.filter, -1, 1), label: `Deck ${id} filter` },
+      { cc: base + 2, value: to7(d.eq.low, -24, 9), label: `Deck ${id} low` },
+      { cc: base + 3, value: to7(d.eq.mid, -24, 9), label: `Deck ${id} mid` },
+      { cc: base + 4, value: to7(d.eq.high, -24, 9), label: `Deck ${id} high` },
+      { cc: base + 5, value: to7(d.echo.amount, 0, 1), label: `Deck ${id} echo` },
+      { cc: base + 6, value: d.playing ? 127 : 0, label: `Deck ${id} playing` },
+    );
+  });
+  return out;
+}
+
+/** Sends the controls that changed since the last call (all of them the first time). */
+export function controlChanges(controls: readonly MirroredControl[], last: Map<number, number>, channel: number): number[][] {
+  const status = 0xb0 | ((Math.max(1, Math.min(16, channel)) - 1) & 15);
+  const out: number[][] = [];
+  for (const c of controls) {
+    if (last.get(c.cc) === c.value) continue;
+    last.set(c.cc, c.value);
+    out.push([status, c.cc & 0x7f, c.value & 0x7f]);
+  }
+  return out;
+}

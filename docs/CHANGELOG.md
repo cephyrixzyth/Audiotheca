@@ -7,7 +7,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 ## Unreleased
 
 - Studio and DJ mode can send audio to Eidolarium (formerly Prism Stage): pick the master, a bus, a track before or after its fader, a deck or the cue mix for each send, run several at once and reroute a live send without pairing again.
-- Studio and DJ mode can send MIDI clock, MIDI Time Code and Studio marker notes to a MIDI output, so Eidolarium and other apps follow the tempo, position and song sections.
+- Studio and DJ mode can send MIDI clock, MIDI Time Code and Studio marker notes to a MIDI output, so Eidolarium and other apps follow the tempo, position and song sections. DJ mode can also mirror its mixer as MIDI control changes.
 
 ## v1.5.0
 

@@ -17,7 +17,7 @@ import { DjMidiPanel } from "./DjMidiPanel";
 import { DjAudioDevices, type HeadphoneCue } from "./DjAudioDevices";
 import { EidolariumSends } from "./EidolariumSends";
 import { SyncOutPanel } from "./SyncOutPanel";
-import { deckReading, followedDeck } from "../../studio/syncOut";
+import { deckReading, djControls, followedDeck } from "../../studio/syncOut";
 import { DJ_TAP_OPTIONS, djTapSource } from "../../studio/eidolariumTaps";
 import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjMixer } from "./DjMixer";
@@ -379,6 +379,10 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           };
           const decks = { A: clock("A"), B: clock("B") };
           return deckReading(decks[followedDeck(decks, syncFollow.current, liveLevels.current.crossfader)]);
+        }}
+        controls={() => {
+          const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id].playing });
+          return djControls({ ...liveLevels.current, decks: { A: deck("A"), B: deck("B") } });
         }}>
         <label>
           <span>Follow deck</span>

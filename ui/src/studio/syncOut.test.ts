@@ -83,3 +83,21 @@ describe("sync sources", () => {
     expect(deckReading({ ...deck(true), bpm: null }).playing).toBe(false);
   });
 });
+
+describe("DJ control mirror", () => {
+  it("maps the mixer to CCs and sends only changes", async () => {
+    const { djControls, controlChanges } = await import("./syncOut");
+    const deck = { volume: 1, filter: 0, eq: { low: 0, mid: 0, high: 0 }, echo: { amount: 0 }, playing: true };
+    const mix = { crossfader: 0, master: 1, decks: { A: deck, B: { ...deck, playing: false, filter: -1 } } };
+    const controls = djControls(mix);
+    expect(controls.map((c) => c.cc)).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36]);
+    expect(controls.find((c) => c.label === "Crossfader")?.value).toBe(64);
+    expect(controls.find((c) => c.label === "Deck B filter")?.value).toBe(0);
+    expect(controls.find((c) => c.label === "Deck A low")?.value).toBe(92);
+    const last = new Map<number, number>();
+    expect(controlChanges(controls, last, 2)).toHaveLength(16);
+    expect(controlChanges(controls, last, 2)).toEqual([]);
+    const moved = djControls({ ...mix, crossfader: 1 });
+    expect(controlChanges(moved, last, 2)).toEqual([[0xb1, 20, 127]]);
+  });
+});
