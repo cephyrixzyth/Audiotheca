@@ -107,6 +107,8 @@ import type { TimelineMenuTarget } from "./studio/Timeline";
 import { ContextMenu, menuPoint } from "./studio/ContextMenu";
 import type { MenuState } from "./studio/ContextMenu";
 import { NameDialog } from "./studio/NameDialog";
+import { SwapSimilarDialog } from "./studio/SwapSimilarDialog";
+import { libraryPathOf, swapClipSource } from "../studio/swapSound";
 import { stripMenu, timelineMenu } from "./studio/studioMenus";
 import type { MenuActions } from "./studio/studioMenus";
 import { removeTrack } from "../studio/trackOps";
@@ -201,6 +203,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [trackHeight, setTrackHeight] = useState<TrackHeight>(initialPrefs.trackHeight);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [naming, setNaming] = useState<{ kind: "clip" | "track"; id: string } | null>(null);
+  const [swapping, setSwapping] = useState<string | null>(null);
   const [showWaveforms, setShowWaveforms] = useState(initialPrefs.showWaveforms);
   const [bounceSettings, setBounceSettings] = useState<BounceSettings>(initialPrefs.bounce);
   const [pps, setPps] = useState(60);
@@ -679,6 +682,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       renameTrack: (id) => setNaming({ kind: "track", id }),
       control: (strip, param, value) => control(strip, param, value, "end"),
       openEffect: () => {},
+      swapSimilar: (id) => setSwapping(id),
       newId,
     };
   }
@@ -697,6 +701,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
   const namingTrack = naming?.kind === "track" ? session.tracks.find((t) => t.id === naming.id) : undefined;
   const namingClip = naming?.kind === "clip" ? session.tracks.flatMap((t) => t.clips).find((c) => c.id === naming.id) : undefined;
+  const swappingClip = swapping ? session.tracks.flatMap((t) => t.clips).find((c) => c.id === swapping) : undefined;
+  const swappingPath = swappingClip ? libraryPathOf(session, swappingClip) : undefined;
 
   function addTrack(kind: Track["kind"] = "audio", preset?: string) {
     const s = current.current;
@@ -1232,7 +1238,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
 
   async function importSources(
-    items: { name: string; type?: string; knownAudio?: boolean; trim?: readonly [number, number]; read: () => Promise<Blob> }[],
+    items: { name: string; type?: string; knownAudio?: boolean; library?: string; trim?: readonly [number, number]; read: () => Promise<Blob> }[],
     at?: number,
     trackId?: string,
   ) {
@@ -1257,7 +1263,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           const blob = await item.read(),
             buffer = await player.context.decodeAudioData(await blob.arrayBuffer());
           if (transport.current !== player || !mounted.current) return;
-          placeSource({ id: newId(), name: item.name, duration: buffer.duration }, buffer, blob, place, trackId, item.trim);
+          placeSource({ id: newId(), name: item.name, duration: buffer.duration, ...(item.library ? { library: item.library } : {}) }, buffer, blob, place, trackId, item.trim);
           if (trackId) place += buffer.duration;
         } catch (e) {
           throw new Error(item.name + " · " + message(e));
@@ -1313,19 +1319,31 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     change(rest, "Remove video");
   }
 
+  async function readLibrary(path: string): Promise<Blob> {
+    const response = await fetch(await mediaStreamUrl(path), { credentials: "include" });
+    if (!response.ok) throw new Error("Library returned HTTP " + response.status);
+    return response.blob();
+  }
   function addLibrary(path: string, trim?: readonly [number, number], at?: number, trackId?: string) {
     if (!path) return;
-    void importSources([
-      {
-        name: path.split(/[\\/]/).pop() || path,
-        trim,
-        read: async () => {
-          const response = await fetch(await mediaStreamUrl(path), { credentials: "include" });
-          if (!response.ok) throw new Error("Library returned HTTP " + response.status);
-          return response.blob();
-        },
-      },
-    ], at, trackId);
+    void importSources([{ name: path.split(/[\\/]/).pop() || path, library: path, trim, read: () => readLibrary(path) }], at, trackId);
+  }
+  /** Replaces a clip's audio with another Library file, keeping its place and mix settings. */
+  function swapSound(clipId: string, path: string) {
+    const name = path.split(/[\\/]/).pop() || path;
+    void task("Swapping sound…", async (player) => {
+      try {
+        const blob = await readLibrary(path);
+        const buffer = await player.context.decodeAudioData(await blob.arrayBuffer());
+        if (transport.current !== player || !mounted.current) return;
+        const source: Source = { id: newId(), name, duration: buffer.duration, library: path };
+        bank.current.set(source.id, buffer);
+        assets.current.set(source.id, blob);
+        change(swapClipSource(current.current, clipId, source), "Swap sound");
+      } catch (e) {
+        throw new Error(name + " · " + message(e));
+      }
+    });
   }
   useEffect(() => {
     const request = state?.studioImport;
@@ -2787,6 +2805,13 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           close={() => setNaming(null)}
           save={(name) => {
             if (name !== namingClip.name) change(editClip(current.current, namingClip.id, { name }), "Rename clip");
+          }} />
+      )}
+      {swappingClip && swappingPath && (
+        <SwapSimilarDialog path={swappingPath} clipName={swappingClip.name || "Clip"} onClose={() => setSwapping(null)}
+          onPick={(path) => {
+            setSwapping(null);
+            swapSound(swappingClip.id, path);
           }} />
       )}
     </section>
