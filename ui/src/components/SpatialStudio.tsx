@@ -43,6 +43,7 @@ import { toRoot, warpAnchors, warpLength } from "../studio/shape";
 import type { Warp } from "../studio/shape";
 import type { AudioBank } from "../studio/engine";
 import { encodeWav } from "../studio/encode";
+import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
 import type { PluginSlot } from "../studio/plugins";
 import { History } from "../studio/history";
@@ -1312,7 +1313,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     change(rest, "Remove video");
   }
 
-  function addLibrary(path: string, trim?: readonly [number, number]) {
+  function addLibrary(path: string, trim?: readonly [number, number], at?: number, trackId?: string) {
     if (!path) return;
     void importSources([
       {
@@ -1324,7 +1325,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           return response.blob();
         },
       },
-    ]);
+    ], at, trackId);
   }
   useEffect(() => {
     const request = state?.studioImport;
@@ -2492,9 +2493,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             </header>
             <div
               onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+                const types = e.dataTransfer.types;
+                if (types.includes("Files") || types.includes(CLIP_RANGE_MIME) || types.includes("application/x-audiotheca-path")) e.preventDefault();
               }}
               onDrop={(e) => {
+                // A sound or a selected range dragged from the Library lands where it is dropped.
+                const libraryDrop = readLibraryDrop(e.dataTransfer);
+                if (libraryDrop && ready) {
+                  e.preventDefault();
+                  const row = (e.target as HTMLElement).closest("[data-track]") as HTMLElement | null;
+                  const lanes = (e.target as HTMLElement).closest(".daw-lane-area") as HTMLElement | null;
+                  const at = lanes ? Math.max(0, (e.clientX - lanes.getBoundingClientRect().left) / pps) : undefined;
+                  addLibrary(libraryDrop.path, libraryDrop.trim, at, row?.dataset.track);
+                  return;
+                }
                 const dropped = Array.from(e.dataTransfer.files).filter((f) => audioName.test(f.name) || midiName.test(f.name) || isVideoFile(f) || f.type.startsWith("audio/"));
                 if (!dropped.length) return;
                 e.preventDefault();

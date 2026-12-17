@@ -6,6 +6,8 @@ export type PreviewSession = {
   projectBpm: number;
   projectKey: string;
   tempoSync: boolean;
+  /** Transpose previews to the project key (needs a known key on the sound). */
+  keySync: boolean;
   pitchShiftSemitones: number;
   mixChannel: "stereo" | "mono" | "left" | "right";
   trimStart: number;
@@ -17,6 +19,7 @@ const DEFAULT: PreviewSession = {
   projectBpm: 120,
   projectKey: "C",
   tempoSync: false,
+  keySync: false,
   pitchShiftSemitones: 0,
   mixChannel: "stereo",
   trimStart: 0,
