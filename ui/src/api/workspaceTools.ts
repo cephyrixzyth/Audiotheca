@@ -122,11 +122,13 @@ export function writeFileTags(
   tags: Record<string, string>,
   remove: string[],
   live = false,
+  perFile: Record<string, Record<string, string>> = {},
 ): Promise<FileTagsResponse> {
   return postJson("/tools/tag-propagate", {
     paths,
     tags,
     remove,
+    ...(Object.keys(perFile).length ? { per_file: perFile } : {}),
     dry_run: !live,
     ...(live ? { confirm_live: true } : {}),
   });
