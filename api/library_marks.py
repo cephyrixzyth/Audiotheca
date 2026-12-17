@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS saved_searches (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS searches_owner ON saved_searches(owner);
+CREATE TABLE IF NOT EXISTS pinned_views (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    route TEXT NOT NULL,
+    position REAL NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pins_owner ON pinned_views(owner);
 """
 
 _lock = threading.RLock()
@@ -431,3 +440,66 @@ def delete_search(owner: str, search_id: str) -> None:
     with _lock, _connect() as conn:
         if not conn.execute("DELETE FROM saved_searches WHERE id = ? AND owner = ?", (search_id, owner)).rowcount:
             raise MarksError("That saved search no longer exists.", status=404)
+
+
+# --------------------------------------------------------------------------- dashboard pins
+
+MAX_PINS = 24
+
+
+def _clean_route(value: object) -> str:
+    route = str(value or "").strip()
+    # An in-app location only: a path inside the workspace plus its query string.
+    if not route.startswith("/") or route.startswith("//") or "\\" in route or len(route) > 600:
+        raise MarksError("A pinned view needs an in-app location.")
+    if any(ch in route for ch in "\r\n\t"):
+        raise MarksError("A pinned view needs an in-app location.")
+    return route
+
+
+def list_pins(owner: str) -> list[dict[str, object]]:
+    with _connect() as conn:
+        return [{"id": r["id"], "name": r["name"], "route": r["route"], "created_at": r["created_at"]}
+                for r in conn.execute("SELECT * FROM pinned_views WHERE owner = ? ORDER BY position, created_at", (owner,))]
+
+
+def pin_view(owner: str, name: object, route: object) -> dict[str, object]:
+    """Pin a view to the dashboard; pinning the same location again renames it."""
+    clean_name = _clean_name(name, "pinned view")
+    clean_route = _clean_route(route)
+    with _lock, _connect() as conn:
+        existing = conn.execute("SELECT id FROM pinned_views WHERE owner = ? AND route = ?", (owner, clean_route)).fetchone()
+        if existing:
+            pin_id = existing["id"]
+            conn.execute("UPDATE pinned_views SET name = ? WHERE id = ?", (clean_name, pin_id))
+        else:
+            total = conn.execute("SELECT COUNT(*) FROM pinned_views WHERE owner = ?", (owner,)).fetchone()[0]
+            if total >= MAX_PINS:
+                raise MarksError(f"The dashboard holds {MAX_PINS} pinned views. Unpin one first.")
+            last = conn.execute("SELECT MAX(position) FROM pinned_views WHERE owner = ?", (owner,)).fetchone()[0]
+            pin_id = uuid.uuid4().hex[:16]
+            now = time.time()
+            conn.execute("INSERT INTO pinned_views(id, owner, name, route, position, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (pin_id, owner, clean_name, clean_route, (last or 0) + 1, now))
+    return next(p for p in list_pins(owner) if p["id"] == pin_id)
+
+
+def unpin_view(owner: str, pin_id: str) -> None:
+    with _lock, _connect() as conn:
+        if not conn.execute("DELETE FROM pinned_views WHERE id = ? AND owner = ?", (pin_id, owner)).rowcount:
+            raise MarksError("That pinned view no longer exists.", status=404)
+
+
+def move_pin(owner: str, pin_id: str, delta: int) -> list[dict[str, object]]:
+    """Move a pin earlier (negative) or later (positive) on the dashboard."""
+    with _lock, _connect() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM pinned_views WHERE owner = ? ORDER BY position, created_at", (owner,))]
+        if pin_id not in ids:
+            raise MarksError("That pinned view no longer exists.", status=404)
+        index = ids.index(pin_id)
+        target = max(0, min(len(ids) - 1, index + (1 if delta > 0 else -1 if delta < 0 else 0)))
+        ids.insert(target, ids.pop(index))
+        for position, item in enumerate(ids):
+            conn.execute("UPDATE pinned_views SET position = ? WHERE id = ?", (position, item))
+    return list_pins(owner)

@@ -164,3 +164,31 @@ def searches_delete(request: Request, search_id: str) -> dict[str, bool]:
     owner = _owner(request)
     _guard(lambda: library_marks.delete_search(owner, search_id))
     return {"ok": True}
+
+
+@router.get("/api/library/pins")
+def pins_list(request: Request) -> dict[str, object]:
+    return {"pins": library_marks.list_pins(_owner(request))}
+
+
+@router.post("/api/library/pins")
+def pins_add(request: Request, body: dict = Body(...)) -> dict[str, object]:
+    owner = _owner(request)
+    return _guard(lambda: library_marks.pin_view(owner, body.get("name"), body.get("route")))
+
+
+@router.post("/api/library/pins/{pin_id}/move")
+def pins_move(request: Request, pin_id: str, body: dict = Body(...)) -> dict[str, object]:
+    owner = _owner(request)
+    try:
+        delta = int(body.get("delta", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="delta must be a number") from None
+    return {"pins": _guard(lambda: library_marks.move_pin(owner, pin_id, delta))}
+
+
+@router.delete("/api/library/pins/{pin_id}")
+def pins_delete(request: Request, pin_id: str) -> dict[str, bool]:
+    owner = _owner(request)
+    _guard(lambda: library_marks.unpin_view(owner, pin_id))
+    return {"ok": True}
