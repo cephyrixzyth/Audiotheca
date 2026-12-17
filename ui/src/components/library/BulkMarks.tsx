@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useState } from "react";
+import { addToCollection, type LibraryCollection, type MarkColor } from "../../api/library";
+import { Button, Dialog, useToast } from "../../ui";
+import { count } from "../../utils/format";
+import { COLOR_LABELS, ColorPicker, StarRating } from "./MarkControls";
+import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
+import type { LibraryMarksApi } from "./useLibraryMarks";
+
+interface Item {
+  path: string;
+  name: string;
+}
+
+/** Bar shown while several Library items are selected: mark, tag and collect them together. */
+export function BulkMarksBar({ items, api, collections, collectionsChanged, clear }: {
+  items: Item[];
+  api: LibraryMarksApi;
+  collections: LibraryCollection[];
+  collectionsChanged: () => void;
+  clear: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [collection, setCollection] = useState("");
+  const toast = useToast();
+  const paths = items.map((item) => item.path);
+  const label = count(items.length, "item");
+
+  async function collect(id: string) {
+    const target = collections.find((c) => c.id === id);
+    if (!target) return;
+    try {
+      const res = await addToCollection(id, paths);
+      collectionsChanged();
+      toast({ message: `Added ${count(res.added, "item")} to ${target.name}.`, tone: "success" });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+  }
+
+  return (
+    <div className="library-bulk-bar" role="toolbar" aria-label={`${label} selected`}>
+      <strong>{label} selected</strong>
+      <StarRating value={0} label={`${label}`} onChange={(rating) => void api.apply(paths, { rating }, `Rated ${label} ${rating}/5.`)} />
+      <Button size="sm" variant="ghost" onClick={() => void api.apply(paths, { favorite: true }, `Added ${label} to favorites.`)}>
+        Favorite
+      </Button>
+      <ColorPicker
+        value=""
+        onChange={(color: MarkColor | "") =>
+          void api.apply(paths, { color }, color ? `Labeled ${label} ${COLOR_LABELS[color].toLowerCase()}.` : `Cleared color on ${label}.`)
+        }
+      />
+      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+        Edit tags…
+      </Button>
+      {collections.length > 0 && (
+        <label className="library-bulk-collect">
+          <span className="visually-hidden">Add selected items to a collection</span>
+          <select
+            value={collection}
+            onChange={(e) => {
+              setCollection("");
+              void collect(e.target.value);
+            }}
+          >
+            <option value="">Add to collection…</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Button size="sm" variant="ghost" onClick={clear}>
+        Clear selection
+      </Button>
+      <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} />
+    </div>
+  );
+}
+
+/** Spreadsheet-style tag editor: every selected item on a row, changes previewed before saving. */
+export function TagGridDialog({ open, onClose, items, api }: {
+  open: boolean;
+  onClose: () => void;
+  items: Item[];
+  api: LibraryMarksApi;
+}) {
+  const [rows, setRows] = useState<TagRow[]>([]);
+  const [add, setAdd] = useState("");
+  const [remove, setRemove] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setRows(items.map((item) => {
+      const before = api.marks[item.path]?.tags ?? [];
+      return { path: item.path, name: item.name, before, text: before.join(", ") };
+    }));
+    setAdd("");
+    setRemove("");
+    // Rows are taken once when the dialog opens; edits must not be reset by later lookups.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const changes = useMemo(() => tagChanges(rows), [rows]);
+  const changed = changes.reduce((sum, group) => sum + group.paths.length, 0);
+  const existing = useMemo(() => {
+    const tags = new Set<string>();
+    for (const row of rows) for (const tag of parseTags(row.text)) tags.add(tag);
+    return [...tags].sort();
+  }, [rows]);
+
+  async function save() {
+    setSaving(true);
+    await api.applyMany(
+      changes.map((group) => ({ paths: group.paths, change: { tags: group.tags } })),
+      `Updated tags on ${count(changed, "item")}.`,
+    );
+    setSaving(false);
+    onClose();
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={`Edit tags on ${count(items.length, "item")}`}
+      description="Edit any row, or add and remove tags on every row at once. Changed rows are highlighted and nothing is saved until you choose Save."
+      footer={
+        <>
+          <span className="count-muted" role="status">
+            {changed ? `${count(changed, "item")} will change` : "No changes yet"}
+          </span>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={!changed || saving} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </>
+      }
+    >
+      <div className="tag-grid-all">
+        <label>
+          <span>Add to all</span>
+          <input
+            value={add}
+            placeholder="drums, dusty"
+            onChange={(e) => setAdd(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && add.trim()) {
+                e.preventDefault();
+                setRows((r) => editAll(r, parseTags(add), []));
+                setAdd("");
+              }
+            }}
+          />
+        </label>
+        <Button size="sm" disabled={!add.trim()} onClick={() => { setRows((r) => editAll(r, parseTags(add), [])); setAdd(""); }}>
+          Add
+        </Button>
+        <label>
+          <span>Remove from all</span>
+          <select value={remove} onChange={(e) => setRemove(e.target.value)}>
+            <option value="">Choose a tag…</option>
+            {existing.map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button size="sm" disabled={!remove} onClick={() => { setRows((r) => editAll(r, [], [remove])); setRemove(""); }}>
+          Remove
+        </Button>
+      </div>
+      <div className="tag-grid-scroll">
+        <table className="data-table tag-grid">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Tags (comma separated)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const dirty = !sameTags(parseTags(row.text), row.before);
+              return (
+                <tr key={row.path} className={dirty ? "changed" : undefined}>
+                  <td title={row.path}>{row.name}</td>
+                  <td>
+                    <input
+                      aria-label={`Tags for ${row.name}`}
+                      value={row.text}
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        setRows((r) => r.map((item, i) => (i === index ? { ...item, text } : item)));
+                      }}
+                    />
+                    {dirty && (
+                      <small className="tag-grid-was">was: {row.before.join(", ") || "no tags"}</small>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Dialog>
+  );
+}
