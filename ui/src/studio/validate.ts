@@ -117,6 +117,8 @@ function pluginRender(raw: unknown): PluginRender | null {
   return out;
 }
 
+const MAX_LIBRARY_PATH = 4096;
+
 export function parseSession(raw: unknown): Session {
   const d = obj(raw);
   if (d.version !== 2) fail("Unsupported session version.");
@@ -134,6 +136,7 @@ export function parseSession(raw: unknown): Session {
       duration: voice ? DEMO_DURATION : num(s.duration, 0.0001, MAX_TIME),
       ...(voice ? { voice: voice as Source["voice"] } : {}),
       ...(s.kind === "video" && !voice ? { kind: "video" as const } : {}),
+      ...(typeof s.library === "string" && s.library && s.library.length <= MAX_LIBRARY_PATH && !voice ? { library: s.library } : {}),
       ...(origin
         ? {
             origin: {
