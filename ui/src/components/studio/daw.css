@@ -1805,3 +1805,110 @@
 .daw-row-resize:focus-visible {
   outline: none;
 }
+
+/* ---------- Compact header: transport and project on one row, tools and panels on the next ---------- */
+.daw .daw-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.4rem 0.55rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+.daw .daw-header .studio-transport {
+  flex: 1 1 34rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  gap: 0.45rem;
+}
+.daw .daw-header .studio-project {
+  flex: 1 1 24rem;
+  justify-content: flex-end;
+  padding: 0;
+  gap: 0.35rem;
+}
+/* The save note takes the space left and truncates, so its text changing
+   (for example after the first edit) never rewraps the header. */
+.daw .daw-header .studio-project .studio-status {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daw .daw-header .daw-field,
+.daw .daw-edit-tools .daw-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+.daw .daw-viewbar {
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+.daw .daw-edit-tools {
+  align-items: center;
+  gap: 0.4rem;
+}
+.daw .daw-viewbar > details {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.daw .daw-viewbar > details > summary {
+  list-style: none;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.daw .daw-viewbar > details > summary::-webkit-details-marker {
+  display: none;
+}
+.daw .daw-viewbar > details > summary::after {
+  content: " ▾";
+  color: var(--text-muted);
+}
+.daw .daw-viewbar > details[open] > summary {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.daw .daw-viewbar > details[open] > summary::after {
+  content: " ▴";
+}
+/* An open panel takes its own full-width row under the tools. */
+.daw .daw-viewbar > details[open] {
+  order: 10;
+  flex-basis: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--bg-panel);
+}
+.daw .daw-viewbar > details[open] > summary {
+  display: inline-block;
+  margin-bottom: 0.4rem;
+}
+/* Edit tools flow in the same rows as the view tabs and panel buttons. */
+.daw .daw-viewbar > .daw-edit-tools {
+  display: contents;
+}
+/* One size for every fold-out heading in the inspector; the track name stays the largest text. */
+.daw .studio-inspector summary {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.daw .studio-inspector h3 {
+  font-size: clamp(1.05rem, 1.6vw, 1.35rem);
+}
