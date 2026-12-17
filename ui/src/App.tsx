@@ -219,7 +219,7 @@ export default function App() {
                   </div>
                 </section>
               ) : (
-                <div className="page-heading">
+                <div className={["review", "system"].includes(primaryNavId(tab)) ? "page-heading compact" : "page-heading"}>
                   <h2>{pageTitles[tab]}</h2>
                   <img alt="" src={`${import.meta.env.BASE_URL}rooms/${({review: "review", system: "system", dashboard: "library"} as Record<string, string>)[primaryNavId(tab)] ?? primaryNavId(tab)}.webp`} />
                 </div>
