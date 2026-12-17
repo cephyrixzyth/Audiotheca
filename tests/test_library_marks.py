@@ -1,0 +1,73 @@
+"""Ratings, colour labels, favourites, tags, collections and saved searches on library items."""
+
+from __future__ import annotations
+
+KICK = r"Z:\lib\Drums\kick.wav"
+SNARE = r"Z:\lib\Drums\snare.wav"
+PAD = r"Z:\lib\Pads\warm pad.wav"
+
+
+def test_mark_lookup_and_undo(client):
+    res = client.patch("/api/library/marks", json={"paths": [KICK, SNARE], "rating": 4, "favorite": True, "add_tags": ["Punchy", "punchy ", "dry"]})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert [m["rating"] for m in body["before"]] == [0, 0]
+    assert body["after"][0]["tags"] == ["punchy", "dry"]
+    marks = client.post("/api/library/marks/lookup", json={"paths": [KICK, PAD]}).json()["marks"]
+    assert set(marks) == {KICK}
+    assert marks[KICK]["favorite"] is True and marks[KICK]["rating"] == 4
+    # Undo restores the previous (empty) marks, which removes them.
+    assert client.put("/api/library/marks/restore", json={"marks": body["before"]}).status_code == 200
+    assert client.post("/api/library/marks/lookup", json={"paths": [KICK, SNARE]}).json()["marks"] == {}
+
+
+def test_mark_validation(client):
+    assert client.patch("/api/library/marks", json={"paths": [KICK], "rating": 9}).status_code == 400
+    assert client.patch("/api/library/marks", json={"paths": [KICK], "color": "teal"}).status_code == 400
+    assert client.patch("/api/library/marks", json={"paths": [KICK]}).status_code == 400
+    assert client.patch("/api/library/marks", json={"paths": ["/etc/passwd"], "rating": 1}).status_code == 403
+
+
+def test_find_marked_filters(client):
+    client.patch("/api/library/marks", json={"paths": [KICK], "rating": 5, "color": "red", "add_tags": ["kick"]})
+    client.patch("/api/library/marks", json={"paths": [PAD], "rating": 2, "favorite": True})
+    names = lambda q: [i["name"] for i in client.get("/api/library/marked", params=q).json()["items"]]  # noqa: E731
+    assert names({"min_rating": 4}) == ["kick.wav"]
+    assert names({"favorite": "true"}) == ["warm pad.wav"]
+    assert names({"color": "red"}) == ["kick.wav"]
+    assert names({"tag": "KICK"}) == ["kick.wav"]
+    assert names({"under": r"Z:\lib\Pads"}) == ["warm pad.wav"]
+    tags = client.get("/api/library/tags").json()
+    assert tags["tags"] == [{"tag": "kick", "count": 1}] and "red" in tags["colors"]
+
+
+def test_collections_lifecycle(client):
+    made = client.post("/api/library/collections", json={"name": "Trailer hits", "paths": [KICK]}).json()
+    assert made["count"] == 1
+    assert client.post("/api/library/collections", json={"name": "trailer HITS"}).status_code == 409
+    cid = made["id"]
+    added = client.post(f"/api/library/collections/{cid}/items", json={"paths": [KICK, SNARE]}).json()
+    assert added["added"] == 1 and added["count"] == 2
+    items = client.get(f"/api/library/collections/{cid}/items").json()["items"]
+    assert {i["name"] for i in items} == {"kick.wav", "snare.wav"}
+    member = client.post("/api/library/marks/lookup", json={"paths": [SNARE, PAD]}).json()["collections"]
+    assert member == {SNARE: [cid]}
+    renamed = client.patch(f"/api/library/collections/{cid}", json={"name": "Hits", "color": "blue"}).json()
+    assert renamed["name"] == "Hits" and renamed["color"] == "blue"
+    removed = client.post(f"/api/library/collections/{cid}/items/remove", json={"paths": [KICK]}).json()
+    assert removed["removed"] == 1 and removed["count"] == 1
+    gone = client.delete(f"/api/library/collections/{cid}").json()
+    assert [p.endswith("snare.wav") for p in gone["paths"]] == [True]
+    assert client.get("/api/library/collections").json()["collections"] == []
+    assert client.get(f"/api/library/collections/{cid}/items").status_code == 404
+
+
+def test_saved_searches(client):
+    saved = client.post("/api/library/searches", json={"name": "Dry kicks", "query": {"q": "kick", "kind": "audio"}, "pinned": True}).json()
+    assert saved["query"] == {"q": "kick", "kind": "audio"} and saved["pinned"] is True
+    again = client.post("/api/library/searches", json={"name": "dry kicks", "query": {"q": "kick 2"}}).json()
+    assert again["id"] == saved["id"]
+    assert len(client.get("/api/library/searches").json()["searches"]) == 1
+    assert client.post("/api/library/searches", json={"name": "x", "query": "nope"}).status_code == 400
+    assert client.delete(f"/api/library/searches/{saved['id']}").json() == {"ok": True}
+    assert client.delete(f"/api/library/searches/{saved['id']}").status_code == 404

@@ -26,6 +26,7 @@ import {
   VirtualTable,
   type DropdownItem,
   type VirtualRowAttrs,
+  useToast,
 } from "../ui";
 import { explorerBreadcrumbs } from "../utils/explorerBreadcrumbs";
 import { formatAcoustIdResult } from "../utils/acoustId";
@@ -36,6 +37,12 @@ import { ArchiveDiffWizard } from "./ArchiveDiffWizard";
 import { DropZoneOverlay } from "./DropZoneOverlay";
 import { SimilarSounds } from "./SampleFinder";
 import { randomId } from "../utils/randomId";
+import { saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
+import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks";
+import { RowMarks, markChangeForKey } from "./library/MarkControls";
+import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
+import { MarkEditor } from "./library/MarkEditor";
+import "./library/library.css";
 
 const ARCHIVE_EXT = /\.(zip|rar|7z|iso|tar(\.(gz|bz2|xz))?|gz|001)$/i;
 const LAST_PATH_KEY = "audiotheca.explorer.lastPath";
@@ -55,6 +62,19 @@ function assetKind(entry: BrowseEntry): AssetKind {
         ? "archive"
         : "file";
 }
+function describeMark(
+  name: string,
+  change: { rating?: number; favorite?: boolean; color?: string },
+): string {
+  if (change.rating !== undefined)
+    return change.rating ? `Rated ${name} ${change.rating}/5.` : `Cleared the rating on ${name}.`;
+  if (change.favorite !== undefined)
+    return change.favorite ? `Added ${name} to favorites.` : `Removed ${name} from favorites.`;
+  if (change.color !== undefined)
+    return change.color ? `Labeled ${name} ${change.color}.` : `Cleared the color label on ${name}.`;
+  return `Updated ${name}.`;
+}
+
 function lastSegment(path: string) {
   return path.split(/[/\\]/).filter(Boolean).pop() || "Library locations";
 }
@@ -241,6 +261,12 @@ function ExplorerPane({
   const [acoustIdMsg, setAcoustIdMsg] = useState<string | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadSeq = useRef(0);
+  const [markView, setMarkView] = useState<ShelfView | null>(null);
+  const [markItems, setMarkItems] = useState<BrowseEntry[]>([]);
+  const [markLoading, setMarkLoading] = useState(false);
+  const [shelfRevision, setShelfRevision] = useState(0);
+  const [collections, setCollections] = useState<LibraryCollection[]>([]);
+  const toast = useToast();
 
   const setHoverAuditionDebounced = useCallback((path: string | null) => {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
@@ -253,9 +279,9 @@ function ExplorerPane({
 
   const filteredEntries = useMemo(() => {
     const q = pathQuery.trim().toLowerCase();
-    let rows = libraryHits ?? entries;
-    if (!libraryHits && q) {
-      rows = entries.filter(
+    let rows = markView ? markItems : (libraryHits ?? entries);
+    if ((markView || !libraryHits) && q) {
+      rows = rows.filter(
         (entry) =>
           entry.name.toLowerCase().includes(q) ||
           entry.path.toLowerCase().replace(/\\/g, "/").includes(q),
@@ -273,7 +299,75 @@ function ExplorerPane({
     return kindFilter === "all"
       ? rows
       : rows.filter((entry) => assetKind(entry) === kindFilter);
-  }, [entries, pathQuery, libraryHits, facetType, kindFilter]);
+  }, [entries, pathQuery, libraryHits, facetType, kindFilter, markView, markItems]);
+
+  const visiblePaths = useMemo(
+    () => filteredEntries.filter((entry) => !entry.is_dir).map((entry) => entry.path),
+    [filteredEntries],
+  );
+  const marksApi = useLibraryMarks(visiblePaths);
+  const { apply: applyMarks } = marksApi;
+
+  const openShelf = useCallback(async (view: ShelfView) => {
+    setMarkView(view);
+    setMarkLoading(true);
+    setSelectedEntry(null);
+    setPathQuery("");
+    try {
+      const items = await view.load();
+      setMarkItems(items);
+    } catch (err) {
+      setMarkItems([]);
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    } finally {
+      setMarkLoading(false);
+    }
+  }, [toast]);
+
+  const markAndRefresh = useCallback(
+    async (...args: Parameters<LibraryMarksApi["apply"]>) => {
+      await applyMarks(...args);
+      setShelfRevision((n) => n + 1);
+    },
+    [applyMarks],
+  );
+
+  function onTableKeyDown(e: React.KeyboardEvent) {
+    if (!selectedEntry || selectedEntry.is_dir || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    const change = markChangeForKey(e.key, marksApi.marks[selectedEntry.path]);
+    if (!change) return;
+    e.preventDefault();
+    void markAndRefresh([selectedEntry.path], change, describeMark(selectedEntry.name, change));
+  }
+
+  async function saveCurrentSearch() {
+    const q = pathQuery.trim();
+    const name = q || lastSegment(currentPath);
+    try {
+      await saveSearch(name, { q, root: subtreeRoot?.trim() || currentPath || "" });
+      setShelfRevision((n) => n + 1);
+      toast({ message: `Saved search "${name}".`, tone: "success" });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+  }
+
+  function applySavedSearch(search: SavedSearch) {
+    setMarkView(null);
+    const q = search.query.q ?? "";
+    const root = search.query.root ?? "";
+    setPathQuery(q);
+    if (root && root !== currentPath) {
+      void loadDir(root).then(() => {
+        setPathQuery(q);
+        if (q.length >= 2) void runLibrarySearch("", q, root);
+      });
+    } else if (q.length >= 2) {
+      void runLibrarySearch("", q);
+    }
+  }
 
   async function loadFacets() {
     if (!currentPath) {
@@ -304,8 +398,8 @@ function ExplorerPane({
     setLibrarySearchError(null);
   }
 
-  async function runLibrarySearch(cursor = "") {
-    const q = pathQuery.trim();
+  async function runLibrarySearch(cursor = "", queryOverride?: string, rootOverride?: string) {
+    const q = (queryOverride ?? pathQuery).trim();
     if (q.length < 2) {
       setLibrarySearchError("Type at least 2 characters to search the library");
       return;
@@ -314,7 +408,7 @@ function ExplorerPane({
     setLibrarySearching(true);
     setLibrarySearchError(null);
     try {
-      const searchRoot = subtreeRoot?.trim() || currentPath || "";
+      const searchRoot = rootOverride || subtreeRoot?.trim() || currentPath || "";
       const data = await browseSearch(q, searchRoot, 200, cursor, stamp ?? "");
       if (seq !== searchSequence.current) return;
       setSearchPage(data);
@@ -346,6 +440,7 @@ function ExplorerPane({
       setLoading(true);
       setError(null);
       if (!cursor) {
+        setMarkView(null);
         requestedPath.current = path;
         searchSequence.current += 1;
         setLibrarySearching(false);
@@ -580,6 +675,13 @@ function ExplorerPane({
                 void loadDir(p);
               }}
             />
+            <LibraryShelves
+              active={markView?.key ?? null}
+              revision={shelfRevision}
+              open={(view) => void openShelf(view)}
+              applySearch={applySavedSearch}
+              collectionsChanged={setCollections}
+            />
             <div className="library-drop-block">
               <h4>Open a path</h4>{" "}
               <DropZoneOverlay
@@ -597,10 +699,30 @@ function ExplorerPane({
           <header className="library-location-title">
             <div>
               <h3>
-                {libraryHits ? "Search results" : lastSegment(currentPath)}
+                {markView
+                  ? markView.label
+                  : libraryHits
+                    ? "Search results"
+                    : lastSegment(currentPath)}
               </h3>
-              {currentPath && <span title={currentPath}>{currentPath}</span>}
+              {markView ? (
+                <span>Across all library locations</span>
+              ) : (
+                currentPath && <span title={currentPath}>{currentPath}</span>
+              )}
             </div>
+            {markView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMarkView(null);
+                  setMarkItems([]);
+                }}
+              >
+                Back to {lastSegment(currentPath)}
+              </Button>
+            )}
           </header>
           <div className="file-explorer-toolbar">
             <Button
@@ -666,6 +788,16 @@ function ExplorerPane({
                 }}
               >
                 Clear
+              </Button>
+            )}
+            {!markView && (libraryHits || pathQuery.trim().length >= 2) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Keep this search in the Saved searches list"
+                onClick={() => void saveCurrentSearch()}
+              >
+                Save search
               </Button>
             )}
             <Button
@@ -742,7 +874,7 @@ function ExplorerPane({
           {librarySearchError && (
             <p className="count-muted">{librarySearchError}</p>
           )}
-          {!archiveEntries && !libraryHits && dirPage && (
+          {!markView && !archiveEntries && !libraryHits && dirPage && (
             <div className="explorer-page-controls">
               <span role="status">
                 {entries.length} of {dirPage.total ?? entries.length} items
@@ -782,7 +914,7 @@ function ExplorerPane({
               </Button>
             </div>
           )}
-          {libraryHits && searchPage && (
+          {!markView && libraryHits && searchPage && (
             <div className="explorer-page-controls">
               <span role="status">
                 {libraryHits.length} matches · {searchPage.scanned} entries
@@ -837,16 +969,22 @@ function ExplorerPane({
             </div>
           )}
 
-          {!loading && !archiveEntries && (
+          {markLoading && <LoadingStatus>Loading {markView?.label ?? "items"}…</LoadingStatus>}
+          {!loading && !markLoading && !archiveEntries && (
+            <div className="library-table-keys" onKeyDown={onTableKeyDown}>
             <VirtualTable
               items={filteredEntries}
-              colCount={4}
+              colCount={5}
               estimateSize={42}
               tableClassName="data-table file-explorer-table"
               emptyMessage={
-                pathQuery || kindFilter !== "all"
-                  ? "No files match these filters."
-                  : "This location is empty."
+                markView
+                  ? markView.collectionId
+                    ? "This collection is empty. Add sounds from the inspector."
+                    : "Nothing marked yet. Select a sound and press 1-5 to rate it or F to favorite it."
+                  : pathQuery || kindFilter !== "all"
+                    ? "No files match these filters."
+                    : "This location is empty."
               }
               header={
                 <tr>
@@ -854,6 +992,9 @@ function ExplorerPane({
                   <th>Type</th>
                   <th>Size</th>
                   <th>Audit</th>
+                  <th>
+                    <span title="Rate 0-5, F favorite, 6-9 color label while a row is selected">Marks</span>
+                  </th>
                 </tr>
               }
               renderRow={(entry, _index, rowAttrs) => (
@@ -871,6 +1012,10 @@ function ExplorerPane({
                   }
                   onSelect={() => setSelectedEntry(entry)}
                   onOpen={() => void openEntry(entry)}
+                  marksApi={marksApi}
+                  onMark={(change, describe) =>
+                    void markAndRefresh([entry.path], change, describe)
+                  }
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setSelectedEntry(entry);
@@ -879,6 +1024,7 @@ function ExplorerPane({
                 />
               )}
             />
+            </div>
           )}
         </div>
         <aside className="library-asset-inspector" aria-label="Asset inspector">
@@ -979,6 +1125,16 @@ function ExplorerPane({
                   List archive
                 </Button>
               )}
+              {!selectedEntry.is_dir && (
+                <MarkEditor
+                  key={selectedEntry.path}
+                  path={selectedEntry.path}
+                  name={selectedEntry.name}
+                  api={{ ...marksApi, apply: markAndRefresh }}
+                  collections={collections}
+                  collectionsChanged={() => setShelfRevision((n) => n + 1)}
+                />
+              )}
               {!selectedEntry.is_dir && assetKind(selectedEntry) === "audio" && (
                 <SimilarSounds path={selectedEntry.path} />
               )}
@@ -1047,7 +1203,11 @@ function ExplorerRow({
   selected = false,
   autoAudition = false,
   rowAttrs,
+  marksApi,
+  onMark,
 }: {
+  marksApi?: LibraryMarksApi;
+  onMark?: (change: Parameters<LibraryMarksApi["apply"]>[1], describe?: string) => void;
   entry: BrowseEntry;
   onOpen: () => void;
   onSelect: () => void;
@@ -1125,6 +1285,18 @@ function ExplorerRow({
       </td>
       <td>{formatSize(entry.size)}</td>
       <td className="explorer-audit-cell">{auditLabel || "—"}</td>
+      <td className="explorer-marks-cell" onClick={(e) => e.stopPropagation()}>
+        {!entry.is_dir && marksApi && onMark && (
+          <RowMarks
+            mark={marksApi.marks[entry.path]}
+            label={entry.name}
+            rate={(rating) => onMark({ rating }, `Rated ${entry.name} ${rating}/5.`)}
+            favorite={(on) =>
+              onMark({ favorite: on }, on ? `Added ${entry.name} to favorites.` : `Removed ${entry.name} from favorites.`)
+            }
+          />
+        )}
+      </td>
     </tr>
   );
 }

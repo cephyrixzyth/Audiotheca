@@ -12,3 +12,4 @@ export * from "./environment";
 export * from "./aiLookup";
 export * from "./installations";
 export * from "./workspaceTools";
+export * from "./library";
