@@ -301,3 +301,10 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
 .mark-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .mark-tag.is-suggestion { border-style: dashed; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: var(--ui-fs-xs); }
 .mark-tag.is-suggestion:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Filter by marks */
+.library-filter-chips { display: flex; flex-wrap: wrap; gap: var(--ui-space-1); align-items: center; margin: var(--ui-space-1) 0; }
+.library-filter-chips select { font-size: var(--ui-fs-sm); }
+.library-filter-active { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-1); }
+.library-filter-save { display: inline-flex; gap: var(--ui-space-1); align-items: center; }
+.library-filter-save input { font-size: var(--ui-fs-sm); min-width: 10rem; }
