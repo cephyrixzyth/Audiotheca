@@ -153,6 +153,7 @@ clips (clip gain, fades) → phase → inserts → pre-fader sends → fader →
 - **Solo** keeps a soloed track's busses open (implicit solo), so its reverb return stays audible. Mute always wins.
 - **Routing** never allows a loop: a bus cannot feed itself through other busses.
 - **Pan** is stereo by default. Tick *Place in the 3D listening room* to pan a track binaurally by its speaker position instead.
+- **Arrange strips** above the mixer groups strips, stacks them in rows and moves them around. In arrange mode each block has buttons to move it left, right, up or down a row, **Join** it with the block to its right, **Split** a group back into single strips, name it, and switch it to compact strips (fader, meter, mute and solo only, so more faders fit). Drag a block or group by its ⠿ handle to any gap, onto another group to join it, or onto **Drop here for a new row**. Named groups can be folded to a header with ▾. A group is only a layout: it does not route audio (use a bus for that). The layout saves with the project and undoes like any mixer edit; **Reset layout** returns to one row in track order.
 - **Soft clip** on the master strip (on for new sessions) rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS, in playback and in bounces. It leaves quieter material untouched. Sessions made before it existed open with it off, so they sound the same as before.
 
 ### Effects
@@ -289,7 +290,7 @@ Choose **DJ mode** at the top of Studio to load audio files or browse and search
 
 Below the waveforms, **CUE** and the play button drive the transport, **Sync** matches the other deck, and the vertical pitch fader on the right sets the speed (up is slower, down is faster, as on a turntable). Double-click the pitch fader to return to 0%. Hold the **◀** and **▶** bend buttons to nudge a playing deck into phase.
 
-Once a deck has a beat grid, its header shows a bar and beat counter with four lights for the beats of the bar. With both grids set, the **Phase** meter in the mixer shows how far deck B's beats sit ahead of or behind deck A's and turns green when they line up.
+Once a deck has a beat grid, its header shows a bar and beat counter with four lights for the beats of the bar. With both grids set, the **Phase** meter in the mixer shows how far deck B's beats sit ahead of or behind deck A's and turns green when they line up. With more decks it compares the first deck on the crossfader's left with the first on its right.
 
 The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** EQ with **Kill** switches, a sweepable **Filter** (left for low pass, right for high pass), a beat-timed **Echo**, a channel fader and a level meter. Drag a knob up or down to turn it (hold Shift for fine moves), scroll over it, or use the arrow keys; double-click returns it to its resting value. The crossfader blends the decks (double-click centres it), and the master knob and meter set and show the level sent to your output and mix recording.
 
@@ -302,9 +303,15 @@ The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** 
 - A deck holds about 45 to 50 minutes of audio, depending on the output sample rate. Longer files are refused before decoding so the browser does not run out of memory. Add long recordings to the Workstation instead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
 
+### Decks and layout
+
+Choose **Decks** above the decks to run from one to eight (A to H). Each deck gets its own channel strip, headphone cue button, stems, MIDI targets and Eidolarium sends. Under each channel fader, **L**, **Thru** and **R** put the channel on the crossfader's left or right side, or straight to the master without the crossfader. New decks alternate left and right. **Sync** matches the deck that is playing, preferring one on the other crossfader side. Fewer decks stops and unloads the ones removed.
+
+**Layout** picks a built-in arrangement (decks above the mixer, the mixer between left and right decks, the mixer on top, decks above and below the mixer, or each deck beside its channel) or one you saved. **Arrange** lets you move every deck, channel strip, the master section and the crossfader: drag a block by its ⠿ handle or use its arrow buttons, **Join** blocks into a group that moves as one, **Split** a group, give it a name, fold it, or stack blocks in new rows. **Save layout…** keeps the arrangement under a name, with its deck count. The deck count, crossfader sides and layout are remembered in this browser. The keyboard shortcuts stay on decks A and B; the 3D booth shows decks A and B.
+
 ### Surfaces
 
-Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces keeps both decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
+Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces applies the matching layout and keeps the decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
 
 **Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. Use the booth to load a deck, play or pause, trigger cues and loops, set crossfade positions, or capture the mix. Files loaded from the desktop and controls operated via MIDI share the same decks.
 

@@ -39,8 +39,10 @@ export type DeckStemsControl = {
   setLevel: (name: string, level: number) => void;
 };
 
-export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch, stems }: {
+export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch, stems, partner }: {
   id: DeckId;
+  /** The deck Sync matches; without it, decks A and B pair up. */
+  partner?: DeckId | null;
   state: DeckState;
   frame: DeckFrame;
   otherBpm: number | null;
@@ -53,7 +55,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   const [zoom, setZoom] = useState(DEFAULT_SPAN);
   const taps = useRef<{ track: DeckState["track"]; times: number[] }>({ track: null, times: [] });
   const name = `Deck ${id}`;
-  const other = id === "A" ? "Deck B" : "Deck A";
+  const other = partner === undefined ? (id === "A" ? "Deck B" : "Deck A") : partner ? `Deck ${partner}` : "another deck";
   const { track, bpm, beatOrigin, loading, speed, cues, loop, loopBeats, keyLock } = state;
   const range = state.speedRange;
   const pitch = speedRange(range);

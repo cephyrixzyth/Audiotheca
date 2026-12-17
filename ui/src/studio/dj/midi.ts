@@ -1,6 +1,6 @@
 import type { MidiInputEvent, MidiPortInfo } from "../midiInput";
 import { CUE_SLOTS, EQ_BANDS, EQ_MAX_DB, EQ_MIN_DB, type DjControlCommand } from "./controls";
-import { DECKS } from "./engine";
+import { DECK_SLOTS, type DeckId } from "./decks";
 
 type MidiTarget = {
   id: string;
@@ -20,7 +20,7 @@ const midiDb = (value: number) => {
 export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
   { id: "crossfader", label: "Crossfader", command: (value) => ({ type: "crossfader", value: midiPosition(value) }) },
   { id: "master", label: "Master level", command: (value) => ({ type: "master", value: Math.round(value * 150 / 127) / 100 }) },
-  ...DECKS.flatMap((deck): MidiTarget[] => [
+  ...DECK_SLOTS.flatMap((deck): MidiTarget[] => [
     { id: "play-" + deck, label: "Deck " + deck + " play/pause", command: { type: "toggle-play", deck } },
     { id: "loop-" + deck, label: "Deck " + deck + " loop", command: { type: "toggle-loop", deck } },
     { id: "loop-halve-" + deck, label: "Deck " + deck + " halve loop", command: { type: "loop-halve", deck } },
@@ -48,6 +48,17 @@ export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
     })),
   ]),
 ];
+
+const targetDeck = (target: MidiTarget) => {
+  const command = typeof target.command === "function" ? target.command(64) : target.command;
+  return "deck" in command ? command.deck : null;
+};
+/** The targets for the decks shown, plus the crossfader and master. Bindings to other decks are kept. */
+export const djMidiTargetsFor = (decks: readonly DeckId[]) =>
+  DJ_MIDI_TARGETS.filter((target) => {
+    const deck = targetDeck(target);
+    return !deck || decks.includes(deck);
+  });
 
 type MidiSource = Omit<MidiInputEvent, "value">;
 export type DjMidiBinding = MidiSource & { target: string };

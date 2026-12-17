@@ -7,8 +7,10 @@ import type { DeckId } from "../../studio/dj/engine";
 const AUDIO_FILE = /\.(wav|wave|mp3|flac|ogg|opus|aif|aiff|m4a)$/i;
 type Listing = { entries: BrowseEntry[]; parent: string | null; cursor: string | null; path: string; query: string };
 
-export function DjLibrary({ load, share }: {
+export function DjLibrary({ load, share, decks = ["A", "B"] }: {
   load: (id: DeckId, entry: BrowseEntry) => void;
+  /** The decks shown, each with a load button. */
+  decks?: readonly DeckId[];
   share?: (tracks: BrowseEntry[]) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -66,8 +68,11 @@ export function DjLibrary({ load, share }: {
             ) : (
               <>
                 <span title={entry.path}>{entry.name}</span>
-                <Button size="sm" aria-label={`Load ${entry.name} to Deck A`} onClick={() => load("A", entry)}>Load A</Button>
-                <Button size="sm" aria-label={`Load ${entry.name} to Deck B`} onClick={() => load("B", entry)}>Load B</Button>
+                {decks.map((id) => (
+                  <Button key={id} size="sm" aria-label={`Load ${entry.name} to Deck ${id}`} onClick={() => load(id, entry)}>
+                    {decks.length > 4 ? id : `Load ${id}`}
+                  </Button>
+                ))}
               </>
             )}
           </li>)}
