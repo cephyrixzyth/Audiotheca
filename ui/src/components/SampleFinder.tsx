@@ -184,6 +184,22 @@ export function SampleFinderView() {
 }
 
 /** Compact "Find similar sounds" block for the Library inspector. */
+/** Add ``folder`` to the sample finder's folders and index it, reporting progress. */
+export async function indexFolderForFinder(
+  folder: string,
+  progress: (text: string) => void,
+): Promise<SimilarityStatus> {
+  const current = await fetchSimilarityStatus();
+  if (!current.roots.includes(folder)) await saveSimilarityRoots([...current.roots, folder]);
+  progress("Indexing this folder…");
+  let next = await indexSimilarity(500);
+  while ((next.remaining ?? 0) > 0) {
+    progress(`Indexed ${next.count}, ${next.remaining} to go…`);
+    next = await indexSimilarity(500);
+  }
+  return next;
+}
+
 function folderOf(path: string): string {
   return path.replace(/[/\\][^/\\]*$/, "") || path;
 }
@@ -235,17 +251,9 @@ export function SimilarSounds({ path, onPick }: { path: string; onPick?: (path: 
   }
 
   async function indexFolder() {
-    const folder = folderOf(path);
     setError(null);
     try {
-      const current = status ?? (await fetchSimilarityStatus());
-      if (!current.roots.includes(folder)) await saveSimilarityRoots([...current.roots, folder]);
-      setIndexing("Indexing this folder…");
-      let next = await indexSimilarity(500);
-      while ((next.remaining ?? 0) > 0) {
-        setIndexing(`Indexed ${next.count}, ${next.remaining} to go…`);
-        next = await indexSimilarity(500);
-      }
+      const next = await indexFolderForFinder(folderOf(path), setIndexing);
       setStatus(next);
       await run();
       const data = await fetchSampleTags(path).catch(() => null);

@@ -457,6 +457,37 @@ export const describeSamples = (q: string, opts: { limit?: number; under?: strin
   }>(`/samples/similarity/describe?${qs}`);
 };
 
+export interface SoundMapPoint {
+  path: string;
+  name: string;
+  folder: string;
+  x: number;
+  y: number;
+  cluster: number;
+  duration_s: number | null;
+}
+
+export interface SoundMapCluster {
+  id: number;
+  size: number;
+  tags: string[];
+  x: number;
+  y: number;
+}
+
+/** 2D layout of indexed samples (nearby points sound alike), grouped into clusters. */
+export const fetchSoundMap = (under = "", limit = 5000) => {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (under) qs.set("under", under);
+  return getJson<{
+    points: SoundMapPoint[];
+    clusters: SoundMapCluster[];
+    indexed: number;
+    total: number;
+    method: string;
+  }>(`/samples/similarity/map?${qs}`);
+};
+
 /** Descriptor words (bright, short, noisy, ...) for one sample, relative to the indexed library. */
 export const fetchSampleTags = (path: string) =>
   getJson<{ path: string; tags: string[]; indexed: number }>(

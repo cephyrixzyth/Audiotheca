@@ -76,6 +76,15 @@ def similarity_describe(
     return sample_similarity.search_description(q, limit=limit, under=root)
 
 
+@router.get("/api/samples/similarity/map")
+async def similarity_map(
+    under: str = Query(default="", max_length=4096),
+    limit: int = Query(default=sample_similarity.MAP_LIMIT, ge=1, le=20000),
+) -> dict[str, object]:
+    root = str(security.assert_library_path(under, must_exist=False, label="folder")) if under.strip() else ""
+    return await asyncio.to_thread(sample_similarity.sound_map, under=root, limit=limit)
+
+
 @router.get("/api/samples/similarity/tags")
 async def similarity_tags(path: str = Query(...)) -> dict[str, object]:
     target = security.assert_library_path(path, must_exist=True, label="sample")
