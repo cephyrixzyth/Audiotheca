@@ -195,9 +195,9 @@ export function SpaceRecovery({ stamp }: Props) {
         {value: "findings", label: "Review findings"}, {value: "map", label: "Space map"}, {value: "reports", label: "Recovery reports"}, {value: "coverage", label: "Scan exclusions"},
       ]}/>
       {error && <WorkIssue message={error} retry={reload} />}
-      {msg && <div className="banner dry" role="status" style={{ marginBottom: "0.75rem" }}>{msg}</div>}
+      {msg && <div className="banner dry u-mb-3" role="status" >{msg}</div>}
       {job && (
-        <div className="count-muted" style={{ marginBottom: "0.75rem" }}>
+        <div className="count-muted u-mb-3" >
           Rescan job {job.job_id} · {job.status}
           {job.stamp ? ` · stamp ${job.stamp}` : ""}
         </div>
@@ -207,7 +207,7 @@ export function SpaceRecovery({ stamp }: Props) {
 
       {view === "reports" && <section>
         <WorkScope title="Estimate recovery opportunities" detail="Counts describe findings in the selected run. Download the generated reports to inspect clone plans and potential space savings." />
-        <div className="kpi-grid" style={{ marginBottom: "1rem" }}>
+        <div className="kpi-grid u-mb-4" >
           <Kpi label="Total findings" value={Number(summary?.total ?? 0).toLocaleString()} />
           <Kpi
             label="Deep installers"
@@ -237,7 +237,7 @@ export function SpaceRecovery({ stamp }: Props) {
             ))}
           </div>
         )}
-        <p className="count-muted" style={{ marginTop: "0.75rem" }}>
+        <p className="count-muted u-mt-3" >
           Full clone / bloat analysis: run{" "}
           <code>python space_recovery.py --root &lt;library&gt;</code> from the project root (slow on network shares).
           Duplicates are replaced with copy-on-write clones, so editing or shredding one copy never touches the
@@ -245,7 +245,7 @@ export function SpaceRecovery({ stamp }: Props) {
         </p>
         <CloneSupportBadges />
         {reportLinks.length > 0 && (
-          <div className="toolbar" style={{ marginTop: "0.5rem" }}>
+          <div className="toolbar u-mt-2" >
             {reportLinks.map((link) => (
               <Button
                 key={link.filename}

@@ -274,7 +274,7 @@ export function VendorTools({ stamp }: Props) {
       {msg && <div className="banner dry" role="status">{msg}</div>}
       {error && <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />}
       {view === "database" && <>
-      <div className="kpi-grid" style={{ marginBottom: "1rem" }}>
+      <div className="kpi-grid u-mb-4" >
         <Kpi label="Feedback items" value={summary ? summary.total.toLocaleString() : "—"} />
         <Kpi label="Investigation" value={summary ? summary.investigation : "—"} />
         <Kpi label="Duplicates" value={summary ? summary.duplicate : "—"} />
@@ -282,7 +282,7 @@ export function VendorTools({ stamp }: Props) {
         <Kpi label="Research inbox" value={newCandidates.length} />
       </div>
 
-      <div className="toolbar" style={{ marginBottom: "1rem" }}>
+      <div className="toolbar u-mb-4" >
         <Button variant="primary" onClick={() => void unifiedFeedbackExportDownload(stamp)}>
           Export all feedback (CSV)
         </Button>
@@ -291,8 +291,8 @@ export function VendorTools({ stamp }: Props) {
 
       </>}
       {view === "review" && stamp && gaps.length > 0 && (
-        <section style={{ marginBottom: "1.5rem" }}>
-          <div className="banner dry" style={{ marginBottom: "0.75rem" }}>
+        <section className="u-mb-5">
+          <div className="banner dry u-mb-3" >
             <strong>Vendor gaps from run {stamp}</strong> — prefixes from{" "}
             <code>_unverified_vendor</code> not yet in the vendor DB. Bulk-add writes{" "}
             <code>vendor_overrides.json</code>.
@@ -400,7 +400,7 @@ export function VendorTools({ stamp }: Props) {
           </Button>
         </div>
         {researchPlan && Array.isArray(researchPlan.pipeline) && (
-          <ol className="count-muted" style={{ marginBottom: "0.75rem" }}>
+          <ol className="count-muted u-mb-3" >
             {(researchPlan.pipeline as string[]).map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -436,7 +436,7 @@ export function VendorTools({ stamp }: Props) {
         </form>
 
         {lastRun && (
-          <p className="count-muted" style={{ marginTop: "0.5rem" }}>
+          <p className="count-muted u-mt-2" >
             Last run added {(lastRun as { added?: number }).added ?? 0} candidates
           </p>
         )}
@@ -444,7 +444,7 @@ export function VendorTools({ stamp }: Props) {
 
       {view === "review" && candidates.length === 0 && !error && <p className="empty" role="status">{candidatesLoading ? "Loading candidates…" : "No candidates awaiting review. Choose Find candidates to collect suggestions."}</p>}
       {view === "review" && candidates.length > 0 && (
-        <section style={{ marginBottom: "1.5rem" }}>
+        <section className="u-mb-5">
           <div className="toolbar">
             <h3 style={{ fontSize: "0.95rem", margin: 0 }}>
               Research inbox ({newCandidates.length} new, not in engine yet)
@@ -568,7 +568,7 @@ export function VendorTools({ stamp }: Props) {
         </>
       )}
 
-      <p className="count-muted" style={{ marginTop: "1rem" }}>
+      <p className="count-muted u-mt-4" >
         {vendorsLoaded
           ? `${known.length.toLocaleString()} vendors in database (incl. user additions)`
           : "Loading vendor database…"}

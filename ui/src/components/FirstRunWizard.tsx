@@ -151,7 +151,7 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
               initialPath={libraryRoot}
               onSelect={setLibraryRoot}
             />
-            <div className="env-actions" style={{ marginTop: "0.75rem" }}>
+            <div className="env-actions u-mt-3" >
               <Button variant="primary" disabled={busy} onClick={() => void saveRoot()}>
                 Save & continue
               </Button>
@@ -184,13 +184,13 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
             {installLog.length > 0 && (
               <pre className="first-run-log">{installLog.join("\n")}</pre>
             )}
-            <p className="count-muted" style={{ marginTop: "0.75rem" }}>
+            <p className="count-muted u-mt-3" >
               Or install manually: <code>pip install -r requirements.txt</code> · 7-Zip from{" "}
               <a href="https://www.7-zip.org/" target="_blank" rel="noreferrer">
                 7-zip.org
               </a>
             </p>
-            <div className="env-actions" style={{ marginTop: "0.75rem" }}>
+            <div className="env-actions u-mt-3" >
               <Button variant="primary" onClick={() => setStep(2)}>
                 Continue
               </Button>

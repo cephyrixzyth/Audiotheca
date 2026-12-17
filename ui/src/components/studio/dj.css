@@ -129,7 +129,7 @@
 .dj-btn-small {
   min-height: 1.75rem;
   padding: 0.2rem 0.5rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .dj-btn-icon {
   min-width: 2rem;
@@ -141,7 +141,7 @@
   display: grid;
   gap: 0.25rem;
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
 }
 .dj-field > span {
   display: flex;
@@ -223,7 +223,7 @@
   margin: 0;
   overflow: hidden;
   font-weight: 650;
-  font-size: 0.95rem;
+  font-size: var(--ui-fs-lg);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -236,7 +236,7 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0.25rem 0 0;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .dj-key,
 .dj-grid-chip {
@@ -365,7 +365,7 @@
   place-items: center;
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   pointer-events: none;
 }
 .dj-zoom {
@@ -420,7 +420,7 @@
 .dj-play-button {
   border-color: color-mix(in srgb, var(--success) 70%, var(--border-bright));
   color: var(--success);
-  font-size: 1.15rem;
+  font-size: var(--ui-fs-title);
 }
 .dj-play-button[data-playing] {
   background: color-mix(in srgb, var(--success) 25%, var(--bg-elevated));
@@ -447,7 +447,7 @@
   padding: 0;
   margin-bottom: 0.25rem;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -577,7 +577,7 @@
 .dj-pitch-range {
   width: 100%;
   padding-inline: 0.15rem !important;
-  font-size: 0.7rem !important;
+  font-size: var(--ui-fs-xs) !important;
 }
 .dj-pitch .dj-btn {
   width: 100%;
@@ -653,13 +653,13 @@
 }
 .dj-tempo-tools .dj-btn {
   min-height: 1.75rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .dj-bpm-field {
   grid-template-columns: auto 5rem;
   align-items: center;
   gap: 0.4rem !important;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 
 /* ---- Knobs ---- */
@@ -864,7 +864,7 @@
 }
 .dj-phase-label {
   color: var(--text-muted);
-  font-size: 0.66rem;
+  font-size: var(--ui-fs-2xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -908,7 +908,7 @@
   gap: 0.4rem;
   min-width: 0;
   margin: 0;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .dj-strip-title span {
   color: var(--deck-accent);
@@ -1008,7 +1008,7 @@
 }
 .dj-recording p {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 .dj-mix-actions {
   display: flex;
@@ -1031,7 +1031,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1044,7 +1044,7 @@
 }
 .dj-crossfade-head select {
   padding: 0.1rem 0.3rem !important;
-  font-size: 0.7rem !important;
+  font-size: var(--ui-fs-xs) !important;
   text-transform: none;
 }
 .dj-crossfade-track {
@@ -1128,7 +1128,7 @@
   min-height: 3.6rem;
 }
 [data-surface="performance-pads"] .dj-pad > button:first-child b {
-  font-size: 1.15rem;
+  font-size: var(--ui-fs-title);
 }
 [data-surface="performance-pads"] .dj-detail {
   height: 8rem;
@@ -1268,7 +1268,7 @@
 .dj-keys > summary {
   cursor: pointer;
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
 }
 .dj-keys > summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -1285,7 +1285,7 @@
   border-radius: var(--ui-radius-md);
   background: var(--bg-elevated);
   box-shadow: var(--ui-shadow-2, 0 8px 24px #0008);
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   border-collapse: separate;
   border-spacing: 0.5rem 0.25rem;
 }

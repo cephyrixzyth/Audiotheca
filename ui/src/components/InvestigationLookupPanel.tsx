@@ -136,7 +136,7 @@ export function InvestigationLookupPanel({ defaultPath = "" }: Props) {
           ))}
         </ul>
       )}
-      <div className="log-toolbar" style={{ marginTop: "0.75rem" }}>
+      <div className="log-toolbar u-mt-3" >
         <input
           className="log-search-input"
           placeholder="NFO path or paste release text"

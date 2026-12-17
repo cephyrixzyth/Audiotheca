@@ -287,7 +287,7 @@ export function InstallLifecyclePanel() {
       {msg && <div className="banner dry">{msg}</div>}
       {licenseSummary && <p className="count-muted">{licenseSummary}</p>}
       {orphanedInstalls.length > 0 && (
-        <ul className="count-muted" style={{ marginBottom: "0.75rem" }}>
+        <ul className="count-muted u-mb-3" >
           {orphanedInstalls.map((row, index) => (
             <li key={String(row.install_path ?? row.product_key ?? index)}>
               {String(row.display_name || row.product_key || "unknown")}

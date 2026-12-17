@@ -179,7 +179,7 @@ function SchedulesView() {
                     "—"
                   )}
                 </td>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => runScheduleNow(s.id), `Started "${s.name}".`)}>
                     Run now
                   </Button>
@@ -309,7 +309,7 @@ function NotificationsView() {
               <tr key={t.id}>
                 <td>{t.name}</td>
                 <td><code>{t.url_masked}</code></td>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => updateNotifyTarget(t.id, { enabled: !t.enabled }))}>
                     {t.enabled ? "Disable" : "Enable"}
                   </Button>
@@ -771,7 +771,7 @@ function ReleasesView() {
                   )}
                   {e.user_state === "wanted" && <strong> · wanted</strong>}
                 </td>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => markReleaseEntry(e.id, e.user_state === "wanted" ? "" : "wanted"))}>
                     {e.user_state === "wanted" ? "Unmark" : "Want"}
                   </Button>

@@ -79,7 +79,7 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .phase-linear-phase {
@@ -108,7 +108,7 @@
 }
 
 .phase-linear-detail {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 
 .phase-linear-detail.phase-linear-stale {
@@ -137,19 +137,19 @@
 
 .archive-diff-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--ui-fs-title);
 }
 
 .archive-diff-paths {
   display: grid;
   gap: 0.5rem;
   margin-bottom: 1rem;
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
 }
 
 .archive-diff-paths .label {
   display: block;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   opacity: 0.7;
@@ -173,7 +173,7 @@
 
 .archive-diff-columns h3 {
   margin: 0 0 0.35rem;
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
 }
 
 .archive-diff-list {
@@ -183,7 +183,7 @@
   overflow: auto;
   background: var(--bg-panel);
   border-radius: 6px;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 
 @media (max-width: 760px) {
@@ -248,18 +248,18 @@
 
 .phase-progress-sep {
   color: var(--text-dim);
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   margin: 0 0.05rem;
 }
 
 .phase-progress-code {
   font-weight: 600;
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--accent);
 }
 
 .phase-progress-name {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 
 .phase-progress-wrap.is-compact .phase-progress-bar {
@@ -307,7 +307,7 @@
   padding: 0;
   max-height: 160px;
   overflow: auto;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .process-list li {
@@ -344,7 +344,7 @@
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 
@@ -400,7 +400,7 @@
 .metrics-warnings {
   margin: 0.5rem 0 0;
   padding-left: 1.1rem;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   color: var(--warning, #e8a838);
 }
 
@@ -429,7 +429,7 @@
 .ai-token-top {
   display: flex;
   justify-content: space-between;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .ai-query-row {
@@ -443,7 +443,7 @@
 
 .ai-section-title {
   margin: 0 0 0.35rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .ai-lookup-list,
@@ -458,7 +458,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.25rem 0;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   border-bottom: 1px solid var(--border);
 }
 
@@ -471,7 +471,7 @@
 
 .ai-confidence {
   font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 
 .ai-confidence.tone-accent {
@@ -502,19 +502,19 @@
 }
 
 .ai-result-meta {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   margin-top: 0.15rem;
 }
 
 .ai-reasoning {
   margin: 0.35rem 0 0;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 
 .ai-hover-detail {
   margin-top: 0.35rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -540,7 +540,7 @@
 .live-warn-list {
   margin: 0.5rem 0 0.75rem;
   padding-left: 1.2rem;
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
   color: var(--text-muted);
 }
 
@@ -577,7 +577,7 @@
   text-align: left;
   padding: 0.35rem 0.55rem;
   border-radius: 4px;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .hover-menu-item:hover {
@@ -616,7 +616,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
 }
 
@@ -637,19 +637,19 @@
   background: var(--accent-soft);
   color: var(--accent);
   padding: 0.1rem 0.4rem;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   line-height: 1.2;
   user-select: none;
   -webkit-user-drag: element;
 }
 
 .drag-grip-icon {
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
   line-height: 1;
 }
 
 .drag-grip-label {
-  font-size: 0.62rem;
+  font-size: var(--ui-fs-3xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -689,7 +689,7 @@
   padding: 0;
   width: 1.35rem;
   height: 1.35rem;
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   line-height: 1;
 }
 

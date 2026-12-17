@@ -143,7 +143,7 @@ export function CloneSupportBadges() {
   }, []);
   if (!roots || roots.length === 0) return null;
   return (
-    <ul className="count-muted" style={{ marginTop: "0.5rem" }}>
+    <ul className="count-muted u-mt-2" >
       {roots.map((r) => (
         <li key={r.path}>
           <code>{r.path}</code>:{" "}

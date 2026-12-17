@@ -57,7 +57,7 @@ export function CloseConfirmDialog({ open, initialAction, onConfirm, onCancel }:
           <span>Remember this choice (don&apos;t ask again)</span>
         </label>
 
-        <div className="env-actions" style={{ marginTop: "1rem" }}>
+        <div className="env-actions u-mt-4" >
           <Button variant="primary" onClick={() => onConfirm(action, rememberChoice)}>
             {action === "tray" ? "Hide to tray" : "Quit"}
           </Button>

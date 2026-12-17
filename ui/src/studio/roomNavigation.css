@@ -11,7 +11,7 @@
 .studio-venue-controls label {
   display: grid;
   gap: 0.2rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-venue-controls :is(select, button) {
   padding: 0.38rem 0.55rem;
@@ -20,7 +20,7 @@
   background: var(--bg-elevated);
   color: var(--text);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-venue-controls button:enabled {
   cursor: pointer;
@@ -33,7 +33,7 @@
   flex-basis: 100%;
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-scene canvas[data-walking]:focus-visible {
   outline: 2px solid var(--accent);
@@ -51,7 +51,7 @@
   padding: 0.25rem;
   border-radius: 0.45rem;
   text-align: left;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .studio-venue-gallery img {

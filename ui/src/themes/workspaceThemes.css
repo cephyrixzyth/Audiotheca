@@ -150,7 +150,7 @@
 
 [data-workspace-style="vinyl-lounge"] :is(.station-caption strong, .home-section-head h3) {
   font-family: var(--theme-display);
-  font-size: 1.22rem;
+  font-size: var(--ui-fs-title);
 }
 
 [data-workspace-style="vinyl-lounge"] .station-caption {

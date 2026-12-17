@@ -80,7 +80,7 @@
 
 .dash-panel-header h3 {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: var(--ui-fs-body);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -98,7 +98,7 @@
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   padding: 0.35rem 0.5rem;
   border-radius: 6px;
   background: var(--bg-elevated);
@@ -107,7 +107,7 @@
 
 .dash-panel-header p {
   margin: 0.2rem 0 0;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
 }
 
@@ -138,14 +138,14 @@
 }
 
 .stat-label {
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-dim);
 }
 
 .stat-value {
-  font-size: 1.35rem;
+  font-size: var(--ui-fs-xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin-top: 0.15rem;
@@ -155,7 +155,7 @@
 }
 
 .stat-sub {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   margin-top: 0.15rem;
 }
@@ -179,7 +179,7 @@
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   line-height: 1.35;
 }
 
@@ -203,12 +203,12 @@
 }
 
 .gauge-label {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
 }
 
 .gauge-value {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   font-family: var(--mono);
   color: var(--text);
   white-space: nowrap;
@@ -254,7 +254,7 @@
 }
 
 .bar-label {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   font-family: var(--mono);
   color: var(--text-muted);
   overflow: hidden;
@@ -278,7 +278,7 @@
 }
 
 .bar-count {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   font-family: var(--mono);
   color: var(--text-muted);
   min-width: 2.5rem;
@@ -313,7 +313,7 @@
 }
 
 .spark-label {
-  font-size: 0.62rem;
+  font-size: var(--ui-fs-3xs);
   color: var(--text-dim);
   margin-top: 0.35rem;
   font-family: var(--mono);
@@ -335,11 +335,11 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.84rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .job-phase {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   text-align: right;
   color: var(--text-muted);
   overflow: hidden;
@@ -363,7 +363,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   text-align: left;
   transition: border-color 0.15s, background 0.15s;
 }
