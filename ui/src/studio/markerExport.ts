@@ -36,3 +36,8 @@ export function markerFileName(sessionName: string, ext: "csv" | "txt"): string 
   const base = sessionName.replace(/[^\p{L}\p{N} ._-]/gu, "_").trim() || "session";
   return `${base} markers.${ext}`;
 }
+
+/** A DJ deck's hot cues as markers named "Cue 1" to "Cue 4", skipping empty slots. */
+export function hotCueMarkers(cues: readonly (number | null)[]): Marker[] {
+  return cues.flatMap((time, index) => time === null ? [] : [{ id: `cue-${index + 1}`, time, name: `Cue ${index + 1}` }]);
+}

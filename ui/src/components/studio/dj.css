@@ -451,6 +451,21 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.dj-cues-save {
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--ui-fs-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.dj-cues-save:hover,
+.dj-cues-save:focus-visible {
+  color: var(--text);
+}
 .dj-pad {
   position: relative;
   display: grid;

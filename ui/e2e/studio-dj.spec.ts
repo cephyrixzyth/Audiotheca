@@ -222,6 +222,12 @@ test("taps tempo, aligns hot cues and shifts loops without moving the master cro
   await position.press("Home");
   await a.getByRole("button", { name: "Jump to cue 1" }).click();
   await expect(position).toHaveValue("0.2");
+  const saved = page.waitForEvent("download");
+  await a.getByRole("button", { name: "Save Deck A hot cues for Eidolarium" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/ markers\.csv$/);
+  const csv = Buffer.concat(await (await file.createReadStream()).toArray()).toString("utf8");
+  expect(csv).toBe("time,name\n0.2,Cue 1\n");
   await a.getByLabel("Deck A loop length").selectOption("2");
   await a.getByRole("button", { name: "Loop Deck A" }).click();
   await a.getByRole("button", { name: "Loop forward" }).click();
