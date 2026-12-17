@@ -9,6 +9,8 @@ import { camelotName, harmonicMatch, keyName, type MusicalKey } from "../../stud
 import { tapTempo } from "../../studio/dj/math";
 import { barBeat } from "../../studio/dj/phase";
 import { DjDetailWave, DjOverviewWave } from "./DjWaveform";
+import { hotCueMarkers, markerFileName, markersCsv } from "../../studio/markerExport";
+import { download } from "./studioPrefs";
 
 /** Seconds of audio across the detail waveform at each zoom step. */
 export const WAVE_SPANS = [32, 16, 8, 4, 2] as const;
@@ -181,6 +183,13 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
                 </div>
               );
             })}
+            {track && cues.some((cue) => cue !== null) && (
+              <button type="button" className="dj-cues-save" aria-label={`Save ${name} hot cues for Eidolarium`}
+                title="Save the hot cues as a CSV file. Eidolarium's Import markers makes a cue for each one."
+                onClick={() => download(new Blob([markersCsv(hotCueMarkers(cues))], { type: "text/csv" }), markerFileName(track.name.replace(/\.[^.]+$/, ""), "csv"))}>
+                Save cues for Eidolarium
+              </button>
+            )}
           </fieldset>
 
           <div className="dj-loops" role="group" aria-label={`${name} loops`}>

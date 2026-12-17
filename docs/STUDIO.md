@@ -340,6 +340,8 @@ Each send is its own connection with its own level, so you can run up to eight a
 
 Open the **Markers** panel and choose **Save for Eidolarium**. Audiotheca saves the markers as a CSV file (time in seconds, name). In Eidolarium, open the cue list and choose **Import markers**: each marker becomes a cue that lasts until the next one, so the show follows the song's sections when it plays from the top or chases time code. **Audacity labels** saves the same markers as an Audacity label track, which Eidolarium also reads, and **Copy as CSV** puts the list on the clipboard.
 
+In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue pads saves them in the same format, named Cue 1 to Cue 4.
+
 ### Sync out: MIDI clock, time code and marker notes
 
 **Sync out (MIDI clock and time code)** sends this mix's tempo and position to a MIDI output, so Eidolarium, lighting desks, visual software or another DAW can follow along. To reach an app on the same computer, create a virtual MIDI port (loopMIDI on Windows, the IAC driver on macOS) and choose it in both apps.
