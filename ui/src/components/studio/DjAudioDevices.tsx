@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
 import { browserAudioOutputSupport, listBrowserAudioOutputs } from "../../studio/audioOutputs";
-import { DECKS, type DeckId, type DjEngine } from "../../studio/dj/engine";
+import type { DeckId, DjEngine } from "../../studio/dj/engine";
+import { perDeck } from "../../studio/dj/decks";
 import { listInputs, recordingSupport } from "../../studio/recorder";
 
 type Device = { deviceId: string; label: string };
 
 export type HeadphoneCue = { enabled: boolean; decks: Record<DeckId, boolean>; toggle: (deck: DeckId) => void };
 
-export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
+export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A", "B"] }: {
   active: boolean;
+  /** The decks shown. */
+  decks?: readonly DeckId[];
   getPlayer: () => DjEngine;
   onInput: (active: boolean) => void;
   /** Reports the headphone cue so the mixer strips can show and switch it. */
@@ -23,7 +26,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
   const [cueDevice, setCueDevice] = useState("");
   const [cueEnabled, setCueEnabled] = useState(false);
   const [cuePending, setCuePending] = useState(false);
-  const [cueDecks, setCueDecks] = useState({ A: false, B: false });
+  const [cueDecks, setCueDecks] = useState(() => perDeck(() => false));
   const [cueLevel, setCueLevel] = useState(0.25);
   const [cueMessage, setCueMessage] = useState("");
   const [source, setSource] = useState(false);
@@ -75,7 +78,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
     cueRoute.current = null;
     setCueEnabled(false);
     setCuePending(false);
-    setCueDecks({ A: false, B: false });
+    setCueDecks(perDeck(() => false));
   }
 
   async function enableCue() {
@@ -101,7 +104,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
   function toggleCue(deck: DeckId) {
     if (!cueRoute.current) return;
     const next = !cueDecksNow.current[deck];
-    cueRoute.current.engine.decks[deck].setCue(next);
+    cueRoute.current.engine.deck(deck).setCue(next);
     cueDecksNow.current = { ...cueDecksNow.current, [deck]: next };
     setCueDecks(cueDecksNow.current);
   }
@@ -245,7 +248,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue }: {
             {cueEnabled || cuePending
               ? <Button size="sm" onClick={closeCue}>{cueEnabled ? "Disable headphone cue" : "Cancel headphone connection"}</Button>
               : <Button size="sm" disabled={!explicitMaster || !cueOutputs.some(({ deviceId }) => deviceId === cueDevice) || pending} onClick={() => void enableCue()}>Enable headphone cue</Button>}
-            {DECKS.map((deck) => (
+            {decks.map((deck) => (
               <Button key={deck} size="sm" disabled={!cueEnabled} aria-pressed={cueDecks[deck]}
                 onClick={() => toggleCue(deck)}>Cue Deck {deck}</Button>
             ))}

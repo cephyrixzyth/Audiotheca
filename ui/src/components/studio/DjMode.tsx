@@ -1,10 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { fetchExistingStems, mediaStreamUrl, type BrowseEntry } from "../../api/client";
 import { Button } from "../../ui";
 import { autoTrim } from "../../studio/dj/level";
 import { carriedSettings, createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { recallTrack, rememberTrack } from "../../studio/dj/trackMemory";
-import { DECKS, DjEngine, type DeckId } from "../../studio/dj/engine";
+import { DjEngine, type DeckId } from "../../studio/dj/engine";
+import { DECK_SLOTS, decksFor, MAX_DECKS, perDeck, phasePair, syncPartner, type CrossfaderSide } from "../../studio/dj/decks";
+import { arrangement, DJ_ARRANGEMENTS, DJ_SETUP_KEY, djItems, readDjSetup, saveDjLayout, withDeckCount, type DjSetup } from "../../studio/dj/djLayout";
+import { normalizeLayout } from "../../studio/surfaceLayout";
+import { ArrangeSurface } from "./ArrangeSurface";
+import { NameDialog } from "./NameDialog";
 import { estimateBpm } from "../../studio/dj/math";
 import { detectBeatgrid } from "../../studio/dj/beatgrid";
 import { detectKey } from "../../studio/dj/key";
@@ -19,9 +24,9 @@ import { EidolariumSends } from "./EidolariumSends";
 import { SyncOutPanel } from "./SyncOutPanel";
 import { OscOutPanel } from "./OscOutPanel";
 import { deckReading, djControls, followedDeck } from "../../studio/syncOut";
-import { DJ_TAP_OPTIONS, djTapSource } from "../../studio/eidolariumTaps";
+import { djTapOptions, djTapSource } from "../../studio/eidolariumTaps";
 import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
-import { DjMixer } from "./DjMixer";
+import { DjChannelStrip, DjCrossfader, DjMasterSection } from "./DjMixer";
 import "./dj.css";
 
 type DeckStems = { files: { name: string; path: string }[]; playing: { name: string; level: number }[]; busy: boolean };
@@ -30,7 +35,7 @@ const NO_STEMS: DeckStems = { files: [], playing: [], busy: false };
 const DjBoothPanel = lazy(() => import("./DjBoothPanel"));
 
 type RecordingState = "idle" | "starting" | "recording" | "finishing";
-type Reading = { A: DeckFrame; B: DeckFrame; peak: number };
+type Reading = { frames: Record<DeckId, DeckFrame>; peak: number };
 const STILL: DeckFrame = { playing: false, position: 0, level: 0 };
 // Decoded audio is held as 32-bit floats. Larger tracks risk exhausting the tab's memory.
 const MAX_DECODED_BYTES = 1024 ** 3;
@@ -55,7 +60,7 @@ function probeDuration(blob: Blob): Promise<number | null> {
     element.src = url;
   });
 }
-const INITIAL: Reading = { A: STILL, B: STILL, peak: 0 };
+const INITIAL: Reading = { frames: perDeck(() => STILL), peak: 0 };
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 const SURFACES = [
@@ -74,6 +79,17 @@ function readAutoLevel() {
   }
 }
 type Surface = typeof SURFACES[number]["id"];
+
+function readSetup(surface: string): DjSetup {
+  try {
+    return readDjSetup(localStorage.getItem(DJ_SETUP_KEY), surface);
+  } catch {
+    return readDjSetup(null, surface);
+  }
+}
+const itemName = (item: string) => item === "master" ? "Master" : item === "crossfader" ? "Crossfader"
+  : item.startsWith("deck:") ? `Deck ${item.slice(5)}` : `Channel ${item.slice(6)}`;
+const itemClass = (item: string) => "dj-item-" + (item.startsWith("deck:") ? "deck" : item.startsWith("strip:") ? "strip" : item);
 
 function readSurface(): Surface {
   try {
@@ -95,8 +111,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const activeNow = useRef(active);
   activeNow.current = active;
   const requests = useRef<Partial<Record<DeckId, AbortController>>>({});
-  const [decks, setDecks] = useState<Record<DeckId, DeckState>>(() => ({ A: newDeckState(), B: newDeckState() }));
-  const [stems, setStems] = useState<Record<DeckId, DeckStems>>(() => ({ A: NO_STEMS, B: NO_STEMS }));
+  const [decks, setDecks] = useState<Record<DeckId, DeckState>>(() => perDeck(() => newDeckState()));
+  const [stems, setStems] = useState<Record<DeckId, DeckStems>>(() => perDeck(() => NO_STEMS));
   const updateStems = (id: DeckId, patch: Partial<DeckStems>) => setStems((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
   const liveDecks = useRef(decks);
   const [reading, setReading] = useState(INITIAL);
@@ -105,7 +121,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const syncFollow = useRef<"auto" | DeckId>((() => {
     try {
       const saved = localStorage.getItem("audiotheca.dj.sync-follow");
-      return saved === "A" || saved === "B" ? saved : "auto";
+      return DECK_SLOTS.find((id) => id === saved) ?? "auto";
     } catch {
       return "auto";
     }
@@ -113,6 +129,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const { crossfader, master } = levels;
   const [sharpCrossfade, setSharpCrossfade] = useState(false);
   const [surface, setSurface] = useState(readSurface);
+  const [setup, setSetup] = useState(() => readSetup(readSurface()));
+  const liveSetup = useRef(setup);
+  liveSetup.current = setup;
+  const visible = useMemo(() => decksFor(setup.decks), [setup.decks]);
+  const [arranging, setArranging] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [showBooth, setShowBooth] = useState(false);
   const [autoLevel, setAutoLevel] = useState(readAutoLevel);
   const autoLevelNow = useRef(autoLevel);
@@ -138,11 +160,37 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     },
     refresh,
     report: setError,
+    partner: (id) => syncPartner(id, decksFor(liveSetup.current.decks), liveDecks.current,
+      (other) => !!engine.current?.decks[other]?.playing, liveSetup.current.sides),
   }));
+
+  function changeSetup(next: DjSetup) {
+    const previous = liveSetup.current;
+    liveSetup.current = next;
+    setSetup(next);
+    try { localStorage.setItem(DJ_SETUP_KEY, JSON.stringify(next)); } catch { /* Optional preference. */ }
+    if (next.decks < previous.decks) {
+      for (const id of decksFor(previous.decks).slice(next.decks)) {
+        requests.current[id]?.abort();
+        engine.current?.removeDeck(id);
+        updateDeck(id, newDeckState());
+        updateStems(id, NO_STEMS);
+      }
+      if (!decksFor(next.decks).includes(syncFollow.current as DeckId)) syncFollow.current = "auto";
+    } else if (engine.current) {
+      for (const id of decksFor(next.decks)) engine.current.deck(id);
+    }
+  }
+  function setSide(id: DeckId, side: CrossfaderSide) {
+    engine.current?.setSide(id, side);
+    changeSetup({ ...liveSetup.current, sides: { ...liveSetup.current.sides, [id]: side } });
+  }
 
   function currentEngine() {
     if (!engine.current) {
       const player = new DjEngine();
+      for (const id of DECK_SLOTS) player.setSide(id, liveSetup.current.sides[id]);
+      for (const id of decksFor(liveSetup.current.decks)) player.deck(id);
       player.setCrossfader(liveLevels.current.crossfader, true, sharpCrossfade);
       player.setMaster(liveLevels.current.master);
       engine.current = player;
@@ -158,7 +206,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const next = { ...current[id], ...patch };
     liveDecks.current = { ...current, [id]: next };
     setDecks(liveDecks.current);
-    if ("bpm" in patch) engine.current?.decks[id].setTempo(next.bpm);
+    if ("bpm" in patch) engine.current?.decks[id]?.setTempo(next.bpm);
     if (!patch.track && next.track && (patch.cues || "bpm" in patch || "beatOrigin" in patch)) {
       rememberTrack(next.track.key, next.cues, next.bpm ? { bpm: next.bpm, firstBeat: next.beatOrigin ?? 0 } : undefined);
     }
@@ -167,17 +215,16 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   function refresh() {
     const player = engine.current;
     if (!player) return;
-    const a = player.decks.A;
-    const b = player.decks.B;
-    const next = {
-      A: { position: a.position, playing: a.playing, level: a.level() },
-      B: { position: b.position, playing: b.playing, level: b.level() },
-      peak: player.peak(),
-    };
+    const shown = decksFor(liveSetup.current.decks);
+    const frames = perDeck((id) => {
+      const deck = shown.includes(id) ? player.decks[id] : undefined;
+      return deck ? { position: deck.position, playing: deck.playing, level: deck.level() } : STILL;
+    });
+    const next = { frames, peak: player.peak() };
     setReading((current) => (
-      current.peak === next.peak && DECKS.every((id) =>
-        current[id].playing === next[id].playing && current[id].position === next[id].position
-        && current[id].level === next[id].level)
+      current.peak === next.peak && DECK_SLOTS.every((id) =>
+        current.frames[id].playing === next.frames[id].playing && current.frames[id].position === next.frames[id].position
+        && current.frames[id].level === next.frames[id].level)
     ) ? current : next);
   }
 
@@ -254,8 +301,9 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const musicalKey = detectKey(channels, audio.sampleRate);
       const saved = recallTrack(key, audio.duration);
       const trim = autoLevelNow.current ? autoTrim(channels) : 0;
-      player.decks[id].load(audio);
-      player.decks[id].setTrim(fromDb(trim));
+      if (!decksFor(liveSetup.current.decks).includes(id)) return;
+      player.deck(id).load(audio);
+      player.deck(id).setTrim(fromDb(trim));
       updateDeck(id, {
         ...newDeckState(),
         ...carriedSettings(liveDecks.current[id]),
@@ -316,7 +364,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     }
   }
 
-  const loaded = !!(decks.A.track || decks.B.track || externalInput);
+  const loaded = visible.some((id) => decks[id].track) || externalInput;
   function toggleRecording() {
     if (recording === "recording") {
       setRecording("finishing");
@@ -353,7 +401,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         return { name: file.name, buffer: await player.context.decodeAudioData(await (await response.blob()).arrayBuffer()) };
       }));
       if (!mounted.current || liveDecks.current[id]?.track?.key !== key) return;
-      player.decks[id].loadStems(buffers);
+      player.deck(id).loadStems(buffers);
       updateStems(id, { playing: buffers.map(({ name }) => ({ name, level: 1 })) });
     } catch (err) {
       if (mounted.current) setError(`Deck ${id} could not load its stems. ${errorText(err)}`);
@@ -369,11 +417,11 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       busy: state.busy,
       load: () => void playStems(id),
       clear: () => {
-        engine.current?.decks[id].clearStems();
+        engine.current?.decks[id]?.clearStems();
         updateStems(id, { playing: [] });
       },
       setLevel: (name, level) => {
-        engine.current?.decks[id].setStemLevel(name, level);
+        engine.current?.decks[id]?.setStemLevel(name, level);
         updateStems(id, { playing: state.playing.map((stem) => (stem.name === name ? { ...stem, level } : stem)) });
       },
     };
@@ -384,18 +432,93 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const player = engine.current;
     const clock = (id: DeckId) => {
       const d = liveDecks.current[id];
-      return { playing: !!player?.decks[id].playing, position: player?.decks[id].position ?? 0, bpm: d.bpm, speed: d.speed, beatOrigin: d.beatOrigin };
+      return { playing: !!player?.decks[id]?.playing, position: player?.decks[id]?.position ?? 0, bpm: d.bpm, speed: d.speed, beatOrigin: d.beatOrigin };
     };
-    const decks = { A: clock("A"), B: clock("B") };
-    return deckReading(decks[followedDeck(decks, syncFollow.current, liveLevels.current.crossfader)]);
+    const shown = decksFor(liveSetup.current.decks);
+    const decks = Object.fromEntries(shown.map((id) => [id, clock(id)])) as Partial<Record<DeckId, ReturnType<typeof clock>>>;
+    return deckReading(clock(followedDeck(decks, syncFollow.current, liveLevels.current.crossfader, liveSetup.current.sides)));
   };
   const readDjControls = () => {
-    const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id].playing });
-    return djControls({ ...liveLevels.current, decks: { A: deck("A"), B: deck("B") } });
+    const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id]?.playing });
+    return djControls({ ...liveLevels.current, decks: Object.fromEntries(decksFor(liveSetup.current.decks).map((id) => [id, deck(id)])) });
   };
+  const recorderControls = (
+    <div className="dj-recording">
+      <p className="dj-muted" aria-live="polite">
+        {recording === "recording"
+          ? "Recording the master mix."
+          : recording === "finishing" || recording === "starting"
+            ? ""
+            : mix
+              ? "The recording is ready to add to the Workstation as an editable audio clip."
+              : loaded
+                ? "Record the master mix to add it to the Workstation timeline or download it."
+                : "Load a deck or connect a line input to record a mix."}
+      </p>
+      <div className="dj-mix-actions">
+        {recording === "recording" ? (
+          <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
+        ) : (
+          <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
+            {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
+          </Button>
+        )}
+        {mix && <>
+          <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
+            {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
+          </Button>
+          <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+        </>}
+      </div>
+    </div>
+  );
+  const stripIds = (layout: DjSetup["layout"]) => layout.rows.map((row) => row.groups.map((group) => [group.name ?? "", group.items]));
+  const pair = phasePair(visible, setup.sides);
+  const sideLabel = (side: CrossfaderSide) => visible.filter((id) => setup.sides[id] === side).join(" ");
+  const layoutChoice = DJ_ARRANGEMENTS.find((preset) => JSON.stringify(stripIds(preset.build(visible, setup.sides))) === JSON.stringify(stripIds(setup.layout)))?.id
+    ?? setup.saved.find((saved) => saved.decks === setup.decks && JSON.stringify(stripIds(saved.layout)) === JSON.stringify(stripIds(setup.layout)))?.name
+    ?? "";
+  function chooseLayout(value: string) {
+    const preset = DJ_ARRANGEMENTS.find((entry) => entry.id === value);
+    if (preset) return changeSetup({ ...liveSetup.current, layout: preset.build(visible, liveSetup.current.sides) });
+    const saved = setup.saved.find((entry) => entry.name === value);
+    if (!saved) return;
+    const resized = withDeckCount(liveSetup.current, saved.decks);
+    changeSetup({ ...resized, layout: normalizeLayout(saved.layout, djItems(decksFor(saved.decks))) });
+  }
+  function renderItem(item: string) {
+    if (item === "master") {
+      return <DjMasterSection peak={reading.peak} master={master} dispatch={controls.dispatch} recorder={recorderControls} pair={pair}
+        phase={pair ? phaseOffset(
+          { position: reading.frames[pair[0]].position, bpm: decks[pair[0]].bpm, origin: decks[pair[0]].beatOrigin },
+          { position: reading.frames[pair[1]].position, bpm: decks[pair[1]].bpm, origin: decks[pair[1]].beatOrigin }) : null} />;
+    }
+    if (item === "crossfader") {
+      return <DjCrossfader crossfader={crossfader} sharpCrossfade={sharpCrossfade} dispatch={controls.dispatch}
+        left={sideLabel("left")} right={sideLabel("right")}
+        onCurve={(sharp) => {
+          setSharpCrossfade(sharp);
+          engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
+        }} />;
+    }
+    const id = item.slice(item.indexOf(":") + 1) as DeckId;
+    if (item.startsWith("strip:")) {
+      return <DjChannelStrip id={id} state={decks[id]} level={reading.frames[id].level} dispatch={controls.dispatch} headphones={headphones}
+        side={setup.sides[id]} onSide={visible.length > 1 || setup.sides[id] !== "left" ? (side) => setSide(id, side) : undefined} />;
+    }
+    const partner = syncPartner(id, visible, decks, (other) => reading.frames[other].playing, setup.sides);
+    const other = partner ? decks[partner] : null;
+    return (
+      <DjDeckPanel id={id} state={decks[id]} frame={reading.frames[id]} partner={partner}
+        otherBpm={other?.bpm ? other.bpm * other.speed : null}
+        otherKey={other?.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
+        load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}
+        dispatch={controls.dispatch} stems={stemControl(id)} />
+    );
+  }
 
   return (
-    <section className="dj-mode" aria-label="DJ mode">
+    <section className="dj-mode" aria-label="DJ mode" data-surface={surface}>
       <div className="dj-toolbar">
         <label className="dj-field dj-surface-picker">
           <span>DJ surface</span>
@@ -404,10 +527,41 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             if (!next) return;
             setSurface(next);
             try { localStorage.setItem(SURFACE_KEY, next); } catch { /* Optional preference. */ }
+            changeSetup({ ...liveSetup.current, layout: arrangement(next).build(visible, liveSetup.current.sides) });
           }}>
             {SURFACES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
+        <label className="dj-field">
+          <span>Decks</span>
+          <select aria-label="Number of decks" value={setup.decks} onChange={(event) => changeSetup(withDeckCount(liveSetup.current, Number(event.target.value)))}>
+            {Array.from({ length: MAX_DECKS }, (_, n) => n + 1).map((count) => <option key={count} value={count}>{count}</option>)}
+          </select>
+        </label>
+        <label className="dj-field">
+          <span>Layout</span>
+          <select aria-label="DJ layout" value={layoutChoice} onChange={(event) => chooseLayout(event.target.value)}>
+            {!layoutChoice && <option value="">Custom</option>}
+            <optgroup label="Built in">
+              {DJ_ARRANGEMENTS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+            </optgroup>
+            {!!setup.saved.length && (
+              <optgroup label="Saved">
+                {setup.saved.map((saved) => <option key={saved.name} value={saved.name}>{saved.name} ({saved.decks} {saved.decks === 1 ? "deck" : "decks"})</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
+        <Button size="sm" aria-pressed={arranging} onClick={() => setArranging(!arranging)}
+          title="Move decks, channels, the master section and the crossfader, and group them">
+          {arranging ? "Done arranging" : "Arrange"}
+        </Button>
+        {arranging && <Button size="sm" onClick={() => setNaming(true)}>Save layout…</Button>}
+        {arranging && setup.saved.some((saved) => saved.name === layoutChoice) && (
+          <Button size="sm" variant="ghost" onClick={() => changeSetup({ ...liveSetup.current, saved: liveSetup.current.saved.filter((saved) => saved.name !== layoutChoice) })}>
+            Delete saved layout
+          </Button>
+        )}
         <label className="dj-field dj-auto-level" title="Set each deck's trim from the track's loudness when it loads">
           <input type="checkbox" checked={autoLevel} onChange={(event) => {
             const enabled = event.target.checked;
@@ -421,6 +575,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           <table>
             <thead><tr><th scope="col">Action</th><th scope="col">Deck A</th><th scope="col">Deck B</th></tr></thead>
             <tbody>
+              {visible.length > 2 && <tr><td colSpan={3}>Decks C and on use the on-screen controls or MIDI.</td></tr>}
               <tr><th scope="row">Play or pause</th><td><kbd>Q</kbd></td><td><kbd>P</kbd></td></tr>
               <tr><th scope="row">Cue</th><td><kbd>W</kbd></td><td><kbd>O</kbd></td></tr>
               <tr><th scope="row">Loop</th><td><kbd>E</kbd></td><td><kbd>I</kbd></td></tr>
@@ -428,13 +583,13 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             </tbody>
           </table>
         </details>
-        <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} />
+        <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} decks={visible} />
         <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
           {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
         </Button>
       </div>
-      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} />
-      <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={DJ_TAP_OPTIONS}
+      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} decks={visible} />
+      <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={djTapOptions(visible)}
         getContext={() => currentEngine().context}
         attach={(source, input) => {
           const tap = djTapSource(source);
@@ -448,68 +603,23 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             syncFollow.current = e.target.value as "auto" | DeckId;
             try { localStorage.setItem("audiotheca.dj.sync-follow", syncFollow.current); } catch { /* Optional preference. */ }
           }}>
-            <option value="auto">Playing deck (crossfader side when both play)</option>
-            <option value="A">Deck A</option>
-            <option value="B">Deck B</option>
+            <option value="auto">Playing deck (crossfader side when several play)</option>
+            {visible.map((id) => <option key={id} value={id}>Deck {id}</option>)}
           </select>
         </label>
       </SyncOutPanel>
       <OscOutPanel storageKey="audiotheca.dj.osc-out.v1" read={readDjClock} controls={readDjControls} />
-      <div className="dj-stage" data-surface={surface}>
-        {DECKS.map((id) => {
-          const other = decks[id === "A" ? "B" : "A"];
-          return (
-            <DjDeckPanel key={id} id={id} state={decks[id]} frame={reading[id]}
-              otherBpm={other.bpm ? other.bpm * other.speed : null}
-              otherKey={other.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
-              load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}
-              dispatch={controls.dispatch} stems={stemControl(id)} />
-          );
-        })}
-        <DjMixer decks={decks} levels={{ A: reading.A.level, B: reading.B.level }} peak={reading.peak} headphones={headphones}
-          phase={phaseOffset(
-            { position: reading.A.position, bpm: decks.A.bpm, origin: decks.A.beatOrigin },
-            { position: reading.B.position, bpm: decks.B.bpm, origin: decks.B.beatOrigin })}
-          crossfader={crossfader} master={master} sharpCrossfade={sharpCrossfade} dispatch={controls.dispatch}
-          onCurve={(sharp) => {
-            setSharpCrossfade(sharp);
-            engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
-          }}
-          recorder={
-            <div className="dj-recording">
-              <p className="dj-muted" aria-live="polite">
-                {recording === "recording"
-                  ? "Recording the master mix."
-                  : recording === "finishing" || recording === "starting"
-                    ? ""
-                    : mix
-                      ? "The recording is ready to add to the Workstation as an editable audio clip."
-                      : loaded
-                        ? "Record the master mix to add it to the Workstation timeline or download it."
-                        : "Load a deck or connect a line input to record a mix."}
-              </p>
-              <div className="dj-mix-actions">
-                {recording === "recording" ? (
-                  <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
-                ) : (
-                  <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
-                    {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
-                  </Button>
-                )}
-                {mix && <>
-                  <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
-                    {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
-                  </Button>
-                  <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
-                </>}
-              </div>
-            </div>
-          } />
-      </div>
+      <ArrangeSurface className="dj-stage" layout={setup.layout} editing={arranging} label="DJ stage"
+        itemLabel={itemName} itemClass={itemClass} renderItem={renderItem}
+        onChange={(layout) => changeSetup({ ...liveSetup.current, layout })} />
+      {naming && <NameDialog title="Save DJ layout" label="DJ layout name" action="Save" limit={40} required
+        initial={layoutChoice && !DJ_ARRANGEMENTS.some((preset) => preset.id === layoutChoice) ? layoutChoice : ""}
+        close={() => setNaming(false)}
+        save={(name) => { changeSetup(saveDjLayout(liveSetup.current, name)); setNaming(false); }} />}
       {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
         <DjBoothPanel state={{ surface, crossfader, recording: recording === "recording",
           tracks: { A: decks.A.track?.name ?? "", B: decks.B.track?.name ?? "" },
-          playing: { A: reading.A.playing, B: reading.B.playing }, librarySelection: boothTrack?.name ?? "" }}
+          playing: { A: reading.frames.A.playing, B: reading.frames.B.playing }, librarySelection: boothTrack?.name ?? "" }}
           actions={{
             dispatch: controls.dispatch, record: toggleRecording,
             libraryStep: (step) => {
@@ -519,7 +629,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           }} />
       </Suspense>}
       {error && <p className="dj-error" role="alert">{error}</p>}
-      <DjLibrary load={loadLibraryTrack} share={(tracks) => {
+      <DjLibrary load={loadLibraryTrack} decks={visible} share={(tracks) => {
         setLibraryTracks(tracks);
         setLibraryIndex((index) => Math.min(index, Math.max(0, tracks.length - 1)));
       }} />

@@ -1,12 +1,12 @@
 import { SOFT_CLIP, SOFT_CLIP_RANGE } from "../dsp";
 import { setAudioContextOutput } from "../audioOutputs";
 import { clamp } from "../model";
-import { crossfadeGains, MAX_RATE, MIN_RATE, type Loop } from "./math";
+import { MAX_RATE, MIN_RATE, type Loop } from "./math";
+import { crossfaderGain, defaultSide, DECK_SLOTS, type CrossfaderSide, type DeckId } from "./decks";
 import { PitchShifter } from "./pitchShift";
 import keyLockWorklet from "./pitchShift.worklet.ts?worker&url";
 
-export const DECKS = ["A", "B"] as const;
-export type DeckId = typeof DECKS[number];
+export type { DeckId } from "./decks";
 export type EqBand = "low" | "mid" | "high";
 export type Echo = { amount: number; beats: number };
 export const ECHO_BEATS = [0.25, 0.5, 0.75, 1] as const;
@@ -318,6 +318,16 @@ export class DjDeck {
     if (immediate) this.crossfade.gain.value = gain;
     else smooth(this.crossfade.gain, gain, this.context.currentTime);
   }
+
+  /** Stops the deck and takes it out of the mix. */
+  dispose() {
+    this.pause();
+    this.clearStems();
+    this.buffer = null;
+    for (const node of [this.keyLock, this.crossfade, this.cue, this.volume, this.trim]) {
+      try { node?.disconnect(); } catch { /* Already disconnected. */ }
+    }
+  }
 }
 
 const RECORDING_FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -327,7 +337,11 @@ export type DjTapSource = "master" | "cue" | "input" | { readonly deck: DeckId; 
 
 export class DjEngine {
   readonly context = new AudioContext({ latencyHint: "interactive" });
-  readonly decks: Record<DeckId, DjDeck>;
+  /** The decks in use. Use `deck(id)` to add one. */
+  readonly decks: Partial<Record<DeckId, DjDeck>> = {};
+  private readonly sides: Record<DeckId, CrossfaderSide> = Object.fromEntries(DECK_SLOTS.map((id) => [id, defaultSide(id)])) as Record<DeckId, CrossfaderSide>;
+  private crossfaderPosition = 0;
+  private keyLockLatency: number | null = null;
   private readonly master = this.context.createGain();
   private readonly output = this.context.createWaveShaper();
   private readonly meter = this.context.createAnalyser();
@@ -350,10 +364,8 @@ export class DjEngine {
     this.inputGain.gain.value = 0;
     this.inputGain.connect(this.master);
     this.cueMix.gain.value = 0.25;
-    this.decks = {
-      A: new DjDeck(this.context, this.master, this.cueMix),
-      B: new DjDeck(this.context, this.master, this.cueMix),
-    };
+    this.deck("A");
+    this.deck("B");
     this.setCrossfader(0, true);
     this.keyLockReady = this.loadKeyLock();
   }
@@ -363,26 +375,54 @@ export class DjEngine {
       if (!this.context.audioWorklet) return false;
       await this.context.audioWorklet.addModule(keyLockWorklet);
       if (this.context.state === "closed") return false;
-      const latency = PitchShifter.latencyFor(this.context.sampleRate) / this.context.sampleRate;
-      for (const id of DECKS) {
-        const node = new AudioWorkletNode(this.context, KEY_LOCK_PROCESSOR, {
-          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
-        });
-        this.decks[id].attachKeyLock(node, latency);
-      }
+      this.keyLockLatency = PitchShifter.latencyFor(this.context.sampleRate) / this.context.sampleRate;
+      for (const deck of Object.values(this.decks)) this.attachKeyLock(deck);
       return true;
     } catch {
       return false;
     }
   }
 
+  private attachKeyLock(deck: DjDeck) {
+    if (this.keyLockLatency === null || this.context.state === "closed") return;
+    const node = new AudioWorkletNode(this.context, KEY_LOCK_PROCESSOR, {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+    });
+    deck.attachKeyLock(node, this.keyLockLatency);
+  }
+
+  /** The deck in slot `id`, added to the mixer the first time it is asked for. */
+  deck(id: DeckId): DjDeck {
+    let deck = this.decks[id];
+    if (!deck) {
+      deck = new DjDeck(this.context, this.master, this.cueMix);
+      this.decks[id] = deck;
+      this.attachKeyLock(deck);
+      deck.setCrossfade(crossfaderGain(this.sides[id], this.crossfaderPosition, this.sharpCrossfade), true);
+    }
+    return deck;
+  }
+
+  /** Stops a deck and removes it from the mixer. */
+  removeDeck(id: DeckId) {
+    this.decks[id]?.dispose();
+    delete this.decks[id];
+  }
+
   private sharpCrossfade = false;
 
   setCrossfader(position: number, immediate = false, sharp = this.sharpCrossfade) {
     this.sharpCrossfade = sharp;
-    const [a, b] = crossfadeGains(position, sharp);
-    this.decks.A.setCrossfade(a, immediate);
-    this.decks.B.setCrossfade(b, immediate);
+    this.crossfaderPosition = position;
+    for (const [id, deck] of Object.entries(this.decks) as [DeckId, DjDeck][]) {
+      deck.setCrossfade(crossfaderGain(this.sides[id], position, sharp), immediate);
+    }
+  }
+
+  /** Puts a deck's channel on one side of the crossfader, or through it. */
+  setSide(id: DeckId, side: CrossfaderSide) {
+    this.sides[id] = side;
+    this.decks[id]?.setCrossfade(crossfaderGain(side, this.crossfaderPosition, this.sharpCrossfade), false);
   }
 
   setMaster(gain: number) { smooth(this.master.gain, gain, this.context.currentTime); }
@@ -429,7 +469,7 @@ export class DjEngine {
     const route = this.cueOutput;
     if (!route) return;
     this.cueOutput = undefined;
-    DECKS.forEach((deck) => this.decks[deck].setCue(false));
+    for (const deck of Object.values(this.decks)) deck.setCue(false);
     route.element.pause();
     route.element.srcObject = null;
     this.cueMix.disconnect(route.target);
@@ -512,14 +552,14 @@ export class DjEngine {
     const node = source === "master" ? this.output
       : source === "cue" ? this.cueMix
       : source === "input" ? this.inputGain
-      : this.decks[source.deck].tapNode(source.point);
+      : this.deck(source.deck).tapNode(source.point);
     node.connect(target);
     return () => {
       try { node.disconnect(target); } catch { /* Already gone. */ }
     };
   }
 
-  pause() { DECKS.forEach((id) => this.decks[id].pause()); }
+  pause() { for (const deck of Object.values(this.decks)) deck.pause(); }
 
   dispose() {
     this.stopRecording();

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ECHO_BEATS, type DeckId } from "../../studio/dj/engine";
+import { CROSSFADER_SIDES, type CrossfaderSide } from "../../studio/dj/decks";
 import { EQ_MAX_DB, EQ_MIN_DB, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { toDb } from "../../studio/model";
 import { DjKnob } from "./DjKnob";
@@ -27,13 +28,14 @@ export function DjLevelMeter({ label, level }: { label: string; level: number })
   );
 }
 
-/** How far apart the decks' beats are, as a needle either side of centre. */
-export function DjPhaseMeter({ phase }: { phase: number | null }) {
+/** How far apart two decks' beats are, as a needle either side of centre. */
+export function DjPhaseMeter({ phase, pair = ["A", "B"] }: { phase: number | null; pair?: readonly [DeckId, DeckId] | null }) {
   const locked = phase !== null && Math.abs(phase) < 0.03;
-  const text = phase === null ? "Needs a beat grid on both decks"
-    : locked ? "In phase" : `B ${phase > 0 ? "ahead" : "behind"} by ${Math.abs(phase).toFixed(2)} beat`;
+  const text = !pair ? "Needs two decks"
+    : phase === null ? (pair[0] === "A" && pair[1] === "B" ? "Needs a beat grid on both decks" : `Needs a beat grid on decks ${pair[0]} and ${pair[1]}`)
+    : locked ? "In phase" : `${pair[1]} ${phase > 0 ? "ahead" : "behind"} by ${Math.abs(phase).toFixed(2)} beat`;
   return (
-    <div className="dj-phase" data-state={phase === null ? "off" : locked ? "locked" : "drift"}
+    <div className="dj-phase" title={pair ? `Beat phase of deck ${pair[1]} against deck ${pair[0]}` : undefined} data-state={phase === null ? "off" : locked ? "locked" : "drift"}
       style={{ "--phase": phase ?? 0 } as CSSProperties}>
       <span className="dj-phase-label">Phase</span>
       <div className="dj-phase-track" aria-hidden="true"><i /></div>
@@ -42,8 +44,11 @@ export function DjPhaseMeter({ phase }: { phase: number | null }) {
   );
 }
 
-function ChannelStrip({ id, state, level, dispatch, headphones }: {
+export function DjChannelStrip({ id, state, level, dispatch, headphones, side, onSide }: {
   id: DeckId; state: DeckState; level: number; dispatch: DjControlDispatch; headphones: HeadphoneCue | null;
+  /** The crossfader side; the switch shows when `onSide` is given. */
+  side?: CrossfaderSide;
+  onSide?: (side: CrossfaderSide) => void;
 }) {
   const name = `Deck ${id}`;
   const { track, eq, kills, filter, echo, volume, trim } = state;
@@ -95,56 +100,70 @@ function ChannelStrip({ id, state, level, dispatch, headphones }: {
           onChange={(event) => void dispatch({ type: "volume", deck: id, value: Number(event.target.value) })} />
         <output className="dj-strip-volume">{Math.round(volume * 100)}%</output>
       </div>
+      {onSide && (
+        <div className="dj-xf-assign" role="radiogroup" aria-label={`${name} crossfader side`}>
+          {CROSSFADER_SIDES.map((option) => (
+            <button key={option.id} type="button" role="radio" aria-checked={side === option.id} title={option.label}
+              aria-label={`${name}: ${option.label}`} onClick={() => onSide(option.id)}>{option.short}</button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
-export function DjMixer({ decks, levels, peak, crossfader, master, sharpCrossfade, onCurve, dispatch, recorder, headphones = null, phase = null }: {
-  headphones?: HeadphoneCue | null;
-  phase?: number | null;
-  decks: Record<DeckId, DeckState>;
-  levels: Record<DeckId, number>;
+/** Phase meter, master level and the mix recorder. */
+export function DjMasterSection({ peak, master, dispatch, recorder, phase = null, pair }: {
   peak: number;
-  crossfader: number;
   master: number;
+  dispatch: DjControlDispatch;
+  recorder: ReactNode;
+  phase?: number | null;
+  pair?: readonly [DeckId, DeckId] | null;
+}) {
+  return (
+    <div className="dj-mixer-center">
+      <DjPhaseMeter phase={phase} pair={pair} />
+      <div className="dj-master">
+        <DjKnob label="Master" ariaLabel="Master level" min={0} max={1.5} step={0.01} value={master} rest={1}
+          display={`${Math.round(master * 100)}%`} onChange={(value) => void dispatch({ type: "master", value })} />
+        <div className="dj-master-meter">
+          <DjLevelMeter label="Master output level" level={peak} />
+          <output className="dj-master-db">{peak > 0.001 ? `${toDb(peak).toFixed(0)} dB` : "−∞"}</output>
+        </div>
+      </div>
+      {recorder}
+    </div>
+  );
+}
+
+/** The crossfader, labelled with the decks on each side. */
+export function DjCrossfader({ crossfader, sharpCrossfade, onCurve, dispatch, left = "A", right = "B" }: {
+  crossfader: number;
   sharpCrossfade: boolean;
   onCurve: (sharp: boolean) => void;
   dispatch: DjControlDispatch;
-  recorder: ReactNode;
+  /** The decks on each side, e.g. "A C". */
+  left?: string;
+  right?: string;
 }) {
   return (
-    <section className="dj-mixer" aria-label="DJ mixer">
-      <ChannelStrip id="A" state={decks.A} level={levels.A} dispatch={dispatch} headphones={headphones} />
-      <div className="dj-mixer-center">
-        <DjPhaseMeter phase={phase} />
-        <div className="dj-master">
-          <DjKnob label="Master" ariaLabel="Master level" min={0} max={1.5} step={0.01} value={master} rest={1}
-            display={`${Math.round(master * 100)}%`} onChange={(value) => void dispatch({ type: "master", value })} />
-          <div className="dj-master-meter">
-            <DjLevelMeter label="Master output level" level={peak} />
-            <output className="dj-master-db">{peak > 0.001 ? `${toDb(peak).toFixed(0)} dB` : "−∞"}</output>
-          </div>
-        </div>
-        {recorder}
+    <div className="dj-crossfade">
+      <div className="dj-crossfade-head">
+        <span>Crossfader</span>
+        <output>{crossfader === 0 ? "Centre" : `${(crossfader < 0 ? left : right) || "–"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output>
+        <select aria-label="Crossfader curve" value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => onCurve(event.target.value === "sharp")}>
+          <option value="smooth">Equal power</option>
+          <option value="sharp">Sharp cuts</option>
+        </select>
       </div>
-      <ChannelStrip id="B" state={decks.B} level={levels.B} dispatch={dispatch} headphones={headphones} />
-      <div className="dj-crossfade">
-        <div className="dj-crossfade-head">
-          <span>Crossfader</span>
-          <output>{crossfader === 0 ? "Centre" : `${crossfader < 0 ? "A" : "B"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output>
-          <select aria-label="Crossfader curve" value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => onCurve(event.target.value === "sharp")}>
-            <option value="smooth">Equal power</option>
-            <option value="sharp">Sharp cuts</option>
-          </select>
-        </div>
-        <div className="dj-crossfade-track">
-          <b aria-hidden="true">A</b>
-          <input aria-label="Crossfader" type="range" min={-1} max={1} step={0.01} value={crossfader}
-            onDoubleClick={() => void dispatch({ type: "crossfader", value: 0 })}
-            onChange={(event) => void dispatch({ type: "crossfader", value: Number(event.target.value) })} />
-          <b aria-hidden="true">B</b>
-        </div>
+      <div className="dj-crossfade-track">
+        <b aria-hidden="true">{left || "–"}</b>
+        <input aria-label="Crossfader" type="range" min={-1} max={1} step={0.01} value={crossfader}
+          onDoubleClick={() => void dispatch({ type: "crossfader", value: 0 })}
+          onChange={(event) => void dispatch({ type: "crossfader", value: Number(event.target.value) })} />
+        <b aria-hidden="true">{right || "–"}</b>
       </div>
-    </section>
+    </div>
   );
 }
