@@ -34,11 +34,16 @@
   --ui-space-5: 1.5rem;
   --ui-space-6: 2rem;
 
-  /* Type scale (rem) */
-  --ui-fs-xs: 0.72rem;
-  --ui-fs-sm: 0.82rem;
+  /* Type scale (rem). Use these instead of raw font sizes. */
+  --ui-fs-3xs: 0.62rem; /* meter ticks, tiny badges */
+  --ui-fs-2xs: 0.66rem; /* dense captions, kbd hints */
+  --ui-fs-xs: 0.72rem; /* labels, chips, table meta */
+  --ui-fs-caption: 0.78rem; /* secondary text, helper copy */
+  --ui-fs-sm: 0.82rem; /* compact controls */
+  --ui-fs-body: 0.86rem; /* dense body text */
   --ui-fs-md: 0.9rem;
   --ui-fs-lg: 1rem;
+  --ui-fs-title: 1.15rem; /* panel and dialog titles */
   --ui-fs-xl: 1.35rem;
 
   /* Elevation */

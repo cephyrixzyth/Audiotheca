@@ -223,7 +223,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
       )}
 
       {msg && (
-        <div className="banner" role="status" style={{ marginBottom: "0.75rem" }}>
+        <div className="banner u-mb-3" role="status" >
           {msg}
           <Button variant="secondary" size="sm" style={{ marginLeft: "0.5rem" }} onClick={() => setMsg(null)}>
             Dismiss
@@ -232,7 +232,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
       )}
 
       {skipImpact.length > 0 && view === "hub" && (
-        <div className="banner" style={{ marginBottom: "0.75rem" }}>
+        <div className="banner u-mb-3" >
           Phase skip impact:{" "}
           {skipImpact.map((p) => (
             <span key={p.phase} style={{ marginRight: "1rem" }}>
@@ -527,7 +527,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
             </Button>
           </div>
           {comparison && (
-            <div className="dash-grid" style={{ marginTop: "1rem" }}>
+            <div className="dash-grid u-mt-4" >
               <section className="dash-panel">
                 <header className="dash-panel-header">
                   <h3>Status changes</h3>

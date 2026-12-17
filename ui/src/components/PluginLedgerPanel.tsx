@@ -141,7 +141,7 @@ function LedgerView({ stamp }: Props) {
       {msg && <div className="banner dry">{msg}</div>}
       {data && (
         <>
-          <div className="kpi-grid" style={{ marginBottom: "0.75rem" }}>
+          <div className="kpi-grid u-mb-3" >
             <Kpi label="Installed products" value={data.installed_count.toLocaleString()} />
             <Kpi label="Installer older" value={(counts.installer_older ?? 0).toLocaleString()} />
             <Kpi label="No installer" value={(counts.no_installer ?? 0).toLocaleString()} />
@@ -220,7 +220,7 @@ function LedgerView({ stamp }: Props) {
                           "—"
                         )}
                       </td>
-                      <td style={{ whiteSpace: "nowrap" }}>
+                      <td className="u-nowrap">
                         <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>License</Button>
                         <Button size="sm" variant="ghost" onClick={() => void toggleIgnore(row)}>
                           {row.status === "ignored" ? "Unignore" : "Ignore"}
@@ -286,7 +286,7 @@ function LicenseEditor({
   }
 
   return (
-    <div className="work-disclosure" style={{ marginTop: "1rem" }} role="group" aria-label={`License for ${product}`}>
+    <div className="work-disclosure u-mt-4"  role="group" aria-label={`License for ${product}`}>
       <h3 style={{ marginTop: 0 }}>
         License · {vendor} {product}
       </h3>
@@ -401,7 +401,7 @@ function LicensesView() {
                     "—"
                   )}
                 </td>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(row)}>Edit</Button>
                   <Button size="sm" variant="danger" onClick={() => void remove(row.product_key)}>Delete</Button>
                 </td>

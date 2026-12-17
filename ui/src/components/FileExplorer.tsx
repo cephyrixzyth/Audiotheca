@@ -157,8 +157,8 @@ function PeHintBanner({
   const caps = result.capabilities ?? [];
   return (
     <div
-      className="banner dry explorer-pe-hint"
-      style={{ marginTop: "0.75rem" }}
+      className="banner dry explorer-pe-hint u-mt-3"
+      
     >
       <strong>PE capability hints</strong>
       {result.error ? <p className="count-muted">{result.error}</p> : null}

@@ -282,7 +282,7 @@ function DashboardRun({
                 tone="warning"
               />
             </div>
-            <div className="stat-grid compact" style={{ marginTop: "0.75rem" }}>
+            <div className="stat-grid compact u-mt-3" >
               <StatTile label="Ready routes" value={formatCompact(summary.ready_count ?? 0)} tone="accent" />
               <StatTile
                 label="Needs review"
@@ -325,7 +325,7 @@ function DashboardRun({
               ))}
             </LabeledSelect>
             {compareResult?.metrics ? (
-              <div className="stat-grid compact" style={{ marginTop: "0.75rem" }}>
+              <div className="stat-grid compact u-mt-3" >
                 {Object.entries((compareResult.delta as Record<string, number>) ?? {}).map(([key, val]) => (
                   <StatTile
                     key={key}
@@ -498,7 +498,7 @@ function DashboardRun({
             ) : (
               <LoadingStatus>Loading metrics…</LoadingStatus>
             )}
-            <div className="stat-grid compact" style={{ marginTop: "0.75rem" }}>
+            <div className="stat-grid compact u-mt-3" >
               <EnvironmentSummaryWidget onNavigate={() => onNavigate?.("environment")} />
               <InstallationSummaryWidget onNavigate={() => onNavigate?.("environment")} />
             </div>
@@ -525,7 +525,7 @@ function DashboardRun({
             </div>
             <Button
               variant="primary"
-              style={{ marginTop: "0.75rem" }}
+              className="u-mt-3"
               onClick={() => onNavigate?.("skipped")}
             >
               Open skipped files hub
@@ -618,7 +618,7 @@ function DashboardRun({
             </div>
             {feedbackEstimate?.estimated_delta &&
             Object.keys(feedbackEstimate.estimated_delta).length > 0 ? (
-              <div className="stat-grid compact" style={{ marginTop: "0.75rem" }}>
+              <div className="stat-grid compact u-mt-3" >
                 <StatTile
                   label="Est. investigation Δ"
                   value={feedbackEstimate.estimated_delta.investigation ?? 0}
@@ -642,7 +642,7 @@ function DashboardRun({
               </p>
             )}
             {executeHistory && executeHistory.total > 0 ? (
-              <div className="execute-results-panel" style={{ marginTop: "0.75rem" }}>
+              <div className="execute-results-panel u-mt-3" >
                 <header className="execute-results-header">
                   <h3>Recent execute activity</h3>
                   <span className="count-muted">
@@ -671,7 +671,7 @@ function DashboardRun({
                 No execute activity for {summary.stamp} — stage or move from review tabs below.
               </p>
             )}
-            <div className="quick-links" style={{ marginTop: "0.75rem" }}>
+            <div className="quick-links u-mt-3" >
               {(() => {
                 const hasAnyActivity = REVIEW_TAB_LINKS.some((link) => {
                   const pending = feedback?.[link.feedbackKey] ?? 0;
@@ -794,7 +794,7 @@ function DashboardRun({
                 tone={(scorecard.route_ready_pct ?? 0) < 50 ? "warning" : "accent"}
               />
             </div>
-            <div className="stat-grid compact" style={{ marginTop: "0.75rem" }}>
+            <div className="stat-grid compact u-mt-3" >
               <StatTile label="Unknown items" value={formatCompact(scorecard.identified_unknown ?? 0)} />
               <StatTile
                 label="Warnings"

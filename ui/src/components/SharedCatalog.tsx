@@ -142,7 +142,7 @@ function CatalogReview({
                         onChange={() => toggle(feeds, f.url, setFeeds)}
                       />
                     </td>
-                    <td style={{ wordBreak: "break-all" }}>{f.url}</td>
+                    <td className="u-break-all">{f.url}</td>
                     <td>{f.vendor}</td>
                   </tr>
                 ))}
@@ -262,7 +262,7 @@ export function SharedCatalogView() {
               <tr key={s.id}>
                 <td>
                   {s.name || s.url}
-                  <div className="count-muted" style={{ wordBreak: "break-all" }}>
+                  <div className="count-muted u-break-all" >
                     {s.url}
                     {s.pinned_fingerprint && <> · key {s.pinned_fingerprint}</>}
                   </div>
