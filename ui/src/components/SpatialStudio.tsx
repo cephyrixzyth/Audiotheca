@@ -116,6 +116,9 @@ import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
 import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayout";
 import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
+import { SyncOutPanel } from "./studio/SyncOutPanel";
+import { studioQuarters } from "../studio/syncOut";
+import { sectionAt as tempoSectionAt, tempoSections } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import type { StudioView as View } from "../studio/layout";
@@ -2443,6 +2446,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             attach={(source, input) => {
               const tap = studioTapSource(source);
               return tap && transport.current ? transport.current.tap(tap, input) : () => undefined;
+            }} />
+        )}
+        {ready && transport.current && (
+          <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.studio.sync-out.v1"
+            markers={() => session.markers}
+            read={() => {
+              const t = transport.current;
+              const seconds = t?.cursor ?? 0;
+              const sec = tempoSectionAt(session, seconds);
+              return {
+                playing: !!t?.playing, seconds, bpm: sec.tempo,
+                quarter: studioQuarters(tempoSections(session), seconds),
+                barQuarters: (sec.meter[0] * 4) / sec.meter[1],
+              };
             }} />
         )}
       </div>

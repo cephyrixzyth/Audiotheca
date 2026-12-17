@@ -59,3 +59,31 @@ test("sends a DJ deck and the master as two separate sends", async ({ page }) =>
   await panel.getByRole("button", { name: "Remove" }).first().click();
   await expect(panel.getByRole("combobox", { name: "Send 1 source" })).toHaveValue("A:mix");
 });
+
+test("sends MIDI clock and time code from the Studio transport", async ({ page }) => {
+  await page.addInitScript(() => {
+    const sent: { data: number[]; at?: number }[] = [];
+    (window as unknown as { midiSent: typeof sent }).midiSent = sent;
+    const output = { id: "virtual-1", name: "Eidolarium in", send: (data: number[], at?: number) => sent.push({ data: [...data], at }) };
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      value: async () => ({ outputs: new Map([[output.id, output]]), inputs: new Map(), onstatechange: null }),
+    });
+  });
+  await page.reload();
+  const panel = page.getByLabel("Studio", { exact: true }).locator("details", { hasText: "Sync out (MIDI clock and time code)" });
+  await panel.getByText("Sync out (MIDI clock and time code)", { exact: true }).click();
+  await panel.getByRole("combobox", { name: "MIDI output" }).selectOption({ label: "Eidolarium in" });
+  await panel.getByRole("combobox", { name: "Time code" }).selectOption("25");
+  await panel.getByRole("button", { name: "Send sync" }).click();
+  await expect(panel.getByText("Sending sync")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  await page.getByRole("button", { name: "Play mix" }).click();
+  await page.waitForTimeout(4500);
+  await page.getByRole("button", { name: "Pause mix" }).click();
+  await page.waitForTimeout(300);
+  const status = await page.evaluate(() => (window as unknown as { midiSent: { data: number[] }[] }).midiSent.map((m) => m.data[0]));
+  expect(status).toContain(0xfa);
+  expect(status.filter((s) => s === 0xf8).length).toBeGreaterThan(24);
+  expect(status.filter((s) => s === 0xf1).length).toBeGreaterThan(100);
+  expect(status[status.length - 1]).toBe(0xfc);
+});
