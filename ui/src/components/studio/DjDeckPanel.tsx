@@ -26,7 +26,18 @@ export const pitchLabel = (speed: number) => {
   return `${percent > 0.0049 ? "+" : percent < -0.0049 ? "−" : "±"}${Math.abs(percent).toFixed(2)}%`;
 };
 
-export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch }: {
+/** Stems for the loaded track, when it has been separated. */
+export type DeckStemsControl = {
+  /** How many separated stems exist for the loaded track. */
+  available: number;
+  playing: { name: string; level: number }[];
+  busy: boolean;
+  load: () => void;
+  clear: () => void;
+  setLevel: (name: string, level: number) => void;
+};
+
+export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch, stems }: {
   id: DeckId;
   state: DeckState;
   frame: DeckFrame;
@@ -35,6 +46,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   keyLockAvailable: boolean;
   load: (file: File) => void;
   dispatch: DjControlDispatch;
+  stems?: DeckStemsControl;
 }) {
   const [zoom, setZoom] = useState(DEFAULT_SPAN);
   const taps = useRef<{ track: DeckState["track"]; times: number[] }>({ track: null, times: [] });
@@ -248,6 +260,31 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
           <button type="button" className="dj-btn" disabled={!bpm} title="Place a downbeat at the playhead to align new cues and loops"
             onClick={() => void dispatch({ type: "align-beat", deck: id })}>Set beat at playhead</button>
       </div>
+      {stems && track && (stems.available > 0 || stems.playing.length > 0) && (
+        <div className="dj-stems" role="group" aria-label={`${name} stems`}>
+          {stems.playing.length === 0 ? (
+            <button type="button" className="dj-btn" disabled={stems.busy} title="Play the separated drums, bass, vocals and the rest in sync, each with its own level"
+              onClick={stems.load}>
+              {stems.busy ? "Loading stems…" : `Play as ${stems.available} stems`}
+            </button>
+          ) : (
+            <>
+              {stems.playing.map((stem) => (
+                <label key={stem.name} className="dj-field dj-stem">
+                  <button type="button" className="dj-btn dj-btn-small" aria-pressed={stem.level === 0}
+                    aria-label={`Mute ${stem.name} on ${name}`} onClick={() => stems.setLevel(stem.name, stem.level === 0 ? 1 : 0)}>
+                    {stem.level === 0 ? "Muted" : "Mute"}
+                  </button>
+                  <span>{stem.name}</span>
+                  <input type="range" min={0} max={1.5} step={0.01} value={stem.level} aria-label={`${stem.name} level on ${name}`}
+                    onChange={(event) => stems.setLevel(stem.name, event.currentTarget.valueAsNumber)} />
+                </label>
+              ))}
+              <button type="button" className="dj-btn dj-btn-small" onClick={stems.clear}>Full track</button>
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }

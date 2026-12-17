@@ -93,6 +93,22 @@ def output_dir(source: Path, roots: list[Path]) -> Path:
     return roots[0] / STEM_FOLDER / name[:120]
 
 
+STEM_ORDER = ["drums", "bass", "vocals", "other", "no_vocals"]
+
+
+def existing(source: Path, roots: list[Path]) -> list[Path]:
+    """Stems already separated for *source*, in a steady order (drums, bass, vocals, ...)."""
+    try:
+        folder = output_dir(source, roots)
+    except StemError:
+        return []
+    if not folder.is_dir():
+        return []
+    found = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".wav", ".flac"}]
+    rank = {name: i for i, name in enumerate(STEM_ORDER)}
+    return sorted(found, key=lambda p: (rank.get(p.stem.lower(), len(rank)), p.name.lower()))[:8]
+
+
 def _run_demucs(source: Path, out_dir: Path, mode: str) -> list[Path]:
     with tempfile.TemporaryDirectory(prefix="audiotheca-stems-") as work:
         cmd = [sys.executable, "-m", "demucs", "-n", DEMUCS_MODEL, "-o", work, "--filename", "{stem}.{ext}"]
