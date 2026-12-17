@@ -2,9 +2,12 @@ import { useCallback, useMemo, useRef, useState, type DragEvent, type ReactNode 
 import { isSpacerId, useSectionOrder } from "../hooks/useSectionOrder";
 import { useSectionSpan } from "../hooks/useSectionSpan";
 import { useLayoutPresets } from "../hooks/useLayoutPresets";
+import { useConfirm } from "./ReviewWorkbench";
 import { useGroupTitles } from "../hooks/useGroupTitles";
 import { canvasStyle, useCanvasLayout } from "../hooks/useCanvasLayout";
 import { Button, DropdownMenu, type DropdownItem } from "../ui";
+import { count as countOf } from "../utils/format";
+import { engineLabel } from "../utils/labels";
 
 function bindHeaderPointerDrag(
   sectionId: string,
@@ -151,7 +154,7 @@ function buildBlocks(orderedIds: string[], byId: Map<string, SectionDescriptor>)
       blocks.push({
         kind: "group",
         id: `group:${section.group}:${section.id}`,
-        title: section.groupTitle ?? section.group,
+        title: section.groupTitle ?? engineLabel(section.group),
         sections: groupSections,
       });
       i = j;
@@ -654,6 +657,7 @@ export function ReorderableSections({
   const { getTitle, setTitle } = useGroupTitles(layoutId);
   const { list: listPresets, save: savePreset, load: loadPreset, remove: removePreset, exportBlueprint, importBlueprint } =
     useLayoutPresets(layoutId);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { getSlot, resizeSlot } = useCanvasLayout(layoutId);
   const [presetName, setPresetName] = useState("");
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
@@ -946,6 +950,7 @@ export function ReorderableSections({
 
   return (
     <div className={`reorderable-layout${layoutOpen ? " layout-editing" : ""}${dragId ? " is-reordering" : ""}`}>
+      {confirmDialog}
       <div className="layout-toolbar">
         <Button
           variant="ghost"
@@ -955,7 +960,7 @@ export function ReorderableSections({
           title="Show or hide layout customization tools"
           onClick={() => setLayoutOpen((open) => !open)}
         >
-          Layout
+          {layoutOpen ? "Done arranging" : "Arrange panels"}
         </Button>
         {layoutOpen && (
           <div className="layout-toolbar-panel">
@@ -1026,7 +1031,7 @@ export function ReorderableSections({
                 onClick={() => {
                   try {
                     const count = importBlueprint(importText);
-                    setPresetMsg(`Imported ${count} layout preset(s)`);
+                    setPresetMsg(`Imported ${countOf(count, "layout preset")}`);
                     setImportText("");
                   } catch {
                     setPresetMsg("Invalid layout JSON");
@@ -1043,9 +1048,13 @@ export function ReorderableSections({
                   title="Delete a saved layout"
                   onChange={(e) => {
                     const val = e.target.value;
-                    if (val && window.confirm(`Delete layout preset “${val}”?`)) {
-                      removePreset(val);
-                      setPresetMsg(`Deleted “${val}”`);
+                    if (val) {
+                      confirm({
+                        title: `Delete layout preset “${val}”?`,
+                        action: "Delete preset",
+                        danger: true,
+                        run: () => { removePreset(val); setPresetMsg(`Deleted “${val}”`); },
+                      });
                     }
                     e.target.value = "";
                   }}

@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import { Button } from "../ui";
+import { count } from "../utils/format";
 
 /** CLN-SWEEP, XFER-BNDL, PATH-RLOC, CUE-LOG, NET-SAFE, DIST-SCAN, SIG-CAP, DRV-COOLDWN, TAG-PROP, STRG-TIER. */
 export function OrchestrationToolsPanel() {
@@ -259,7 +260,7 @@ export function OrchestrationToolsPanel() {
         <p className="count-muted">
           {tagResult.error
             ? `TAG-PROP: ${String(tagResult.error)}`
-            : `TAG-PROP dry-run: ${String(tagResult.total ?? 0)} path(s)`}
+            : `TAG-PROP dry-run: ${count(String(tagResult.total ?? 0), "path")}`}
         </p>
       )}
       {tierResult && (

@@ -7,6 +7,7 @@ import type { ScanAuditItem } from "../types";
 import { Badge, Button, VirtualTable } from "../ui";
 import { PathLink } from "./PathLink";
 import { useContextSidebar, useSidebarFilters } from "./ContextSidebar";
+import { engineLabel } from "../utils/labels";
 
 const STATUS_FILTER_DEFS = [
   {
@@ -247,7 +248,7 @@ export function ScanAudit({ stamp }: Props) {
               <td>
                 <Badge tone={row.status === "READY" ? "ready" : "accent"}>{row.status}</Badge>
                 {row.investigation_bucket && (
-                  <div className="count-muted">{row.investigation_bucket}</div>
+                  <div className="count-muted" title={row.investigation_bucket}>{engineLabel(row.investigation_bucket)}</div>
                 )}
               </td>
               <td><code style={{ fontSize: "0.75rem" }}>{row.flags || "—"}</code></td>

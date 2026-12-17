@@ -10,6 +10,7 @@ import { isTauri } from "../platform";
 import type { TabId } from "../types";
 import { Button } from "../ui";
 import { FolderPicker } from "./FolderPicker";
+import { count } from "../utils/format";
 
 const STORAGE_KEY = "audiotheca.firstRunComplete";
 
@@ -99,7 +100,7 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
         setInstallLog(lines);
         loadDeps();
       } else {
-        setInstallLog([`Preview (${res.attempted ?? 0} action(s)):`, ...lines]);
+        setInstallLog([`Preview (${count(res.attempted ?? 0, "action")}):`, ...lines]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Install failed");

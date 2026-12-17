@@ -10,8 +10,10 @@ import {
   type ManagedUser,
 } from "../api/account";
 import { Button, Dialog, DropdownMenu, type DropdownItem } from "../ui";
+import { LoadingStatus } from "../ui/LoadingStatus";
 import { useAccount } from "./AccountContext";
 import { SetupForm } from "./AuthGate";
+import { useConfirm } from "../components/ReviewWorkbench";
 
 type Open = "" | "account" | "people" | "setup";
 
@@ -28,8 +30,8 @@ export function AccountMenu() {
     if (!state.setup_allowed) return null;
     return (
       <>
-        <button type="button" className="account-trigger setup" onClick={() => setOpen("setup")} title="Ask everyone to sign in and give each person their own saved work">
-          Set up sign-in
+        <button type="button" className="account-trigger setup" onClick={() => setOpen("setup")} title="Ask everyone to sign in and give each person their own saved work" aria-label="Set up sign-in">
+          <span className="account-setup-long">Set up sign-in</span><span className="account-setup-short" aria-hidden="true">Sign-in</span>
         </button>
         <Dialog
           open={open === "setup"}
@@ -141,6 +143,7 @@ function YourAccount({ initialName, onSaved }: { initialName: string; onSaved: (
 }
 
 function People({ selfId }: { selfId: number | null }) {
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -171,9 +174,10 @@ function People({ selfId }: { selfId: number | null }) {
   };
   return (
     <div className="account-dialog-body">
+      {confirmDialog}
       <section className="account-section">
         <h3>People</h3>
-        {!users ? <p className="account-note">Loading…</p> : (
+        {!users ? <p className="account-note"><LoadingStatus>Loading people…</LoadingStatus></p> : (
           <ul className="people-list">
             {users.map((u) => (
               <li key={u.id}>
@@ -193,8 +197,7 @@ function People({ selfId }: { selfId: number | null }) {
                 )}
                 {u.id !== selfId && (
                   <Button size="sm" variant="danger" onClick={() => {
-                    if (window.confirm(`Delete ${u.username}? Their saved settings and Studio projects on the server are deleted too.`))
-                      void act(() => deleteUser(u.id), `Deleted ${u.username}.`);
+                    confirm({ title: `Delete ${u.username}?`, detail: "Their saved settings and Studio projects on the server are deleted too.", action: "Delete user", danger: true, run: () => act(() => deleteUser(u.id), `Deleted ${u.username}.`) });
                   }}>Delete</Button>
                 )}
                 {resetFor === u.id && (

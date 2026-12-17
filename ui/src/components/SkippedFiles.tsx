@@ -32,6 +32,8 @@ import type {
 import { Button, LabeledSelect, Tabs, VirtualTable } from "../ui";
 import { PathLink } from "./PathLink";
 import { useContextSidebar } from "./ContextSidebar";
+import { count } from "../utils/format";
+import { engineLabel } from "../utils/labels";
 
 interface Props {
   stamp: string;
@@ -135,7 +137,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
     if (!paths.length) return;
     try {
       const res = await queueSkippedInvestigation(stamp, { paths, bucket: "_manual_rescan" });
-      setMsg(`Queued ${res.applied} path(s) for investigation`);
+      setMsg(`Queued ${count(res.applied, "path")} for investigation`);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Queue failed");
     }
@@ -464,7 +466,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
               <td>{row.root_bin}</td>
               <td>{row.item_name}</td>
               <td>{row.vendor}</td>
-              <td>{row.id_method}</td>
+              <td title={row.id_method}>{engineLabel(row.id_method)}</td>
               <td>{row.fingerprint}</td>
               <td>{row.item_type}</td>
             </tr>
@@ -531,7 +533,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
                   <h3>Status changes</h3>
                 </header>
                 <div className="dash-panel-body">
-                  <p className="count-muted">{comparison.deltas.length} delta(s)</p>
+                  <p className="count-muted">{count(comparison.deltas.length, "delta")}</p>
                   <ul className="compact-list">
                     {comparison.deltas.slice(0, 50).map((d) => (
                       <li key={`${d.path}-${d.change_type}`}>

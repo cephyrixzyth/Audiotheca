@@ -31,3 +31,10 @@ export function formatCompact(n: number | undefined | null): string {
   if (n >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
   return n.toLocaleString();
 }
+
+/** "1 group", "3 groups": a count with its noun in the right number. */
+export function count(n: number | string | null | undefined, noun: string, pluralNoun?: string): string {
+  const value = n == null || n === "" ? 0 : n;
+  const one = Number(value) === 1;
+  return `${value} ${one ? noun : pluralNoun ?? (/(s|x|ch|sh)$/.test(noun) ? `${noun}es` : `${noun}s`)}`;
+}

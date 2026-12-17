@@ -600,8 +600,11 @@
 .row-actions-trigger {
   cursor: pointer;
   padding: 0.15rem 0.4rem;
+  border: 0;
   border-radius: 4px;
-  color: var(--text-dim);
+  background: none;
+  font: inherit;
+  color: var(--text-muted);
 }
 
 .row-actions-trigger:hover {

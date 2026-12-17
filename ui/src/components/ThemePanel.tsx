@@ -3,7 +3,8 @@ import { EDITABLE_TOKEN_GROUPS, useTheme } from "../contexts/ThemeContext";
 import { themeArtwork } from "../themes/presets";
 import { isThemeTokenValue } from "../themes/themeEngine";
 import type { ThemePreset, ThemeTokens } from "../themes/types";
-import { Button } from "../ui";
+import { Button, useToast } from "../ui";
+import { useConfirm } from "./ReviewWorkbench";
 
 function ThemeSwatch({ theme }: { theme: ThemePreset }) {
   const { accent, bg, text, warning, danger } = theme.tokens;
@@ -44,6 +45,8 @@ function ThemeCard({
 }
 
 export function ThemePanel() {
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const toast = useToast();
   const {
     activeId,
     activeTheme,
@@ -124,6 +127,7 @@ export function ThemePanel() {
 
   return (
     <div className="theme-panel">
+      {confirmDialog}
       {msg && <div className="banner dry">{msg}</div>}
       {err && <div className="error" role="alert">{err}</div>}
 
@@ -191,10 +195,18 @@ export function ThemePanel() {
                 <Button
                   variant="danger"
                   onClick={() => {
-                    if (window.confirm(`Delete custom theme “${editorTheme.name}”?`)) {
-                      deleteTheme(editorTheme.id);
-                      setEditorId(null);
-                    }
+                    const target = editorTheme;
+                    confirm({
+                      title: `Delete custom theme “${target.name}”?`,
+                      detail: "Export it first if you might want it back.",
+                      action: "Delete theme",
+                      danger: true,
+                      run: () => {
+                        deleteTheme(target.id);
+                        setEditorId(null);
+                        toast({ message: `Deleted theme “${target.name}”.`, undo: () => saveTheme(target) });
+                      },
+                    });
                   }}
                 >
                   Delete

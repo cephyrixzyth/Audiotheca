@@ -278,7 +278,7 @@
 .layout-toolbar {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 0.4rem;
 }
 
@@ -1042,6 +1042,11 @@ button.stat-tile-button:focus-visible {
   background: var(--warning-soft);
 }
 
+.stat-tile.tone-warning .stat-label,
+.stat-tile.tone-danger .stat-label {
+  color: var(--text);
+}
+
 .stat-tile.tone-danger {
   border-left-color: var(--danger);
   background: var(--danger-soft);
@@ -1253,4 +1258,21 @@ tr.inv-vendor-set {
   font-size: 0.76rem;
   color: var(--text-muted);
   white-space: pre-wrap;
+}
+
+/* Labelled form fields laid out in a responsive row (labels always visible). */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--ui-space-3) var(--ui-space-4);
+  align-items: end;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  font-size: var(--ui-fs-xs);
+  font-weight: 500;
+  color: var(--text-dim);
 }

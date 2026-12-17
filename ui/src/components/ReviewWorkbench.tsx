@@ -80,3 +80,12 @@ export function WorkIssue({ message, retry }: { message: string; retry?: () => v
   return <div className="work-issue" role="alert"><span>{message}</span>
     {retry && <Button variant="secondary" size="sm" onClick={retry}>Try again</Button>}</div>;
 }
+
+/** In-app replacement for window.confirm: same dialog as the review queues. */
+export function useConfirm() {
+  const { ask, dialog } = useReviewDecision();
+  function confirm(options: { title: string; detail?: ReactNode; action: string; danger?: boolean; run: () => Promise<void> | void }) {
+    ask({ title: options.title, detail: options.detail ?? "", action: options.action, writesFiles: options.danger, accept: () => options.run() });
+  }
+  return { confirm, dialog };
+}
