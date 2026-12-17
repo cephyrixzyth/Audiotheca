@@ -313,3 +313,11 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
 .convert-options { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); align-items: end; border: 0; padding: 0; margin: 0 0 var(--ui-space-2); }
 .convert-options label:not(.checkbox-label) { display: grid; gap: 2px; font-size: var(--ui-fs-sm); }
 .convert-progress progress { width: 12rem; vertical-align: middle; }
+
+/* Tempo and beats */
+.library-beats p { margin: 0 0 var(--ui-space-1); }
+.library-beat-strip { display: block; max-width: 100%; }
+.library-beat-base { stroke: var(--border); stroke-width: 1; }
+.library-beat-tick { stroke: var(--text-muted); stroke-width: 1; }
+.library-beat-bar { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.library-beat-times { word-break: break-word; }

@@ -109,6 +109,8 @@ import type { MenuState } from "./studio/ContextMenu";
 import { NameDialog } from "./studio/NameDialog";
 import { SwapSimilarDialog } from "./studio/SwapSimilarDialog";
 import { libraryPathOf, swapClipSource } from "../studio/swapSound";
+import { trackBeats } from "../utils/beatTrack";
+import { mono } from "../utils/spectrogram";
 import { stripMenu, timelineMenu } from "./studio/studioMenus";
 import type { MenuActions } from "./studio/studioMenus";
 import { removeTrack } from "../studio/trackOps";
@@ -683,6 +685,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       control: (strip, param, value) => control(strip, param, value, "end"),
       openEffect: () => {},
       swapSimilar: (id) => setSwapping(id),
+      tempoFromClip,
       newId,
     };
   }
@@ -1327,6 +1330,26 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function addLibrary(path: string, trim?: readonly [number, number], at?: number, trackId?: string) {
     if (!path) return;
     void importSources([{ name: path.split(/[\\/]/).pop() || path, library: path, trim, read: () => readLibrary(path) }], at, trackId);
+  }
+  /** Hears the beat in a clip and makes it the project tempo (one undo step). */
+  function tempoFromClip(clipId: string) {
+    const s = current.current;
+    const clip = s.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
+    const buffer = clip && bank.current.get(clip.sourceId);
+    if (!clip || !buffer) {
+      setError("This clip's audio is not loaded yet.");
+      return;
+    }
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const from = Math.floor(clip.offset * buffer.sampleRate);
+    const to = Math.min(buffer.length, Math.ceil((clip.offset + clip.length) * buffer.sampleRate));
+    const found = trackBeats(mono(channels).subarray(from, to), buffer.sampleRate);
+    if (!found) {
+      setError("No steady beat was found in " + (clip.name || "this clip") + ".");
+      return;
+    }
+    setError("");
+    change({ ...s, tempo: clamp(found.bpm, 20, 300) }, "Tempo from clip");
   }
   /** Replaces a clip's audio with another Library file, keeping its place and mix settings. */
   function swapSound(clipId: string, path: string) {
