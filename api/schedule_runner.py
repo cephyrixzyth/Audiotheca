@@ -116,6 +116,10 @@ async def scheduler_loop() -> None:
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("Scheduler tick failed: %s", exc)
         last_tick = now
+        try:
+            await asyncio.to_thread(noctiflux_pass)
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            log.warning("Noctiflux refresh failed: %s", exc)
         interval = import_interval()
         if interval and time.monotonic() - last_import >= interval:
             last_import = time.monotonic()
@@ -131,3 +135,18 @@ def import_interval() -> int:
     from audiotheca.import_pipeline import auto_interval_s
 
     return auto_interval_s()
+
+
+def noctiflux_pass() -> dict:
+    """Check active Noctiflux jobs so results are verified and settled without the UI open."""
+    from audiotheca import noctiflux
+
+    config = noctiflux.load_config()
+    if not noctiflux.is_configured(config) or not config.get("auto_refresh", True):
+        return {"skipped": "not configured or auto refresh off"}
+    if not any(j.get("state") in noctiflux.ACTIVE_STATES for j in noctiflux.list_jobs(limit=2000)["jobs"]):
+        return {"skipped": "no active jobs"}
+    try:
+        return noctiflux.refresh()
+    except noctiflux.NoctifluxError as exc:
+        return {"skipped": str(exc)}

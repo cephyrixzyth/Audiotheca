@@ -99,6 +99,14 @@ PUBLIC_HTTP_PATHS = frozenset(
     }
 )
 
+# Paths under these prefixes authenticate themselves (for example with a secret in the path).
+PUBLIC_HTTP_PREFIXES = ("/api/integrations/noctiflux/callback/",)
+
+
+def is_public_path(path: str) -> bool:
+    return path in PUBLIC_HTTP_PATHS or path.startswith(PUBLIC_HTTP_PREFIXES)
+
+
 SESSION_COOKIE = "audiotheca_session"
 PROXY_SECRET_HEADER = "x-audiotheca-proxy-secret"
 

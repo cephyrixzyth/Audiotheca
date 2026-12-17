@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addToCollection, type LibraryCollection, type MarkColor } from "../../api/library";
 import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
+import { SendToNoctifluxButton } from "../NoctifluxPanel";
 import { COLOR_LABELS, ColorPicker, StarRating } from "./MarkControls";
 import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
 import type { LibraryMarksApi } from "./useLibraryMarks";
@@ -72,6 +73,10 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
           </select>
         </label>
       )}
+      <SendToNoctifluxButton
+        paths={paths}
+        onSent={(sent) => toast({ message: `Sent ${count(sent, "job")} to Noctiflux.`, tone: "success" })}
+      />
       <Button size="sm" variant="ghost" onClick={clear}>
         Clear selection
       </Button>

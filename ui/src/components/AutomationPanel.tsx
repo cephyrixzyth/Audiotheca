@@ -42,6 +42,7 @@ import { Button, Tabs } from "../ui";
 import { count } from "../utils/format";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 import { describeAutoRun, describeInterval } from "../utils/importAuto";
+import { NoctifluxView } from "./NoctifluxPanel";
 import { PathLink } from "./PathLink";
 import { SampleFinderView } from "./SampleFinder";
 import { SharedCatalogView } from "./SharedCatalog";
@@ -68,6 +69,7 @@ export function AutomationPanel({ stamp }: Props) {
           { value: "samples", label: "Sample finder" },
           { value: "catalog", label: "Shared catalog" },
           { value: "extensions", label: "Extensions" },
+          { value: "noctiflux", label: "Noctiflux" },
         ]}
       />
       {view === "schedules" && <SchedulesView />}
@@ -78,6 +80,7 @@ export function AutomationPanel({ stamp }: Props) {
       {view === "ucs" && <UcsView />}
       {view === "samples" && <SampleFinderView />}
       {view === "catalog" && <SharedCatalogView />}
+      {view === "noctiflux" && <NoctifluxView />}
       {view === "extensions" && <ExtensionsView />}
     </div>
   );

@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Noctiflux bridge. Send library files to an Noctiflux server to compress WAV/AIFF losslessly to FLAC, repack archives as 7z, unpack archives for dedupe, level loudness, tidy tags, make MP3 listening copies, convert artwork to WebP, pull text from PDF manuals and audio from demo videos. Audiotheca installs starter blueprints, signs every request, maps paths between the two apps, checks each result itself (length, archive contents, size), and then keeps it beside the original, replaces the original (which goes to `_delete-canidates`) or waits for you, as you choose per use case. Routing rules send a selection to one or more use cases by extension, name, folder and size. Open **Automation → Noctiflux**, or select files in the Library and choose **Send to Noctiflux…**. See docs/NOCTIFLUX.md.
+
 ## v1.5.0
 
 - New app icon: a backlit VU meter with a glowing green scale and needle. It replaces the old waveform disc everywhere (desktop and mobile app icons, the web UI logo and favicon, the Unraid icon and the project hub). Browser favicons use a simplified version (`ui/brand/audiotheca-favicon.png`) so the meter stays readable at 16 and 32 px; `scripts/setup_tauri_icons.py` regenerates every size from the two masters.
