@@ -336,6 +336,14 @@ Eidolarium is a browser studio for audio-reactive artwork, cue lists and project
 
 Each send is its own connection with its own level, so you can run up to eight at once, for example drums to one Eidolarium window and the vocal bus to another. Changing a live send's source switches what it carries straight away, without pairing again. **High-quality stereo** asks for full-band stereo Opus; turn it off to save bandwidth on a busy network. Sends are not part of the speaker output or bounces, and their sources and levels are remembered in this browser profile. Pairing needs no server, so it works between two windows on one computer or across a local network; the connection does not reach other networks.
 
+### Sync out: MIDI clock, time code and marker notes
+
+**Sync out (MIDI clock and time code)** sends this mix's tempo and position to a MIDI output, so Eidolarium, lighting desks, visual software or another DAW can follow along. To reach an app on the same computer, create a virtual MIDI port (loopMIDI on Windows, the IAC driver on macOS) and choose it in both apps.
+
+- **MIDI clock**: 24 pulses per quarter note with start and stop. The clock starts on the next bar line after playback starts or jumps, so a follower's beat 1 is the downbeat. Eidolarium uses it as its MIDI tempo source. Studio follows the tempo map; DJ mode follows the playing deck's beatgrid and pitch (or the deck you pick, or the crossfader side when both play).
+- **Time code**: MIDI Time Code quarter frames at 24, 25 or 30 fps, plus a full-frame message on each jump when the browser allows SysEx. Eidolarium's cue list show clock can chase it.
+- **Marker notes** (Studio): a note on the chosen channel as the playhead passes each marker: note 0 for the first marker, 1 for the second and so on. Map them to cues in Eidolarium's MIDI settings to fire visuals on song sections.
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.
