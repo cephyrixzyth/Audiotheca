@@ -243,3 +243,44 @@
 .library-preview-drag:active {
   cursor: grabbing;
 }
+
+/* Spectrogram */
+.library-spectrogram-toggle > summary {
+  cursor: pointer;
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+.library-spectrogram { display: grid; gap: var(--ui-space-1); margin-top: var(--ui-space-2); }
+.library-spectrogram-actions { display: flex; gap: var(--ui-space-1); }
+.spectrogram-plot { position: relative; }
+.spectrogram canvas {
+  display: block;
+  width: 100%;
+  height: 120px;
+  border-radius: 4px;
+  image-rendering: auto;
+  cursor: crosshair;
+}
+.spectrogram.is-large canvas { height: min(380px, 55vh); }
+.spectrogram-ticks { position: absolute; inset: 0; pointer-events: none; }
+.spectrogram-ticks span {
+  position: absolute;
+  left: 4px;
+  transform: translateY(-50%);
+  font-size: var(--ui-fs-3xs);
+  color: var(--text);
+  text-shadow: 0 0 3px var(--bg-panel), 0 0 3px var(--bg-panel);
+}
+.spectrogram-axis { display: flex; justify-content: space-between; font-size: var(--ui-fs-3xs); color: var(--text-muted); }
+.spectrogram-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--ui-fs-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}

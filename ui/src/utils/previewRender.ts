@@ -70,6 +70,14 @@ export function renderName(name: string, plan: PreviewPlan, range?: { start: num
   return `${base}${bits.length ? ` (${bits.join(", ")})` : ""}.wav`.replace(/[\\/:*?"<>|]/g, "-");
 }
 
+/** Fetches and decodes the sound at `url`. */
+export async function decodeAudio(url: string): Promise<AudioBuffer> {
+  const response = await fetch(url, { credentials: "include" });
+  if (!response.ok) throw new Error(`Library returned HTTP ${response.status}`);
+  const bytes = await response.arrayBuffer();
+  return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
+}
+
 /**
  * Decodes the sound at `url`, keeps the trimmed range and applies the plan,
  * returning a WAV. Refuses sounds longer than MAX_RENDER_SECONDS after trimming.
@@ -79,11 +87,7 @@ export async function renderPreview(
   range: { start: number; end: number },
   plan: PreviewPlan,
 ): Promise<{ blob: Blob; seconds: number; sourceSeconds: number }> {
-  const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) throw new Error(`Library returned HTTP ${response.status}`);
-  const bytes = await response.arrayBuffer();
-  const context = new OfflineAudioContext(1, 1, 44100);
-  const decoded = await context.decodeAudioData(bytes);
+  const decoded = await decodeAudio(url);
   const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
   const trimmed = trimChannels(channels, range.start, range.end);
   const seconds = trimmed[0].length / decoded.sampleRate;
