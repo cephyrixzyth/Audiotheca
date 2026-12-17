@@ -97,3 +97,20 @@ export const fetchSavedSearches = () => getJson<{ searches: SavedSearch[] }>("/l
 export const saveSearch = (name: string, query: SavedSearch["query"], pinned = false) =>
   postJson<SavedSearch>("/library/searches", { name, query, pinned });
 export const deleteSavedSearch = (id: string) => deleteJson<{ ok: boolean }>(`/library/searches/${encodeURIComponent(id)}`);
+
+/** A view (any in-app location with its filters) pinned to the dashboard. */
+export interface PinnedView {
+  id: string;
+  name: string;
+  route: string;
+  created_at: number;
+}
+
+export const fetchPins = () => getJson<{ pins: PinnedView[] }>("/library/pins");
+export const pinView = (name: string, route: string) => postJson<PinnedView>("/library/pins", { name, route });
+export const movePin = (id: string, delta: number) =>
+  postJson<{ pins: PinnedView[] }>(`/library/pins/${encodeURIComponent(id)}/move`, { delta });
+export const unpinView = (id: string) => deleteJson<{ ok: boolean }>(`/library/pins/${encodeURIComponent(id)}`);
+
+/** Location that opens a saved Library search. */
+export const savedSearchRoute = (id: string) => `/library?search=${encodeURIComponent(id)}`;

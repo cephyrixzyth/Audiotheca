@@ -42,13 +42,14 @@ export function pathForTab(tab: TabId): string {
   return TAB_TO_PATH[tab];
 }
 
-/** Studio's media and mode parameters apply only to the Studio route. */
+/** Studio's media and mode parameters apply only to the Studio route, a saved search only to the Library. */
 export function workspaceLocation(pathname: string, search: string) {
   const params = new URLSearchParams(search);
   if (pathname !== pathForTab("studio")) {
     params.delete("path");
     params.delete("studioMode");
   }
+  if (pathname !== pathForTab("library")) params.delete("search");
   return { pathname, search: params.toString() };
 }
 
