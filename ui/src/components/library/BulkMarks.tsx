@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { addToCollection, type LibraryCollection, type MarkColor } from "../../api/library";
 import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
+import { SendToNoctifluxButton } from "../NoctifluxPanel";
 import { COLOR_LABELS, ColorPicker, StarRating } from "./MarkControls";
+import { FileTagsDialog } from "./FileTagsDialog";
 import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
 import type { LibraryMarksApi } from "./useLibraryMarks";
 
@@ -20,6 +22,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
   clear: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [fileTags, setFileTags] = useState(false);
   const [collection, setCollection] = useState("");
   const toast = useToast();
   const paths = items.map((item) => item.path);
@@ -53,6 +56,9 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
         Edit tags…
       </Button>
+      <Button size="sm" variant="ghost" title="Write tags into the sidecar file beside each audio file" onClick={() => setFileTags(true)}>
+        File tags…
+      </Button>
       {collections.length > 0 && (
         <label className="library-bulk-collect">
           <span className="visually-hidden">Add selected items to a collection</span>
@@ -72,10 +78,15 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
           </select>
         </label>
       )}
+      <SendToNoctifluxButton
+        paths={paths}
+        onSent={(sent) => toast({ message: `Sent ${count(sent, "job")} to Noctiflux.`, tone: "success" })}
+      />
       <Button size="sm" variant="ghost" onClick={clear}>
         Clear selection
       </Button>
       <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} />
+      <FileTagsDialog open={fileTags} onClose={() => setFileTags(false)} items={items} />
     </div>
   );
 }

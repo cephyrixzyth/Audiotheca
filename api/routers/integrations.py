@@ -1,0 +1,215 @@
+"""Integrations with other apps. Currently: the Noctiflux processing server."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+
+from api import security
+from audiotheca import noctiflux
+
+router = APIRouter()
+PREFIX = "/api/integrations/noctiflux"
+
+
+def _bad(exc: Exception) -> HTTPException:
+    if isinstance(exc, noctiflux.NoctifluxError):
+        return HTTPException(status_code=502, detail=str(exc))
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail="Job not found")
+    return HTTPException(status_code=400, detail=str(getattr(exc, "detail", None) or exc))
+
+
+def _air_gap() -> bool:
+    try:
+        from runtime_policy import is_air_gap
+    except ImportError:
+        return False
+    return bool(is_air_gap())
+
+
+@router.get(PREFIX)
+def get_noctiflux() -> dict[str, object]:
+    return {**noctiflux.public_config(), "air_gap": _air_gap()}
+
+
+@router.put(f"{PREFIX}/settings")
+def put_settings(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("change Noctiflux settings")
+    try:
+        result = noctiflux.update_settings(body)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_settings", fields=sorted(k for k in body if k != "token"),
+                   token_changed="token" in body)
+    return result
+
+
+@router.post(f"{PREFIX}/test")
+def test_connection() -> dict[str, object]:
+    security.rate_limiter.check("noctiflux_test", limit=10, window_s=60.0)
+    try:
+        return noctiflux.test_connection()
+    except noctiflux.NoctifluxError as exc:
+        return {"ok": False, "error": str(exc), "status": exc.status}
+
+
+@router.get(f"{PREFIX}/blueprints")
+def get_blueprints() -> dict[str, object]:
+    try:
+        return noctiflux.blueprint_status()
+    except noctiflux.NoctifluxError as exc:
+        raise _bad(exc) from exc
+
+
+@router.get(f"{PREFIX}/blueprints/{{use_case}}/preview")
+def preview_blueprint(use_case: str) -> dict[str, object]:
+    try:
+        return noctiflux.build_blueprint(use_case)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@router.post(f"{PREFIX}/blueprints/install")
+def install_blueprints(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    security.require_admin_role("install Noctiflux blueprints")
+    use_cases = body.get("use_cases") or None
+    if use_cases is not None and not isinstance(use_cases, list):
+        raise HTTPException(status_code=400, detail="use_cases must be a list")
+    try:
+        result = noctiflux.install_blueprints([str(u) for u in use_cases] if use_cases else None)
+    except (ValueError, noctiflux.NoctifluxError) as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_blueprints_installed", count=result["installed"])
+    return result
+
+
+@router.put(f"{PREFIX}/blueprints/{{use_case}}")
+def choose_blueprint(use_case: str, body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("choose an Noctiflux blueprint")
+    try:
+        return noctiflux.set_blueprint(use_case, body.get("id") or None)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@router.put(f"{PREFIX}/routes")
+def put_routes(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("change Noctiflux routes")
+    for route in body.get("routes") or []:
+        for under in (route.get("match") or {}).get("under") or []:
+            security.assert_library_path(str(under), label="route folder")
+    try:
+        result = noctiflux.save_routes(body.get("routes") or [])
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_routes", count=len(result["routes"]))
+    return result
+
+
+def _paths(body: dict) -> list[str]:
+    paths = body.get("paths") or []
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(status_code=400, detail="paths must be a non-empty list")
+    if len(paths) > 5000:
+        raise HTTPException(status_code=400, detail="Send at most 5000 files at a time")
+    return [str(p) for p in security.assert_library_paths([str(p) for p in paths], label="path")]
+
+
+@router.post(f"{PREFIX}/plan")
+def plan(body: dict = Body(...)) -> dict[str, object]:
+    paths = _paths(body)
+    try:
+        return noctiflux.plan_routes(paths, routes=body.get("routes"))
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@router.post(f"{PREFIX}/send")
+def send(body: dict = Body(...)) -> dict[str, object]:
+    """Send files. Either ``items`` ([{path, use_case, mode?, worker?}]), ``paths`` with one
+    ``use_case``, or ``paths`` with ``routed: true`` to follow the routing rules."""
+    dry_run = body.get("dry_run", True) is not False
+    security.require_live_confirmation(body, dry_run=dry_run, action="Noctiflux send")
+    if body.get("items"):
+        raw = body["items"]
+        if not isinstance(raw, list) or len(raw) > 5000:
+            raise HTTPException(status_code=400, detail="items must be a list of at most 5000")
+        checked = security.assert_library_paths([str(i.get("path") or "") for i in raw], label="path")
+        items = [{**i, "path": str(p)} for i, p in zip(raw, checked)]
+    elif body.get("routed"):
+        planned = noctiflux.plan_routes(_paths(body))
+        items = [{"path": p["path"], **s} for p in planned["planned"] for s in p["sends"]]
+        if not items:
+            raise HTTPException(status_code=400, detail="No routing rule matches these files")
+    else:
+        use_case = str(body.get("use_case") or "")
+        items = [{"path": p, "use_case": use_case, "mode": body.get("mode"), "worker": body.get("worker")}
+                 for p in _paths(body)]
+    try:
+        result = noctiflux.send(items, dry_run=dry_run)
+    except (ValueError, noctiflux.NoctifluxError) as exc:
+        raise _bad(exc) from exc
+    if not dry_run:
+        security.audit("noctiflux_send", files=len(items), sent=result.get("sent"))
+    return result
+
+
+@router.get(f"{PREFIX}/jobs")
+def jobs(state: str | None = Query(default=None), limit: int = Query(default=200, ge=1, le=2000)) -> dict[str, object]:
+    return noctiflux.list_jobs(state=state, limit=limit)
+
+
+@router.post(f"{PREFIX}/jobs/refresh")
+def refresh(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    security.rate_limiter.check("noctiflux_refresh", limit=30, window_s=60.0)
+    try:
+        return noctiflux.refresh(body.get("ids") or None)
+    except noctiflux.NoctifluxError as exc:
+        raise _bad(exc) from exc
+
+
+@router.post(f"{PREFIX}/jobs/{{job_id}}/apply")
+def apply(job_id: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    security.require_live_confirmation(body, dry_run=False, action="Noctiflux apply")
+    try:
+        result = noctiflux.apply(job_id, mode=body.get("mode") or None)
+    except (KeyError, ValueError) as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_apply", job_id=job_id, mode=result.get("mode"))
+    return result
+
+
+@router.post(f"{PREFIX}/jobs/{{job_id}}/discard")
+def discard(job_id: str) -> dict[str, object]:
+    try:
+        result = noctiflux.discard(job_id)
+    except (KeyError, ValueError) as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_discard", job_id=job_id)
+    return result
+
+
+@router.post(f"{PREFIX}/jobs/{{job_id}}/retry")
+def retry(job_id: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    security.require_live_confirmation(body, dry_run=False, action="Noctiflux retry")
+    try:
+        return noctiflux.retry(job_id)
+    except (KeyError, ValueError, noctiflux.NoctifluxError) as exc:
+        raise _bad(exc) from exc
+
+
+@router.post(noctiflux.CALLBACK_PATH + "/{secret}")
+def callback(secret: str, request: Request, job: str = Query(default="")) -> dict[str, object]:
+    """Called by the last step of an Audiotheca blueprint. Public, but needs the per-install
+    secret in the path; it only triggers a status check, so its contents are never trusted."""
+    security.rate_limiter.check(f"noctiflux_callback:{security._client_host(request)}", limit=120, window_s=60.0)
+    if not noctiflux.check_callback_secret(secret):
+        security.audit("noctiflux_callback_rejected", client=security._client_host(request))
+        raise HTTPException(status_code=404, detail="Not found")
+    job_id = "".join(ch for ch in job if ch.isalnum())[:32]
+    if not job_id:
+        return {"ok": True, "refreshed": False}
+    try:
+        return noctiflux.nudge(job_id)
+    except noctiflux.NoctifluxError as exc:
+        return {"ok": False, "error": str(exc)}

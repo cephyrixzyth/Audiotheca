@@ -169,3 +169,11 @@ def test_drop_mixed_paths_keep_individual_routes(browse_client, tmp_path):
     response = client.post("/api/explorer/drop", json={"paths": [str(vendor), str(wav), str(vendor / "missing"), str(tmp_path)]})
     assert response.status_code == 200
     assert [row["action"] for row in response.json()["routed"]] == ["browse", "audition", "error", "error"]
+
+
+def test_browse_hides_tag_sidecars(browse_client):
+    client, _library, vendor = browse_client
+    (vendor / "readme.txt.audiotheca.json").write_text('{"tags": {}}', encoding="utf-8")
+    res = client.get("/api/browse", params={"path": str(vendor)})
+    names = [row["name"] for row in res.json()["entries"]]
+    assert names == ["readme.txt"]

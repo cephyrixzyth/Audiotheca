@@ -31,6 +31,7 @@ from api.routers import (
     plugin_ledger,
     browse,
     environment,
+    integrations,
     jobs,
     runs,
     security_routes,
@@ -121,7 +122,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     "detail": "Untrusted Host header. Add this hostname to AUDIOTHECA_ALLOWED_HOSTS to allow it."
                 },
             )
-        if request.method == "OPTIONS" or path in security.PUBLIC_HTTP_PATHS:
+        if request.method == "OPTIONS" or security.is_public_path(path):
             return await call_next(request)
         # Peek credentials first so CSRF failures do not burn single-use tickets.
         token = security.extract_bearer_token(request, consume_tickets=False)
@@ -188,6 +189,7 @@ app.include_router(library_ops.router)
 app.include_router(library_marks.router)
 app.include_router(discovery.router)
 app.include_router(studio.router)
+app.include_router(integrations.router)
 
 
 def main() -> None:

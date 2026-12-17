@@ -494,3 +494,50 @@ export function fetchFeedbackExecuteHistory(
   qs.set("limit", String(limit));
   return getJson(`/feedback/execute-history?${qs}`);
 }
+
+export type KeeperRuleKind =
+  | "prefer_folder"
+  | "avoid_words"
+  | "newest"
+  | "oldest"
+  | "highest_quality"
+  | "largest"
+  | "shortest_path"
+  | "engine";
+
+export interface KeeperRule {
+  kind: KeeperRuleKind;
+  folders?: string[];
+  words?: string[];
+}
+
+export interface KeeperRuleRow {
+  dedup_key: string;
+  keeper: string | null;
+  reason: string;
+  changed: boolean;
+  previous: string | null;
+  copies: number;
+}
+
+export interface KeeperRulesResponse {
+  rules: KeeperRule[];
+  applied: boolean;
+  /** Keepers saved before this apply, for Undo. Null on a preview. */
+  previous: Record<string, string> | null;
+  summary: { groups: number; chosen: number; already_decided: number; undecided: number; rejected_skipped: number };
+  rows: KeeperRuleRow[];
+}
+
+/** Preview (apply=false) or save keeper choices picked by an ordered list of rules. */
+export function runKeeperRules(
+  stamp: string,
+  rules: KeeperRule[],
+  options: { overwrite?: boolean; apply?: boolean } = {},
+): Promise<KeeperRulesResponse> {
+  return postJson(`/runs/${stamp}/duplicates/keeper-rules`, {
+    rules,
+    overwrite: !!options.overwrite,
+    apply: !!options.apply,
+  });
+}
