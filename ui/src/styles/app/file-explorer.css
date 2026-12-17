@@ -68,7 +68,7 @@
 
 .file-explorer-header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--ui-fs-lg);
 }
 
 .file-explorer-breadcrumbs {
@@ -76,7 +76,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.15rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   padding: 0.25rem 0;
   border-bottom: 1px solid var(--border);
 }
@@ -171,7 +171,7 @@
   display: flex;
   gap: 0.75rem;
   align-items: baseline;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .explorer-spot-meta strong {
@@ -218,7 +218,7 @@
 }
 
 .file-explorer-table {
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .file-explorer-list {
@@ -227,7 +227,7 @@
 }
 
 .explorer-audit-cell {
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
   max-width: 12rem;
 }
@@ -238,7 +238,7 @@
   overflow: auto;
   border-right: 1px solid var(--border);
   padding-right: 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .explorer-tree-roots,
@@ -310,7 +310,7 @@
 .archive-entry-list {
   margin: 0;
   padding-left: 1.2rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   max-height: 60vh;
   overflow: auto;
 }

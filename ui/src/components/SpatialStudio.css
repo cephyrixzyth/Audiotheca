@@ -31,7 +31,7 @@
 .studio-library p,
 .studio-tracklist > p {
   color: var(--text-muted);
-  font-size: 0.86rem;
+  font-size: var(--ui-fs-body);
 }
 .studio-heading p {
   margin-top: 0.4rem;
@@ -73,7 +73,7 @@
 .studio-slider output,
 .studio-track b {
   font-family: var(--mono);
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -83,7 +83,7 @@
   align-items: center;
   gap: 0.65rem;
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .spatial-studio input[type="range"] {
   accent-color: var(--accent);
@@ -158,7 +158,7 @@
 }
 .studio-track small {
   display: block;
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .studio-track b {
@@ -188,7 +188,7 @@
   grid-template-columns: 1fr auto;
   gap: 0.25rem;
   align-items: baseline;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-slider output {
   color: var(--text-muted);
@@ -281,7 +281,7 @@
 .studio-time-ruler,
 .studio-room-top span {
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   font-weight: 500;
   letter-spacing: 0.035em;
   color: var(--text-muted);
@@ -344,11 +344,11 @@
 }
 .studio-room-top h3,
 .studio-tracklist > header h3 {
-  font-size: 1rem;
+  font-size: var(--ui-fs-lg);
   line-height: 1.2;
 }
 .studio-room-top button {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-room-panel .studio-scene {
   border: 0;
@@ -362,11 +362,11 @@
   background: var(--bg-elevated);
 }
 .studio-room-help summary {
-  font-size: 0.73rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .studio-room-help p {
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
   margin: 0.3rem 0;
 }
@@ -442,7 +442,7 @@
   color: var(--text);
 }
 .studio-tracklist .studio-source small {
-  font-size: 0.64rem;
+  font-size: var(--ui-fs-3xs);
 }
 .studio-tracklist .studio-lane {
   position: relative;
@@ -486,7 +486,7 @@
 }
 .studio-browse-link {
   padding: 0.5rem 0.85rem 0;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-browse-link a {
   color: var(--accent);
@@ -559,7 +559,7 @@
     height: clamp(240px, 62vw, 420px);
   }
   .studio-project .studio-status {
-    font-size: 0.65rem;
+    font-size: var(--ui-fs-2xs);
   }
 }
 @media (max-width: 440px) {

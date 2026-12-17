@@ -57,7 +57,7 @@
 .file-explorer-shell .file-explorer-breadcrumbs button {
   min-height: 1.8rem;
   line-height: 1.1;
-  font-size: 0.77rem;
+  font-size: var(--ui-fs-caption);
 }
 .file-explorer-shell .file-explorer-body {
   display: grid;
@@ -94,7 +94,7 @@
   color: var(--text-muted);
   font-family: var(--mono);
   font-weight: 500;
-  font-size: 0.71rem;
+  font-size: var(--ui-fs-xs);
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
@@ -104,7 +104,7 @@
 }
 .library-rail-heading span {
   font-family: var(--mono);
-  font-size: 0.73rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .library-location-rail .explorer-tree {
@@ -124,7 +124,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .library-location-rail .explorer-tree-row.selected {
   background: var(--accent-soft);
@@ -162,12 +162,12 @@
   border: 1px solid var(--border-bright);
   border-radius: 50%;
   color: var(--accent);
-  font-size: 1.15rem;
+  font-size: var(--ui-fs-title);
   line-height: 1;
 }
 .library-drop-target strong {
   font-weight: 500;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 .library-drop-block .drop-zone-overlay form {
   display: grid;
@@ -179,7 +179,7 @@
   min-width: 0;
   padding: 0.36rem;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   border: 1px solid var(--border-bright);
   background: var(--bg);
   color: var(--text);
@@ -188,7 +188,7 @@
 .library-drop-block ul {
   padding: 0;
   list-style: none;
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
 }
 .library-drop-block li button {
   white-space: normal;
@@ -208,7 +208,7 @@
   display: block;
   margin-top: 0.25rem;
   font-family: var(--mono);
-  font-size: 0.65rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -225,7 +225,7 @@
   background: var(--bg);
   padding: 0.45rem 0.65rem;
   min-height: 2rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .library-kind-filter {
   flex-wrap: wrap;
@@ -238,7 +238,7 @@
   background: transparent;
   border-radius: 2rem;
   padding: 0.18rem 0.5rem;
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
 }
 .library-kind-filter button[aria-pressed="true"] {
   background: var(--accent-soft);
@@ -250,7 +250,7 @@
   justify-content: space-between;
   padding: 0.3rem 0;
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--text-muted);
   flex-wrap: wrap;
 }
@@ -266,7 +266,7 @@
 }
 .file-explorer-shell .file-explorer-table td {
   padding: 0.4rem;
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   border-color: var(--border);
 }
 .file-explorer-shell .file-explorer-table tr.selected {
@@ -281,7 +281,7 @@
   min-width: 7rem;
 }
 .file-explorer-shell .explorer-name-cell .linkish-btn {
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   text-align: left;
   font-weight: 550;
   white-space: normal;
@@ -313,7 +313,7 @@
   width: 3rem;
   height: 3rem;
   border-radius: 0.65rem;
-  font-size: 1.35rem;
+  font-size: var(--ui-fs-xl);
 }
 .library-asset-icon.kind-folder {
   color: var(--warning);
@@ -391,7 +391,7 @@
   margin: 1rem 0 0.8rem;
 }
 .library-inspector-title strong {
-  font-size: 1.05rem;
+  font-size: var(--ui-fs-lg);
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
@@ -404,7 +404,7 @@
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.55rem 0.35rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   border-block: 1px solid var(--border);
   padding: 0.8rem 0;
 }
@@ -412,7 +412,7 @@
 .library-inspector-hint,
 .library-location-details {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .library-asset-inspector dd {
   margin: 0;
@@ -422,7 +422,7 @@
 }
 .library-location-details p {
   overflow-wrap: anywhere;
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
 }
 .library-asset-inspector .explorer-spot-preview {
   border: 0;
@@ -562,7 +562,7 @@
   }
   .library-location-details .count-muted,
   .library-location-title span {
-    font-size: 0.62rem;
+    font-size: var(--ui-fs-3xs);
   }
 }
 

@@ -119,17 +119,17 @@ export function ScanAudit({ stamp }: Props) {
       <WorkScope title="Find routes that need attention" detail="Filter the scan by its outcome, inspect the path and vendor evidence, and save corrections for the next scan." />
       {loadError && <WorkIssue message={loadError} retry={() => setRevision(v => v + 1)} />}
       {insightsStatus === "loading" && (
-        <div className="count-muted" style={{ marginBottom: "1rem" }}>
+        <div className="count-muted u-mb-4" >
           <LoadingStatus>Loading scan insights…</LoadingStatus>
         </div>
       )}
       {insightsStatus === "error" && (
-        <div className="banner warn" style={{ marginBottom: "1rem" }}>
+        <div className="banner warn u-mb-4" >
           Scan insights could not be loaded for this run.
         </div>
       )}
       {insightsStatus === "empty" && (
-        <div className="count-muted" style={{ marginBottom: "1rem" }}>
+        <div className="count-muted u-mb-4" >
           This run recorded no tuning suggestions.
         </div>
       )}
@@ -137,7 +137,7 @@ export function ScanAudit({ stamp }: Props) {
         insights &&
         Array.isArray(insights.recommendations) &&
         insights.recommendations.length > 0 && (
-        <details className="log-panel" style={{ marginBottom: "1rem" }}>
+        <details className="log-panel u-mb-4" >
           <summary>
             Scan insights ({insights.recommendations.length} recommendation
             {insights.recommendations.length === 1 ? "" : "s"})
@@ -269,7 +269,7 @@ export function ScanAudit({ stamp }: Props) {
       )}
 
       {bucketOptions.length > 0 && (
-        <p className="count-muted" style={{ marginTop: "1rem" }}>
+        <p className="count-muted u-mt-4" >
           Tip: use Investigation tab for bucket reassignment and parent links.
         </p>
       )}

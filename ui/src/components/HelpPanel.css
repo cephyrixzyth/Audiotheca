@@ -51,7 +51,7 @@
 .manual-count {
   display: block;
   margin-top: 0.5rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 .manual-index section {
   margin-top: 1.2rem;
@@ -60,7 +60,7 @@
 .manual-group {
   margin: 0 0 0.45rem;
   color: var(--text-muted);
-  font-size: 0.79rem;
+  font-size: var(--ui-fs-caption);
   font-weight: 700;
 }
 .manual-index ul {
@@ -105,7 +105,7 @@
 .manual-intro {
   margin: 0 0 1.6rem;
   max-width: 56ch;
-  font-size: 1.05rem;
+  font-size: var(--ui-fs-lg);
   line-height: 1.55;
 }
 .manual-steps {
@@ -173,7 +173,7 @@
 .manual figcaption {
   margin-top: 0.5rem;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
   line-height: 1.5;
 }
 @container (max-width: 760px) {

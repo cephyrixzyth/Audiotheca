@@ -100,7 +100,7 @@ export function DawSidecarPanel() {
       </div>
       {error && <p className="error-text">{error}</p>}
       {showPanel && (
-        <div className="log-panel" style={{ marginTop: "0.75rem" }}>
+        <div className="log-panel u-mt-3" >
           {result && (
             <>
               <div>
@@ -136,7 +136,7 @@ export function DawSidecarPanel() {
             </ol>
           )}
           {installLog.length > 0 && (
-            <pre className="env-install-log" style={{ marginTop: "0.5rem" }}>
+            <pre className="env-install-log u-mt-2" >
               {installLog.join("\n")}
             </pre>
           )}

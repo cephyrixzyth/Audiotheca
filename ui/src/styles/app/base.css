@@ -39,7 +39,7 @@
 
 .topbar-brand h1 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--ui-fs-lg);
   font-weight: 600;
   color: var(--accent);
   letter-spacing: 0.04em;
@@ -77,13 +77,13 @@
   color: var(--text-muted);
   padding: 0.28rem 0.5rem;
   border-radius: 6px;
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .top-tab-sub {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   padding: 0.22rem 0.45rem;
 }
 
@@ -156,7 +156,7 @@
 
 .context-placeholder {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   line-height: 1.35;
 }
 
@@ -168,7 +168,7 @@
 
 .context-label,
 .field-label-inline {
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   font-weight: 500;
   color: var(--text-dim);
   text-transform: uppercase;
@@ -182,7 +182,7 @@
   gap: 0.45rem;
   text-transform: none;
   letter-spacing: normal;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
 }
 
@@ -200,7 +200,7 @@
   color: var(--text);
   border-radius: 6px;
   padding: 0.45rem 0.6rem;
-  font-size: 0.84rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .field-input:focus,
@@ -214,7 +214,7 @@
   resize: vertical;
   min-height: 3rem;
   font-family: var(--mono);
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .field-stack {
@@ -233,13 +233,13 @@
 }
 
 .compact-header h3 {
-  font-size: 0.82rem !important;
+  font-size: var(--ui-fs-sm) !important;
   margin: 0 !important;
 }
 
 .compact-header p {
   margin: 0.1rem 0 0 !important;
-  font-size: 0.72rem !important;
+  font-size: var(--ui-fs-xs) !important;
 }
 
 .section-header-text {
@@ -271,7 +271,7 @@
 }
 
 .widget-pane-header .section-header-text h3 {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   margin: 0;
 }
 
@@ -295,7 +295,7 @@
 
 .layout-toolbar-hint {
   margin: 0;
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .layout-toolbar-actions {
@@ -317,7 +317,7 @@
   width: 1.35rem;
   height: 1.35rem;
   padding: 0;
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   line-height: 1;
   flex-shrink: 0;
 }
@@ -352,7 +352,7 @@
 
 .widget-group-title {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   font-weight: 600;
 }
 
@@ -455,7 +455,7 @@
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
 }
@@ -475,7 +475,7 @@
   min-height: 240px;
   overflow: auto;
   font-family: var(--mono);
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   line-height: 1.5;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -492,7 +492,7 @@
 .log-search-input {
   min-width: 160px;
   max-width: 240px;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   padding: 0.25rem 0.5rem;
 }
 
@@ -520,7 +520,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .install-path-field {
@@ -541,7 +541,7 @@
 
 .widget-group-title-input {
   max-width: 220px;
-  font-size: 0.9rem;
+  font-size: var(--ui-fs-md);
   padding: 0.15rem 0.4rem;
 }
 
@@ -669,7 +669,7 @@
 }
 
 .flow-editor-toolbar label {
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -719,7 +719,7 @@
 }
 
 .toolbar label {
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -743,7 +743,7 @@
   padding: 0.65rem 1rem;
   border-radius: 8px;
   margin-bottom: 1rem;
-  font-size: 0.88rem;
+  font-size: var(--ui-fs-body);
   border: 1px solid var(--border);
 }
 
@@ -774,7 +774,7 @@
 }
 
 .kpi-compact .value {
-  font-size: 0.95rem;
+  font-size: var(--ui-fs-lg);
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -786,7 +786,7 @@
 }
 
 .kpi .label {
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -814,7 +814,7 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.3rem 0.75rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   font-family: var(--mono);
   color: var(--text);
 }
@@ -838,7 +838,7 @@
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: var(--ui-fs-sm);
 }
 
 .data-table th {
@@ -867,7 +867,7 @@
 
 .path {
   font-family: var(--mono);
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
   word-break: break-all;
 }
@@ -876,7 +876,7 @@
   display: inline-block;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   font-weight: 500;
   font-family: var(--mono);
 }
@@ -933,7 +933,7 @@
 
 .dupe-card h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--ui-fs-lg);
   font-family: var(--mono);
   font-weight: 500;
 }
@@ -948,7 +948,7 @@
 }
 
 .member-row .rec {
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   font-weight: 600;
   color: var(--success);
   min-width: 3rem;
@@ -968,7 +968,7 @@
 }
 
 .count-muted {
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
   line-height: 1.45;
 }
@@ -988,7 +988,7 @@
 
 .tab-empty-state h3 {
   margin: 0 0 0.35rem;
-  font-size: 1rem;
+  font-size: var(--ui-fs-lg);
   color: var(--text);
 }
 
@@ -1103,7 +1103,7 @@ button.stat-tile-button:focus-visible {
   color: var(--text);
   border-radius: 6px;
   padding: 0.25rem 0.55rem;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   white-space: nowrap;
 }
 
@@ -1169,7 +1169,7 @@ button.stat-tile-button:focus-visible {
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   padding: 0.2rem 0.4rem;
 }
 
@@ -1185,13 +1185,13 @@ button.stat-tile-button:focus-visible {
 
 .manual-panel h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--ui-fs-lg);
 }
 
 .manual-panel label {
   display: grid;
   gap: 0.25rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
 }
 
@@ -1207,7 +1207,7 @@ button.stat-tile-button:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text-muted);
 }
 
@@ -1247,7 +1247,7 @@ tr.inv-vendor-set {
 
 .log-panel h3 {
   margin: 0 0 0.75rem;
-  font-size: 0.9rem;
+  font-size: var(--ui-fs-md);
 }
 
 .log-panel pre {
@@ -1255,7 +1255,7 @@ tr.inv-vendor-set {
   max-height: 280px;
   overflow: auto;
   font-family: var(--mono);
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text-muted);
   white-space: pre-wrap;
 }
@@ -1276,3 +1276,13 @@ tr.inv-vendor-set {
   font-weight: 500;
   color: var(--text-dim);
 }
+
+/* Spacing and text utilities: use these instead of inline style props. */
+.u-mt-2 { margin-top: var(--ui-space-2) !important; }
+.u-mt-3 { margin-top: var(--ui-space-3) !important; }
+.u-mt-4 { margin-top: var(--ui-space-4) !important; }
+.u-mb-3 { margin-bottom: var(--ui-space-3) !important; }
+.u-mb-4 { margin-bottom: var(--ui-space-4) !important; }
+.u-mb-5 { margin-bottom: var(--ui-space-5) !important; }
+.u-nowrap { white-space: nowrap !important; }
+.u-break-all { word-break: break-all !important; }

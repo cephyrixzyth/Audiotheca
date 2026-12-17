@@ -93,7 +93,7 @@
   flex: 1;
   min-width: fit-content;
   cursor: grab;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   font-weight: 600;
 }
 .daw-dock-body {

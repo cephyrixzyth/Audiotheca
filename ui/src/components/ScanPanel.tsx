@@ -764,7 +764,7 @@ export function ScanPanel({ onRunComplete }: Props) {
               )}
             </div>
             {metrics && (
-              <div className="kpi-grid metrics-grid" style={{ marginTop: "0.75rem" }}>
+              <div className="kpi-grid metrics-grid u-mt-3" >
                 {metrics.cpu_percent != null && (
                   <div className="kpi kpi-compact">
                     <div className="label">CPU{metrics.cpu_count ? ` (${metrics.cpu_count}c)` : ""}</div>
@@ -974,7 +974,7 @@ export function ScanPanel({ onRunComplete }: Props) {
       </div>}
 
       {completedSummary && (
-        <div className="banner" style={{ marginBottom: "0.75rem" }}>
+        <div className="banner u-mb-3" >
           Run <code>{completedSummary.stamp}</code> {job?.status === "failed" || job?.status === "stopped" ? "partial" : "complete"} —{" "}
           {(completedSummary.scan_failures ?? 0) > 0 && (
             <span>{count(completedSummary.scan_failures, "scan failure")} · </span>

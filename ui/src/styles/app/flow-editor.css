@@ -30,7 +30,7 @@
 }
 
 .flow-group-label {
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -139,19 +139,19 @@
 }
 
 .flow-node-engine {
-  font-size: 0.62rem;
+  font-size: var(--ui-fs-3xs);
   color: var(--text-muted);
   font-family: var(--font-mono, monospace);
 }
 
 .flow-node-label {
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   font-weight: 600;
   line-height: 1.2;
 }
 
 .flow-node-toggle {
-  font-size: 0.62rem;
+  font-size: var(--ui-fs-3xs);
   font-weight: 700;
   font-family: inherit;
   padding: 0.1rem 0.35rem;
@@ -171,7 +171,7 @@
 }
 
 .flow-node-required {
-  font-size: 0.6rem;
+  font-size: var(--ui-fs-3xs);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -186,14 +186,14 @@
 
 .flow-node-config h4 {
   margin: 0 0 0.35rem;
-  font-size: 0.9rem;
+  font-size: var(--ui-fs-md);
 }
 
 .flow-config-meta {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.25rem 0.75rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   margin: 0.75rem 0;
 }
 
@@ -206,6 +206,6 @@
 }
 
 .flow-hint {
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
   margin: 0;
 }

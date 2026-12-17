@@ -70,14 +70,14 @@ export function RecoveryDialog() {
           the dialog's only scroller and "Decide later" stays visible. */}
       <div style={{ maxHeight: "min(60vh, calc(100dvh - 20rem))", minHeight: "6rem", overflowY: "auto" }}>
         {items.map((item) => (
-          <div key={item.id} className="work-disclosure" style={{ marginBottom: "0.75rem" }}>
+          <div key={item.id} className="work-disclosure u-mb-3" >
             <div>
               <strong>{STATE_LABEL[item.state]}</strong>{" "}
               <span className="count-muted">
                 · {item.op} · {item.ts ? new Date(item.ts).toLocaleString() : ""}
               </span>
             </div>
-            <div className="count-muted" style={{ wordBreak: "break-all" }}>
+            <div className="count-muted u-break-all" >
               {item.src} → {item.dst}
             </div>
             <p style={{ margin: "0.4rem 0" }}>{item.detail}</p>
