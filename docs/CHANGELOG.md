@@ -8,6 +8,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 - Studio and DJ mode can send audio to Eidolarium (formerly Prism Stage): pick the master, a bus, a track before or after its fader, a deck or the cue mix for each send, run several at once and reroute a live send without pairing again.
 - Studio and DJ mode can send MIDI clock, MIDI Time Code and Studio marker notes to a MIDI output, so Eidolarium and other apps follow the tempo, position and song sections. DJ mode can also mirror its mixer as MIDI control changes.
+- Studio markers can be saved as a cue file (CSV or Audacity labels) from the Markers panel. Eidolarium's **Import markers** turns each marker into a cue timed to the song.
 - Noctiflux bridge. Send library files to an Noctiflux server to compress WAV/AIFF losslessly to FLAC, repack archives as 7z, unpack archives for dedupe, level loudness, tidy tags, make MP3 listening copies, convert artwork to WebP, pull text from PDF manuals and audio from demo videos. Audiotheca installs starter blueprints, signs every request, maps paths between the two apps, checks each result itself (length, archive contents, size), and then keeps it beside the original, replaces the original (which goes to `_delete-canidates`) or waits for you, as you choose per use case. Routing rules send a selection to one or more use cases by extension, name, folder and size. Open **Automation → Noctiflux**, or select files in the Library and choose **Send to Noctiflux…**. See docs/NOCTIFLUX.md.
 
 ## v1.5.0
