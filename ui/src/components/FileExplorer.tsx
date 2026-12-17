@@ -48,6 +48,7 @@ import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
 import { BulkMarksBar } from "./library/BulkMarks";
 import { SpectrogramView } from "./library/Spectrogram";
+import { BeatsView } from "./library/BeatsView";
 import { StemsDialog } from "./library/StemsDialog";
 import { ConvertDialog } from "./library/ConvertDialog";
 import { SoundMap } from "./library/SoundMap";
@@ -244,6 +245,7 @@ function ExplorerPane({
   const [spectrogramOpen, setSpectrogramOpen] = useState(false);
   const [stemsOpen, setStemsOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [beatsOpen, setBeatsOpen] = useState(false);
   const [archiveEntries, setArchiveEntries] = useState<string[] | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -1276,6 +1278,10 @@ function ExplorerPane({
                     <details className="library-spectrogram-toggle" onToggle={(e) => setSpectrogramOpen(e.currentTarget.open)} open={spectrogramOpen}>
                       <summary>Spectrogram</summary>
                       {spectrogramOpen && <SpectrogramView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
+                    </details>
+                    <details className="library-spectrogram-toggle" onToggle={(e) => setBeatsOpen(e.currentTarget.open)} open={beatsOpen}>
+                      <summary>Tempo and beats</summary>
+                      {beatsOpen && <BeatsView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
                     </details>
                     <Button
                       variant="primary"
