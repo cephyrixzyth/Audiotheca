@@ -439,6 +439,30 @@ export const findSimilar = (path: string, opts: { limit?: number; excludeSameFol
     `/samples/similar?${qs}`,
   );
 };
+export interface DescribedSample extends SimilarSample {
+  tags: string[];
+}
+
+/** Indexed samples ranked by a plain description, such as "bright short punchy kick". */
+export const describeSamples = (q: string, opts: { limit?: number; under?: string } = {}) => {
+  const qs = new URLSearchParams({ q, limit: String(opts.limit ?? 100) });
+  if (opts.under) qs.set("under", opts.under);
+  return getJson<{
+    query: string;
+    words: string[];
+    other: string[];
+    results: DescribedSample[];
+    indexed: number;
+    method: string;
+  }>(`/samples/similarity/describe?${qs}`);
+};
+
+/** Descriptor words (bright, short, noisy, ...) for one sample, relative to the indexed library. */
+export const fetchSampleTags = (path: string) =>
+  getJson<{ path: string; tags: string[]; indexed: number }>(
+    `/samples/similarity/tags?path=${encodeURIComponent(path)}`,
+  );
+
 export const searchSimilarityIndex = (q: string) =>
   getJson<{ results: Array<{ path: string; name: string; duration_s: number | null }> }>(
     `/samples/similarity/search?q=${encodeURIComponent(q)}`,

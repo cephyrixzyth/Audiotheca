@@ -66,6 +66,25 @@ async def similar_samples(
         raise _bad(exc) from exc
 
 
+@router.get("/api/samples/similarity/describe")
+def similarity_describe(
+    q: str = Query(..., min_length=1, max_length=200),
+    limit: int = Query(default=50, ge=1, le=500),
+    under: str = Query(default="", max_length=4096),
+) -> dict[str, object]:
+    root = str(security.assert_library_path(under, must_exist=False, label="folder")) if under.strip() else ""
+    return sample_similarity.search_description(q, limit=limit, under=root)
+
+
+@router.get("/api/samples/similarity/tags")
+async def similarity_tags(path: str = Query(...)) -> dict[str, object]:
+    target = security.assert_library_path(path, must_exist=True, label="sample")
+    try:
+        return await asyncio.to_thread(sample_similarity.describe, str(target))
+    except (sample_similarity.DecodeError, OSError) as exc:
+        raise _bad(exc) from exc
+
+
 @router.get("/api/samples/similarity/search")
 def similarity_search(q: str = Query(default="", max_length=200)) -> dict[str, object]:
     return {"results": sample_similarity.search_names(q)}

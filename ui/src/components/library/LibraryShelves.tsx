@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   MARK_COLORS, createCollection, deleteCollection, deleteSavedSearch, fetchCollectionItems, fetchCollections,
   fetchMarkTags, fetchSavedSearches, findMarked, updateCollection,
-  type LibraryCollection, type MarkedItem, type SavedSearch,
+  type LibraryCollection, type SavedSearch,
 } from "../../api/library";
+import type { BrowseEntry } from "../../api/browse";
 import { Button, useToast } from "../../ui";
 import { useConfirm } from "../ReviewWorkbench";
 import { COLOR_LABELS } from "./MarkControls";
@@ -11,7 +12,9 @@ import { COLOR_LABELS } from "./MarkControls";
 export interface ShelfView {
   key: string;
   label: string;
-  load: () => Promise<MarkedItem[]>;
+  load: () => Promise<BrowseEntry[]>;
+  /** Shown when the view has no items. */
+  empty?: string;
   collectionId?: string;
 }
 
