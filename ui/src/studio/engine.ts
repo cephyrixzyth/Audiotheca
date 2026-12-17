@@ -36,6 +36,9 @@ type Strip = {
   splitter: ChannelSplitterNode;
 };
 
+/** A point in the live Studio mix that can be sent outside it. */
+export type StudioTapSource = "master" | "monitor" | { readonly track: string; readonly point: "pre" | "post" };
+
 export type GraphOptions = {
   panningModel?: PanningModelType;
   /** Render only these tracks (and the busses their sends feed), for stems. */
@@ -509,6 +512,14 @@ export class MixGraph {
     this.extra = [];
   }
 
+  /** The node a track tap listens to: a track or bus after its fader and pan, or before its fader. */
+  tapNode(source: StudioTapSource): AudioNode | null {
+    if (typeof source === "string") return null;
+    const s = this.strips.get(source.track);
+    if (!s) return null;
+    return source.point === "pre" ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out;
+  }
+
   /** Peak level per channel over the last meter window (a little over one display frame), 0..1+. */
   level(id: string): [number, number] {
     const s = id === MASTER ? this.master : this.strips.get(id);
@@ -563,6 +574,8 @@ export class Transport {
   playing = false;
   metronome = false;
   readonly touched = new Set<string>();
+  /** Outside listeners (such as Eidolarium sends), by the node they feed and the source they hear. */
+  private readonly taps = new Map<AudioNode, StudioTapSource>();
   /** Bus for the metronome and input monitoring, outside the mix. */
   readonly monitor: GainNode;
 
@@ -583,6 +596,7 @@ export class Transport {
     this.disposeGraph();
     this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.outputRouter.master);
     this.outputRouter.setBusOutputs(this.graph.busOutputs);
+    for (const [target, source] of this.taps) this.graph.tapNode(source)?.connect(target);
     return this.graph;
   }
 
@@ -738,6 +752,27 @@ export class Transport {
 
   level(id: string): [number, number] {
     return this.graph?.level(id) ?? [0, 0];
+  }
+
+  /**
+   * Feeds `target` from a point in the mix, outside the audible output. The tap
+   * survives graph rebuilds (it is reconnected each time playback starts or the
+   * track layout changes). Returns a function that removes it.
+   */
+  tap(source: StudioTapSource, target: AudioNode) {
+    this.taps.set(target, source);
+    const fixed = source === "master" ? this.outputRouter.master : source === "monitor" ? this.outputRouter.monitor : null;
+    if (fixed) fixed.connect(target);
+    else this.graph?.tapNode(source)?.connect(target);
+    return () => {
+      if (!this.taps.delete(target)) return;
+      try {
+        if (fixed) fixed.disconnect(target);
+        else this.graph?.tapNode(source)?.disconnect(target);
+      } catch {
+        /* Already disconnected by a graph rebuild. */
+      }
+    };
   }
 
   pause() {

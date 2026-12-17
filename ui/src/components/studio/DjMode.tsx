@@ -15,6 +15,10 @@ import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
 import { DjAudioDevices, type HeadphoneCue } from "./DjAudioDevices";
+import { EidolariumSends } from "./EidolariumSends";
+import { SyncOutPanel } from "./SyncOutPanel";
+import { deckReading, djControls, followedDeck } from "../../studio/syncOut";
+import { DJ_TAP_OPTIONS, djTapSource } from "../../studio/eidolariumTaps";
 import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjMixer } from "./DjMixer";
 import "./dj.css";
@@ -92,6 +96,14 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [reading, setReading] = useState(INITIAL);
   const [levels, setLevels] = useState({ crossfader: 0, master: 1 });
   const liveLevels = useRef(levels);
+  const syncFollow = useRef<"auto" | DeckId>((() => {
+    try {
+      const saved = localStorage.getItem("audiotheca.dj.sync-follow");
+      return saved === "A" || saved === "B" ? saved : "auto";
+    } catch {
+      return "auto";
+    }
+  })());
   const { crossfader, master } = levels;
   const [sharpCrossfade, setSharpCrossfade] = useState(false);
   const [surface, setSurface] = useState(readSurface);
@@ -352,6 +364,38 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         </Button>
       </div>
       <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} />
+      <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={DJ_TAP_OPTIONS}
+        getContext={() => currentEngine().context}
+        attach={(source, input) => {
+          const tap = djTapSource(source);
+          return tap ? currentEngine().tap(tap, input) : () => undefined;
+        }} />
+      <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.dj.sync-out.v1"
+        read={() => {
+          const player = engine.current;
+          const clock = (id: DeckId) => {
+            const d = liveDecks.current[id];
+            return { playing: !!player?.decks[id].playing, position: player?.decks[id].position ?? 0, bpm: d.bpm, speed: d.speed, beatOrigin: d.beatOrigin };
+          };
+          const decks = { A: clock("A"), B: clock("B") };
+          return deckReading(decks[followedDeck(decks, syncFollow.current, liveLevels.current.crossfader)]);
+        }}
+        controls={() => {
+          const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id].playing });
+          return djControls({ ...liveLevels.current, decks: { A: deck("A"), B: deck("B") } });
+        }}>
+        <label>
+          <span>Follow deck</span>
+          <select defaultValue={syncFollow.current} onChange={(e) => {
+            syncFollow.current = e.target.value as "auto" | DeckId;
+            try { localStorage.setItem("audiotheca.dj.sync-follow", syncFollow.current); } catch { /* Optional preference. */ }
+          }}>
+            <option value="auto">Playing deck (crossfader side when both play)</option>
+            <option value="A">Deck A</option>
+            <option value="B">Deck B</option>
+          </select>
+        </label>
+      </SyncOutPanel>
       <div className="dj-stage" data-surface={surface}>
         {DECKS.map((id) => {
           const other = decks[id === "A" ? "B" : "A"];
