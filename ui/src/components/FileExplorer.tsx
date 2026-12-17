@@ -45,6 +45,7 @@ import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
 import { BulkMarksBar } from "./library/BulkMarks";
+import { SpectrogramView } from "./library/Spectrogram";
 import { SoundMap } from "./library/SoundMap";
 import "./library/library.css";
 
@@ -236,6 +237,7 @@ function ExplorerPane({
   const [entries, setEntries] = useState<BrowseEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [spectrogramOpen, setSpectrogramOpen] = useState(false);
   const [archiveEntries, setArchiveEntries] = useState<string[] | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -1216,6 +1218,10 @@ function ExplorerPane({
                         };
                       }}
                     />
+                    <details className="library-spectrogram-toggle" onToggle={(e) => setSpectrogramOpen(e.currentTarget.open)} open={spectrogramOpen}>
+                      <summary>Spectrogram</summary>
+                      {spectrogramOpen && <SpectrogramView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
+                    </details>
                     <Button
                       variant="primary"
                       onClick={() => {
