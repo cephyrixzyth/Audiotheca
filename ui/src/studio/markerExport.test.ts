@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markerFileName, markersAudacity, markersCsv } from "./markerExport";
+import { hotCueMarkers, markerFileName, markersAudacity, markersCsv } from "./markerExport";
 
 const markers = [
   { id: "b", time: 32.5, name: "Chorus, big" },
@@ -23,5 +23,9 @@ describe("marker export", () => {
   it("makes a safe file name", () => {
     expect(markerFileName("My/Song", "csv")).toBe("My_Song markers.csv");
     expect(markerFileName("  ", "txt")).toBe("session markers.txt");
+  });
+
+  it("turns DJ hot cues into named markers", () => {
+    expect(markersCsv(hotCueMarkers([12.5, null, 3, null]))).toBe("time,name\n3,Cue 3\n12.5,Cue 1\n");
   });
 });
