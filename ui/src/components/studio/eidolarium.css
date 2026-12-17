@@ -1,0 +1,89 @@
+.eidolarium-sends {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--bg-panel);
+}
+.eidolarium-sends summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.eidolarium-sends summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.eidolarium-live {
+  margin-inline-start: 0.6rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg-panel);
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+}
+.eidolarium-muted {
+  color: var(--text-muted);
+  font-size: var(--ui-fs-sm);
+}
+.eidolarium-rows {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.6rem 0;
+  padding: 0;
+  list-style: none;
+}
+.eidolarium-row {
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+}
+.eidolarium-row[data-state="connected"] {
+  border-color: var(--accent);
+}
+.eidolarium-controls,
+.eidolarium-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem;
+}
+.eidolarium-actions {
+  margin-top: 0.45rem;
+}
+.eidolarium-controls label,
+.eidolarium-pairing label {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: var(--ui-fs-sm);
+}
+.eidolarium-check {
+  display: flex !important;
+  align-items: center;
+}
+.eidolarium-state {
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+.eidolarium-row[data-state="connected"] .eidolarium-state {
+  color: var(--accent);
+  font-weight: 600;
+}
+.eidolarium-pairing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: end;
+  gap: 0.55rem;
+  margin-top: 0.55rem;
+}
+.eidolarium-pairing textarea {
+  width: 100%;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--ui-fs-sm);
+  resize: vertical;
+}
+.eidolarium-message {
+  margin: 0.45rem 0 0;
+  font-size: var(--ui-fs-sm);
+}
