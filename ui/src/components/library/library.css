@@ -26,13 +26,13 @@
 .mark-color[aria-checked="true"], .mark-color.is-active { border-color: var(--text); }
 .mark-color-none { background: transparent; box-shadow: inset 0 0 0 1px var(--border-bright); position: relative; }
 .mark-color-none::after { content: ""; position: absolute; inset: 6px -1px; border-top: 1px solid var(--text-muted); transform: rotate(-45deg); }
-.mark-color-red { background: #e5534b; }
-.mark-color-orange { background: #e8873a; }
-.mark-color-yellow { background: #d9b53d; }
-.mark-color-green { background: #57ab5a; }
-.mark-color-blue { background: #539bf5; }
-.mark-color-purple { background: #b083f0; }
-.mark-color-gray { background: #8b8a85; }
+.mark-color-red { background: var(--ui-label-red); }
+.mark-color-orange { background: var(--ui-label-orange); }
+.mark-color-yellow { background: var(--ui-label-yellow); }
+.mark-color-green { background: var(--ui-label-green); }
+.mark-color-blue { background: var(--ui-label-blue); }
+.mark-color-purple { background: var(--ui-label-purple); }
+.mark-color-gray { background: var(--ui-label-gray); }
 
 .mark-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 2px; }
 .row-marks { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

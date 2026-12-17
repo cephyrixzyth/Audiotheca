@@ -50,6 +50,33 @@
   --ui-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --ui-shadow-2: 0 8px 28px rgba(0, 0, 0, 0.45);
 
+  /* Fixed-look surfaces. These stay the same in every theme on purpose (hardware
+     fader caps, piano keys, video wells, the 3D room); a theme may override them. */
+  --ui-scrim: #0008;
+  --ui-media-well: #000;
+  --ui-shadow-cap: 0 2px 4px #000a;
+  --ui-fader-cap: linear-gradient(to bottom, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
+  --ui-fader-cap-across: linear-gradient(to right, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
+  --ui-fader-cap-hover: linear-gradient(to bottom, #e6e6e6, #9a9a9a 44%, #fff 46% 54%, #9a9a9a 56%, #707070);
+  --ui-key-white: #f4f4f6;
+  --ui-key-white-text: #333;
+  --ui-key-black: #2a2c33;
+  --ui-key-black-text: #ddd;
+  --ui-scene-bg: #23383b;
+  --ui-scene-text: #eff2e9;
+  --ui-scene-well: #17272b;
+  --ui-scene-well-dark: #192529;
+  --ui-scene-rule: #354348;
+
+  /* Library color labels (same names as the API: red, orange, yellow, green, blue, purple, gray) */
+  --ui-label-red: #e5534b;
+  --ui-label-orange: #e8873a;
+  --ui-label-yellow: #d9b53d;
+  --ui-label-green: #57ab5a;
+  --ui-label-blue: #539bf5;
+  --ui-label-purple: #b083f0;
+  --ui-label-gray: #8b8a85;
+
   /* Motion */
   --ui-transition: 120ms ease;
 

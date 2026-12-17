@@ -624,15 +624,15 @@
   height: 1rem;
   border: 1px solid #000;
   border-radius: 0.2rem;
-  background: linear-gradient(to bottom, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
-  box-shadow: 0 2px 3px #0009;
+  background: var(--ui-fader-cap);
+  box-shadow: var(--ui-shadow-cap);
 }
 .dj-vfader::-moz-range-thumb {
   width: 1.9rem;
   height: 1rem;
   border: 1px solid #000;
   border-radius: 0.2rem;
-  background: linear-gradient(to bottom, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
+  background: var(--ui-fader-cap);
 }
 .dj-vfader:focus-visible {
   outline: 2px solid var(--deck-accent, var(--accent));
@@ -696,7 +696,7 @@
   inset: 17%;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--text) 25%, var(--bg-elevated)), var(--bg) 75%);
-  box-shadow: 0 2px 4px #000a, inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow: var(--ui-shadow-cap), inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
   transform: rotate(var(--knob-turn));
 }
 .dj-knob-cap::after {
@@ -1073,15 +1073,15 @@
   height: 1.9rem;
   border: 1px solid #000;
   border-radius: 0.2rem;
-  background: linear-gradient(to right, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
-  box-shadow: 0 2px 3px #0009;
+  background: var(--ui-fader-cap-across);
+  box-shadow: var(--ui-shadow-cap);
 }
 .dj-crossfade-track input::-moz-range-thumb {
   width: 1.1rem;
   height: 1.9rem;
   border: 1px solid #000;
   border-radius: 0.2rem;
-  background: linear-gradient(to right, #d9d9d9, #8a8a8a 45%, #f2f2f2 50%, #8a8a8a 55%, #6b6b6b);
+  background: var(--ui-fader-cap-across);
 }
 .dj-crossfade-track input:focus-visible {
   outline: 2px solid var(--accent);
@@ -1284,7 +1284,7 @@
   border: 1px solid var(--border-bright);
   border-radius: var(--ui-radius-md);
   background: var(--bg-elevated);
-  box-shadow: var(--ui-shadow-2, 0 8px 24px #0008);
+  box-shadow: var(--ui-shadow-2);
   font-size: var(--ui-fs-caption);
   border-collapse: separate;
   border-spacing: 0.5rem 0.25rem;
