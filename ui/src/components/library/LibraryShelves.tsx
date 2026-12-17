@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   MARK_COLORS, createCollection, deleteCollection, deleteSavedSearch, fetchCollectionItems, fetchCollections,
-  fetchMarkTags, fetchSavedSearches, findMarked, updateCollection,
+  fetchMarkTags, fetchSavedSearches, findMarked, pinView, savedSearchRoute, updateCollection,
   type LibraryCollection, type SavedSearch,
 } from "../../api/library";
 import type { BrowseEntry } from "../../api/browse";
@@ -106,6 +106,12 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
     }
   }
 
+  function pinSearch(search: SavedSearch) {
+    pinView(search.name, savedSearchRoute(search.id))
+      .then(() => toast({ tone: "success", message: `Pinned “${search.name}” to the dashboard.` }))
+      .catch((err: Error) => toast({ tone: "error", message: err.message }));
+  }
+
   function removeSearch(search: SavedSearch) {
     void deleteSavedSearch(search.id).then(() => {
       void reload();
@@ -196,6 +202,7 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
               <li key={search.id} className="shelf-row">
                 <button type="button" className="shelf-link" title={search.query.q} onClick={() => applySearch(search)}>{search.name}</button>
                 <span className="shelf-row-actions">
+                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title="Pin to the dashboard" onClick={() => pinSearch(search)}>Pin</button>
                   <button type="button" className="shelf-mini" aria-label={`Remove saved search ${search.name}`} title="Remove" onClick={() => removeSearch(search)}>×</button>
                 </span>
               </li>

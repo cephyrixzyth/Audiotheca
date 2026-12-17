@@ -39,7 +39,7 @@ import { SimilarSounds } from "./SampleFinder";
 import { describeSamples } from "../api/features";
 import { randomId } from "../utils/randomId";
 import { count } from "../utils/format";
-import { saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
+import { fetchSavedSearches, saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
 import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks";
 import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
@@ -446,6 +446,33 @@ function ExplorerPane({
       void runLibrarySearch("", q);
     }
   }
+
+  // A pinned saved search opens the Library at /library?search=<id>.
+  const { search: locationSearch } = useLocation();
+  const savedSearchId = workspace ? new URLSearchParams(locationSearch).get("search") : null;
+  const appliedSearchId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!savedSearchId || appliedSearchId.current === savedSearchId) return;
+    appliedSearchId.current = savedSearchId;
+    fetchSavedSearches()
+      .then(({ searches }) => {
+        const found = searches.find((s) => s.id === savedSearchId);
+        if (!found) {
+          setError("That saved search no longer exists.");
+          return;
+        }
+        // Load the search's folder first so the first folder load cannot clear its results.
+        const q = found.query.q ?? "";
+        const root = found.query.root ?? "";
+        void loadDir(root).then(() => {
+          setPathQuery(q);
+          if (q.length >= 2) void runLibrarySearch("", q, root);
+        });
+      })
+      .catch((err: Error) => setError(err.message));
+    // Applied once per id; runLibrarySearch is rebuilt every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedSearchId]);
 
   async function loadFacets() {
     if (!currentPath) {
