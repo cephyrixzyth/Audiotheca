@@ -559,3 +559,162 @@ def search_names(text: str, *, limit: int = 50) -> list[dict[str, Any]]:
             if len(out) >= limit:
                 break
     return out
+
+
+# --------------------------------------------------------------------------- describe
+
+_BASE = 2 * N_BANDS
+_F = {name: _BASE + i for i, name in enumerate(FEATURE_NAMES[_BASE:])}
+
+# Each descriptor word is a weighted direction over the scalar features, scored as a
+# z-score against the indexed library so "bright" means brighter than your other sounds.
+DESCRIPTORS: dict[str, dict[str, float]] = {
+    "bright": {"centroid": 1.0, "rolloff": 0.6},
+    "dark": {"centroid": -1.0, "rolloff": -0.6},
+    "noisy": {"flatness": 1.0, "zcr": 0.4},
+    "tonal": {"flatness": -1.0, "zcr": -0.3},
+    "punchy": {"crest": 0.8, "attack_pos": -0.6, "decay": -0.4},
+    "soft": {"crest": -0.8, "attack_pos": 0.5},
+    "short": {"log_duration": -1.0},
+    "long": {"log_duration": 1.0},
+    "busy": {"onset_rate": 1.0},
+    "sparse": {"onset_rate": -1.0},
+    "sustained": {"decay": 1.0, "attack_pos": 0.3},
+    "decaying": {"decay": -1.0},
+    "one-shot": {"log_duration": -0.8, "decay": -0.6, "onset_rate": -0.3},
+    "loop": {"log_duration": 0.8, "onset_rate": 0.6, "decay": 0.4},
+}
+_SYNONYMS = {
+    "brilliant": "bright", "airy": "bright", "crisp": "bright", "warm": "dark", "muffled": "dark",
+    "deep": "dark", "dull": "dark", "gritty": "noisy", "harsh": "noisy", "dirty": "noisy",
+    "breathy": "noisy", "pure": "tonal", "clean": "tonal", "melodic": "tonal", "pitched": "tonal",
+    "hard": "punchy", "tight": "punchy", "snappy": "punchy", "transient": "punchy", "gentle": "soft",
+    "smooth": "soft", "quick": "short", "brief": "short", "hit": "one-shot", "oneshot": "one-shot",
+    "shot": "one-shot", "loops": "loop", "groove": "loop", "rhythmic": "busy", "pad": "sustained",
+    "drone": "sustained", "evolving": "sustained", "pluck": "decaying", "plucky": "decaying",
+    "lengthy": "long",
+}
+# Shown on results; one word from each pair at most.
+_TAG_PAIRS = (("bright", "dark"), ("noisy", "tonal"), ("punchy", "soft"), ("short", "long"),
+              ("busy", "sparse"), ("sustained", "decaying"))
+TAG_THRESHOLD = 0.6
+MIN_DESCRIBE_INDEX = 3
+
+
+def parse_description(text: str) -> tuple[list[str], list[str]]:
+    """Split ``text`` into known descriptor words and other words (matched against paths)."""
+    known: list[str] = []
+    other: list[str] = []
+    for raw in text.lower().replace(",", " ").split():
+        word = raw.strip(".;:!?\"'()")
+        if not word:
+            continue
+        word = _SYNONYMS.get(word, word)
+        if word in DESCRIPTORS:
+            if word not in known:
+                known.append(word)
+        else:
+            other.append(word)
+    return known, other
+
+
+def _stats(data: dict[str, Any]):
+    import numpy as np
+
+    raw = np.array([row["features"] for row in data["entries"].values()], dtype=np.float32)
+    return raw.mean(axis=0), raw.std(axis=0) + 1e-6
+
+
+def _descriptor_score(z, word: str) -> float:
+    direction = DESCRIPTORS[word]
+    total = sum(abs(w) for w in direction.values())
+    return float(sum(z[_F[name]] * w for name, w in direction.items()) / total)
+
+
+def tags_for(features: list[float], mean, std) -> list[str]:
+    import numpy as np
+
+    z = (np.asarray(features, dtype=np.float32) - mean) / std
+    tags = []
+    for a, b in _TAG_PAIRS:
+        sa, sb = _descriptor_score(z, a), _descriptor_score(z, b)
+        word, score = (a, sa) if sa >= sb else (b, sb)
+        if score >= TAG_THRESHOLD:
+            tags.append(word)
+    return tags
+
+
+def describe(path: str) -> dict[str, Any]:
+    """Descriptor words for one sample, relative to the indexed library."""
+    data = _load()
+    if len(data["entries"]) < MIN_DESCRIBE_INDEX:
+        return {"path": path, "tags": [], "indexed": len(data["entries"])}
+    entry = data["entries"].get(str(Path(path))) or analyse_file(Path(path))
+    mean, std = _stats(data)
+    return {"path": path, "tags": tags_for(entry["features"], mean, std), "indexed": len(data["entries"])}
+
+
+def _text_embedder(name: str) -> Callable[[str], Any] | None:
+    """``embed_text`` from the extension whose ``embed_audio`` built the index, if it has one."""
+    try:
+        from audiotheca import extensions
+    except ImportError:
+        return None
+    for module in extensions.load()[0]:
+        if Path(getattr(module, "__file__", "")).stem != name:
+            continue
+        hook = getattr(module, "embed_text", None)
+        return hook if callable(hook) else None
+    return None
+
+
+def search_description(text: str, *, limit: int = 50, under: str = "") -> dict[str, Any]:
+    """Indexed samples that best fit a plain description such as "bright short punchy kick".
+
+    Descriptor words rank by how far a sample sits from the library average in that
+    direction; other words must appear in the path. When an extension provides both
+    ``embed_audio`` and ``embed_text`` and the index uses it, the text is embedded and
+    compared with the audio embeddings instead.
+    """
+    import numpy as np
+
+    data = _load()
+    known, other = parse_description(text)
+    paths = list(data["entries"].keys())
+    if under:
+        prefix = os.path.join(str(Path(under)), "")
+        paths = [p for p in paths if p.startswith(prefix)]
+    text_hook = _text_embedder(data["embedder"]) if data.get("embedder") else None
+    use_text = text_hook is not None and all("embedding" in data["entries"][p] for p in paths)
+    if other and not use_text:  # an embedding understands the whole text; otherwise match paths
+        paths = [p for p in paths if all(w in p.lower() for w in other)]
+    result: dict[str, Any] = {"query": text, "words": known, "other": other, "results": [],
+                              "indexed": len(data["entries"]), "method": "descriptors"}
+    if not paths:
+        return result
+    mean, std = _stats(data)
+    describable = len(data["entries"]) >= MIN_DESCRIBE_INDEX
+    scores: dict[str, float] = {}
+    if use_text and text_hook is not None:
+        query = np.asarray(text_hook(text), dtype=np.float32)
+        query /= np.linalg.norm(query) + 1e-9
+        for p in paths:
+            vec = np.asarray(data["entries"][p]["embedding"], dtype=np.float32)
+            scores[p] = float(vec @ query / (np.linalg.norm(vec) + 1e-9))
+        result["method"] = f"embedding ({data['embedder']})"
+    elif known and describable:
+        for p in paths:
+            z = (np.asarray(data["entries"][p]["features"], dtype=np.float32) - mean) / std
+            scores[p] = sum(_descriptor_score(z, w) for w in known) / len(known)
+        paths = [p for p in paths if scores[p] > 0]
+    else:
+        scores = {p: 0.0 for p in paths}
+    paths.sort(key=lambda p: (-scores[p], p.lower()))
+    for p in paths[:limit]:
+        row = data["entries"][p]
+        result["results"].append({
+            "path": p, "name": Path(p).name, "folder": str(Path(p).parent), "score": round(scores[p], 4),
+            "duration_s": row.get("duration_s"),
+            "tags": tags_for(row["features"], mean, std) if describable else [],
+        })
+    return result
