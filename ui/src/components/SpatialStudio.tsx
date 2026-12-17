@@ -2807,7 +2807,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           writeOverrides(next);
         }} />,
         markers: ready ? (
-          <MarkersPanel markers={session.markers} add={() => editCommand("marker")} seek={seek}
+          <MarkersPanel markers={session.markers} sessionName={sessionName(session)} add={() => editCommand("marker")} seek={seek}
             rename={(id, name) => {
               const active = current.current;
               change({ ...active, markers: active.markers.map((marker) => marker.id === id ? { ...marker, name } : marker) }, "Rename marker");
