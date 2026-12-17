@@ -101,3 +101,27 @@
   font-size: var(--ui-fs-xs, 11px);
 }
 .library-table-keys { display: contents; }
+
+/* Multi-selection and bulk editing */
+.explorer-row-check { flex: none; margin: 0; accent-color: var(--accent); }
+.file-explorer-table tr.checked > td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.library-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-3);
+  margin-bottom: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--ui-radius-md);
+  background: var(--bg-elevated);
+  font-size: var(--ui-fs-sm);
+}
+.library-bulk-collect select { font-size: var(--ui-fs-sm); }
+.tag-grid-all { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-2); margin-bottom: var(--ui-space-3); }
+.tag-grid-all label { display: grid; gap: 2px; font-size: var(--ui-fs-xs); color: var(--text-muted); }
+.tag-grid-scroll { max-height: min(55vh, 28rem); overflow: auto; }
+.tag-grid td:first-child { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-grid input { width: 100%; min-width: 14rem; }
+.tag-grid tr.changed > td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.tag-grid-was { display: block; color: var(--text-muted); font-size: var(--ui-fs-2xs); }
