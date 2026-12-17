@@ -2170,6 +2170,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         else openFile(project);
       }}
     >
+      <div className="daw-header">
       <div className="studio-transport daw-transport">
         <Button variant="primary" disabled={!ready || (!duration && !recording)} onClick={() => void playback()} title="Play or pause (Space)">
           {recording ? "Stop recording" : playing ? "Pause mix" : "Play mix"}
@@ -2269,7 +2270,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }}
           />
         </label>
-        <div className="studio-status">{busy ? <LoadingStatus>{busy}</LoadingStatus> : <span role="status">{saveNote}</span>}</div>
+        <div className="studio-status" title={busy ? undefined : saveNote}>{busy ? <LoadingStatus>{busy}</LoadingStatus> : <span role="status">{saveNote}</span>}</div>
         <Button size="sm" disabled={!history.past.length} onClick={() => undo()} title={history.undoLabel ? "Undo " + history.undoLabel : "Nothing to undo"}>
           Undo
         </Button>
@@ -2338,14 +2339,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           }}
         />
       </div>
+      </div>
       {error && (
         <p role="alert" className="studio-error">
           {error}
         </p>
-      )}
-      {ready && transport.current && (
-        <StudioAudioSetup player={transport.current} session={session} inputId={inputId} active={active} playing={playing}
-          chooseInput={chooseInput} recording={recording} />
       )}
       <div className="daw-viewbar">
         <div role="tablist" aria-label="Studio views" className="daw-tabs">
@@ -2432,6 +2430,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           </div>
         )}
         <LayoutOptions layout={layout} />
+        {ready && transport.current && (
+          <StudioAudioSetup player={transport.current} session={session} inputId={inputId} active={active} playing={playing}
+            chooseInput={chooseInput} recording={recording} />
+        )}
       </div>
 
       <input

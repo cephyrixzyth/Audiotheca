@@ -3,21 +3,31 @@
   min-width: 0;
   gap: 0.7rem;
 }
+/* A compact segmented switch, the same size as the other Studio controls. */
 .studio-mode-nav {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  justify-self: start;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
 }
 .studio-mode-nav a {
-  padding: 0.4rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.86rem;
+  border: 0;
+  border-right: 1px solid var(--border);
   background: var(--bg-panel);
   color: var(--text);
   text-decoration: none;
 }
-.studio-mode-nav a[aria-current],
-.studio-mode-nav a:hover {
-  border-color: var(--accent);
+.studio-mode-nav a:last-child {
+  border-right: 0;
+}
+.studio-mode-nav a[aria-current] {
   background: var(--accent-soft);
+  font-weight: 600;
+}
+.studio-mode-nav a:hover {
+  background: var(--bg-hover);
 }
