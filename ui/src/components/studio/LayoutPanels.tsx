@@ -2,9 +2,12 @@ import { useState } from "react";
 import type { History } from "../../studio/history";
 import { formatClock, MASTER, type Marker, type Session } from "../../studio/model";
 import { Meter, type MixerApi } from "./Mixer";
+import { markerFileName, markersAudacity, markersCsv } from "../../studio/markerExport";
+import { download } from "./studioPrefs";
 
-export function MarkersPanel({ markers, add, seek, rename, remove }: {
+export function MarkersPanel({ markers, sessionName = "Studio session", add, seek, rename, remove }: {
   markers: Marker[];
+  sessionName?: string;
   add: () => void;
   seek: (time: number) => void;
   rename: (id: string, name: string) => void;
@@ -14,6 +17,7 @@ export function MarkersPanel({ markers, add, seek, rename, remove }: {
     <div>
       <button type="button" className="daw-button" onClick={add}>Add marker</button>
       {!markers.length && <p className="daw-hint">No markers yet</p>}
+      {!!markers.length && <MarkerExport markers={markers} sessionName={sessionName} />}
       {!!markers.length && <ol className="daw-marker-list">
         {markers.map((marker, index) => (
           <li key={marker.id}>
@@ -34,6 +38,34 @@ export function MarkersPanel({ markers, add, seek, rename, remove }: {
           </li>
         ))}
       </ol>}
+    </div>
+  );
+}
+
+function MarkerExport({ markers, sessionName }: { markers: Marker[]; sessionName: string }) {
+  const [note, setNote] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(markersCsv(markers));
+      setNote("Copied as CSV, ready to paste into a spreadsheet or another app.");
+    } catch {
+      setNote("Copy is blocked here. Use Save for Eidolarium instead.");
+    }
+  }
+  return (
+    <div className="daw-marker-export" role="group" aria-label="Export markers">
+      <button type="button" className="daw-button" title="Save the markers as a CSV file. Eidolarium's Import markers turns each one into a cue."
+        onClick={() => {
+          download(new Blob([markersCsv(markers)], { type: "text/csv" }), markerFileName(sessionName, "csv"));
+          setNote("Saved. In Eidolarium, open the cue list and choose Import markers.");
+        }}>Save for Eidolarium</button>
+      <button type="button" className="daw-button" onClick={() => void copy()}>Copy as CSV</button>
+      <button type="button" className="daw-button" title="Audacity label track, also read by Eidolarium"
+        onClick={() => {
+          download(new Blob([markersAudacity(markers)], { type: "text/plain" }), markerFileName(sessionName, "txt"));
+          setNote("Saved as Audacity labels.");
+        }}>Audacity labels</button>
+      {note && <p className="daw-hint" role="status">{note}</p>}
     </div>
   );
 }

@@ -106,3 +106,20 @@ test("mirrors the DJ mixer as MIDI control changes", async ({ page }) => {
     (window as unknown as { midiSent: { data: number[] }[] }).midiSent.find((m) => m.data[0] === 0xb0 && m.data[1] === 20)?.data);
   expect(crossfader).toEqual([0xb0, 20, 64]);
 });
+
+test("saves Studio markers as a cue file Eidolarium can import", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.getByLabel("Studio layout preset").selectOption("podcast");
+  const markers = page.locator('[data-studio-panel="markers"]');
+  await markers.getByRole("button", { name: "Add marker" }).click();
+  await markers.getByRole("textbox", { name: "Marker name 1" }).fill("Verse, one");
+  await markers.getByRole("textbox", { name: "Marker name 1" }).press("Enter");
+  const saved = page.waitForEvent("download");
+  await markers.getByRole("button", { name: "Save for Eidolarium" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/ markers\.csv$/);
+  const text = await (await file.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString("utf8"));
+  expect(text).toMatch(/^time,name\n[\d.]+,"Verse, one"\n$/);
+  await expect(markers.getByRole("status")).toContainText("Import markers");
+});

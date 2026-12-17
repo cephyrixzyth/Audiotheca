@@ -336,6 +336,10 @@ Eidolarium is a browser studio for audio-reactive artwork, cue lists and project
 
 Each send is its own connection with its own level, so you can run up to eight at once, for example drums to one Eidolarium window and the vocal bus to another. Changing a live send's source switches what it carries straight away, without pairing again. **High-quality stereo** asks for full-band stereo Opus; turn it off to save bandwidth on a busy network. Sends are not part of the speaker output or bounces, and their sources and levels are remembered in this browser profile. Pairing needs no server, so it works between two windows on one computer or across a local network; the connection does not reach other networks.
 
+### Markers as an Eidolarium cue list
+
+Open the **Markers** panel and choose **Save for Eidolarium**. Audiotheca saves the markers as a CSV file (time in seconds, name). In Eidolarium, open the cue list and choose **Import markers**: each marker becomes a cue that lasts until the next one, so the show follows the song's sections when it plays from the top or chases time code. **Audacity labels** saves the same markers as an Audacity label track, which Eidolarium also reads, and **Copy as CSV** puts the list on the clipboard.
+
 ### Sync out: MIDI clock, time code and marker notes
 
 **Sync out (MIDI clock and time code)** sends this mix's tempo and position to a MIDI output, so Eidolarium, lighting desks, visual software or another DAW can follow along. To reach an app on the same computer, create a virtual MIDI port (loopMIDI on Windows, the IAC driver on macOS) and choose it in both apps.
