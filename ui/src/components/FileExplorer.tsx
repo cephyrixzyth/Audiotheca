@@ -38,11 +38,13 @@ import { DropZoneOverlay } from "./DropZoneOverlay";
 import { SimilarSounds } from "./SampleFinder";
 import { describeSamples } from "../api/features";
 import { randomId } from "../utils/randomId";
+import { count } from "../utils/format";
 import { saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
 import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks";
 import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
+import { BulkMarksBar } from "./library/BulkMarks";
 import "./library/library.css";
 
 const ARCHIVE_EXT = /\.(zip|rar|7z|iso|tar(\.(gz|bz2|xz))?|gz|001)$/i;
@@ -267,6 +269,8 @@ function ExplorerPane({
   const [markLoading, setMarkLoading] = useState(false);
   const [shelfRevision, setShelfRevision] = useState(0);
   const [collections, setCollections] = useState<LibraryCollection[]>([]);
+  const [checked, setChecked] = useState<string[]>([]);
+  const checkAnchor = useRef<string | null>(null);
   const toast = useToast();
 
   const setHoverAuditionDebounced = useCallback((path: string | null) => {
@@ -307,10 +311,11 @@ function ExplorerPane({
     [filteredEntries],
   );
   const marksApi = useLibraryMarks(visiblePaths);
-  const { apply: applyMarks } = marksApi;
+  const { apply: applyMarks, applyMany: applyManyMarks } = marksApi;
 
   const openShelf = useCallback(async (view: ShelfView) => {
     setMarkView(view);
+    setChecked([]);
     setMarkLoading(true);
     setSelectedEntry(null);
     setPathQuery("");
@@ -332,11 +337,64 @@ function ExplorerPane({
     },
     [applyMarks],
   );
+  const markManyAndRefresh = useCallback(
+    async (...args: Parameters<LibraryMarksApi["applyMany"]>) => {
+      await applyManyMarks(...args);
+      setShelfRevision((n) => n + 1);
+    },
+    [applyManyMarks],
+  );
+
+  /** Ctrl/Cmd toggles one item in the multi-selection, Shift extends it from the last one. */
+  function toggleChecked(entry: BrowseEntry, range: boolean) {
+    if (entry.is_dir) return;
+    const files = filteredEntries.filter((item) => !item.is_dir).map((item) => item.path);
+    const anchor = checkAnchor.current ?? selectedEntry?.path ?? null;
+    if (range && anchor && files.includes(anchor)) {
+      const [a, b] = [files.indexOf(anchor), files.indexOf(entry.path)].sort((x, y) => x - y);
+      setChecked((current) => [...new Set([...current, ...files.slice(a, b + 1)])]);
+    } else {
+      setChecked((current) => {
+        const base = current.length || !selectedEntry || selectedEntry.is_dir ? current : [selectedEntry.path];
+        return base.includes(entry.path) ? base.filter((p) => p !== entry.path) : [...base, entry.path];
+      });
+      checkAnchor.current = entry.path;
+    }
+  }
+
+  function onRowClick(entry: BrowseEntry, e: React.MouseEvent) {
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      toggleChecked(entry, e.shiftKey);
+      return;
+    }
+    setChecked([]);
+    checkAnchor.current = entry.is_dir ? null : entry.path;
+    setSelectedEntry(entry);
+  }
+
+  const checkedItems = useMemo(() => {
+    const set = new Set(checked);
+    return filteredEntries.filter((entry) => set.has(entry.path));
+  }, [checked, filteredEntries]);
 
   function onTableKeyDown(e: React.KeyboardEvent) {
-    if (!selectedEntry || selectedEntry.is_dir || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (e.key === "Escape" && checked.length) {
+      setChecked([]);
+      return;
+    }
+    if (checkedItems.length > 1) {
+      const change = markChangeForKey(e.key, undefined);
+      if (!change) return;
+      e.preventDefault();
+      if ("favorite" in change) change.favorite = !checkedItems.every((item) => marksApi.marks[item.path]?.favorite);
+      void markAndRefresh(checkedItems.map((item) => item.path), change, describeMark(count(checkedItems.length, "item"), change));
+      return;
+    }
+    if (!selectedEntry || selectedEntry.is_dir) return;
     const change = markChangeForKey(e.key, marksApi.marks[selectedEntry.path]);
     if (!change) return;
     e.preventDefault();
@@ -459,6 +517,7 @@ function ExplorerPane({
       setError(null);
       if (!cursor) {
         setMarkView(null);
+        setChecked([]);
         requestedPath.current = path;
         searchSequence.current += 1;
         setLibrarySearching(false);
@@ -997,6 +1056,15 @@ function ExplorerPane({
             </div>
           )}
 
+          {checkedItems.length > 1 && (
+            <BulkMarksBar
+              items={checkedItems}
+              api={{ ...marksApi, apply: markAndRefresh, applyMany: markManyAndRefresh }}
+              collections={collections}
+              collectionsChanged={() => setShelfRevision((n) => n + 1)}
+              clear={() => setChecked([])}
+            />
+          )}
           {markLoading && <LoadingStatus>Loading {markView?.label ?? "items"}…</LoadingStatus>}
           {!loading && !markLoading && !archiveEntries && (
             <div className="library-table-keys" onKeyDown={onTableKeyDown}>
@@ -1041,6 +1109,9 @@ function ExplorerPane({
                     setHoverAuditionDebounced(active ? entry.path : null)
                   }
                   onSelect={() => setSelectedEntry(entry)}
+                  onRowClick={(e) => onRowClick(entry, e)}
+                  checked={checked.includes(entry.path)}
+                  onCheck={(range) => toggleChecked(entry, range)}
                   onOpen={() => void openEntry(entry)}
                   marksApi={marksApi}
                   onMark={(change, describe) =>
@@ -1240,7 +1311,13 @@ function ExplorerRow({
   rowAttrs,
   marksApi,
   onMark,
+  onRowClick,
+  checked = false,
+  onCheck,
 }: {
+  onRowClick?: (e: React.MouseEvent) => void;
+  checked?: boolean;
+  onCheck?: (range: boolean) => void;
   marksApi?: LibraryMarksApi;
   onMark?: (change: Parameters<LibraryMarksApi["apply"]>[1], describe?: string) => void;
   entry: BrowseEntry;
@@ -1259,10 +1336,11 @@ function ExplorerRow({
 
   return (
     <tr
-      className={[entry.is_dir ? "dir-row" : "", selected ? "selected" : ""]
+      className={[entry.is_dir ? "dir-row" : "", selected ? "selected" : "", checked ? "checked" : ""]
         .filter(Boolean)
         .join(" ")}
-      onClick={onSelect}
+      aria-selected={checked || selected || undefined}
+      onClick={onRowClick ?? onSelect}
       onDoubleClick={onOpen}
       onContextMenu={onContextMenu}
       onMouseEnter={() => onHover?.(true)}
@@ -1273,6 +1351,20 @@ function ExplorerRow({
     >
       <td>
         <div className="explorer-name-cell">
+          {onCheck && !entry.is_dir && (
+            <input
+              type="checkbox"
+              className="explorer-row-check"
+              checked={checked}
+              aria-label={`Select ${entry.name} for bulk editing`}
+              title="Select several (Ctrl-click or Shift-click rows too)"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCheck((e as React.MouseEvent).shiftKey);
+              }}
+              onChange={() => undefined}
+            />
+          )}
           <LibraryAssetIcon kind={assetKind(entry)} />
           <button
             type="button"
@@ -1293,7 +1385,9 @@ function ExplorerRow({
             }
             onClick={(e) => {
               e.stopPropagation();
-              onSelect();
+              if (onRowClick) onRowClick(e);
+              else onSelect();
+              if (e.shiftKey || e.ctrlKey || e.metaKey) return;
               if (entry.is_dir || isArchiveName(entry.name)) onOpen();
             }}
           >
