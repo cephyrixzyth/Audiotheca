@@ -39,9 +39,15 @@ def propagate_tags(
     tags: dict[str, str],
     *,
     remove: list[str] | None = None,
+    per_file: dict[str, dict[str, str]] | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Merge *tags* into each file's sidecar and drop the keys in *remove*."""
+    """Merge *tags* into each file's sidecar and drop the keys in *remove*.
+
+    *per_file* adds tags for single files (keyed by the path as given), such
+    as values read from each file's name; they win over *tags*.
+    """
+    own = per_file or {}
     drop = {str(k) for k in remove or []}
     results: list[dict[str, Any]] = []
     applied = 0
@@ -52,7 +58,7 @@ def propagate_tags(
             results.append({"path": raw, "applied": False, "error": "not_a_file"})
             continue
         before = _current_tags(target)
-        after = {k: v for k, v in {**before, **tags}.items() if k not in drop}
+        after = {k: v for k, v in {**before, **tags, **own.get(raw, {})}.items() if k not in drop}
         changes = diff_tags(before, after)
         if changes:
             changed_files += 1
