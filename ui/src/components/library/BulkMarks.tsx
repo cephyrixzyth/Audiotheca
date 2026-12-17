@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addToCollection, type LibraryCollection, type MarkColor } from "../../api/library";
+import { addToCollection, createCollection, type LibraryCollection, type MarkColor } from "../../api/library";
 import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
 import { SendToNoctifluxButton } from "../NoctifluxPanel";
@@ -16,6 +16,8 @@ interface Item {
   name: string;
 }
 
+const NEW_COLLECTION = "__new__";
+
 /** Bar shown while several Library items are selected: mark, tag and collect them together. */
 export function BulkMarksBar({ items, api, collections, collectionsChanged, clear }: {
   items: Item[];
@@ -29,6 +31,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
   const [suggested, setSuggested] = useState<Record<string, string[]> | undefined>();
   const [suggesting, setSuggesting] = useState(false);
   const [collection, setCollection] = useState("");
+  const [newName, setNewName] = useState<string | null>(null);
   const toast = useToast();
   const paths = items.map((item) => item.path);
   const label = count(items.length, "item");
@@ -40,6 +43,19 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       const res = await addToCollection(id, paths);
       collectionsChanged();
       toast({ message: `Added ${count(res.added, "item")} to ${target.name}.`, tone: "success" });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+  }
+
+  async function collectNew(name: string) {
+    const clean = name.trim();
+    if (!clean) return;
+    try {
+      const made = await createCollection(clean, paths);
+      collectionsChanged();
+      setNewName(null);
+      toast({ message: `Made the collection ${made.name} with ${label}.`, tone: "success" });
     } catch (err) {
       toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
     }
@@ -91,14 +107,15 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       <Button size="sm" variant="ghost" title="Write tags into the sidecar file beside each audio file" onClick={() => setFileTags(true)}>
         File tags…
       </Button>
-      {collections.length > 0 && (
+      {newName === null ? (
         <label className="library-bulk-collect">
           <span className="visually-hidden">Add selected items to a collection</span>
           <select
             value={collection}
             onChange={(e) => {
               setCollection("");
-              void collect(e.target.value);
+              if (e.target.value === NEW_COLLECTION) setNewName("");
+              else void collect(e.target.value);
             }}
           >
             <option value="">Add to collection…</option>
@@ -107,8 +124,29 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
                 {c.name}
               </option>
             ))}
+            <option value={NEW_COLLECTION}>New collection…</option>
           </select>
         </label>
+      ) : (
+        <form
+          className="library-bulk-collect"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void collectNew(newName);
+          }}
+        >
+          <label>
+            <span className="visually-hidden">New collection name</span>
+            <input autoFocus value={newName} maxLength={120} placeholder="Collection name" onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setNewName(null)} />
+          </label>
+          <Button size="sm" variant="secondary" type="submit" disabled={!newName.trim()}>
+            Create
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setNewName(null)}>
+            Cancel
+          </Button>
+        </form>
       )}
       <SendToNoctifluxButton
         paths={paths}

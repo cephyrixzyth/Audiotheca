@@ -8,11 +8,14 @@ import {
 import { Button } from "../../ui";
 import { LoadingStatus } from "../../ui/LoadingStatus";
 import { count } from "../../utils/format";
+import { insidePolygon, pathSpan, type Pt } from "../../utils/lasso";
 import { indexFolderForFinder } from "../SampleFinder";
 
 const RADIUS = 4;
 const HIT = 10;
 const PAD = 24;
+/** A drag shorter than this is a click. */
+const DRAG = 6;
 
 function clusterName(cluster: SoundMapCluster | undefined): string {
   if (!cluster) return "";
@@ -27,11 +30,15 @@ function cssVar(el: Element, name: string, fallback: string): string {
  * Indexed sounds under a folder laid out so that nearby points sound alike.
  * Groups are named by their descriptor words; choosing a group highlights it,
  * hovering a point names it, and clicking a point selects that sound.
+ * Dragging a loop around points picks them all, to mark, tag or collect.
  */
-export function SoundMap({ under, selectedPath, onPick }: {
+export function SoundMap({ under, selectedPath, onPick, picked = [], onPickMany }: {
   under: string;
   selectedPath?: string | null;
   onPick: (path: string) => void;
+  /** Paths picked with the lasso (or a whole group). */
+  picked?: string[];
+  onPickMany?: (items: { path: string; name: string }[]) => void;
 }) {
   const [points, setPoints] = useState<SoundMapPoint[]>([]);
   const [clusters, setClusters] = useState<SoundMapCluster[]>([]);
@@ -42,6 +49,8 @@ export function SoundMap({ under, selectedPath, onPick }: {
   const [focus, setFocus] = useState<number | null>(null);
   const [hover, setHover] = useState<SoundMapPoint | null>(null);
   const [size, setSize] = useState({ width: 600, height: 380 });
+  const [lasso, setLasso] = useState<Pt[] | null>(null);
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -113,15 +122,54 @@ export function SoundMap({ under, selectedPath, onPick }: {
     // Background points first, the focused group on top, then the selection.
     for (const p of points) if (focus === null || p.cluster !== focus) draw(p, focus === null ? accent : muted, focus === null ? 0.85 : 0.35);
     if (focus !== null) for (const p of points) if (p.cluster === focus) draw(p, accent, 1);
-    const picked = points.find((p) => p.path === selectedPath);
-    if (picked) {
-      draw(picked, text, 1, RADIUS + 1.5);
+    // Lasso picks wear a ring, so they read without relying on color.
+    for (const p of points) {
+      if (!pickedSet.has(p.path)) continue;
+      const { left, top } = toScreen(p.x, p.y);
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(left, top, RADIUS + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = text;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    const chosen = points.find((p) => p.path === selectedPath);
+    if (chosen) {
+      draw(chosen, text, 1, RADIUS + 1.5);
     }
     if (hover) draw(hover, text, 1, RADIUS + 1);
+    if (lasso && lasso.length > 1) {
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.moveTo(lasso[0].x, lasso[0].y);
+      for (const q of lasso.slice(1)) ctx.lineTo(q.x, q.y);
+      ctx.closePath();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = text;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
-  }, [points, focus, hover, selectedPath, size, toScreen]);
+  }, [points, focus, hover, selectedPath, size, toScreen, pickedSet, lasso]);
 
-  function nearest(event: React.MouseEvent<HTMLCanvasElement>): SoundMapPoint | null {
+  function local(event: React.PointerEvent<HTMLCanvasElement>): Pt {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function finishLasso(path: Pt[]) {
+    const inside = points.filter((p) => {
+      const at = toScreen(p.x, p.y);
+      return insidePolygon({ x: at.left, y: at.top }, path);
+    });
+    onPickMany?.(inside.map((p) => ({ path: p.path, name: p.name })));
+  }
+
+  function nearest(event: React.MouseEvent<HTMLCanvasElement> | React.PointerEvent<HTMLCanvasElement>): SoundMapPoint | null {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -158,7 +206,7 @@ export function SoundMap({ under, selectedPath, onPick }: {
     <section className="sound-map" aria-label="Sound map">
       <p className="count-muted sound-map-intro">
         {points.length
-          ? `${count(total, "indexed sound")} below this folder. Nearby points sound alike; choose a group to highlight it, click a point to select it.`
+          ? `${count(total, "indexed sound")} below this folder. Nearby points sound alike; choose a group to highlight it, click a point to select it${onPickMany ? ", or drag a loop around points to pick them all" : ""}.`
           : "No indexed sounds below this folder yet. Index it to see a map of how the sounds relate."}
         {points.length > 0 && points.length < total ? ` Showing ${points.length}.` : ""}
       </p>
@@ -181,19 +229,44 @@ export function SoundMap({ under, selectedPath, onPick }: {
                 {clusterName(c)} <span className="count-muted">{c.size}</span>
               </button>
             ))}
+            {onPickMany && focus !== null && (
+              <button
+                type="button"
+                onClick={() => onPickMany(points.filter((p) => p.cluster === focus).map((p) => ({ path: p.path, name: p.name })))}
+              >
+                Pick this group
+              </button>
+            )}
           </div>
           <div className="sound-map-plot" ref={wrap} style={{ height: size.height }}>
             <canvas
               ref={canvas}
               style={{ width: size.width, height: size.height }}
               aria-hidden="true"
-              onMouseMove={(e) => setHover(nearest(e))}
-              onMouseLeave={() => setHover(null)}
-              onClick={(e) => {
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setLasso([local(e)]);
+              }}
+              onPointerMove={(e) => {
+                if (lasso) setLasso([...lasso, local(e)]);
+                else setHover(nearest(e));
+              }}
+              onPointerUp={(e) => {
+                const path = lasso;
+                setLasso(null);
+                if (!path) return;
+                if (onPickMany && pathSpan([...path, local(e)]) >= DRAG) {
+                  setHover(null);
+                  finishLasso([...path, local(e)]);
+                  return;
+                }
                 const p = nearest(e);
                 if (p) onPick(p.path);
               }}
-              className={hover ? "is-pointing" : undefined}
+              onPointerCancel={() => setLasso(null)}
+              onMouseLeave={() => setHover(null)}
+              className={lasso ? "is-lassoing" : hover ? "is-pointing" : undefined}
             />
             {clusters.map((c) => {
               const at = toScreen(c.x, c.y);

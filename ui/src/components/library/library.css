@@ -118,6 +118,8 @@
   font-size: var(--ui-fs-sm);
 }
 .library-bulk-collect select { font-size: var(--ui-fs-sm); }
+form.library-bulk-collect { display: inline-flex; gap: var(--ui-space-1, 4px); align-items: center; }
+form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; }
 .tag-grid-all { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-2); margin-bottom: var(--ui-space-3); }
 .tag-grid-all label { display: grid; gap: 2px; font-size: var(--ui-fs-xs); color: var(--text-muted); }
 .tag-grid-scroll { max-height: min(55vh, 28rem); overflow: auto; }
@@ -149,6 +151,8 @@
 }
 .sound-map-plot canvas { display: block; }
 .sound-map-plot canvas.is-pointing { cursor: pointer; }
+.sound-map-plot canvas { touch-action: none; }
+.sound-map-plot canvas.is-lassoing { cursor: crosshair; }
 .sound-map-label {
   position: absolute;
   transform: translate(-50%, -150%);
