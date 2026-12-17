@@ -45,6 +45,7 @@ import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
 import { BulkMarksBar } from "./library/BulkMarks";
+import { SoundMap } from "./library/SoundMap";
 import "./library/library.css";
 
 const ARCHIVE_EXT = /\.(zip|rar|7z|iso|tar(\.(gz|bz2|xz))?|gz|001)$/i;
@@ -270,6 +271,7 @@ function ExplorerPane({
   const [shelfRevision, setShelfRevision] = useState(0);
   const [collections, setCollections] = useState<LibraryCollection[]>([]);
   const [checked, setChecked] = useState<string[]>([]);
+  const [showMap, setShowMap] = useState(false);
   const checkAnchor = useRef<string | null>(null);
   const toast = useToast();
 
@@ -871,6 +873,19 @@ function ExplorerPane({
             <Button
               variant="ghost"
               size="sm"
+              aria-pressed={showMap}
+              disabled={!currentPath || !!archiveEntries}
+              title="Show the sounds below this folder on a map where nearby points sound alike"
+              onClick={() => {
+                setShowMap((on) => !on);
+                setMarkView(null);
+              }}
+            >
+              Sound map
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={pathQuery.trim().length < 2}
               title='Rank indexed sounds by a description, such as "bright short punchy" or "dark long pad"'
               onClick={() => void searchBySound()}
@@ -961,7 +976,7 @@ function ExplorerPane({
           {librarySearchError && (
             <p className="count-muted">{librarySearchError}</p>
           )}
-          {!markView && !archiveEntries && !libraryHits && dirPage && (
+          {!markView && !showMap && !archiveEntries && !libraryHits && dirPage && (
             <div className="explorer-page-controls">
               <span role="status">
                 {entries.length} of {dirPage.total ?? entries.length} items
@@ -1066,7 +1081,21 @@ function ExplorerPane({
             />
           )}
           {markLoading && <LoadingStatus>Loading {markView?.label ?? "items"}…</LoadingStatus>}
-          {!loading && !markLoading && !archiveEntries && (
+          {showMap && !markView && !archiveEntries && !loading && (
+            <SoundMap
+              under={currentPath}
+              selectedPath={selectedEntry?.path}
+              onPick={(path) =>
+                setSelectedEntry({
+                  name: path.split(/[/\\]/).pop() || path,
+                  path,
+                  is_dir: false,
+                  size: null,
+                })
+              }
+            />
+          )}
+          {!loading && !markLoading && !archiveEntries && !(showMap && !markView) && (
             <div className="library-table-keys" onKeyDown={onTableKeyDown}>
             <VirtualTable
               items={filteredEntries}

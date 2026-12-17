@@ -125,3 +125,59 @@
 .tag-grid input { width: 100%; min-width: 14rem; }
 .tag-grid tr.changed > td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tag-grid-was { display: block; color: var(--text-muted); font-size: var(--ui-fs-2xs); }
+
+/* Sound map */
+.sound-map { display: grid; gap: var(--ui-space-2); }
+.sound-map-intro { margin: 0; }
+.sound-map-groups { display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-2); }
+.sound-map-groups button {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--ui-fs-xs);
+  cursor: pointer;
+}
+.sound-map-groups button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.sound-map-plot {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+.sound-map-plot canvas { display: block; }
+.sound-map-plot canvas.is-pointing { cursor: pointer; }
+.sound-map-label {
+  position: absolute;
+  transform: translate(-50%, -150%);
+  padding: 0 6px;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+  color: var(--text-muted);
+  font-size: var(--ui-fs-2xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sound-map-label.is-focus { color: var(--text); font-weight: 600; }
+.sound-map-tip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  transform: translate(12px, -50%);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--ui-shadow-1);
+  font-size: var(--ui-fs-xs);
+  color: var(--text-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sound-map-tip strong { color: var(--text); }
+.sound-map-table summary { cursor: pointer; font-size: var(--ui-fs-sm); }
+.sound-map-table table { margin-top: var(--ui-space-2); }
+.sound-map-tip.to-left { transform: translate(calc(-100% - 12px), -50%); }
