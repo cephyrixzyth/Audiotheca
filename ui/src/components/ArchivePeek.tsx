@@ -21,6 +21,7 @@ import {
 } from "./ExecuteResultsPanel";
 import { PathLink } from "./PathLink";
 import { useContextSidebar } from "./ContextSidebar";
+import { count } from "../utils/format";
 
 const VERDICT_LABELS: Record<string, string> = {
   MATCHES_EXTRACTED_FOLDER: "Matches extracted folder",
@@ -200,8 +201,8 @@ export function ArchivePeek({ stamp }: Props) {
       const outcome = partial ? "partial" : res.ok ? "ok" : "failed";
       setMsg(
         dryRun
-          ? `Dry run (${outcome}): ${res.staged} archive(s) would stage to _delete-canidates`
-          : `Live (${outcome}): ${res.staged} archive(s) staged (${res.failed} failed)`,
+          ? `Dry run (${outcome}): ${count(res.staged, "archive")} would stage to _delete-canidates`
+          : `Live (${outcome}): ${count(res.staged, "archive")} staged (${res.failed} failed)`,
       );
       if (!dryRun) {
         await refreshFeedback();

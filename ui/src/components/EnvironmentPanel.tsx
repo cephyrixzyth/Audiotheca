@@ -33,6 +33,7 @@ import { DawSidecarPanel } from "./DawSidecarPanel";
 import { DesktopCloseBehaviorPanel } from "./DesktopCloseBehaviorPanel";
 import { isTauri } from "../platform";
 import "./EnvironmentPanel.css";
+import { count } from "../utils/format";
 
 function StatusBadge({ status }: { status: EnvironmentDependency["status"] }) {
   return <span className={`env-badge env-${status}`}>{status}</span>;
@@ -136,7 +137,7 @@ export function EnvironmentPanel() {
         setMsg(`Install finished: ${res.succeeded ?? 0}/${res.attempted ?? 0} succeeded`);
         reload();
       } else {
-        setInstallLog([`Preview (${res.attempted ?? 0} action(s)):`, ...lines]);
+        setInstallLog([`Preview (${count(res.attempted ?? 0, "action")}):`, ...lines]);
         setMsg("Install preview ready — confirm live install when ready");
       }
     } catch (err) {
@@ -161,7 +162,7 @@ export function EnvironmentPanel() {
       const res = await repairAllEnvironment({ dry_run: !live, confirm_live: live });
       const attempted = Number(res.attempted ?? 0);
       const succeeded = Number(res.succeeded ?? 0);
-      setMsg(live ? `Repair-all finished: ${succeeded}/${attempted} succeeded` : `Dry-run: ${attempted} action(s) queued`);
+      setMsg(live ? `Repair-all finished: ${succeeded}/${attempted} succeeded` : `Dry-run: ${count(attempted, "action")} queued`);
       if (live) reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Repair-all failed");
@@ -215,7 +216,7 @@ export function EnvironmentPanel() {
     try {
       const res = await fetchAntiPhoneBlock({ vendors: ["ilok", "waves"] });
       setHostsPreview(res.hosts_text);
-      setMsg(`ANTI-PHONE preview — ${res.count} domain(s)`);
+      setMsg(`ANTI-PHONE preview — ${count(res.count, "domain")}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Hosts preview failed");
     }

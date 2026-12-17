@@ -21,6 +21,7 @@ import {
   sceneExecuteRows,
   type ExecuteResultRow,
 } from "./ExecuteResultsPanel";
+import { count } from "../utils/format";
 
 interface Props {
   stamp: string;
@@ -140,8 +141,8 @@ export function SceneRenames({ stamp }: Props) {
       const outcome = res.partial ? "partial" : res.ok ? "ok" : "failed";
       setMsg(
         dryRun
-          ? `Dry run (${outcome}): ${res.renamed} rename(s) would apply (${res.failed} failed)`
-          : `Live (${outcome}): ${res.renamed} folder(s) renamed (${res.failed} failed)`,
+          ? `Dry run (${outcome}): ${count(res.renamed, "rename")} would apply (${res.failed} failed)`
+          : `Live (${outcome}): ${count(res.renamed, "folder")} renamed (${res.failed} failed)`,
       );
       if (!dryRun) {
         const [nextItems] = await Promise.all([fetchSceneRenames(stamp), refreshFeedback()]);

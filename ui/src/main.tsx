@@ -12,7 +12,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import App from "./App";
 import { AuthGate } from "./account/AuthGate";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { TooltipProvider } from "./ui";
+import { ToastProvider, TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
 import "./index.css";
 import "./themes/workspaceThemes.css";
@@ -59,7 +59,9 @@ createRoot(document.getElementById("root")!).render(
       <AuthGate>
         <ThemeProvider>
           <TooltipProvider>
-            {isTauri() ? <DesktopStartup /> : <App />}
+            <ToastProvider>
+              {isTauri() ? <DesktopStartup /> : <App />}
+            </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>
       </AuthGate>

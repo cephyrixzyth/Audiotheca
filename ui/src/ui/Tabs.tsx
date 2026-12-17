@@ -53,6 +53,8 @@ export function Tabs({
             value={item.value}
             className={[triggerClassName ?? styles.trigger, item.className].filter(Boolean).join(" ")}
             title={item.title}
+            // A switcher (no pane rendered here) must not point at a panel that does not exist.
+            {...(item.content == null ? { "aria-controls": undefined } : {})}
           >
             {item.label}
           </RadixTabs.Trigger>

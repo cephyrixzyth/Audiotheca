@@ -22,7 +22,7 @@ import {
   type ManualDuplicateFinding,
 } from "../api/client";
 import type { DuplicateGroup } from "../types";
-import { Badge, Button, LabeledSelect } from "../ui";
+import { Badge, Button, LabeledSelect, useToast } from "../ui";
 import type { BadgeTone } from "../ui";
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import { PathLink } from "./PathLink";
@@ -36,6 +36,8 @@ import {
 import { nearLaneHint, nearLaneTitle, type NearLane } from "../utils/nearLane";
 import { dawUsageForPaths, type DawPathUsage } from "../api/features";
 import { projectUsageLabel } from "../utils/projectUsage";
+import { count } from "../utils/format";
+import { engineLabel } from "../utils/labels";
 
 interface Props {
   stamp: string;
@@ -91,6 +93,7 @@ const CONTENT_CHECK_LABELS: Record<string, string> = {
 
 export function DuplicateReview({ stamp }: Props) {
   const { ask, dialog } = useReviewDecision();
+  const toast = useToast();
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState("");
   const libraryRoot = useLibraryRoot();
@@ -232,7 +235,7 @@ export function DuplicateReview({ stamp }: Props) {
       const saved = await saveReferenceConfig(stamp, { reference_roots: roots, reference_mode: "keep_reference" });
       setReferenceRoots(saved.reference_roots);
       setReferenceSaved(true);
-      setReferenceMsg(`Saved ${saved.reference_roots.length} reference folder(s) for this run.`);
+      setReferenceMsg(`Saved ${count(saved.reference_roots.length, "reference folder")} for this run.`);
       setReferenceRevision((value) => value + 1);
     } catch (err) {
       setReferenceMsg(err instanceof Error ? err.message : String(err));
@@ -328,7 +331,8 @@ export function DuplicateReview({ stamp }: Props) {
       setDirty(Boolean(res.unresolved?.length));
       setSaveMsg(res.unresolved?.length
         ? `Saved ${res.count}. Review missing or changed groups: ${res.unresolved.join(", ")}`
-        : `Saved ${res.count} keeper decisions`);
+        : `Saved ${count(res.count, "keeper decision")}`);
+      toast({ message: `Saved ${count(res.count, "keeper decision")}.`, tone: "success" });
     } catch (err) {
       setSaveMsg(err instanceof Error ? err.message : "Could not save decisions");
     } finally {
@@ -401,7 +405,7 @@ export function DuplicateReview({ stamp }: Props) {
     } catch {
       // The live request reports its own errors; the warning is best effort.
     }
-    ask({title: "Stage duplicate copies?", detail: `Saved decisions for ${savedCount} groups in run ${stamp} apply, including groups outside this page. Their chosen keepers stay in place.`,
+    ask({title: "Stage duplicate copies?", detail: `Saved decisions for ${count(savedCount, "group")} in run ${stamp} apply, including groups outside this page. Their chosen keepers stay in place.`,
       scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p>
         {inProjects > 0
           ? <p role="alert" className="work-dialog-warning">{inProjects} {inProjects === 1 ? "copy is" : "copies are"} used by DAW projects{examples.length ? ` (${examples.join(", ")})` : ""}. Those projects will report missing files until you point them at the keeper or restore the copy.</p>
@@ -467,7 +471,7 @@ export function DuplicateReview({ stamp }: Props) {
       const res = await runAcousticNearDupes(paths);
       setNearGroups(res.groups ?? []);
       setNearMsg(
-        `Acoustic near-dupes: ${res.group_count} group(s) from ${res.fingerprinted}/${res.scanned} fingerprinted`,
+        `Acoustic near-dupes: ${count(res.group_count, "group")} from ${res.fingerprinted}/${res.scanned} fingerprinted`,
       );
     } catch (err) {
       setNearGroups([]);
@@ -502,7 +506,7 @@ export function DuplicateReview({ stamp }: Props) {
         cross_format: false,
       }));
       setNearGroups(mapped);
-      setNearMsg(`Fuzzy pack dupes: ${res.group_count} group(s) from ${res.scanned} files`);
+      setNearMsg(`Fuzzy pack dupes: ${count(res.group_count, "group")} from ${res.scanned} files`);
     } catch (err) {
       setNearGroups([]);
       setNearMsg(err instanceof Error ? err.message : String(err));
@@ -555,7 +559,7 @@ export function DuplicateReview({ stamp }: Props) {
       {loadError && <WorkIssue message={loadError} retry={() => setRevision(v => v + 1)} />}
       {total > 100 && <nav className="toolbar" aria-label="Duplicate group pages">
         <Button variant="secondary" disabled={!offset} onClick={() => updateQueue({ offset: offset - 100 })}>Previous</Button>
-        <span>{offset + 1}–{Math.min(offset + 100, total)} of {total} groups</span>
+        <span>{offset + 1}–{Math.min(offset + 100, total)} of {count(total, "group")}</span>
         <Button variant="secondary" disabled={offset + 100 >= total} onClick={() => updateQueue({ offset: offset + 100 })}>Next</Button>
       </nav>}
       <div className="toolbar">
@@ -591,7 +595,7 @@ export function DuplicateReview({ stamp }: Props) {
         <span className="count-muted">
           {loading
             ? <LoadingStatus />
-            : `${total} groups · ${decidedCount} keepers · ${rejections.length} rejected · ${manualFindings.length} manual`}
+            : `${count(total, "group")} · ${count(decidedCount, "keeper")} · ${rejections.length} rejected · ${manualFindings.length} manual`}
         </span>
       </div>
       <details className="work-disclosure"><summary>Find similar items and export feedback</summary><div className="toolbar">
@@ -657,7 +661,7 @@ export function DuplicateReview({ stamp }: Props) {
               <p>
                 {referenceScan.count === 0
                   ? "No library files outside the reference folders duplicate a reference file."
-                  : `${referenceScan.count}${referenceScan.truncated ? "+" : ""} library file(s) duplicate a reference file${referenceScan.count > referenceScan.extras.length ? `. Showing the first ${referenceScan.extras.length}` : ""}.`}
+                  : `${referenceScan.count}${referenceScan.truncated ? "+" : ""} ${referenceScan.count === 1 && !referenceScan.truncated ? "library file duplicates" : "library files duplicate"} a reference file${referenceScan.count > referenceScan.extras.length ? `. Showing the first ${referenceScan.extras.length}` : ""}.`}
               </p>
               {referenceScan.extras.length > 0 && (
                 <ul>
@@ -757,11 +761,11 @@ export function DuplicateReview({ stamp }: Props) {
               <h3>{group.dedup_key}</h3>
               <Badge tone={confidenceTone(group.confidence)}>{group.confidence}</Badge>
               <Badge tone="accent" title={group.group_kind}>
-                {GROUP_KIND_LABELS[group.group_kind] ?? group.group_kind}
+                {GROUP_KIND_LABELS[group.group_kind] ?? engineLabel(group.group_kind)}
               </Badge>
               {group.content_check && (
                 <span className="count-muted" title="Content verification result">
-                  check: {CONTENT_CHECK_LABELS[group.content_check] ?? group.content_check}
+                  Check: {CONTENT_CHECK_LABELS[group.content_check] ?? engineLabel(group.content_check).toLowerCase()}
                 </span>
               )}
               {keepers[group.dedup_key] && <Badge tone="ready">keeper set</Badge>}
@@ -774,9 +778,9 @@ export function DuplicateReview({ stamp }: Props) {
                   onClick: () => void handleReject(group, reason),
                 }))}
               >
-                <span className="row-actions-trigger" aria-label="Mark bad match">
+                <button type="button" className="row-actions-trigger" aria-label="Mark bad match">
                   ⋮
-                </span>
+                </button>
               </HoverMenu>
             </header>
             {group.evidence && <p className="dupe-evidence count-muted">{group.evidence}</p>}

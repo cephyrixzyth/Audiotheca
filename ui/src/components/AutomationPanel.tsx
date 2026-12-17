@@ -39,6 +39,7 @@ import {
   type UcsPlanRow,
 } from "../api/features";
 import { Button, Tabs } from "../ui";
+import { count } from "../utils/format";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 import { describeAutoRun, describeInterval } from "../utils/importAuto";
 import { PathLink } from "./PathLink";
@@ -195,22 +196,19 @@ function SchedulesView() {
         </table>
       )}
       <h3>New schedule</h3>
-      <div className="toolbar">
-        <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Schedule name" />
-        <input
-          className="field-input"
-          value={cron}
-          onChange={(e) => setCron(e.target.value)}
-          aria-label="Cron expression"
-          placeholder="@nightly or 0 2 * * *"
-        />
-        <input
-          className="field-input"
-          value={root}
-          onChange={(e) => setRoot(e.target.value)}
-          aria-label="Library root"
-          placeholder="Library root (default)"
-        />
+      <div className="form-grid">
+        <label className="form-field">
+          <span>Schedule name</span>
+          <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="form-field">
+          <span>When to run</span>
+          <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder="@nightly or 0 2 * * *" />
+        </label>
+        <label className="form-field">
+          <span>Folder to scan</span>
+          <input className="field-input" value={root} onChange={(e) => setRoot(e.target.value)} placeholder="Library root (default)" />
+        </label>
         <Button variant="primary" onClick={() => void add()}>Add schedule</Button>
       </div>
       <p className="count-muted">
@@ -937,7 +935,7 @@ function UcsView() {
           {batches.map((b) => (
             <div className="toolbar" key={b.batch}>
               <span>
-                {when(b.created)} · {b.files} files
+                {when(b.created)} · {count(b.files, "file")}
                 {b.conflicts ? ` · ${b.conflicts} kept (changed since tagging)` : ""}
               </span>
               {b.restored ? (

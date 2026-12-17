@@ -171,6 +171,8 @@
 }
 @media (max-width: 540px) {
   .workspace-shell .workspace-topbar { padding-inline: 15px; }
+  .workspace-topbar .theme-switcher-label, .workspace-topbar .theme-switcher-chevron { display: none; }
+  .workspace-topbar .workspace-breadcrumb strong { white-space: nowrap; }
   .workspace-breadcrumb > span, .workspace-breadcrumb > svg { display: none; }
   .page-heading { gap: 10px; padding-bottom: 13px; }
   .page-heading img { width: 72px; height: 49px; }
