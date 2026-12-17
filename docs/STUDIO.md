@@ -351,6 +351,17 @@ In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue
 - **Marker notes** (Studio): a note on the chosen channel as the playhead passes each marker: note 0 for the first marker, 1 for the second and so on. Map them to cues in Eidolarium's MIDI settings to fire visuals on song sections.
 - **Mixer as MIDI CC** (DJ mode): the mixer's controls as control changes on the chosen channel, sent whenever they move: CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30 (volume, filter, low, mid, high, echo, playing). Use MIDI learn in Eidolarium to tie them to visual parameters.
 
+### OSC out
+
+**OSC out** (below Sync out, in Studio and DJ mode) sends the same clock over the network as OSC. Browsers cannot send OSC themselves, so the page hands the messages to the Audiotheca server, which sends them over UDP. In Eidolarium, turn on its OSC input, then enter that computer's address and OSC port (9000 by default) and choose **Save target**. Changing the target needs an admin account; on Docker or Unraid it can also be set with `AUDIOTHECA_OSC_HOST` and `AUDIOTHECA_OSC_PORT`.
+
+- **Tempo** sends `/prism/bpm` when the tempo changes.
+- **Beats** sends `/prism/beat` with the beat in the bar (1 to 4 in 4/4) on each beat.
+- **Markers as cues** (Studio) sends `/prism/cue/N` as the playhead passes marker N, so Eidolarium takes cue N.
+- **Mixer as macros** (DJ) sends `/prism/macro/1` to `/prism/macro/8` from 0 to 1: crossfader, master, deck A and B volume, deck A and B filter, deck A and B echo.
+
+Seeking or looping back resyncs without firing the beats and cues in between. For another OSC app (lighting desks, visual software, show control), change the address prefix to match it. In air-gap mode the server only sends OSC to this computer or the local network.
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.

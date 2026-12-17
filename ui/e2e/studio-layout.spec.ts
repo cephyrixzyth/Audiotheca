@@ -140,9 +140,10 @@ test("fits every track and mixer strip to the window", async ({ page }) => {
   await expect.poll(() => timeline.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await expect.poll(() => timeline.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1080);
 
-  await page.setViewportSize({ width: 1920, height: 1300 });
+  // Measure before the resize: the fit can re-run before a measurement taken just after it.
   const row = page.locator(".daw-row-group .daw-row").first();
   const short = await row.evaluate((el) => el.getBoundingClientRect().height);
+  await page.setViewportSize({ width: 1920, height: 1300 });
   await expect.poll(() => row.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(short);
 
   await page.getByRole("tab", { name: "Mix" }).click();

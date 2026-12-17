@@ -1,11 +1,11 @@
-"""Integrations with other apps. Currently: the Noctiflux processing server."""
+"""Integrations with other apps: the Noctiflux processing server and OSC out."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from api import security
-from audiotheca import noctiflux
+from audiotheca import noctiflux, osc_out
 
 router = APIRouter()
 PREFIX = "/api/integrations/noctiflux"
@@ -213,3 +213,33 @@ def callback(secret: str, request: Request, job: str = Query(default="")) -> dic
         return noctiflux.nudge(job_id)
     except noctiflux.NoctifluxError as exc:
         return {"ok": False, "error": str(exc)}
+
+
+# ── OSC out (Eidolarium and other OSC apps) ─────────────────────────────────
+OSC_PREFIX = "/api/integrations/osc"
+
+
+@router.get(OSC_PREFIX)
+def get_osc() -> dict[str, object]:
+    return {**osc_out.load_config(), "air_gap": _air_gap()}
+
+
+@router.put(f"{OSC_PREFIX}/settings")
+def put_osc_settings(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("change OSC out settings")
+    try:
+        result = osc_out.update_settings(body)
+    except osc_out.OscError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    security.audit("osc_out_settings", fields=sorted(body))
+    return result
+
+
+@router.post(f"{OSC_PREFIX}/send")
+def post_osc_send(body: dict = Body(...)) -> dict[str, object]:
+    # Beats at 300 BPM plus mixer moves stay well under this.
+    security.rate_limiter.check("osc_out_send", limit=1200, window_s=60.0)
+    try:
+        return osc_out.send(body.get("messages"), local_only=_air_gap())
+    except osc_out.OscError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

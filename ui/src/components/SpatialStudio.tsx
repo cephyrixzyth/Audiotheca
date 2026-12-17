@@ -123,6 +123,7 @@ import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayo
 import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
+import { OscOutPanel } from "./studio/OscOutPanel";
 import { studioQuarters } from "../studio/syncOut";
 import { sectionAt as tempoSectionAt, tempoSections } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
@@ -2234,6 +2235,18 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   /* ---------------- Render ---------------- */
 
+  /** The Studio clock for sync and OSC out: playhead, tempo and position in quarter notes. */
+  const readStudioClock = () => {
+    const t = transport.current;
+    const seconds = t?.cursor ?? 0;
+    const sec = tempoSectionAt(session, seconds);
+    return {
+      playing: !!t?.playing, seconds, bpm: sec.tempo,
+      quarter: studioQuarters(tempoSections(session), seconds),
+      barQuarters: (sec.meter[0] * 4) / sec.meter[1],
+    };
+  };
+
   return (
     <section
       className="spatial-studio daw"
@@ -2528,17 +2541,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         )}
         {ready && transport.current && (
           <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.studio.sync-out.v1"
-            markers={() => session.markers}
-            read={() => {
-              const t = transport.current;
-              const seconds = t?.cursor ?? 0;
-              const sec = tempoSectionAt(session, seconds);
-              return {
-                playing: !!t?.playing, seconds, bpm: sec.tempo,
-                quarter: studioQuarters(tempoSections(session), seconds),
-                barQuarters: (sec.meter[0] * 4) / sec.meter[1],
-              };
-            }} />
+            markers={() => session.markers} read={readStudioClock} />
+        )}
+        {ready && transport.current && (
+          <OscOutPanel storageKey="audiotheca.studio.osc-out.v1" markers={() => session.markers} read={readStudioClock} />
         )}
       </div>
 
