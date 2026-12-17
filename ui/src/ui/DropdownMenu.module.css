@@ -57,7 +57,7 @@
 }
 
 .danger {
-  color: var(--danger, #e85d5d);
+  color: var(--danger);
 }
 
 .accent {

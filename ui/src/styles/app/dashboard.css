@@ -184,7 +184,7 @@
 }
 
 .finding-row .finding-detail {
-  color: var(--text-muted, #9aa4b2);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
