@@ -190,7 +190,8 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
       {!folded && (
         <div className="daw-dock-resize" role="separator" tabIndex={0} aria-orientation="horizontal"
           aria-label={`Resize ${title}`} title="Resize panel. Double-click for automatic height."
-          aria-valuemin={PANEL_MIN_HEIGHT} aria-valuemax={PANEL_MAX_HEIGHT} aria-valuenow={height}
+          aria-valuemin={PANEL_MIN_HEIGHT} aria-valuemax={PANEL_MAX_HEIGHT}
+          aria-valuenow={Math.round(height ?? body.current?.offsetHeight ?? PANEL_MIN_HEIGHT)}
           onDoubleClick={() => layout.update(id, { height: undefined })}
           onPointerDown={(event) => {
             if (event.button !== 0) return;

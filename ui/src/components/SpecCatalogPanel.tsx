@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchMountEvents, fetchSpecCatalog } from "../api/client";
 import { Badge } from "../ui";
 import type { BadgeTone } from "../ui";
+import { count } from "../utils/format";
 
 type SpecEntry = {
   code: string;
@@ -130,7 +131,7 @@ export function MountEventsPanel() {
           {meta.active ? "active" : meta.enabled ? "enabled (idle)" : "disabled"}
         </span>
         · watchdog {meta.watchdog_available ? "available" : "missing"}
-        {meta.roots?.length ? ` · ${meta.roots.length} root(s)` : null}
+        {meta.roots?.length ? ` · ${count(meta.roots.length, "root")}` : null}
       </p>
       <div className="log-lines log-lines-fixed">
         {events.length === 0 ? (

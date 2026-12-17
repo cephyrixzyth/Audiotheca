@@ -24,6 +24,7 @@ import {
   type PluginSettings,
 } from "../api/features";
 import { Button, Kpi, Tabs } from "../ui";
+import { count } from "../utils/format";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 import { PathLink } from "./PathLink";
 
@@ -99,7 +100,7 @@ function LedgerView({ stamp }: Props) {
     setMsg(null);
     try {
       const result = await scanPlugins();
-      setMsg(`Found ${result.count} installed plugins in ${result.folders.length} folders.`);
+      setMsg(`Found ${count(result.count, "installed plugin")} in ${count(result.folders.length, "folder")}.`);
       reload();
     } catch (err) {
       setError(errorText(err));

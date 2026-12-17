@@ -724,7 +724,8 @@
   outline: 2px solid var(--knob-color);
   outline-offset: 2px;
 }
-.dj-knob[data-disabled] {
+/* Dim only the dial so the label and value stay readable (WCAG AA contrast). */
+.dj-knob[data-disabled] .dj-knob-dial {
   opacity: 0.45;
 }
 .dj-knob[data-disabled] input {

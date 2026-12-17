@@ -19,6 +19,7 @@ import {
   restructureExecuteRows,
   type ExecuteResultRow,
 } from "./ExecuteResultsPanel";
+import { count } from "../utils/format";
 
 interface Props {
   stamp: string;
@@ -119,8 +120,8 @@ export function RestructurePlan({ stamp }: Props) {
     setExecuteSummary({ staged: res.moved, failed: res.failed });
     setMsg(
       dryRun
-        ? `Dry run: ${res.moved} move(s) in sections ${res.approved_sections?.join(", ")}`
-        : `Live: ${res.moved} move(s) applied (${res.failed} failed)` +
+        ? `Dry run: ${count(res.moved, "move")} in sections ${res.approved_sections?.join(", ")}`
+        : `Live: ${count(res.moved, "move")} applied (${res.failed} failed)` +
             (res.failed ? `: ${res.results?.find((row) => !row.ok)?.error ?? "see the rows below"}` : ""),
     );
   }

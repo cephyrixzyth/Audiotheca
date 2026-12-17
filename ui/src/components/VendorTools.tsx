@@ -20,6 +20,7 @@ import {
   type VendorGap,
 } from "../api/client";
 import { Badge, Button, Kpi, LabeledSelect, Tabs, VirtualTable } from "../ui";
+import { count } from "../utils/format";
 
 interface Props {
   stamp?: string;
@@ -211,7 +212,7 @@ export function VendorTools({ stamp }: Props) {
     if (!ids.length) return;
     try {
       const res = await approveHarvestCandidates(ids);
-      setMsg(`Added ${res.count} vendor(s) to vendor_overrides.json — active on next scan`);
+      setMsg(`Added ${count(res.count, "vendor")} to vendor_overrides.json — active on next scan`);
       setSelected(new Set());
       reloadCandidates();
       const vendors = await fetchVendors();
@@ -227,7 +228,7 @@ export function VendorTools({ stamp }: Props) {
     if (!ids.length) return;
     try {
       await rejectHarvestCandidates(ids);
-      setMsg(`Rejected ${ids.length} candidate(s)`);
+      setMsg(`Rejected ${count(ids.length, "candidate")}`);
       setSelected(new Set());
       reloadCandidates();
     } catch (err) {
@@ -240,7 +241,7 @@ export function VendorTools({ stamp }: Props) {
     if (!prefixes.length || !stamp) return;
     try {
       const res = await bulkAddVendorGaps(stamp, prefixes);
-      setMsg(`Added ${res.count} vendor(s) from run gaps — active on next scan`);
+      setMsg(`Added ${count(res.count, "vendor")} from run gaps — active on next scan`);
       setGapSelected(new Set());
       reloadGaps();
       const vendors = await fetchVendors();

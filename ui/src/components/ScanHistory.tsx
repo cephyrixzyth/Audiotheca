@@ -4,6 +4,8 @@ import type { JobHistoryEntry } from "../types";
 import { Badge, Button } from "../ui";
 import type { BadgeTone } from "../ui";
 import { formatDuration } from "../utils/scanDisplay";
+import { count } from "../utils/format";
+import { LoadingStatus } from "../ui/LoadingStatus";
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   done: "success",
@@ -58,7 +60,7 @@ export function ScanHistory({ refreshKey, onRetry }: { refreshKey?: unknown; onR
   return (
     <div className="scan-history">
       <div className="toolbar">
-        <span className="count-muted">{jobs ? `${jobs.length} recorded job(s), newest first` : error ? "" : "Loading…"}</span>
+        {jobs ? <span className="count-muted">{`${count(jobs.length, "recorded job")}, newest first`}</span> : error ? null : <LoadingStatus>Loading scan history…</LoadingStatus>}
         <Button variant="ghost" size="sm" onClick={() => setRevision((value) => value + 1)}>Refresh</Button>
       </div>
       {error && <div className="banner review" role="alert">{error}</div>}
