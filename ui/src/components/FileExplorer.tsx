@@ -276,6 +276,7 @@ function ExplorerPane({
   const [collections, setCollections] = useState<LibraryCollection[]>([]);
   const [checked, setChecked] = useState<string[]>([]);
   const [showMap, setShowMap] = useState(false);
+  const [mapPicked, setMapPicked] = useState<{ path: string; name: string }[]>([]);
   const checkAnchor = useRef<string | null>(null);
   const toast = useToast();
 
@@ -910,6 +911,7 @@ function ExplorerPane({
               onClick={() => {
                 setShowMap((on) => !on);
                 setMarkView(null);
+                setMapPicked([]);
               }}
             >
               Sound map
@@ -1124,6 +1126,17 @@ function ExplorerPane({
                   size: null,
                 })
               }
+              picked={mapPicked.map((item) => item.path)}
+              onPickMany={setMapPicked}
+            />
+          )}
+          {showMap && !markView && mapPicked.length > 0 && (
+            <BulkMarksBar
+              items={mapPicked}
+              api={{ ...marksApi, apply: markAndRefresh, applyMany: markManyAndRefresh }}
+              collections={collections}
+              collectionsChanged={() => setShelfRevision((n) => n + 1)}
+              clear={() => setMapPicked([])}
             />
           )}
           {!loading && !markLoading && !archiveEntries && !(showMap && !markView) && (
