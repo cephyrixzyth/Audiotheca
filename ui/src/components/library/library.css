@@ -219,3 +219,27 @@
 .file-tags-diff .tag-changed .tag-new {
   font-weight: 600;
 }
+
+/* Preview in the project's tempo and key */
+.library-preview-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-fs-sm);
+}
+.library-preview-match .library-preview-bpm {
+  width: 4.5em;
+}
+.library-preview-drag {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  cursor: grab;
+  user-select: none;
+}
+.library-preview-drag:active {
+  cursor: grabbing;
+}
