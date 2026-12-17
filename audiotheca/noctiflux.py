@@ -39,6 +39,7 @@ import ssl
 import subprocess
 import time
 import uuid
+import wave
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable
@@ -1064,7 +1065,14 @@ def _duration_seconds(path: Path) -> float | None:
         info = getattr(MutagenFile(str(path)), "info", None)
         if info is not None and getattr(info, "length", 0):
             return float(info.length)
-    except Exception:  # noqa: BLE001 - optional dependency, any failure falls through to ffprobe
+    except Exception:  # noqa: BLE001 - optional dependency, any failure falls through
+        pass
+    try:
+        with wave.open(str(path), "rb") as handle:
+            rate = handle.getframerate()
+            if rate:
+                return handle.getnframes() / float(rate)
+    except (OSError, EOFError, wave.Error):
         pass
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
