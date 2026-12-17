@@ -123,3 +123,27 @@ test("saves Studio markers as a cue file Eidolarium can import", async ({ page }
   expect(text).toMatch(/^time,name\n[\d.]+,"Verse, one"\n$/);
   await expect(markers.getByRole("status")).toContainText("Import markers");
 });
+
+test("sends Studio tempo and beats as OSC through the server", async ({ page }) => {
+  const { createSocket } = await import("node:dgram");
+  const socket = createSocket("udp4");
+  const received: string[] = [];
+  socket.on("message", (data) => received.push(data.subarray(0, data.indexOf(0)).toString()));
+  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  try {
+    await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+    const panel = page.getByLabel("Studio", { exact: true }).locator("details").filter({ hasText: "OSC out" });
+    await panel.getByText("OSC out", { exact: true }).click();
+    await panel.getByRole("textbox", { name: "OSC host" }).fill("127.0.0.1");
+    await panel.getByRole("textbox", { name: "OSC port" }).fill(String(socket.address().port));
+    await panel.getByRole("button", { name: "Save target" }).click();
+    await expect(panel.getByText(/OSC goes to 127\.0\.0\.1:/)).toBeVisible();
+    await panel.getByRole("button", { name: "Send OSC" }).click();
+    await expect.poll(() => received.includes("/prism/bpm"), { timeout: 10_000 }).toBe(true);
+    await page.getByRole("button", { name: "Play mix" }).click();
+    await expect.poll(() => received.filter((a) => a === "/prism/beat").length, { timeout: 15_000 }).toBeGreaterThan(1);
+    await panel.getByRole("button", { name: "Stop OSC" }).click();
+  } finally {
+    socket.close();
+  }
+});
