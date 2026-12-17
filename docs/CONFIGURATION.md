@@ -82,6 +82,8 @@ Alternative allowlist file: `dedupe_reports/.library_roots.json` (see API securi
 | `AUDIOTHECA_NOCTIFLUX_URL` | Noctiflux server address (overrides the saved setting; see [Noctiflux](NOCTIFLUX.md)) |
 | `AUDIOTHECA_NOCTIFLUX_TOKEN` | Noctiflux API token |
 | `AUDIOTHECA_NOCTIFLUX_OUTPUT` | Folder where Noctiflux writes results, as Audiotheca sees it |
+| `AUDIOTHECA_OSC_HOST` | Host for OSC out from Studio and DJ mode, for example the computer running Eidolarium (turns OSC out on; see [Studio](STUDIO.md#osc-out)) |
+| `AUDIOTHECA_OSC_PORT` | UDP port for OSC out (default 9000) |
 
 ---
 
