@@ -16,6 +16,7 @@ import { ToastProvider, TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
 import "./index.css";
 import "./themes/workspaceThemes.css";
+import "./themes/gearSkins.css";
 
 bootstrapTheme();
 
