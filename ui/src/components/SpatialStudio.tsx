@@ -115,6 +115,8 @@ import { VideoPanel } from "./studio/VideoPanel";
 import { HistoryPanel, MarkersPanel, MetersPanel } from "./studio/LayoutPanels";
 import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayout";
 import { StudioAudioSetup } from "./studio/StudioAudioSetup";
+import { EidolariumSends } from "./studio/EidolariumSends";
+import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import type { StudioView as View } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT, takeStudioCommands } from "../studio/events";
@@ -2433,6 +2435,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         {ready && transport.current && (
           <StudioAudioSetup player={transport.current} session={session} inputId={inputId} active={active} playing={playing}
             chooseInput={chooseInput} recording={recording} />
+        )}
+        {ready && transport.current && (
+          <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.studio.eidolarium-sends.v1"
+            options={studioTapOptions(session.tracks)}
+            getContext={() => transport.current!.context}
+            attach={(source, input) => {
+              const tap = studioTapSource(source);
+              return tap && transport.current ? transport.current.tap(tap, input) : () => undefined;
+            }} />
         )}
       </div>
 

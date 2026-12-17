@@ -86,6 +86,9 @@ export class DjDeck {
 
   get playing() { return this.source !== null; }
 
+  /** The deck after its channel fader (before the crossfader), or as heard in the mix (after it). */
+  tapNode(point: "fader" | "mix"): AudioNode { return point === "mix" ? this.crossfade : this.volume; }
+
   /** Whether key lock is available (its audio worklet loaded). */
   get keyLockReady() { return this.keyLock !== null; }
 
@@ -258,6 +261,9 @@ export class DjDeck {
 }
 
 const RECORDING_FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
+
+/** A point in the DJ mixer that can be sent outside it. */
+export type DjTapSource = "master" | "cue" | "input" | { readonly deck: DeckId; readonly point: "fader" | "mix" };
 
 export class DjEngine {
   readonly context = new AudioContext({ latencyHint: "interactive" });
@@ -435,6 +441,22 @@ export class DjEngine {
 
   stopRecording() {
     if (this.recording?.state === "recording") this.recording.stop();
+  }
+
+  /**
+   * Feeds `target` from a point in the DJ mixer, outside the audible output:
+   * the limited master, a deck, the headphone cue mix or the external input.
+   * Returns a function that removes it.
+   */
+  tap(source: DjTapSource, target: AudioNode) {
+    const node = source === "master" ? this.output
+      : source === "cue" ? this.cueMix
+      : source === "input" ? this.inputGain
+      : this.decks[source.deck].tapNode(source.point);
+    node.connect(target);
+    return () => {
+      try { node.disconnect(target); } catch { /* Already gone. */ }
+    };
   }
 
   pause() { DECKS.forEach((id) => this.decks[id].pause()); }

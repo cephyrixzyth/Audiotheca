@@ -325,6 +325,17 @@ Faders use MIDI CC values 0–127. Buttons and pads can send notes or CC values 
 MIDI setup requires a browser or desktop WebView that exposes Web MIDI on a secure origin, such as HTTPS or localhost. [Web MIDI API](https://webaudio.github.io/web-midi-api/)
 
 
+## Sending audio to Eidolarium
+
+Eidolarium is a browser studio for audio-reactive artwork, cue lists and projection mapping. Studio and DJ mode can feed its audio input over an audio-only WebRTC connection, so its visuals follow exactly what you choose, without loopback drivers or cables.
+
+1. Open **Send to Eidolarium** below the Studio toolbar, or under the DJ audio devices.
+2. Pick a **source** for the send. In Studio: the master bus (what you hear), the metronome and input monitor, or any bus or track before or after its fader. In DJ mode: the master, the headphone cue mix, the external input, or either deck after its channel fader or as heard after the crossfader.
+3. Choose **Create offer**. The offer is copied to the clipboard. In Eidolarium, open **Stage › Pair Audiotheca master**, paste it and create the answer.
+4. Paste Eidolarium's answer into **Answer from Eidolarium** and choose **Connect**. The send shows **Sending** once audio flows.
+
+Each send is its own connection with its own level, so you can run up to eight at once, for example drums to one Eidolarium window and the vocal bus to another. Changing a live send's source switches what it carries straight away, without pairing again. **High-quality stereo** asks for full-band stereo Opus; turn it off to save bandwidth on a busy network. Sends are not part of the speaker output or bounces, and their sources and levels are remembered in this browser profile. Pairing needs no server, so it works between two windows on one computer or across a local network; the connection does not reach other networks.
+
 ## Files and compatibility
 
 - Sessions from earlier versions (one clip per track) open and convert automatically, in browser storage and in project files.

@@ -15,6 +15,8 @@ import { DjDeckPanel } from "./DjDeckPanel";
 import { DjLibrary } from "./DjLibrary";
 import { DjMidiPanel } from "./DjMidiPanel";
 import { DjAudioDevices, type HeadphoneCue } from "./DjAudioDevices";
+import { EidolariumSends } from "./EidolariumSends";
+import { DJ_TAP_OPTIONS, djTapSource } from "../../studio/eidolariumTaps";
 import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjMixer } from "./DjMixer";
 import "./dj.css";
@@ -352,6 +354,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         </Button>
       </div>
       <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} />
+      <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={DJ_TAP_OPTIONS}
+        getContext={() => currentEngine().context}
+        attach={(source, input) => {
+          const tap = djTapSource(source);
+          return tap ? currentEngine().tap(tap, input) : () => undefined;
+        }} />
       <div className="dj-stage" data-surface={surface}>
         {DECKS.map((id) => {
           const other = decks[id === "A" ? "B" : "A"];

@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio and DJ mode can send audio to Eidolarium (formerly Prism Stage): pick the master, a bus, a track before or after its fader, a deck or the cue mix for each send, run several at once and reroute a live send without pairing again.
+
 ## v1.5.0
 
 - New app icon: a backlit VU meter with a glowing green scale and needle. It replaces the old waveform disc everywhere (desktop and mobile app icons, the web UI logo and favicon, the Unraid icon and the project hub). Browser favicons use a simplified version (`ui/brand/audiotheca-favicon.png`) so the meter stays readable at 16 and 32 px; `scripts/setup_tauri_icons.py` regenerates every size from the two masters.
