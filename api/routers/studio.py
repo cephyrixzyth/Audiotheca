@@ -153,6 +153,16 @@ def stems_separate(body: dict = Body(default_factory=dict)) -> dict[str, object]
         raise HTTPException(status_code=409 if "already running" in str(exc) else 400, detail=str(exc)) from exc
 
 
+@router.get("/api/stems/existing")
+def stems_existing(path: str = Query(...)) -> dict[str, object]:
+    """Stems already separated for a library song, so a deck can play them."""
+    from audiotheca import stems
+
+    source = security.assert_library_path(path, must_exist=True, label="path")
+    found = stems.existing(source, security.library_roots())
+    return {"path": str(source), "stems": [{"name": p.stem.replace("_", " "), "path": str(p)} for p in found]}
+
+
 @router.get("/api/stems/jobs/{job_id}")
 def stems_job(job_id: str) -> dict[str, object]:
     from audiotheca import stems
