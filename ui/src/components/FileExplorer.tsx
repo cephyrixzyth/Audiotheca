@@ -39,7 +39,9 @@ import { SimilarSounds } from "./SampleFinder";
 import { describeSamples } from "../api/features";
 import { randomId } from "../utils/randomId";
 import { count } from "../utils/format";
-import { fetchSavedSearches, saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
+import { fetchSavedSearches, findMarked, saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
+import { cleanFilter as cleanMarkFilter, isActive as isMarkFilterActive, matchesMark, type MarkFilter } from "../utils/markFilter";
+import { FilterChips } from "./library/FilterChips";
 import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks";
 import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
@@ -289,7 +291,7 @@ function ExplorerPane({
     hoverTimer.current = setTimeout(() => setHoverAuditionPath(path), 280);
   }, []);
 
-  const filteredEntries = useMemo(() => {
+  const listedEntries = useMemo(() => {
     const q = pathQuery.trim().toLowerCase();
     let rows = markView ? markItems : (libraryHits ?? entries);
     if ((markView || !libraryHits) && q) {
@@ -314,10 +316,26 @@ function ExplorerPane({
   }, [entries, pathQuery, libraryHits, facetType, kindFilter, markView, markItems]);
 
   const visiblePaths = useMemo(
-    () => filteredEntries.filter((entry) => !entry.is_dir).map((entry) => entry.path),
-    [filteredEntries],
+    () => listedEntries.filter((entry) => !entry.is_dir).map((entry) => entry.path),
+    [listedEntries],
   );
   const marksApi = useLibraryMarks(visiblePaths);
+  const [markFilter, setMarkFilter] = useState<MarkFilter>({});
+  const filteringMarks = isMarkFilterActive(markFilter);
+  const filteredEntries = useMemo(
+    () => (filteringMarks ? listedEntries.filter((entry) => !entry.is_dir && matchesMark(marksApi.marks[entry.path], markFilter)) : listedEntries),
+    [filteringMarks, listedEntries, marksApi.marks, markFilter],
+  );
+
+  async function saveSmartPlaylist(name: string) {
+    try {
+      await saveSearch(name, { root: currentPath || "", smart: markFilter });
+      setShelfRevision((n) => n + 1);
+      toast({ message: `Saved smart playlist “${name}”. It lists whatever matches, as marks change.`, tone: "success" });
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+  }
   const { apply: applyMarks, applyMany: applyManyMarks } = marksApi;
 
   const openShelf = useCallback(async (view: ShelfView) => {
@@ -438,6 +456,17 @@ function ExplorerPane({
   }
 
   function applySavedSearch(search: SavedSearch) {
+    if (search.query.smart) {
+      const filter = cleanMarkFilter(search.query.smart);
+      const under = search.query.root ?? "";
+      void openShelf({
+        key: "smart:" + search.id,
+        label: search.name,
+        empty: "Nothing matches this smart playlist yet.",
+        load: async () => (await findMarked({ ...filter, under })).items,
+      });
+      return;
+    }
     setMarkView(null);
     const q = search.query.q ?? "";
     const root = search.query.root ?? "";
@@ -969,6 +998,15 @@ function ExplorerPane({
                 ),
               )}
             </div>
+          )}
+          {workspace && !archiveEntries && !markView && (
+            <FilterChips
+              filter={markFilter}
+              onChange={setMarkFilter}
+              shown={filteredEntries.length}
+              total={listedEntries.filter((entry) => !entry.is_dir).length}
+              onSaveSmart={saveSmartPlaylist}
+            />
           )}
           {(facetBuckets.type.length > 0 ||
             facetBuckets.bpm.length > 0 ||
