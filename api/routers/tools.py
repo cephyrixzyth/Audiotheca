@@ -473,13 +473,34 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
     checked = [str(security.assert_library_path(str(raw), must_exist=True, label="path")) for raw in paths]
     # Preview unless the caller asks for a live run and confirms it, like the other
     # endpoints that write into the library in bulk.
+    remove = body.get("remove") or []
+    if not isinstance(remove, list):
+        raise HTTPException(status_code=400, detail="remove must be a list of tag names")
     dry_run = security.parse_dry_run(body.get("dry_run"))
     security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
+        remove=[str(k) for k in remove],
         dry_run=dry_run,
     )
+
+@router.post("/api/tools/tag-restore")
+def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Put back the exact sidecar tags a propagation replaced (its Undo)."""
+    from tag_prop import restore_tags
+
+    items = body.get("items") or []
+    if not isinstance(items, list) or not items:
+        raise HTTPException(status_code=400, detail="items list required")
+    checked = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=400, detail="each item needs a path and tags")
+        path = security.assert_library_path(str(item.get("path", "")), must_exist=True, label="path")
+        checked.append({"path": str(path), "tags": item.get("tags") or {}})
+    security.require_live_confirmation(body, dry_run=False, action="tag restore")
+    return restore_tags(checked)
 
 @router.post("/api/tools/installer/inspect")
 def tools_installer_inspect(body: dict = Body(default_factory=dict)) -> dict[str, object]:

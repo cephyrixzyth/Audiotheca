@@ -43,6 +43,9 @@ def _resume(token: str, scope: str):
     return position
 
 
+SIDECAR_SUFFIX = ".audiotheca.json"
+
+
 @lru_cache(maxsize=32)
 def _directory_index(folder: Path, scope: str, version: tuple[int, ...]):
     """Cache names and file types only. A directory rename invalidates its parent's index."""
@@ -51,6 +54,9 @@ def _directory_index(folder: Path, scope: str, version: tuple[int, ...]):
     with os.scandir(folder) as scan:
         for item in scan:
             if item.name in IGNORE_DIR_NAMES:
+                continue
+            if item.name.endswith(SIDECAR_SUFFIX):
+                # File tags live in these sidecars; File tags in the Library shows and edits them.
                 continue
             try:
                 rows.append((item.name, item.is_dir(follow_symlinks=False)))
