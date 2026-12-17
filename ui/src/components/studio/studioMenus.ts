@@ -59,6 +59,8 @@ export type MenuActions = {
   swapSimilar?: (clip: string) => void;
   /** Sets the project tempo to the beat heard in a clip. */
   tempoFromClip?: (clip: string) => void;
+  /** Writes the notes or drum hits heard in a clip onto a new MIDI track. */
+  audioToMidi?: (clip: string, mode: "melody" | "drums") => void;
   newId: () => string;
 };
 
@@ -186,6 +188,13 @@ function clipItems(a: MenuActions, track: Track, clip: Clip, time: number): Menu
     { label: "Loop these clips", onSelect: () => a.command("loopSelection") },
     { label: "Select all on track", shortcut: k("selectAll"), onSelect: () => a.select(track.id, track.clips.map((c) => c.id)) },
     !many && audio.length === 1 && { label: "Play on a sampler", onSelect: () => a.command("sampleClip") },
+    !many && audio.length === 1 && a.audioToMidi && {
+      label: "Convert to MIDI",
+      items: [
+        { label: "Melody (one note at a time)", onSelect: () => a.audioToMidi?.(clip.id, "melody") },
+        { label: "Drums (kick, snare, hi-hat)", onSelect: () => a.audioToMidi?.(clip.id, "drums") },
+      ],
+    },
     !many && audio.length === 1 && a.tempoFromClip && { label: "Set project tempo from this clip", onSelect: () => a.tempoFromClip?.(clip.id) },
     !many && audio.length === 1 && a.swapSimilar && !!libraryPathOf(s, clip) && { label: "Swap for a similar sound…", onSelect: () => a.swapSimilar?.(clip.id) },
     { label: "Bounce track in place", onSelect: () => a.command("bounceTrack") },
