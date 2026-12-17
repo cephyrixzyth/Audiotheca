@@ -65,3 +65,41 @@ def test_api_describe_and_tags(stores, client, tmp_path, monkeypatch):  # noqa: 
 @pytest.mark.parametrize("word", sorted(sample_similarity.DESCRIPTORS))
 def test_every_descriptor_uses_known_features(word):
     assert set(sample_similarity.DESCRIPTORS[word]) <= set(sample_similarity._F)
+
+
+def test_sound_map_places_families_together(stores, tmp_path):  # noqa: F811
+    import math
+
+    lib = tmp_path / "lib"
+    _library(lib)
+    sample_similarity.index_samples([str(lib)])
+    result = sample_similarity.sound_map()
+    assert result["total"] == 9 and len(result["points"]) == 9
+    assert all(-1.0 <= p["x"] <= 1.0 and -1.0 <= p["y"] <= 1.0 for p in result["points"])
+    by_family: dict[str, list[tuple[float, float]]] = {}
+    for p in result["points"]:
+        by_family.setdefault(p["name"][:3], []).append((p["x"], p["y"]))
+    centres = {k: (sum(x for x, _ in v) / 3, sum(y for _, y in v) / 3) for k, v in by_family.items()}
+    spread = max(math.dist(pt, centres[k]) for k, v in by_family.items() for pt in v)
+    gap = min(math.dist(centres[a], centres[b]) for a in centres for b in centres if a < b)
+    assert spread < gap, (spread, gap)
+    # Each family lands in one cluster, and clusters carry descriptor words.
+    for fam in by_family:
+        assert len({p["cluster"] for p in result["points"] if p["name"].startswith(fam)}) == 1
+    assert sum(c["size"] for c in result["clusters"]) == 9 and any(c["tags"] for c in result["clusters"])
+    # Same input, same map; "under" narrows it; limit samples it.
+    assert sample_similarity.sound_map() == result
+    assert sample_similarity.sound_map(under=str(lib / "pads"))["total"] == 3
+    assert len(sample_similarity.sound_map(limit=4)["points"]) == 4
+
+
+def test_sound_map_empty_and_api(stores, client, tmp_path, monkeypatch):  # noqa: F811
+    assert sample_similarity.sound_map()["points"] == []
+    lib = tmp_path / "lib"
+    _library(lib)
+    monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(lib))
+    sample_similarity.index_samples([str(lib)])
+    body = client.get("/api/samples/similarity/map", params={"under": str(lib / "kicks")}).json()
+    assert body["total"] == 3
+    assert client.get("/api/samples/similarity/map",
+                      params={"under": str(tmp_path / "elsewhere")}).status_code in (400, 403)

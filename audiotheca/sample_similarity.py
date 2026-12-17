@@ -718,3 +718,133 @@ def search_description(text: str, *, limit: int = 50, under: str = "") -> dict[s
             "tags": tags_for(row["features"], mean, std) if describable else [],
         })
     return result
+
+
+# --------------------------------------------------------------------------- map
+
+MAP_LIMIT = 5000
+
+
+def _kmeans(points, k: int, *, iterations: int = 30):
+    """Small deterministic k-means (k-means++ seeding with a fixed seed)."""
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    centers = [points[int(rng.integers(len(points)))]]
+    for _ in range(1, k):
+        dist = np.min([((points - c) ** 2).sum(axis=1) for c in centers], axis=0)
+        total = float(dist.sum())
+        if total <= 0:
+            break
+        centers.append(points[int(rng.choice(len(points), p=dist / total))])
+    centers = np.array(centers)
+    labels = np.zeros(len(points), dtype=int)
+    for _ in range(iterations):
+        labels = np.argmin(((points[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2), axis=1)
+        moved = np.array([points[labels == i].mean(axis=0) if (labels == i).any() else centers[i]
+                          for i in range(len(centers))])
+        if np.allclose(moved, centers):
+            break
+        centers = moved
+    return labels
+
+
+def _silhouette(points, labels) -> float:
+    import numpy as np
+
+    groups = sorted(set(int(v) for v in labels))
+    if len(groups) < 2:
+        return -1.0
+    dist = np.sqrt(((points[:, None, :] - points[None, :, :]) ** 2).sum(axis=2))
+    scores = []
+    for i in range(len(points)):
+        own = labels == labels[i]
+        if own.sum() < 2:
+            scores.append(0.0)
+            continue
+        a = dist[i, own].sum() / (own.sum() - 1)
+        b = min(dist[i, labels == g].mean() for g in groups if g != labels[i])
+        scores.append((b - a) / max(a, b, 1e-12))
+    return float(np.mean(scores))
+
+
+def _best_clusters(points, *, max_k: int = 8, sample: int = 600):
+    """k-means with k chosen by silhouette on a sample (1 group when nothing separates)."""
+    import numpy as np
+
+    n = len(points)
+    if n < 4:
+        return np.zeros(n, dtype=int)
+    idx = np.linspace(0, n - 1, min(n, sample)).astype(int)
+    best, best_score = np.zeros(n, dtype=int), 0.25  # below this the groups are not real
+    for k in range(2, min(max_k, n - 1) + 1):
+        labels = _kmeans(points, k)
+        score = _silhouette(points[idx], labels[idx])
+        if score > best_score + 1e-9:
+            best, best_score = labels, score
+    # Renumber by size, largest group first, so ids are stable for the same data.
+    order = sorted(set(int(v) for v in best), key=lambda g: (-int((best == g).sum()), g))
+    remap = {g: i for i, g in enumerate(order)}
+    return np.array([remap[int(v)] for v in best], dtype=int)
+
+
+def sound_map(*, under: str = "", limit: int = MAP_LIMIT) -> dict[str, Any]:
+    """2D layout of indexed samples where nearby points sound alike, grouped into labelled clusters.
+
+    The layout is the first two principal components of the same normalized vectors the
+    similarity search uses, so distance on the map follows "Find similar sounds".
+    """
+    import numpy as np
+
+    data = _load()
+    cache = _matrix(data)
+    paths = list(cache["paths"])
+    keep = list(range(len(paths)))
+    if under:
+        prefix = os.path.join(str(Path(under)), "")
+        keep = [i for i, p in enumerate(paths) if p.startswith(prefix)]
+    result: dict[str, Any] = {"points": [], "clusters": [], "indexed": len(paths), "total": len(keep),
+                              "method": status()["method"]}
+    if not keep:
+        return result
+    if len(keep) > limit:
+        step = len(keep) / limit
+        keep = [keep[int(i * step)] for i in range(limit)]
+    matrix = cache["raw"] if cache.get("degenerate") else cache["matrix"]
+    vectors = np.asarray(matrix, dtype=np.float64)[keep]
+    centred = vectors - vectors.mean(axis=0)
+    if len(keep) >= 3 and float(np.abs(centred).max()) > 1e-9:
+        _, _, vt = np.linalg.svd(centred, full_matrices=False)
+        coords = centred @ vt[:2].T
+        if coords.shape[1] < 2:
+            coords = np.pad(coords, ((0, 0), (0, 2 - coords.shape[1])))
+        # Make the orientation stable between runs: the heaviest tail points right and up.
+        for axis in range(2):
+            if float(np.sum(coords[:, axis] ** 3)) < 0:
+                coords[:, axis] *= -1
+    else:
+        angle = np.linspace(0, 2 * np.pi, len(keep), endpoint=False)
+        coords = np.stack([np.cos(angle), np.sin(angle)], axis=1) * (0.0 if len(keep) == 1 else 1.0)
+    span = np.abs(coords).max(axis=0)
+    span[span == 0] = 1.0
+    coords = coords / span  # each axis in [-1, 1]
+    labels = _best_clusters(coords)
+
+    raw = np.array([data["entries"][paths[i]]["features"] for i in keep], dtype=np.float32)
+    describable = len(data["entries"]) >= MIN_DESCRIBE_INDEX
+    mean, std = _stats(data)
+    clusters = []
+    for cid in sorted(set(int(v) for v in labels)):
+        members = labels == cid
+        tags = tags_for(raw[members].mean(axis=0).tolist(), mean, std) if describable else []
+        centre = coords[members].mean(axis=0)
+        clusters.append({"id": cid, "size": int(members.sum()), "tags": tags,
+                         "x": round(float(centre[0]), 4), "y": round(float(centre[1]), 4)})
+    result["clusters"] = clusters
+    for n, i in enumerate(keep):
+        p = paths[i]
+        result["points"].append({"path": p, "name": Path(p).name, "folder": str(Path(p).parent),
+                                 "x": round(float(coords[n, 0]), 4), "y": round(float(coords[n, 1]), 4),
+                                 "cluster": int(labels[n]),
+                                 "duration_s": data["entries"][p].get("duration_s")})
+    return result
