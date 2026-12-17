@@ -292,3 +292,8 @@
 .stems-modes legend { font-size: var(--ui-fs-sm); color: var(--text-muted); margin-bottom: var(--ui-space-1); }
 .stems-results ul { list-style: none; padding: 0; margin: var(--ui-space-2) 0; display: grid; gap: var(--ui-space-1); }
 .stems-results li { display: grid; grid-template-columns: 6em 1fr; align-items: center; gap: var(--ui-space-2); text-transform: capitalize; }
+
+/* Suggested sound-type tags */
+.mark-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mark-tag.is-suggestion { border-style: dashed; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: var(--ui-fs-xs); }
+.mark-tag.is-suggestion:hover { border-color: var(--accent); color: var(--accent); }

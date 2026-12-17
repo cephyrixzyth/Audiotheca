@@ -217,3 +217,17 @@ def catalog_trust(body: dict = Body(...)) -> dict[str, object]:
     trusted = shared_catalog.trust(fp, str(body.get("name") or ""), trusted=bool(body.get("trusted", True)))
     security.audit("catalog_trust", fingerprint=fp, trusted=bool(body.get("trusted", True)))
     return {"trusted": trusted}
+
+
+@router.post("/api/samples/sound-types")
+async def sample_sound_types(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Sound types (kick, snare, pad …) heard in each file, for suggested tags."""
+    from audiotheca import sound_types
+
+    paths = body.get("paths") or []
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(status_code=400, detail="paths list required")
+    if len(paths) > sound_types.MAX_BATCH:
+        raise HTTPException(status_code=400, detail=f"At most {sound_types.MAX_BATCH} files at a time")
+    checked = [str(security.assert_library_path(str(p), must_exist=True, label="sample")) for p in paths]
+    return {"results": await asyncio.to_thread(sound_types.classify_many, checked)}
