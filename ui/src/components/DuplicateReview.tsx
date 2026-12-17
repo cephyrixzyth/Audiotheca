@@ -38,6 +38,7 @@ import { dawUsageForPaths, type DawPathUsage } from "../api/features";
 import { projectUsageLabel } from "../utils/projectUsage";
 import { count } from "../utils/format";
 import { engineLabel } from "../utils/labels";
+import { KeeperRulesDialog } from "./review/KeeperRulesDialog";
 
 interface Props {
   stamp: string;
@@ -95,6 +96,7 @@ export function DuplicateReview({ stamp }: Props) {
   const { ask, dialog } = useReviewDecision();
   const toast = useToast();
   const [revision, setRevision] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const libraryRoot = useLibraryRoot();
   const { queue, updateQueue } = useContextSidebar();
@@ -530,6 +532,23 @@ export function DuplicateReview({ stamp }: Props) {
   return (
     <div className="review-workspace">
       {dialog}
+      <KeeperRulesDialog
+        stamp={stamp}
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        onApplied={(res) => {
+          setRevision((v) => v + 1);
+          const previous = res.previous ?? {};
+          toast({
+            tone: "success",
+            message: `Chose keepers in ${count(res.summary.chosen, "group")} by rule.`,
+            undo: async () => {
+              await saveDecisions(stamp, previous);
+              setRevision((v) => v + 1);
+            },
+          });
+        }}
+      />
       <WorkScope title="Choose which copy to keep" detail="Compare each group and save one keeper. Preview the saved plan to see the other copies that would move to staging.">
         <Button
           variant="primary"
@@ -538,6 +557,14 @@ export function DuplicateReview({ stamp }: Props) {
           onClick={() => void handleSave()}
         >
           Save decisions
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!decisionsReady || dirty || saving}
+          title={dirty ? "Save or undo your manual choices first" : "Pick a keeper in every group from an ordered list of rules"}
+          onClick={() => setRulesOpen(true)}
+        >
+          Choose keepers by rule…
         </Button>
         <Button
           variant="secondary"

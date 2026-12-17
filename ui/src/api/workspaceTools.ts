@@ -84,10 +84,59 @@ export function relocatePaths(body: {
 export function propagateTags(body: {
   paths: string[];
   tags: Record<string, string>;
+  remove?: string[];
   dry_run?: boolean;
   confirm_live?: boolean;
 }): Promise<Record<string, unknown>> {
   return postJson("/tools/tag-propagate", body);
+}
+
+export interface TagChange {
+  key: string;
+  old: string | null;
+  new: string | null;
+  change: "added" | "changed" | "removed";
+}
+
+export interface FileTagResult {
+  path: string;
+  applied: boolean;
+  error?: string;
+  before?: Record<string, string>;
+  after?: Record<string, string>;
+  changes?: TagChange[];
+}
+
+export interface FileTagsResponse {
+  total: number;
+  changed: number;
+  applied: number;
+  dry_run: boolean;
+  truncated?: boolean;
+  results: FileTagResult[];
+}
+
+/** Preview (default) or write sidecar tags on many files, with a per-field diff for each. */
+export function writeFileTags(
+  paths: string[],
+  tags: Record<string, string>,
+  remove: string[],
+  live = false,
+): Promise<FileTagsResponse> {
+  return postJson("/tools/tag-propagate", {
+    paths,
+    tags,
+    remove,
+    dry_run: !live,
+    ...(live ? { confirm_live: true } : {}),
+  });
+}
+
+/** Put back the exact sidecar tags each file had before a write. */
+export function restoreFileTags(
+  items: { path: string; tags: Record<string, string> }[],
+): Promise<{ total: number; restored: number }> {
+  return postJson("/tools/tag-restore", { items, confirm_live: true });
 }
 
 export function runDistScan(body: {

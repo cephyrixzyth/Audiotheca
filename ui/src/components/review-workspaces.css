@@ -36,3 +36,48 @@
 .work-row-options summary { cursor: pointer; color: var(--accent); }
 .work-row-options[open] > div { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
 .work-dialog-scope pre { margin: 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Keeper rules dialog */
+.keeper-rules {
+  display: grid;
+  gap: var(--ui-space-2, 8px);
+  margin: 0 0 var(--ui-space-3, 12px);
+  padding-left: 1.5em;
+}
+.keeper-rule-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1, 4px);
+}
+.keeper-rule-label {
+  flex: 1;
+  min-width: 0;
+}
+.keeper-rule-detail {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--ui-space-1, 4px);
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+.keeper-rule-detail textarea,
+.keeper-rule-detail input {
+  width: 100%;
+}
+.keeper-rules-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ui-space-3, 12px);
+}
+.keeper-rules-add label:first-child {
+  display: grid;
+  gap: 2px;
+}
+.keeper-rules-preview {
+  margin-top: var(--ui-space-3, 12px);
+}
+.keeper-rules-add label:first-child > span {
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}

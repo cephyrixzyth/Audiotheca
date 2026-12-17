@@ -764,6 +764,39 @@ def save_decisions(stamp: str, body: dict = Body(...)) -> dict[str, object]:
         "unresolved": sorted(set(raw) - {row.dedup_key for row in plan.duplicate_decisions}),
     }
 
+@router.post("/api/runs/{stamp}/duplicates/keeper-rules")
+async def duplicate_keeper_rules(stamp: str, body: dict = Body(...)) -> dict[str, object]:
+    """Preview (default) or apply keeper rules to every duplicate group in the run."""
+    from audiotheca import keeper_rules
+
+    try:
+        rules = keeper_rules.clean_rules(body.get("rules"))
+    except keeper_rules.RuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    overwrite = bool(body.get("overwrite"))
+    apply = bool(body.get("apply"))
+    groups, _total = report_loader.load_duplicates(stamp, limit=1_000_000)
+    state = decisions.load_run_review_state(stamp)
+    rejected = {str(r.get("dedup_key", "")) for r in state.get("rejections", [])}
+    rows = await asyncio.to_thread(
+        keeper_rules.propose, groups, rules, existing=dict(state["keepers"]), skip=rejected, overwrite=overwrite)
+    chosen = [r for r in rows if r["changed"]]
+    summary = {
+        "groups": len(rows),
+        "chosen": len(chosen),
+        "already_decided": sum(1 for r in rows if r["reason"] == "already decided"),
+        "undecided": sum(1 for r in rows if not r["keeper"]),
+        "rejected_skipped": len(rejected & {g.dedup_key for g in groups}),
+    }
+    if apply and chosen:
+        keepers = dict(state["keepers"])
+        keepers.update({r["dedup_key"]: r["keeper"] for r in chosen})
+        decisions.save_review_decisions(stamp, keepers)
+        security.audit("duplicate_keeper_rules", stamp=stamp, count=len(chosen), rules=[r["kind"] for r in rules])
+    return {"rules": rules, "applied": apply and bool(chosen), "previous": state["keepers"] if apply else None,
+            "summary": summary, "rows": rows[:500]}
+
+
 @router.post("/api/runs/{stamp}/duplicates/reject")
 def reject_duplicate_group(stamp: str, body: dict = Body(...)) -> dict[str, object]:
     dedup_key = str(body.get("dedup_key", "")).strip()
