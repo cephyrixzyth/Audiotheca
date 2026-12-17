@@ -110,6 +110,7 @@ import { NameDialog } from "./studio/NameDialog";
 import { SwapSimilarDialog } from "./studio/SwapSimilarDialog";
 import { libraryPathOf, swapClipSource } from "../studio/swapSound";
 import { trackBeats } from "../utils/beatTrack";
+import { drumsToNotes, melodyToNotes } from "../studio/audioToMidi";
 import { mono } from "../utils/spectrogram";
 import { stripMenu, timelineMenu } from "./studio/studioMenus";
 import type { MenuActions } from "./studio/studioMenus";
@@ -686,6 +687,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       openEffect: () => {},
       swapSimilar: (id) => setSwapping(id),
       tempoFromClip,
+      audioToMidi: clipToMidi,
       newId,
     };
   }
@@ -1350,6 +1352,40 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     }
     setError("");
     change({ ...s, tempo: clamp(found.bpm, 20, 300) }, "Tempo from clip");
+  }
+  /** The audio a clip plays (its trimmed part), as one channel. */
+  function clipAudio(clip: Clip): { data: Float32Array; rate: number } | null {
+    const buffer = bank.current.get(clip.sourceId);
+    if (!buffer) return null;
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const from = Math.floor(clip.offset * buffer.sampleRate);
+    const to = Math.min(buffer.length, Math.ceil((clip.offset + clip.length) * buffer.sampleRate));
+    const data = mono(channels).subarray(from, to);
+    return { data: clip.reverse ? Float32Array.from(data).reverse() : data, rate: buffer.sampleRate };
+  }
+  /** Writes the notes (or drum hits) heard in a clip onto a new MIDI track under the same time. */
+  function clipToMidi(clipId: string, mode: "melody" | "drums") {
+    const s = current.current;
+    const clip = s.tracks.flatMap((t) => t.clips).find((c) => c.id === clipId);
+    const audio = clip && clipAudio(clip);
+    if (!clip || !audio) {
+      setError("This clip's audio is not loaded yet.");
+      return;
+    }
+    const notes = mode === "drums" ? drumsToNotes(audio.data, audio.rate) : melodyToNotes(audio.data, audio.rate);
+    if (!notes.length) {
+      setError(mode === "drums" ? "No drum hits were heard in this clip." : "No clear notes were heard. Melody works on one note at a time, such as a voice or a bass line.");
+      return;
+    }
+    setError("");
+    const base = (clip.name || "Clip").replace(/\.[^.]+$/, "");
+    const t = newTrack(newId(), base + (mode === "drums" ? " drums" : " notes"), s.tracks.length, "midi");
+    t.instrument = instrumentFromPreset(mode === "drums" ? "Drum kit" : "Soft keys");
+    const midi = newMidiClip(newId(), clip.start, clip.length, base + " (MIDI)");
+    midi.notes = notes.filter((n) => n.time < clip.length);
+    t.clips = [midi];
+    change({ ...s, tracks: [...s.tracks, t] }, "Convert to MIDI");
+    select(t.id, [midi.id]);
   }
   /** Replaces a clip's audio with another Library file, keeping its place and mix settings. */
   function swapSound(clipId: string, path: string) {
