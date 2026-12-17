@@ -14,6 +14,7 @@ An extension module may define any of:
     def export_run(stamp: str, items: list[dict]) -> tuple[str, str]
                                                  # returns (filename, text) for a run export
     def embed_audio(path: str) -> list[float]    # audio embedding for the sample similarity finder
+    def embed_text(text: str) -> list[float]     # text embedding in the same space, for search by description
 
 See ``docs/EXTENSIONS.md`` for a worked example.
 """

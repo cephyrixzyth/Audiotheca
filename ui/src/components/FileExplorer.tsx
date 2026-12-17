@@ -36,6 +36,7 @@ import { FileExplorerTree } from "./FileExplorerTree";
 import { ArchiveDiffWizard } from "./ArchiveDiffWizard";
 import { DropZoneOverlay } from "./DropZoneOverlay";
 import { SimilarSounds } from "./SampleFinder";
+import { describeSamples } from "../api/features";
 import { randomId } from "../utils/randomId";
 import { saveSearch, type LibraryCollection, type SavedSearch } from "../api/library";
 import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks";
@@ -354,6 +355,23 @@ function ExplorerPane({
     }
   }
 
+  function searchBySound(text = pathQuery.trim()) {
+    if (text.length < 2) return;
+    void openShelf({
+      key: "describe:" + text,
+      label: `Sounds like "${text}"`,
+      empty:
+        "No indexed sounds fit this description. Select a sound and choose Index this folder, or add folders in System → Automation → Sample finder.",
+      load: async () =>
+        (await describeSamples(text, { limit: 200 })).results.map((row) => ({
+          name: row.name,
+          path: row.path,
+          is_dir: false,
+          size: null,
+        })),
+    });
+  }
+
   function applySavedSearch(search: SavedSearch) {
     setMarkView(null);
     const q = search.query.q ?? "";
@@ -431,7 +449,7 @@ function ExplorerPane({
   );
 
   const loadDir = useCallback(
-    async (path: string, cursor = "", selectFile = false) => {
+    async (path: string, cursor = "", selectFile = false, selectPath = "") => {
       if (subtreeRoot && path && !isUnderSubtree(path, subtreeRoot)) {
         setError(`Path is outside the tab subtree (${subtreeRoot})`);
         return;
@@ -470,9 +488,10 @@ function ExplorerPane({
         setEntries((prior) =>
           cursor ? [...prior, ...data.entries] : data.entries,
         );
-        if (selectFile) {
+        if (selectFile || selectPath) {
+          const want = selectPath || path;
           const selected = data.entries.find(
-            (item) => !item.is_dir && item.path === path,
+            (item) => !item.is_dir && item.path === want,
           );
           setSelectedEntry(selected ?? null);
         }
@@ -790,6 +809,15 @@ function ExplorerPane({
                 Clear
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pathQuery.trim().length < 2}
+              title='Rank indexed sounds by a description, such as "bright short punchy" or "dark long pad"'
+              onClick={() => void searchBySound()}
+            >
+              Search by sound
+            </Button>
             {!markView && (libraryHits || pathQuery.trim().length >= 2) && (
               <Button
                 variant="ghost"
@@ -979,7 +1007,9 @@ function ExplorerPane({
               tableClassName="data-table file-explorer-table"
               emptyMessage={
                 markView
-                  ? markView.collectionId
+                  ? markView.empty
+                    ? markView.empty
+                    : markView.collectionId
                     ? "This collection is empty. Add sounds from the inspector."
                     : "Nothing marked yet. Select a sound and press 1-5 to rate it or F to favorite it."
                   : pathQuery || kindFilter !== "all"
@@ -1136,7 +1166,12 @@ function ExplorerPane({
                 />
               )}
               {!selectedEntry.is_dir && assetKind(selectedEntry) === "audio" && (
-                <SimilarSounds path={selectedEntry.path} />
+                <SimilarSounds
+                  path={selectedEntry.path}
+                  onPick={(path) =>
+                    void loadDir(path.replace(/[/\\][^/\\]*$/, ""), "", false, path)
+                  }
+                />
               )}
               {!selectedEntry.is_dir && isPeBinaryFile(selectedEntry.name) && (
                 <Button

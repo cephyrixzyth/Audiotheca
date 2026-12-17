@@ -19,6 +19,7 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `notify(title, body)` | function | Called after the built-in notification targets on every notification |
 | `export_run(stamp, items)` | function returning `(filename, text)` | Adds an export for a run. `items` are the normalized scan rows (`section`, `item_name`, `path`, `vendor`, `version_key`, `size_mb`, `status`, …) |
 | `embed_audio(path)` | function returning a list of floats | Audio embedding for the sample finder (for example a CLAP model you install). When present, the index stores these vectors and ranks by them instead of the built-in spectral features. Changing or removing the embedder re-analyses the index on the next run. Only the first extension with `embed_audio` is used |
+| `embed_text(text)` | function returning a list of floats | Optional, next to `embed_audio` in the same extension. Text embedding in the same space as the audio embeddings, so the Library's "Search by sound" ranks samples by a plain description. Without it, descriptions use the built-in descriptor words (bright, dark, noisy, tonal, punchy, soft, short, long, busy, sparse, sustained, decaying, one-shot, loop) |
 
 An exception in one extension is caught and reported. It does not stop the scan or other extensions.
 

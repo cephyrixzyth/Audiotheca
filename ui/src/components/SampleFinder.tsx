@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   errorText,
   fetchSimilarityStatus,
+  fetchSampleTags,
   findSimilar,
   indexSimilarity,
   saveSimilarityRoots,
@@ -183,15 +184,43 @@ export function SampleFinderView() {
 }
 
 /** Compact "Find similar sounds" block for the Library inspector. */
-export function SimilarSounds({ path }: { path: string }) {
+function folderOf(path: string): string {
+  return path.replace(/[/\\][^/\\]*$/, "") || path;
+}
+
+/** Library inspector: descriptor words for the sound, and similar sounds that open in place. */
+export function SimilarSounds({ path, onPick }: { path: string; onPick?: (path: string) => void }) {
   const [rows, setRows] = useState<SimilarSample[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<SimilarityStatus | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const [indexing, setIndexing] = useState<string | null>(null);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      setStatus(await fetchSimilarityStatus());
+    } catch {
+      setStatus(null);
+    }
+  }, []);
 
   useEffect(() => {
     setRows(null);
     setError(null);
+    setTags([]);
+    let live = true;
+    void fetchSampleTags(path)
+      .then((data) => live && setTags(data.tags))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [path]);
+
+  useEffect(() => {
+    void refreshStatus();
+  }, [refreshStatus]);
 
   async function run() {
     setBusy(true);
@@ -205,22 +234,86 @@ export function SimilarSounds({ path }: { path: string }) {
     }
   }
 
+  async function indexFolder() {
+    const folder = folderOf(path);
+    setError(null);
+    try {
+      const current = status ?? (await fetchSimilarityStatus());
+      if (!current.roots.includes(folder)) await saveSimilarityRoots([...current.roots, folder]);
+      setIndexing("Indexing this folder…");
+      let next = await indexSimilarity(500);
+      while ((next.remaining ?? 0) > 0) {
+        setIndexing(`Indexed ${next.count}, ${next.remaining} to go…`);
+        next = await indexSimilarity(500);
+      }
+      setStatus(next);
+      await run();
+      const data = await fetchSampleTags(path).catch(() => null);
+      if (data) setTags(data.tags);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setIndexing(null);
+    }
+  }
+
+  const empty = status !== null && status.count === 0;
+  const covered = status?.roots.some((root) => path.startsWith(root)) ?? false;
+
   return (
     <div className="library-similar">
-      <Button size="sm" disabled={busy} onClick={() => void run()}>
-        {busy ? "Comparing…" : "Find similar sounds"}
-      </Button>
-      {error && <p className="error">{error}</p>}
-      {rows && rows.length === 0 && (
-        <p className="count-muted">
-          No close matches. If you have not indexed your samples yet, do it in System → Automation → Sample finder.
+      {tags.length > 0 && (
+        <p className="sound-tags" aria-label="Sounds">
+          {tags.map((tag) => (
+            <span key={tag} className="sound-tag">
+              {tag}
+            </span>
+          ))}
         </p>
       )}
+      <div className="library-similar-actions">
+        <Button size="sm" disabled={busy || !!indexing || empty} onClick={() => void run()}>
+          {busy ? "Comparing…" : "Find similar sounds"}
+        </Button>
+        {(empty || !covered) && status && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!!indexing}
+            title={`Analyze the sounds in ${folderOf(path)} so they can be compared and described`}
+            onClick={() => void indexFolder()}
+          >
+            {indexing ? "Indexing…" : "Index this folder"}
+          </Button>
+        )}
+      </div>
+      {indexing && <p className="count-muted" role="status">{indexing}</p>}
+      {empty && !indexing && (status?.skipped ?? 0) > 0 && (
+        <p className="count-muted">
+          No usable sounds yet: {status!.skipped} skipped (
+          {Object.keys(status!.skip_reasons).join(", ") || "unreadable"}).
+        </p>
+      )}
+      {empty && !indexing && !status?.skipped && (
+        <p className="count-muted">
+          Sounds need to be indexed once before they can be compared. Index this folder, or choose
+          folders in System → Automation → Sample finder.
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+      {rows && rows.length === 0 && <p className="count-muted">No close matches in the index.</p>}
       {rows && rows.length > 0 && (
-        <ul className="count-muted">
+        <ul className="similar-results">
           {rows.map((r) => (
             <li key={r.path}>
-              {Math.round(Math.max(0, r.score) * 100)}% · <PathLink path={r.path} />
+              <span className="similar-score">{Math.round(Math.max(0, r.score) * 100)}%</span>
+              {onPick ? (
+                <button type="button" className="linkish-btn" title={r.path} onClick={() => onPick(r.path)}>
+                  {r.name}
+                </button>
+              ) : (
+                <PathLink path={r.path} />
+              )}
             </li>
           ))}
         </ul>
