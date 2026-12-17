@@ -19,8 +19,9 @@ test("pins a filtered review queue from the command palette and opens it from th
   await expect(page).toHaveURL(/review\/duplicates\?run=20260704_1600&confidence=HIGH/);
 
   await page.goto("/#/dashboard");
-  await page.getByRole("button", { name: "Unpin Duplicates (run 20260704_1600, confidence HIGH)" }).click();
-  await expect(page.getByText(/Pin any page with its filters/)).toBeVisible();
+  const unpin = page.getByRole("button", { name: "Unpin Duplicates (run 20260704_1600, confidence HIGH)" });
+  await unpin.click();
+  await expect(unpin).toHaveCount(0);
 });
 
 test("pins a saved Library search and reopens it from the dashboard", async ({ page }) => {
@@ -41,4 +42,9 @@ test("pins a saved Library search and reopens it from the dashboard", async ({ p
   await expect(page.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("href", /search=/);
   await expect(page.getByRole("searchbox", { name: "Search paths" })).toHaveValue("kick");
   await expect(page.locator("button.linkish-btn", { hasText: /^kick_120bpm_C\.wav$/ })).toBeVisible();
+
+  // Leave the dashboard as it was for the other tests.
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Unpin kick" }).click();
+  await expect(page.getByRole("button", { name: "Unpin kick" })).toHaveCount(0);
 });
