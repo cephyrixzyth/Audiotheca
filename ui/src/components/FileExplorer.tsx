@@ -46,6 +46,7 @@ import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
 import { BulkMarksBar } from "./library/BulkMarks";
 import { SpectrogramView } from "./library/Spectrogram";
+import { StemsDialog } from "./library/StemsDialog";
 import { SoundMap } from "./library/SoundMap";
 import "./library/library.css";
 
@@ -238,6 +239,7 @@ function ExplorerPane({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [spectrogramOpen, setSpectrogramOpen] = useState(false);
+  const [stemsOpen, setStemsOpen] = useState(false);
   const [archiveEntries, setArchiveEntries] = useState<string[] | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -1249,6 +1251,10 @@ function ExplorerPane({
                     >
                       Add to mix
                     </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setStemsOpen(true)}>
+                      Separate stems…
+                    </Button>
+                    <StemsDialog open={stemsOpen} onClose={() => setStemsOpen(false)} path={selectedEntry.path} name={selectedEntry.name} />
                   </div>
                 )}
               <dl>

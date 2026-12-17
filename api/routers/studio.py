@@ -11,7 +11,7 @@ import asyncio
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from api import security
 
@@ -110,3 +110,54 @@ async def save_bounce(
         raise HTTPException(status_code=400, detail="The bounce is empty")
     security.audit("studio_bounce_saved", path=str(target), bytes=size)
     return {"ok": True, "path": str(target), "name": target.name, "bytes": size}
+
+
+# --------------------------------------------------------------------------- stem separation
+
+
+@router.get("/api/stems/status")
+def stems_status() -> dict[str, object]:
+    from audiotheca import stems
+
+    return stems.status()
+
+
+@router.post("/api/stems/separate")
+def stems_separate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Start separating a library song into stems under <first root>/Stems/<song>/."""
+    from audiotheca import stems
+
+    raw = body.get("path")
+    if not raw:
+        raise HTTPException(status_code=400, detail="path required")
+    source = security.assert_library_path(str(raw), must_exist=True, label="path")
+    if not source.is_file():
+        raise HTTPException(status_code=400, detail="path must be an audio file")
+    try:
+        out_dir = stems.output_dir(source, security.library_roots())
+    except stems.StemError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    out_dir = security.assert_library_path(str(out_dir), label="folder")
+    existing = out_dir
+    while not existing.exists() and existing.parent != existing:
+        existing = existing.parent
+    if security.path_is_read_only(existing):
+        raise HTTPException(
+            status_code=409,
+            detail=f"The library folder {existing} is read-only, so stems cannot be saved there. "
+            + security.READ_ONLY_LIBRARY_HINT,
+        )
+    try:
+        return stems.start(source, out_dir, str(body.get("mode") or "four"))
+    except stems.StemError as exc:
+        raise HTTPException(status_code=409 if "already running" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.get("/api/stems/jobs/{job_id}")
+def stems_job(job_id: str) -> dict[str, object]:
+    from audiotheca import stems
+
+    job = stems.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="That separation is no longer known.")
+    return job
