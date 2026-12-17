@@ -5,6 +5,7 @@ import { isThemeTokenValue } from "../themes/themeEngine";
 import type { ThemePreset, ThemeTokens } from "../themes/types";
 import { Button, useToast } from "../ui";
 import { useConfirm } from "./ReviewWorkbench";
+import { GearPanel, RigArt } from "./GearPanel";
 
 function ThemeSwatch({ theme }: { theme: ThemePreset }) {
   const { accent, bg, text, warning, danger } = theme.tokens;
@@ -36,7 +37,8 @@ function ThemeCard({
       aria-pressed={active}
       title={theme.description}
     >
-      <img className="room-card-photo" src={`${import.meta.env.BASE_URL}rooms/${themeArtwork(theme)}.webp`} alt="" />
+      {theme.gear ? <RigArt gear={theme.gear} />
+        : <img className="room-card-photo" src={`${import.meta.env.BASE_URL}rooms/${themeArtwork(theme)}.webp`} alt="" />}
       <ThemeSwatch theme={theme} />
       <span className="theme-card-name">{theme.name}</span>
       {theme.builtIn && <span className="theme-card-badge">Built-in</span>}
@@ -179,6 +181,8 @@ export function ThemePanel() {
           ))}
         </div>
       </div>
+
+      <GearPanel />
 
       {editorTheme && (
         <div className="theme-editor">

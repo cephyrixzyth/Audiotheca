@@ -101,7 +101,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   };
 
   return (
-    <section className="dj-deck" data-deck={id} data-loaded={!!track || undefined} aria-label={name}>
+    <section className="dj-deck" data-deck={id} data-loaded={!!track || undefined} data-playing={frame.playing || undefined} aria-label={name}>
       <header className="dj-deck-header">
         <span className="dj-deck-badge" aria-hidden="true">{id}</span>
         <div className="dj-deck-title">

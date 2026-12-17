@@ -1,3 +1,5 @@
+import type { GearSkins } from "./gear";
+
 /** CSS design tokens applied to :root via JavaScript. */
 export interface ThemeTokens {
   bg: string;
@@ -37,6 +39,8 @@ export interface ThemePreset {
   artwork?: string;
   workspaceStyle?: WorkspaceStyle;
   colorScheme?: "dark" | "light";
+  /** Gear skin per piece (console, decks, keys...). Themes without it keep the plain look. */
+  gear?: GearSkins;
 }
 
 export const WORKSPACE_STYLES = ["broadcast-desk", "vinyl-lounge", "session-ledger"] as const;
