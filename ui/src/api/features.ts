@@ -555,3 +555,14 @@ export const applySubscription = (id: string, selection: CatalogSelection) =>
   postJson<{ vendor_rules: number; release_feeds: number }>(`/catalog/subscriptions/${id}/apply`, selection);
 export const trustPublisher = (fingerprint: string, name: string, trusted = true) =>
   postJson<{ trusted: Record<string, unknown> }>("/catalog/trust", { fingerprint, name, trusted });
+
+export interface SoundTypeResult {
+  path: string;
+  types: { label: string; score: number }[];
+  source?: "rules" | "extension";
+  error?: string;
+}
+
+/** Sound types heard in each file (kick, snare, pad …), for suggested tags. At most 200 files. */
+export const fetchSoundTypes = (paths: string[]) =>
+  postJson<{ results: SoundTypeResult[] }>("/samples/sound-types", { paths });
