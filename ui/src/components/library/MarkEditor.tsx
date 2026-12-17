@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchSoundTypes } from "../../api/features";
 import { addToCollection, createCollection, removeFromCollection, type LibraryCollection } from "../../api/library";
 import { useToast } from "../../ui";
 import { ColorPicker, FavoriteToggle, StarRating } from "./MarkControls";
 import type { LibraryMarksApi } from "./useLibraryMarks";
+
+const AUDIO = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|m4a)$/i;
 
 /** Inspector section: rate, label, tag and collect the selected item. */
 export function MarkEditor({ path, name, api, collections, collectionsChanged }: {
@@ -16,7 +19,22 @@ export function MarkEditor({ path, name, api, collections, collectionsChanged }:
   const member = api.membership[path] ?? [];
   const [tag, setTag] = useState("");
   const [pick, setPick] = useState("");
+  const [heard, setHeard] = useState<string[]>([]);
   const toast = useToast();
+  const isAudio = AUDIO.test(name);
+
+  useEffect(() => {
+    setHeard([]);
+    if (!isAudio) return;
+    let current = true;
+    fetchSoundTypes([path])
+      .then((res) => current && setHeard((res.results[0]?.types ?? []).map((t) => t.label)))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [path, isAudio]);
+  const suggestions = heard.filter((t) => !(mark?.tags ?? []).includes(t));
 
   async function collect(id: string) {
     try {
@@ -87,6 +105,17 @@ export function MarkEditor({ path, name, api, collections, collectionsChanged }:
             onChange={(event) => setTag(event.target.value)} />
         </form>
       </div>
+      {suggestions.length > 0 && (
+        <div className="mark-suggest" aria-label="Suggested tags">
+          <span className="count-muted">Sounds like</span>
+          {suggestions.map((t) => (
+            <button key={t} type="button" className="mark-tag is-suggestion" aria-label={`Add suggested tag ${t}`}
+              onClick={() => void api.apply([path], { add_tags: [t] }, `Tagged ${name}: ${t}.`)}>
+              + {t}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mark-collections">
         {inCollections.map((c) => (
           <span key={c.id} className="mark-tag is-collection">{c.name}

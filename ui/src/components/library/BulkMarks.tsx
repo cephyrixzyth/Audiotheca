@@ -4,8 +4,11 @@ import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
 import { COLOR_LABELS, ColorPicker, StarRating } from "./MarkControls";
 import { FileTagsDialog } from "./FileTagsDialog";
+import { fetchSoundTypes } from "../../api/features";
 import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
 import type { LibraryMarksApi } from "./useLibraryMarks";
+
+const AUDIO = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|m4a)$/i;
 
 interface Item {
   path: string;
@@ -22,6 +25,8 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
 }) {
   const [editing, setEditing] = useState(false);
   const [fileTags, setFileTags] = useState(false);
+  const [suggested, setSuggested] = useState<Record<string, string[]> | undefined>();
+  const [suggesting, setSuggesting] = useState(false);
   const [collection, setCollection] = useState("");
   const toast = useToast();
   const paths = items.map((item) => item.path);
@@ -39,6 +44,30 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
     }
   }
 
+  async function suggest() {
+    const audio = items.filter((item) => AUDIO.test(item.name)).slice(0, 200);
+    if (!audio.length) {
+      toast({ message: "Select audio files to suggest tags from their sound." });
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const res = await fetchSoundTypes(audio.map((item) => item.path));
+      const found = Object.fromEntries(res.results.map((r) => [r.path, r.types.map((t) => t.label)]));
+      const heard = Object.values(found).filter((labels) => labels.length).length;
+      if (!heard) {
+        toast({ message: "No clear sound types were heard in the selected files." });
+        return;
+      }
+      setSuggested(found);
+      setEditing(true);
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
   return (
     <div className="library-bulk-bar" role="toolbar" aria-label={`${label} selected`}>
       <strong>{label} selected</strong>
@@ -52,8 +81,11 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
           void api.apply(paths, { color }, color ? `Labeled ${label} ${COLOR_LABELS[color].toLowerCase()}.` : `Cleared color on ${label}.`)
         }
       />
-      <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+      <Button size="sm" variant="secondary" onClick={() => { setSuggested(undefined); setEditing(true); }}>
         Edit tags…
+      </Button>
+      <Button size="sm" variant="ghost" disabled={suggesting} title="Listen to the selected files and propose tags such as kick, snare or pad" onClick={() => void suggest()}>
+        {suggesting ? "Listening…" : "Suggest tags…"}
       </Button>
       <Button size="sm" variant="ghost" title="Write tags into the sidecar file beside each audio file" onClick={() => setFileTags(true)}>
         File tags…
@@ -80,18 +112,20 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       <Button size="sm" variant="ghost" onClick={clear}>
         Clear selection
       </Button>
-      <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} />
+      <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} suggested={suggested} />
       <FileTagsDialog open={fileTags} onClose={() => setFileTags(false)} items={items} />
     </div>
   );
 }
 
 /** Spreadsheet-style tag editor: every selected item on a row, changes previewed before saving. */
-export function TagGridDialog({ open, onClose, items, api }: {
+export function TagGridDialog({ open, onClose, items, api, suggested }: {
   open: boolean;
   onClose: () => void;
   items: Item[];
   api: LibraryMarksApi;
+  /** Tags to propose per path (added to each row's text, so they show as changes to review). */
+  suggested?: Record<string, string[]>;
 }) {
   const [rows, setRows] = useState<TagRow[]>([]);
   const [add, setAdd] = useState("");
@@ -102,7 +136,8 @@ export function TagGridDialog({ open, onClose, items, api }: {
     if (!open) return;
     setRows(items.map((item) => {
       const before = api.marks[item.path]?.tags ?? [];
-      return { path: item.path, name: item.name, before, text: before.join(", ") };
+      const proposed = [...before, ...(suggested?.[item.path] ?? []).filter((t) => !before.includes(t))];
+      return { path: item.path, name: item.name, before, text: proposed.join(", ") };
     }));
     setAdd("");
     setRemove("");
