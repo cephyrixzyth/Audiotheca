@@ -12,6 +12,9 @@ import {
 } from "../hooks/usePreviewSession";
 import { Badge, Button } from "../ui";
 import { formatAcoustIdResult } from "../utils/acoustId";
+import { EXPLORER_PATH_MIME } from "../contexts/FileExplorerContext";
+import { needsRender, previewPlan, renderName, renderPreview, type PreviewPlan } from "../utils/previewRender";
+import { CLIP_RANGE_MIME } from "../utils/libraryDrag";
 
 const AUDIO_EXT = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a)$/i;
 
@@ -44,7 +47,7 @@ export function AudioPreviewStrip({
   compact = false,
   onTrimChange,
 }: Props) {
-  const { session } = usePreviewSession();
+  const { session, patch } = usePreviewSession();
   const [inspect, setInspect] = useState(false);
   const inspectMetadata = !compact || inspect || autoPlay;
   const [peaks, setPeaks] = useState<number[]>([]);
@@ -78,6 +81,41 @@ export function AudioPreviewStrip({
     onTrimChange?.(trimStart, trimEnd);
   }, [onTrimChange, trimStart, trimEnd]);
   const isWav = /\.(wav|wave)$/i.test(name);
+  const plan = previewPlan({ bpm: assetBpm, key: assetKey }, session);
+  // Rendered audio (key match, pitch shift, drag-out) per path, range and plan.
+  const rendered = useRef<{ key: string; url: string; name: string } | null>(null);
+  const renderedPlayback = useRef(false);
+  const [rendering, setRendering] = useState(false);
+  const renderKey = (p: PreviewPlan) => [path, trimStart, trimEnd, p.speed, p.semitones].join("|");
+
+  const renderRange = useCallback(
+    async (p: PreviewPlan) => {
+      const key = [path, trimStart, trimEnd, p.speed, p.semitones].join("|");
+      if (rendered.current?.key === key) return rendered.current;
+      setRendering(true);
+      try {
+        const out = await renderPreview(await mediaStreamUrl(path), { start: trimStart, end: trimEnd }, p);
+        if (rendered.current) URL.revokeObjectURL(rendered.current.url);
+        rendered.current = {
+          key,
+          url: URL.createObjectURL(out.blob),
+          name: renderName(name, p, { start: trimStart, end: trimEnd, seconds: out.sourceSeconds }),
+        };
+        return rendered.current;
+      } finally {
+        setRendering(false);
+      }
+    },
+    [path, name, trimStart, trimEnd],
+  );
+
+  useEffect(
+    () => () => {
+      if (rendered.current) URL.revokeObjectURL(rendered.current.url);
+      rendered.current = null;
+    },
+    [path],
+  );
 
   useEffect(() => {
     const request = ++generation.current;
@@ -256,8 +294,10 @@ export function AudioPreviewStrip({
         session.tempoSync,
       );
       let effectiveRate = rate;
-      if (!session.tempoSync && session.pitchShiftSemitones !== 0) {
-        effectiveRate *= 2 ** (session.pitchShiftSemitones / 12);
+      if (renderedPlayback.current) {
+        // Rendered audio already carries the tempo, key and trim.
+        audio.playbackRate = 1;
+        return;
       }
       audio.playbackRate = Math.max(0.25, Math.min(4, effectiveRate));
       audio.preservesPitch = session.tempoSync;
@@ -288,8 +328,10 @@ export function AudioPreviewStrip({
       new CustomEvent("audiotheca:audition", { detail: owner.current }),
     );
     setPlayError("");
-    const url = await mediaStreamUrl(path);
+    const wantRender = needsRender(plan);
+    const url = wantRender ? (await renderRange(plan)).url : await mediaStreamUrl(path);
     if (playback !== playRequest.current) return;
+    renderedPlayback.current = wantRender;
     const audio = audioRef.current ?? new Audio();
     if (!audioRef.current) audio.crossOrigin = "anonymous";
     if (audio.src !== url) {
@@ -299,7 +341,7 @@ export function AudioPreviewStrip({
     applyMix(audio);
     audio.onloadedmetadata = () => {
       if (Number.isFinite(audio.duration)) setDuration(audio.duration);
-      if (audio.duration && auditionRange.current.start > 0) {
+      if (!renderedPlayback.current && audio.duration && auditionRange.current.start > 0) {
         audio.currentTime = audio.duration * auditionRange.current.start;
       }
     };
@@ -307,6 +349,7 @@ export function AudioPreviewStrip({
       setCurrentTime(audio.currentTime);
       if (
         audio.duration &&
+        !renderedPlayback.current &&
         auditionRange.current.end < 1 &&
         audio.currentTime >= audio.duration * auditionRange.current.end
       ) {
@@ -319,7 +362,7 @@ export function AudioPreviewStrip({
     await audio.play();
     if (audioRef.current === audio && playRequest.current === playback)
       setPlaying(true);
-  }, [applyMix, path, session.mixChannel]);
+  }, [applyMix, path, plan, renderRange, session.mixChannel]);
 
   const stop = useCallback(() => {
     playRequest.current++;
@@ -379,7 +422,7 @@ export function AudioPreviewStrip({
       <button
         type="button"
         className="icon-btn audio-play-btn hvr-hl"
-        title={playing ? "Stop preview" : "Preview audio (AUTO-AUD)"}
+        title={playing ? "Stop preview" : "Preview audio"}
         aria-label={playing ? `Stop preview of ${name}` : `Preview ${name}`}
         onClick={(e) => {
           e.stopPropagation();
@@ -544,14 +587,84 @@ export function AudioPreviewStrip({
               {hint}
             </Badge>
           ))}
-          {session.tempoSync && assetBpm
-            ? ` ${assetBpm}→${session.projectBpm}bpm`
-            : null}
-          {!session.tempoSync && session.pitchShiftSemitones !== 0
-            ? ` ${session.pitchShiftSemitones}st`
-            : null}
           {session.mixChannel !== "stereo" ? ` ${session.mixChannel}` : null}
         </span>
+      )}
+      {!compact && (
+        <div className="library-preview-match" role="group" aria-label="Preview in the project's tempo and key">
+          <label className="checkbox-label" title={assetBpm ? `This sound is ${assetBpm} BPM` : "This sound has no known tempo"}>
+            <input
+              type="checkbox"
+              checked={session.tempoSync}
+              disabled={!assetBpm}
+              onChange={(e) => patch({ tempoSync: e.target.checked })}
+            />
+            Play at
+          </label>
+          <input
+            className="library-preview-bpm"
+            type="number"
+            min={20}
+            max={300}
+            aria-label="Project tempo in BPM"
+            value={session.projectBpm}
+            onChange={(e) => patch({ projectBpm: Math.max(20, Math.min(300, Number(e.target.value) || 120)) })}
+          />
+          <span>BPM</span>
+          <label className="checkbox-label" title={assetKey ? `This sound is in ${assetKey}` : "This sound has no known key"}>
+            <input
+              type="checkbox"
+              checked={session.keySync}
+              disabled={!assetKey}
+              onChange={(e) => patch({ keySync: e.target.checked })}
+            />
+            In key
+          </label>
+          <select
+            aria-label="Project key"
+            value={session.projectKey}
+            onChange={(e) => patch({ projectKey: e.target.value })}
+          >
+            {["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"].map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+          <span className="count-muted" role="status">
+            {rendering
+              ? "Matching…"
+              : plan.speed !== 1 || plan.semitones
+                ? [
+                    plan.speed !== 1 ? `${Math.round(plan.speed * 100)}% speed` : "",
+                    plan.semitones ? `${plan.semitones > 0 ? "+" : ""}${plan.semitones} semitones` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")
+                : "As recorded"}
+          </span>
+          <span
+            className="library-preview-drag"
+            draggable
+            title="Drag the selected range into Studio, or to your desktop as a WAV, as you hear it"
+            onPointerEnter={() => {
+              // Render ahead so the drag can carry a WAV file; a drag must set its data synchronously.
+              if (rendered.current?.key !== renderKey(plan)) void renderRange(plan).catch(() => undefined);
+            }}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "copy";
+              e.dataTransfer.setData("text/plain", path);
+              e.dataTransfer.setData(EXPLORER_PATH_MIME, path);
+              e.dataTransfer.setData(CLIP_RANGE_MIME, JSON.stringify({ path, start: trimStart, end: trimEnd }));
+              const ready = rendered.current;
+              if (ready && ready.key === renderKey(plan)) {
+                e.dataTransfer.setData("DownloadURL", `audio/wav:${ready.name}:${ready.url}`);
+              }
+            }}
+          >
+            <span aria-hidden>⠿</span> Drag out
+          </span>
+        </div>
       )}
       {!compact && broadcast && (
         <details className="audio-preview-bwf">

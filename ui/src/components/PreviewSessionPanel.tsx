@@ -1,13 +1,13 @@
 import { LabeledSelect } from "../ui";
 import { usePreviewSession } from "../hooks/usePreviewSession";
 
-/** TMP-SYNC, KEY-PITCH, MIX-MATX controls for library preview auditioning. */
+/** Tempo, key, pitch and channel controls for Library previews. */
 export function PreviewSessionPanel() {
   const { session, patch } = usePreviewSession();
 
   return (
     <div className="preview-session-panel">
-      <p className="count-muted">Preview session — applies to File Explorer audition (AUTO-AUD).</p>
+      <p className="count-muted">How sounds play when you preview them in the Library.</p>
       <div className="preview-session-grid">
         <label>
           Project BPM
@@ -34,19 +34,25 @@ export function PreviewSessionPanel() {
             checked={session.tempoSync}
             onChange={(e) => patch({ tempoSync: e.target.checked })}
           />
-          Tempo sync (TMP-SYNC)
+          Play at the project tempo
         </label>
-        <label title={session.tempoSync ? "Pitch shift is suspended while tempo sync is on." : undefined}>
-          Pitch shift (st)
+        <label className="preview-toggle">
+          <input
+            type="checkbox"
+            checked={session.keySync}
+            onChange={(e) => patch({ keySync: e.target.checked })}
+          />
+          Play in the project key
+        </label>
+        <label>
+          Pitch shift (semitones)
           <input
             type="number"
             min={-12}
             max={12}
             value={session.pitchShiftSemitones}
-            disabled={session.tempoSync}
             onChange={(e) => patch({ pitchShiftSemitones: Number(e.target.value) || 0 })}
           />
-          {session.tempoSync ? <small className="count-muted">Suspended during tempo sync</small> : null}
         </label>
         <LabeledSelect
           label="Mix matrix"
@@ -66,7 +72,7 @@ export function PreviewSessionPanel() {
             checked={session.autoAuditionMuted}
             onChange={(e) => patch({ autoAuditionMuted: e.target.checked })}
           />
-          Mute auto-audition (AUTO-AUD)
+          Mute automatic preview
         </label>
         <label>
           Trim start
