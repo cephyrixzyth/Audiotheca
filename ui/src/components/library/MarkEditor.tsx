@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { addToCollection, createCollection, removeFromCollection, type LibraryCollection } from "../../api/library";
+import { useToast } from "../../ui";
+import { ColorPicker, FavoriteToggle, StarRating } from "./MarkControls";
+import type { LibraryMarksApi } from "./useLibraryMarks";
+
+/** Inspector section: rate, label, tag and collect the selected item. */
+export function MarkEditor({ path, name, api, collections, collectionsChanged }: {
+  path: string;
+  name: string;
+  api: LibraryMarksApi;
+  collections: LibraryCollection[];
+  collectionsChanged: () => void;
+}) {
+  const mark = api.marks[path];
+  const member = api.membership[path] ?? [];
+  const [tag, setTag] = useState("");
+  const [pick, setPick] = useState("");
+  const toast = useToast();
+
+  async function collect(id: string) {
+    try {
+      if (id === "__new") {
+        const title = name.replace(/\.[^.]+$/, "") + " set";
+        const made = await createCollection(title, [path]);
+        api.setMembership((current) => ({ ...current, [path]: [...(current[path] ?? []), made.id] }));
+        toast({ message: `Created “${made.name}” with this item. Rename it from the rail.`, tone: "success" });
+      } else {
+        const res = await addToCollection(id, [path]);
+        api.setMembership((current) => ({ ...current, [path]: [...new Set([...(current[path] ?? []), id])] }));
+        toast({
+          message: `Added to “${res.name}”.`,
+          undo: async () => {
+            await removeFromCollection(id, [path]);
+            api.setMembership((current) => ({ ...current, [path]: (current[path] ?? []).filter((c) => c !== id) }));
+            collectionsChanged();
+          },
+        });
+      }
+      collectionsChanged();
+    } catch (err) {
+      toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+    setPick("");
+  }
+
+  async function uncollect(collection: LibraryCollection) {
+    await removeFromCollection(collection.id, [path]);
+    api.setMembership((current) => ({ ...current, [path]: (current[path] ?? []).filter((c) => c !== collection.id) }));
+    collectionsChanged();
+    toast({
+      message: `Removed from “${collection.name}”.`,
+      undo: async () => {
+        await addToCollection(collection.id, [path]);
+        api.setMembership((current) => ({ ...current, [path]: [...(current[path] ?? []), collection.id] }));
+        collectionsChanged();
+      },
+    });
+  }
+
+  const inCollections = collections.filter((c) => member.includes(c.id));
+  const others = collections.filter((c) => !member.includes(c.id));
+
+  return (
+    <section className="mark-editor" aria-label="Marks">
+      <div className="mark-editor-row">
+        <StarRating size="md" value={mark?.rating ?? 0} label={name}
+          onChange={(rating) => void api.apply([path], { rating }, rating ? `Rated ${name} ${rating} of 5.` : `Cleared the rating of ${name}.`)} />
+        <FavoriteToggle on={!!mark?.favorite} label={name}
+          onChange={(favorite) => void api.apply([path], { favorite }, favorite ? `Added ${name} to favorites.` : `Removed ${name} from favorites.`)} />
+      </div>
+      <ColorPicker value={mark?.color ?? ""} onChange={(color) => void api.apply([path], { color }, color ? `Labeled ${name} ${color}.` : `Cleared the color of ${name}.`)} />
+      <div className="mark-tags">
+        {(mark?.tags ?? []).map((t) => (
+          <span key={t} className="mark-tag">{t}
+            <button type="button" aria-label={`Remove tag ${t}`} onClick={() => void api.apply([path], { remove_tags: [t] }, `Removed tag “${t}”.`)}>×</button>
+          </span>
+        ))}
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const words = tag.split(",").map((w) => w.trim()).filter(Boolean);
+          if (words.length) void api.apply([path], { add_tags: words }, `Tagged ${name}: ${words.join(", ")}.`);
+          setTag("");
+        }}>
+          <label className="visually-hidden" htmlFor="mark-tag-input">Add tags</label>
+          <input id="mark-tag-input" className="field-input" value={tag} maxLength={120} placeholder="Add tags, comma separated"
+            onChange={(event) => setTag(event.target.value)} />
+        </form>
+      </div>
+      <div className="mark-collections">
+        {inCollections.map((c) => (
+          <span key={c.id} className="mark-tag is-collection">{c.name}
+            <button type="button" aria-label={`Remove from ${c.name}`} onClick={() => void uncollect(c)}>×</button>
+          </span>
+        ))}
+        <label className="form-field">
+          <span>Add to collection</span>
+          <select className="field-input" value={pick} onChange={(event) => { setPick(event.target.value); if (event.target.value) void collect(event.target.value); }}>
+            <option value="">Choose…</option>
+            {others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value="__new">New collection…</option>
+          </select>
+        </label>
+      </div>
+      {api.error && <p className="error" role="alert">{api.error}</p>}
+      <p className="count-muted mark-keys">Keys: 0–5 rate · F favorite · 6–9 red, yellow, green, blue</p>
+    </section>
+  );
+}

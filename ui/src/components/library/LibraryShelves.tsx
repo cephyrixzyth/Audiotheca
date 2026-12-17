@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  MARK_COLORS, createCollection, deleteCollection, deleteSavedSearch, fetchCollectionItems, fetchCollections,
+  fetchMarkTags, fetchSavedSearches, findMarked, updateCollection,
+  type LibraryCollection, type MarkedItem, type SavedSearch,
+} from "../../api/library";
+import { Button, useToast } from "../../ui";
+import { useConfirm } from "../ReviewWorkbench";
+import { COLOR_LABELS } from "./MarkControls";
+
+export interface ShelfView {
+  key: string;
+  label: string;
+  load: () => Promise<MarkedItem[]>;
+  collectionId?: string;
+}
+
+export function favoritesView(): ShelfView {
+  return { key: "favorites", label: "Favorites", load: async () => (await findMarked({ favorite: true })).items };
+}
+
+export function collectionView(collection: Pick<LibraryCollection, "id" | "name">): ShelfView {
+  return {
+    key: "collection:" + collection.id, label: collection.name, collectionId: collection.id,
+    load: async () => (await fetchCollectionItems(collection.id)).items,
+  };
+}
+
+/** Favorites, ratings, color labels, tags, collections and saved searches in the Library rail. */
+export function LibraryShelves({ active, revision, open, applySearch, collectionsChanged }: {
+  active: string | null;
+  revision: number;
+  open: (view: ShelfView) => void;
+  applySearch: (search: SavedSearch) => void;
+  collectionsChanged: (collections: LibraryCollection[]) => void;
+}) {
+  const [collections, setCollections] = useState<LibraryCollection[]>([]);
+  const [searches, setSearches] = useState<SavedSearch[]>([]);
+  const [tags, setTags] = useState<Array<{ tag: string; count: number }>>([]);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const toast = useToast();
+  const { confirm, dialog } = useConfirm();
+
+  const reload = useCallback(async () => {
+    try {
+      const [c, s, t] = await Promise.all([fetchCollections(), fetchSavedSearches(), fetchMarkTags()]);
+      setCollections(c.collections);
+      collectionsChanged(c.collections);
+      setSearches(s.searches);
+      setTags(t.tags);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, [collectionsChanged]);
+
+  useEffect(() => { void reload(); }, [reload, revision]);
+
+  async function addCollection() {
+    try {
+      const made = await createCollection(name.trim());
+      setNaming(false);
+      setName("");
+      await reload();
+      toast({ message: `Created collection “${made.name}”.`, tone: "success" });
+      open(collectionView(made));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function removeCollection(collection: LibraryCollection) {
+    confirm({
+      title: `Delete collection “${collection.name}”?`,
+      detail: "The sounds stay where they are; only the collection is removed.",
+      action: "Delete collection",
+      danger: true,
+      run: async () => {
+        const gone = await deleteCollection(collection.id);
+        await reload();
+        toast({
+          message: `Deleted collection “${gone.name}”.`,
+          undo: async () => {
+            await createCollection(gone.name, gone.paths, gone.color);
+            await reload();
+          },
+        });
+      },
+    });
+  }
+
+  async function renameCollection(collection: LibraryCollection, next: string) {
+    setRenaming(null);
+    if (!next.trim() || next.trim() === collection.name) return;
+    try {
+      await updateCollection(collection.id, { name: next.trim() });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function removeSearch(search: SavedSearch) {
+    void deleteSavedSearch(search.id).then(() => {
+      void reload();
+      toast({ message: `Removed saved search “${search.name}”.` });
+    });
+  }
+
+  const item = (view: ShelfView, extra?: ReactNode) => (
+    <li key={view.key}>
+      <button type="button" className={`shelf-link${active === view.key ? " is-active" : ""}`} aria-current={active === view.key || undefined}
+        onClick={() => open(view)}>{extra}{view.label}</button>
+    </li>
+  );
+
+  return (
+    <nav className="library-shelves" aria-label="Library shelves">
+      {dialog}
+      <h4>Marked</h4>
+      <ul>
+        {item(favoritesView(), <span aria-hidden="true" className="shelf-icon">♥</span>)}
+        {item({ key: "rated:4", label: "Rated 4 stars or more", load: async () => (await findMarked({ minRating: 4 })).items },
+          <span aria-hidden="true" className="shelf-icon">★</span>)}
+        {item({ key: "rated:1", label: "Any rating", load: async () => (await findMarked({ minRating: 1 })).items },
+          <span aria-hidden="true" className="shelf-icon">☆</span>)}
+      </ul>
+      <div className="shelf-colors" role="group" aria-label="Color labels">
+        {MARK_COLORS.map((color) => (
+          <button key={color} type="button" className={`mark-color mark-color-${color}${active === "color:" + color ? " is-active" : ""}`}
+            title={`${COLOR_LABELS[color]} label`} aria-label={`Show ${COLOR_LABELS[color]} labels`}
+            onClick={() => open({ key: "color:" + color, label: `${COLOR_LABELS[color]} label`, load: async () => (await findMarked({ color })).items })} />
+        ))}
+      </div>
+      {tags.length > 0 && (
+        <div className="shelf-tags" aria-label="Tags">
+          {tags.slice(0, 18).map(({ tag, count }) => (
+            <button key={tag} type="button" className={`bucket-chip${active === "tag:" + tag ? " active" : ""}`}
+              onClick={() => open({ key: "tag:" + tag, label: `Tag: ${tag}`, load: async () => (await findMarked({ tag })).items })}>
+              {tag} <small>{count}</small>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="shelf-heading">
+        <h4>Collections</h4>
+        <Button size="sm" variant="ghost" aria-label="New collection" title="New collection" onClick={() => setNaming((v) => !v)}>+</Button>
+      </div>
+      {naming && (
+        <form className="shelf-new" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void addCollection(); }}>
+          <label className="visually-hidden" htmlFor="new-collection-name">Collection name</label>
+          <input id="new-collection-name" className="field-input" autoFocus value={name} maxLength={80}
+            placeholder="Collection name" onChange={(event) => setName(event.target.value)} />
+          <Button size="sm" type="submit" variant="primary" disabled={!name.trim()}>Create</Button>
+        </form>
+      )}
+      <ul>
+        {collections.length === 0 && !naming && <li className="count-muted shelf-empty">Group sounds for a project or a kit. Add items from the inspector.</li>}
+        {collections.map((collection) => (
+          <li key={collection.id} className="shelf-row">
+            {renaming === collection.id ? (
+              <form className="shelf-new" onSubmit={(event) => {
+                event.preventDefault();
+                void renameCollection(collection, String(new FormData(event.currentTarget).get("name") ?? ""));
+              }}>
+                <input name="name" className="field-input" autoFocus defaultValue={collection.name} maxLength={80}
+                  aria-label={`New name for ${collection.name}`} onKeyDown={(event) => { if (event.key === "Escape") setRenaming(null); }} />
+                <Button size="sm" type="submit">Save</Button>
+              </form>
+            ) : (<>
+            <button type="button" className={`shelf-link${active === "collection:" + collection.id ? " is-active" : ""}`}
+              aria-current={active === "collection:" + collection.id || undefined} onClick={() => open(collectionView(collection))}>
+              {collection.name} <small>{collection.count}</small>
+            </button>
+            <span className="shelf-row-actions">
+              <button type="button" className="shelf-mini" aria-label={`Rename ${collection.name}`} title="Rename" onClick={() => setRenaming(collection.id)}>✎</button>
+              <button type="button" className="shelf-mini" aria-label={`Delete ${collection.name}`} title="Delete" onClick={() => removeCollection(collection)}>×</button>
+            </span>
+            </>)}
+          </li>
+        ))}
+      </ul>
+
+      {searches.length > 0 && (
+        <>
+          <h4>Saved searches</h4>
+          <ul>
+            {searches.map((search) => (
+              <li key={search.id} className="shelf-row">
+                <button type="button" className="shelf-link" title={search.query.q} onClick={() => applySearch(search)}>{search.name}</button>
+                <span className="shelf-row-actions">
+                  <button type="button" className="shelf-mini" aria-label={`Remove saved search ${search.name}`} title="Remove" onClick={() => removeSearch(search)}>×</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </nav>
+  );
+}
