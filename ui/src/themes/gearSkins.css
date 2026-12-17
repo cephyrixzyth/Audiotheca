@@ -1,0 +1,396 @@
+/* Gear skins. Each piece is switched on by data-gear-<piece> on the root element and reads its
+   colours from --g-<piece>-* variables (see gear.ts). Without a skin the parts keep the theme look. */
+
+/* ---------- Mixing console (Studio mixer strips) ---------- */
+:root[data-gear-console] .daw-strip {
+  --text: var(--g-console-text);
+  --text-muted: var(--g-console-muted);
+  --border: var(--g-console-edge);
+  --border-bright: color-mix(in srgb, var(--g-console-edge) 60%, var(--g-console-text));
+  --bg-elevated: var(--g-console-button);
+  --bg-hover: color-mix(in srgb, var(--g-console-button) 85%, var(--g-console-text));
+  color: var(--g-console-text);
+  background: var(--g-console-panel);
+  border-color: var(--g-console-edge);
+  border-radius: 3px;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, #fff 10%, transparent), inset -1px 0 0 color-mix(in srgb, #000 30%, transparent);
+  accent-color: var(--g-console-knob);
+}
+:root[data-gear-console] .daw-strip.is-master {
+  background: var(--g-console-panel-master);
+}
+:root[data-gear-console] .daw-strip.is-selected {
+  border-color: var(--accent);
+}
+:root[data-gear-console] .daw-strip :is(select, input:not([type="range"]):not([type="checkbox"])) {
+  background: var(--g-console-well);
+  color: var(--g-console-text);
+  border-color: var(--g-console-edge);
+}
+:root[data-gear-console] .daw-strip .daw-mini:not(.is-mute):not(.is-solo):not(.is-on) {
+  color: var(--g-console-button-text);
+  border-color: color-mix(in srgb, var(--g-console-button) 70%, #000);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), 0 1px 0 color-mix(in srgb, #000 35%, transparent);
+}
+:root[data-gear-console] .daw-strip .daw-mini.is-on:not(.is-mute):not(.is-solo) {
+  background: var(--g-console-knob);
+  border-color: var(--g-console-knob);
+  color: #fff;
+}
+:root[data-gear-console] .daw-strip .daw-fader {
+  background: linear-gradient(to right, transparent calc(50% - 2px), var(--g-console-slot) calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px));
+}
+:root[data-gear-console] .daw-strip .daw-fader::-webkit-slider-thumb {
+  background: var(--g-console-cap);
+  border-radius: 2px;
+}
+:root[data-gear-console] .daw-strip .daw-fader::-moz-range-thumb {
+  background: var(--g-console-cap);
+  border-radius: 2px;
+}
+:root[data-gear-console] .daw-strip .daw-scale span::after {
+  background: var(--g-console-muted);
+}
+
+/* ---------- Turntable decks (DJ mode) ---------- */
+/* Keep the theme's own text colours for the waveform wells, which stay dark. */
+:root[data-gear-deck] .dj-mode {
+  --dj-theme-text: var(--text);
+  --dj-theme-muted: var(--text-muted);
+}
+:root[data-gear-deck] .dj-deck {
+  --text: var(--g-deck-text);
+  --text-muted: var(--g-deck-muted);
+  --border: var(--g-deck-edge);
+  --border-bright: color-mix(in srgb, var(--g-deck-edge) 70%, var(--g-deck-text));
+  --bg-elevated: var(--g-deck-button);
+  --bg-panel: var(--g-deck-button);
+  --success: var(--g-deck-play);
+  --warning: var(--g-deck-cue);
+  --ui-fader-cap: var(--g-deck-cap);
+  color: var(--g-deck-text);
+  background: var(--g-deck-plate);
+  border-color: var(--g-deck-edge);
+}
+:root[data-gear-deck] .dj-deck :is(.dj-overview, .dj-detail) {
+  --text: var(--dj-theme-text);
+  --text-muted: var(--dj-theme-muted);
+}
+:root[data-gear-deck] .dj-deck :is(select, input:not([type="range"]):not([type="checkbox"]):not([type="file"])) {
+  background: var(--g-deck-button);
+  color: var(--g-deck-text);
+  border-color: var(--g-deck-edge);
+}
+:root[data-gear-deck] .dj-pitch-fader.dj-vfader {
+  background:
+    linear-gradient(to bottom, transparent calc(50% - 1px), var(--g-deck-led) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to right, transparent calc(50% - 2px), #000 calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)),
+    repeating-linear-gradient(to bottom, var(--g-deck-muted) 0 1px, transparent 1px 12.5%);
+  background-size: 70% 100%, 100% 100%, 30% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+/* The deck badge becomes a small platter: a mat with strobe dots on the rim and a label in the middle. */
+:root[data-gear-deck] .dj-deck-badge {
+  position: relative;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-deck-label-text);
+  font: 800 0.75rem var(--mono);
+  isolation: isolate;
+}
+:root[data-gear-deck] .dj-deck-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--g-deck-label) 0 30%, transparent 31%),
+    radial-gradient(circle, transparent 0 30%, var(--g-deck-platter) 31% 76%, transparent 77%),
+    repeating-conic-gradient(var(--g-deck-rim) 0 4deg, color-mix(in srgb, var(--g-deck-rim) 30%, #000) 4deg 10deg),
+    var(--g-deck-platter);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--g-deck-edge) 80%, #000), 0 2px 4px color-mix(in srgb, #000 45%, transparent);
+}
+:root[data-gear-deck] .dj-deck-badge::after {
+  /* A groove highlight so the turning reads even though the mat is round. */
+  content: "";
+  position: absolute;
+  inset: 12%;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 20deg, transparent 0 40deg, color-mix(in srgb, #fff 22%, transparent) 50deg, transparent 70deg 220deg, color-mix(in srgb, #fff 12%, transparent) 230deg, transparent 250deg);
+}
+:root[data-gear-deck] .dj-deck[data-playing] .dj-deck-badge::before,
+:root[data-gear-deck] .dj-deck[data-playing] .dj-deck-badge::after {
+  animation: gear-platter-spin 1.8s linear infinite;
+}
+@keyframes gear-platter-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-gear-deck] .dj-deck[data-playing] .dj-deck-badge::before,
+  :root[data-gear-deck] .dj-deck[data-playing] .dj-deck-badge::after {
+    animation: none;
+  }
+}
+
+/* ---------- DJ mixer ---------- */
+:root[data-gear-mixer] .dj-mixer {
+  --text: var(--g-mixer-text);
+  --text-muted: var(--g-mixer-muted);
+  --border: var(--g-mixer-edge);
+  --border-bright: color-mix(in srgb, var(--g-mixer-edge) 70%, var(--g-mixer-text));
+  --bg-elevated: var(--g-mixer-button);
+  --bg-panel: var(--g-mixer-button);
+  --ui-fader-cap: var(--g-mixer-cap);
+  --ui-fader-cap-across: var(--g-mixer-cross-cap);
+  color: var(--g-mixer-text);
+  background: var(--g-mixer-plate);
+  border-color: var(--g-mixer-edge);
+  border-inline: 6px solid var(--g-mixer-trim);
+}
+:root[data-gear-mixer] .dj-mixer :is(.dj-strip, .dj-crossfade, .dj-mixer-center) {
+  background: transparent;
+}
+:root[data-gear-mixer] .dj-mixer :is(select, input:not([type="range"]):not([type="checkbox"])) {
+  background: var(--g-mixer-button);
+  color: var(--g-mixer-text);
+  border-color: var(--g-mixer-edge);
+}
+:root[data-gear-mixer] .dj-mixer .dj-knob-cap {
+  background: var(--g-mixer-knob);
+}
+:root[data-gear-mixer] .dj-mixer .dj-knob-cap::after {
+  background: var(--g-mixer-pointer);
+}
+:root[data-gear-mixer] .dj-mixer .dj-knob-dial::before {
+  background:
+    conic-gradient(from -135deg, transparent 0 var(--knob-from), var(--knob-color) var(--knob-from) var(--knob-to), transparent var(--knob-to)),
+    conic-gradient(from -135deg, var(--g-mixer-ring) 0 270deg, transparent 270deg);
+}
+
+/* ---------- Keys (piano roll) ---------- */
+:root[data-gear-keys] {
+  --ui-key-white: var(--g-keys-white);
+  --ui-key-white-text: var(--g-keys-white-text);
+  --ui-key-black: var(--g-keys-black);
+  --ui-key-black-text: var(--g-keys-black-text);
+}
+:root[data-gear-keys] .daw-roll-keys {
+  border-right: 4px solid var(--g-keys-cheek);
+}
+
+/* ---------- Pads (DJ hot cues) ---------- */
+:root[data-gear-pads] .dj-pad:nth-child(4n + 1) { --pad-c: var(--g-pads-c1); }
+:root[data-gear-pads] .dj-pad:nth-child(4n + 2) { --pad-c: var(--g-pads-c2); }
+:root[data-gear-pads] .dj-pad:nth-child(4n + 3) { --pad-c: var(--g-pads-c3); }
+:root[data-gear-pads] .dj-pad:nth-child(4n + 4) { --pad-c: var(--g-pads-c4); }
+:root[data-gear-pads] .dj-pad > button:first-child {
+  position: relative;
+  border-color: color-mix(in srgb, var(--pad-c) 45%, #000);
+  border-radius: var(--g-pads-radius);
+  background: color-mix(in srgb, var(--pad-c) var(--g-pads-off-fill), #18191b);
+  color: var(--g-pads-off-text);
+}
+:root[data-gear-pads] .dj-pad[data-set] > button:first-child {
+  border-color: var(--pad-c);
+  background: color-mix(in srgb, var(--pad-c) var(--g-pads-set-fill), #111);
+  color: var(--g-pads-set-text);
+  box-shadow: 0 0 0.7rem color-mix(in srgb, var(--pad-c) var(--g-pads-glow), transparent);
+}
+:root[data-gear-pads] .dj-pad[data-set] > button:first-child::after {
+  /* Step light in the corner of a set pad. */
+  content: "";
+  position: absolute;
+  top: 0.3rem;
+  right: 0.35rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--g-pads-led);
+  box-shadow: 0 0 0.35rem var(--g-pads-led);
+}
+
+/* ---------- Effects rack (insert slots and the effect editor) ---------- */
+:root[data-gear-rack] .daw-fx-editor {
+  --text: var(--g-rack-text);
+  --text-muted: var(--g-rack-muted);
+  --border: var(--g-rack-edge);
+  --bg: var(--g-rack-well);
+  --bg-elevated: var(--g-rack-well);
+  --bg-hover: color-mix(in srgb, var(--g-rack-well) 85%, var(--g-rack-text));
+  position: relative;
+  padding-top: calc(0.8rem + 6px);
+  color: var(--g-rack-text);
+  background: var(--g-rack-face);
+  border: 2px solid var(--g-rack-edge);
+  border-radius: 4px;
+  accent-color: var(--g-rack-knob);
+  overflow: hidden;
+}
+:root[data-gear-rack] .daw-fx-editor::before {
+  /* Grille, binding or stripe along the top of the faceplate. */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--g-rack-trim);
+}
+:root[data-gear-rack] .daw-fx-editor h4::before,
+:root[data-gear-rack] .daw-insert-name::before {
+  /* Pilot light. */
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+  background: radial-gradient(circle at 35% 35%, #fff 0 12%, var(--g-rack-pilot) 40%);
+  box-shadow: 0 0 0.4em var(--g-rack-pilot);
+}
+:root[data-gear-rack] .daw-fx-editor :is(select, input:not([type="range"]):not([type="checkbox"]), .daw-mini, .daw-button) {
+  background: var(--g-rack-well);
+  color: var(--g-rack-text);
+  border-color: var(--g-rack-edge);
+}
+:root[data-gear-rack] .daw-insert-name {
+  background: var(--g-rack-face);
+  color: var(--g-rack-text);
+  border-color: var(--g-rack-edge);
+  border-radius: 2px;
+}
+:root[data-gear-rack] .daw-insert.is-bypassed .daw-insert-name::before {
+  background: color-mix(in srgb, var(--g-rack-pilot) 25%, #222);
+  box-shadow: none;
+}
+
+/* ---------- Meters ---------- */
+:root[data-gear-meter] .daw-meter i {
+  background: var(--g-meter-well);
+  border-color: color-mix(in srgb, var(--g-meter-well) 70%, #000);
+}
+:root[data-gear-meter] .daw-meter i::before {
+  background: linear-gradient(0deg, var(--g-meter-low) 0 70%, var(--g-meter-mid) 70% 88%, var(--g-meter-high) 88%);
+}
+:root[data-gear-meter] .daw-meter i::after {
+  background: var(--g-meter-hold);
+}
+:root[data-gear-meter] .dj-led {
+  background: linear-gradient(to top, var(--g-meter-low) 0 62%, var(--g-meter-mid) 62% 86%, var(--g-meter-high) 86%);
+}
+:root[data-gear-meter] .dj-led i {
+  background: color-mix(in srgb, var(--g-meter-well) 88%, transparent);
+}
+
+/* ---------- Picker previews (Appearance > Gear) ---------- */
+.gear-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 52px;
+  padding: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.gear-preview[data-piece="console"] { background: var(--g-console-panel, var(--bg-panel)); border: 1px solid var(--g-console-edge, var(--border)); }
+.gear-preview[data-piece="console"] i { width: 14px; height: 9px; border: 1px solid #000; border-radius: 2px; background: var(--g-console-cap, var(--ui-fader-cap)); }
+.gear-preview[data-piece="console"] b { width: 3px; height: 100%; background: var(--g-console-slot, #000); }
+.gear-preview[data-piece="console"] em { width: 10px; height: 10px; border-radius: 50%; background: var(--g-console-knob, var(--accent)); }
+.gear-preview[data-piece="deck"] { background: var(--g-deck-plate, var(--bg-panel)); }
+.gear-preview[data-piece="deck"] i {
+  width: 42px; height: 42px; border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--g-deck-label, var(--accent)) 0 22%, var(--g-deck-platter, #111) 23% 76%, transparent 77%),
+    repeating-conic-gradient(var(--g-deck-rim, #ccc) 0 4deg, #222 4deg 10deg);
+}
+.gear-preview[data-piece="deck"] b { width: 4px; height: 80%; background: var(--g-deck-led, var(--accent)); opacity: 0.85; }
+.gear-preview[data-piece="mixer"] { background: var(--g-mixer-plate, var(--bg-panel)); border-inline: 5px solid var(--g-mixer-trim, var(--border)); }
+.gear-preview[data-piece="mixer"] i { position: relative; width: 18px; height: 18px; border-radius: 50%; background: var(--g-mixer-knob, var(--bg-elevated)); }
+.gear-preview[data-piece="mixer"] i::after { content: ""; position: absolute; left: calc(50% - 1px); top: 2px; width: 2px; height: 7px; background: var(--g-mixer-pointer, var(--text)); }
+.gear-preview[data-piece="keys"] { gap: 0; background: var(--g-keys-cheek, var(--border)); padding: 4px 6px; }
+.gear-preview[data-piece="keys"] i { width: 9px; height: 100%; background: var(--g-keys-white, #f4f4f6); border-right: 1px solid #0005; }
+.gear-preview[data-piece="keys"] b { width: 6px; height: 60%; margin-inline: -3px; z-index: 1; align-self: flex-start; background: var(--g-keys-black, #222); }
+.gear-preview[data-piece="pads"] { background: #18191b; }
+.gear-preview[data-piece="pads"] i { width: 16px; height: 16px; border-radius: var(--g-pads-radius, 3px); }
+.gear-preview[data-piece="pads"] i:nth-child(1) { background: var(--g-pads-c1, var(--accent)); }
+.gear-preview[data-piece="pads"] i:nth-child(2) { background: var(--g-pads-c2, var(--accent)); }
+.gear-preview[data-piece="pads"] i:nth-child(3) { background: var(--g-pads-c3, var(--accent)); }
+.gear-preview[data-piece="pads"] i:nth-child(4) { background: var(--g-pads-c4, var(--accent)); }
+.gear-preview[data-piece="rack"] { position: relative; background: var(--g-rack-face, var(--bg-panel)); border: 2px solid var(--g-rack-edge, var(--border)); }
+.gear-preview[data-piece="rack"]::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: var(--g-rack-trim, transparent); }
+.gear-preview[data-piece="rack"] i { width: 13px; height: 13px; border-radius: 50%; background: var(--g-rack-knob, var(--accent)); }
+.gear-preview[data-piece="rack"] em { width: 7px; height: 7px; border-radius: 50%; background: var(--g-rack-pilot, var(--danger)); box-shadow: 0 0 5px var(--g-rack-pilot, var(--danger)); }
+.gear-preview[data-piece="meter"] { background: var(--g-meter-well, var(--bg)); align-items: flex-end; }
+.gear-preview[data-piece="meter"] i { width: 7px; background: linear-gradient(0deg, var(--g-meter-low, var(--ready)) 0 60%, var(--g-meter-mid, var(--warning)) 60% 85%, var(--g-meter-high, var(--danger)) 85%); }
+
+/* ---------- Gear picker and rig artwork ---------- */
+.rig-art {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 3px;
+  min-height: 52px;
+}
+.rig-art .gear-preview { height: 52px; gap: 2px; padding: 3px; }
+.rig-art .gear-preview[data-piece="deck"] i { width: 36px; height: 36px; }
+.rig-menu-thumb { display: inline-flex; overflow: hidden; }
+.rig-menu-thumb .gear-preview { width: 100%; height: 26px; padding: 1px; }
+.rig-menu-thumb .gear-preview[data-piece="deck"] i { width: 22px; height: 22px; }
+.rig-menu-thumb .gear-preview[data-piece="deck"] b { display: none; }
+.gear-panel {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.75rem;
+}
+.gear-panel header h4 { margin: 0; }
+.gear-panel header p { margin: 0.2rem 0 0; }
+.gear-piece {
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0.6rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.gear-piece legend {
+  padding-inline: 0.3rem;
+  font-weight: 600;
+  font-size: var(--ui-fs-caption);
+}
+.gear-piece legend small {
+  margin-left: 0.4rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.gear-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.4rem;
+}
+.gear-option {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--ui-fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.gear-option:hover { border-color: var(--accent-dim); background: var(--bg-hover); }
+.gear-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.gear-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Range controls take the skin's knob colour. */
+:root[data-gear-console] .daw-strip input[type="range"]:not(.daw-fader) { --accent: var(--g-console-knob); }
+:root[data-gear-rack] .daw-fx-editor input[type="range"] { --accent: var(--g-rack-knob); }

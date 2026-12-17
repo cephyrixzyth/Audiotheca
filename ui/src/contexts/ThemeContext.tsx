@@ -19,6 +19,7 @@ import {
   saveCustomThemes,
 } from "../themes/themeEngine";
 import { BUILTIN_THEMES } from "../themes/presets";
+import { loadGearOverrides, saveGearOverrides, type GearChoice, type GearOverrides, type GearPiece } from "../themes/gear";
 import type { ThemePreset, ThemeTokens } from "../themes/types";
 import { THEME_TOKEN_KEYS } from "../themes/types";
 
@@ -34,6 +35,9 @@ interface ThemeContextValue {
   updateToken: (themeId: string, key: keyof ThemeTokens, value: string) => void;
   exportTheme: (id: string) => void;
   importTheme: (json: string) => ThemePreset;
+  /** The user's gear pick per piece ("theme" follows the active theme). */
+  gearOverrides: GearOverrides;
+  setGearChoice: (piece: GearPiece, choice: GearChoice) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -41,6 +45,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState(loadActiveThemeId);
   const [customThemes, setCustomThemes] = useState<ThemePreset[]>(loadCustomThemes);
+  const [gearOverrides, setGearOverrides] = useState<GearOverrides>(loadGearOverrides);
 
   const themes = useMemo(() => {
     const customIds = new Set(customThemes.map((t) => t.id));
@@ -137,6 +142,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [customThemes],
   );
 
+  const setGearChoice = useCallback(
+    (piece: GearPiece, choice: GearChoice) => {
+      const next = { ...gearOverrides };
+      if (choice === "theme") delete next[piece];
+      else next[piece] = choice;
+      setGearOverrides(next);
+      saveGearOverrides(next);
+      applyTheme(activeTheme);
+    },
+    [activeTheme, gearOverrides],
+  );
+
   const value = useMemo(
     () => ({
       activeId,
@@ -150,6 +167,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       updateToken,
       exportTheme,
       importTheme,
+      gearOverrides,
+      setGearChoice,
     }),
     [
       activeId,
@@ -163,6 +182,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       updateToken,
       exportTheme,
       importTheme,
+      gearOverrides,
+      setGearChoice,
     ],
   );
 

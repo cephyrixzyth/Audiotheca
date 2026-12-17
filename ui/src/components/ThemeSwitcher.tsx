@@ -2,6 +2,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { themeArtwork } from "../themes/presets";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { DropdownMenu } from "../ui";
+import { GearPreview } from "./GearPanel";
 
 export function ThemeSwitcher() {
   const { activeId, activeTheme, themes, setActiveTheme } = useTheme();
@@ -31,7 +32,8 @@ export function ThemeSwitcher() {
           title: theme.description,
           label: (
             <span className="theme-switcher-option-name">
-              <img className="theme-menu-thumb" src={import.meta.env.BASE_URL + "rooms/" + themeArtwork(theme) + ".webp"} alt="" />
+              {theme.gear ? <span className="theme-menu-thumb rig-menu-thumb"><GearPreview piece="deck" skin={theme.gear.deck} /></span>
+                : <img className="theme-menu-thumb" src={import.meta.env.BASE_URL + "rooms/" + themeArtwork(theme) + ".webp"} alt="" />}
               <i className="theme-dot" style={{ background: theme.tokens.accent, borderColor: theme.tokens.bg }} aria-hidden="true" />
               {theme.name}
               {!theme.builtIn ? <span className="theme-switcher-custom"> ★</span> : null}
