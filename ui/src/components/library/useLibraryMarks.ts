@@ -76,7 +76,37 @@ export function useLibraryMarks(paths: string[]) {
     [merge, toast],
   );
 
-  return { marks, membership, setMembership, error, apply, refresh };
+  /** Apply different changes to different items as one step with one Undo. */
+  const applyMany = useCallback(
+    async (groups: Array<{ paths: string[]; change: MarkChange }>, describe: string) => {
+      const work = groups.filter((group) => group.paths.length);
+      if (!work.length) return;
+      const before: LibraryMark[] = [];
+      try {
+        for (const group of work) {
+          const res = await updateMarks(group.paths, group.change);
+          before.push(...res.before);
+          merge(res.after);
+        }
+        toast({
+          message: describe,
+          undo: async () => {
+            await restoreMarks(before);
+            merge(before);
+          },
+        });
+      } catch (err) {
+        if (before.length) {
+          await restoreMarks(before).catch(() => undefined);
+          merge(before);
+        }
+        toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
+      }
+    },
+    [merge, toast],
+  );
+
+  return { marks, membership, setMembership, error, apply, applyMany, refresh };
 }
 
 export type LibraryMarksApi = ReturnType<typeof useLibraryMarks>;
