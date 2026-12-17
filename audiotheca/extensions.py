@@ -15,6 +15,8 @@ An extension module may define any of:
                                                  # returns (filename, text) for a run export
     def embed_audio(path: str) -> list[float]    # audio embedding for the sample similarity finder
     def embed_text(text: str) -> list[float]     # text embedding in the same space, for search by description
+    def separate_stems(path: str, out_dir: str, stems: list[str]) -> list[str]
+                                                 # stem separation for the Library (ahead of Demucs)
 
 See ``docs/EXTENSIONS.md`` for a worked example.
 """
