@@ -189,3 +189,27 @@ test("custom theme edits apply only valid CSS values", async ({ page }) => {
   await page.reload();
   expect(await applied()).toBe("#273348");
 });
+
+test("rig themes skin the studio gear and a per-piece pick survives a reload", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/studio");
+  await expect(page.locator("html")).not.toHaveAttribute("data-gear-console", /.+/);
+  await selectTheme(page, "Oxford Room");
+  await expect(page.locator("html")).toHaveAttribute("data-gear-console", "oxford-e");
+  await expect(page.locator("html")).toHaveAttribute("data-gear-deck", "kadoma-black");
+  await page.getByRole("tab", { name: "Mix" }).click();
+  const strip = page.getByRole("region", { name: "Channel Low tide" });
+  await expect(strip).toHaveCSS("background-image", /linear-gradient/);
+
+  await openThemeStudio(page);
+  const consoles = page.getByRole("group", { name: "Mixing console skin" });
+  await expect(consoles.getByRole("button", { name: "Theme: Oxford E" })).toHaveAttribute("aria-pressed", "true");
+  await consoles.getByRole("button", { name: "Melbourn 80" }).click();
+  await page.getByRole("group", { name: "Turntable decks skin" }).getByRole("button", { name: "Plain" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-gear-console", "melbourn-80");
+  await expect(page.locator("html")).not.toHaveAttribute("data-gear-deck", /.+/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-gear-console", "melbourn-80");
+  await expect(page.locator("html")).toHaveAttribute("data-gear-mixer", "club-booth");
+  await expect(page.locator("html")).not.toHaveAttribute("data-gear-deck", /.+/);
+});

@@ -1,3 +1,4 @@
+import type { GearSkins } from "./gear";
 import type { ThemePreset, ThemeTokens } from "./types";
 
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
@@ -41,7 +42,7 @@ function roomPresets(): ThemePreset[] {
 
 const roomThemes = roomPresets();
 
-export const BUILTIN_THEMES: ThemePreset[] = [
+const ROOM_THEMES: ThemePreset[] = [
   roomThemes[0],
   {
     id: "broadcast-desk",
@@ -701,7 +702,82 @@ export const BUILTIN_THEMES: ThemePreset[] = [
   },
 ];
 
-const coverIds = new Set(BUILTIN_THEMES.map(theme => theme.id));
+/** Full rigs: a palette plus a gear skin for every piece, modelled on classic studio and stage gear. */
+const rigs: { id: string; name: string; description: string; light?: boolean; bg: string; panel: string; text: string; muted: string; accent: string; gear: Required<GearSkins> }[] = [
+  {
+    id: "rig-oxford-room", name: "Oxford Room", description: "Large-format British desk: blue-grey strips, white caps, LED ladders.",
+    bg: "#1b1e22", panel: "#262a30", text: "#f1f1ec", muted: "#b9bec4", accent: "#f0675c",
+    gear: { console: "oxford-e", deck: "kadoma-black", mixer: "club-booth", keys: "concert-grand", pads: "club-rubber", rack: "sunset-limiter", meter: "led-ladder" },
+  },
+  {
+    id: "rig-melbourn-room", name: "Melbourn Room", description: "Seventies blue-grey console, red knobs and cream VU meters.",
+    bg: "#1a222a", panel: "#24303b", text: "#f3efe4", muted: "#c3ccd4", accent: "#e06a55",
+    gear: { console: "melbourn-80", deck: "broadcast-idler", mixer: "rotary-club", keys: "concert-grand", pads: "groove-station", rack: "sunset-limiter", meter: "moving-coil" },
+  },
+  {
+    id: "rig-long-island-room", name: "Long Island Room", description: "Black discrete console, silver decks and a walnut synth.",
+    bg: "#0f1012", panel: "#1a1c1f", text: "#f0f2f4", muted: "#aeb7c2", accent: "#5b9bf0",
+    gear: { console: "long-island", deck: "kadoma-silver", mixer: "battle-cut", keys: "trumansburg-walnut", pads: "groove-station", rack: "fullerton-blackpanel", meter: "led-ladder" },
+  },
+  {
+    id: "rig-hamamatsu-suite", name: "Hamamatsu Suite", description: "Silver digital desk, club players and an eighties FM synth.",
+    bg: "#1c1714", panel: "#2a221d", text: "#f2ede6", muted: "#c4bbb1", accent: "#58d1b9",
+    gear: { console: "hamamatsu-digital", deck: "club-jog", mixer: "club-booth", keys: "hamamatsu-fm", pads: "club-rubber", rack: "binghamton-blue", meter: "plasma-bar" },
+  },
+  {
+    id: "rig-osaka-rhythm", name: "Osaka Rhythm", description: "Drum machine colours: red, orange, yellow and cream step keys.",
+    bg: "#1a1a1c", panel: "#26262a", text: "#f4f1ea", muted: "#c3c0b8", accent: "#f08a2a",
+    gear: { console: "oxford-g", deck: "kadoma-black", mixer: "battle-cut", keys: "osaka-poly", pads: "osaka-rhythm", rack: "fullerton-silverpanel", meter: "led-ladder" },
+  },
+  {
+    id: "rig-kadoma-booth", name: "Kadoma Booth", description: "Daylight DJ booth: silver direct-drive decks and a rotary mixer.", light: true,
+    bg: "#d9dcdf", panel: "#eceef0", text: "#16191c", muted: "#454c53", accent: "#b8322b",
+    gear: { console: "shinagawa-broadcast", deck: "kadoma-silver", mixer: "rotary-club", keys: "combo-organ", pads: "osaka-nine", rack: "fullerton-tweed", meter: "moving-coil" },
+  },
+  {
+    id: "rig-fullerton-amp-room", name: "Fullerton Amp Room", description: "Black tolex, white script and a red jewel light.",
+    bg: "#121212", panel: "#1d1d1d", text: "#f4f0e6", muted: "#c5bfb2", accent: "#ee5a50",
+    gear: { console: "long-island", deck: "kadoma-black", mixer: "battle-cut", keys: "stage-red", pads: "groove-station", rack: "fullerton-blackpanel", meter: "moving-coil" },
+  },
+  {
+    id: "rig-kalamazoo-burst", name: "Kalamazoo Burst", description: "Cherry sunburst, cream binding and gold knobs.",
+    bg: "#1e0f0b", panel: "#2c1711", text: "#fbefdc", muted: "#d9c2a4", accent: "#f0b44a",
+    gear: { console: "melbourn-80", deck: "broadcast-idler", mixer: "rotary-club", keys: "trumansburg-walnut", pads: "groove-station", rack: "kalamazoo-burst", meter: "moving-coil" },
+  },
+  {
+    id: "rig-binghamton-hifi", name: "Binghamton Hi-Fi", description: "Black glass and glowing blue meters.",
+    bg: "#05070b", panel: "#0d131c", text: "#e6f1ff", muted: "#9fbbe0", accent: "#4aa8ff",
+    gear: { console: "hamamatsu-digital", deck: "kadoma-silver", mixer: "bristol-filter", keys: "concert-grand", pads: "club-rubber", rack: "binghamton-blue", meter: "blue-glass" },
+  },
+  {
+    id: "rig-shinagawa-broadcast", name: "Shinagawa Broadcast", description: "Putty broadcast desk, club players and a goldtop rack.", light: true,
+    bg: "#e3dfd4", panel: "#f3f0e8", text: "#1d1b17", muted: "#4d483e", accent: "#a14d0c",
+    gear: { console: "shinagawa-broadcast", deck: "club-jog", mixer: "bristol-filter", keys: "hamamatsu-fm", pads: "osaka-nine", rack: "kalamazoo-goldtop", meter: "moving-coil" },
+  },
+];
+
+export const RIG_THEMES: ThemePreset[] = rigs.map(({ id, name, description, light, bg, panel, text, muted, accent, gear }) => {
+  const mix = (a: string, percent: number, b: string) => `color-mix(in srgb, ${a} ${percent}%, ${b})`;
+  const success = light ? "#27653d" : "#9edba8";
+  const warning = light ? "#815300" : "#f1c575";
+  return {
+    id, name, description, builtIn: true, gear: { ...gear }, colorScheme: light ? "light" : "dark",
+    tokens: t({
+      bg, bgPanel: panel, bgElevated: panel, bgHover: mix(panel, 90, text),
+      border: mix(panel, 76, muted), borderBright: mix(panel, 52, muted),
+      text, textMuted: muted, textDim: mix(muted, light ? 94 : 88, panel), accent,
+      accentContrast: light ? "#fff9f1" : bg, accentDim: mix(accent, 76, bg),
+      accentSoft: mix(accent, 14, panel), accentGlow: mix(accent, 24, "transparent"),
+      success, ready: success, warning, review: warning, danger: light ? "#a42a29" : "#ffaaa1",
+      scrollbarTrack: bg, scrollbarThumb: mix(panel, 57, muted), scrollbarThumbHover: muted,
+      bodyGlow: mix(accent, 6, "transparent"),
+    }),
+  };
+});
+
+export const BUILTIN_THEMES: ThemePreset[] = [...ROOM_THEMES, ...RIG_THEMES];
+
+const coverIds = new Set(ROOM_THEMES.map(theme => theme.id));
 
 export function themeArtwork(theme: Pick<ThemePreset, "id" | "artwork">): string {
   if (coverIds.has(theme.id)) return theme.id;
