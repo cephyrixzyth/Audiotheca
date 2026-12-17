@@ -24,7 +24,7 @@
   border-radius: 8px;
   box-shadow: var(--ui-shadow-2, 0 10px 30px rgba(0, 0, 0, 0.35));
   color: var(--ui-fg, var(--text));
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 
 .studio-menu-item {
@@ -53,7 +53,7 @@
 .studio-menu-check {
   text-align: center;
   color: var(--accent);
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 .studio-menu-text {
   white-space: nowrap;
@@ -62,7 +62,7 @@
 }
 .studio-menu-key {
   font-family: var(--mono, monospace);
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   background: none;
   border: 0;
@@ -71,7 +71,7 @@
 }
 .studio-menu-more {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
 }
 .studio-menu-separator {
   height: 1px;
@@ -80,7 +80,7 @@
 }
 .studio-menu-label {
   padding: 0.3rem 0.55rem 0.2rem 1.75rem;
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-muted);

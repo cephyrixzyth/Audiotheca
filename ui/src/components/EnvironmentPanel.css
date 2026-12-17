@@ -5,7 +5,7 @@
 .env-workspace-path {
   margin: .75rem 0;
   overflow-wrap: anywhere;
-  font-size: .85rem;
+  font-size: var(--ui-fs-body);
   color: var(--text-muted);
 }
 

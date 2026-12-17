@@ -2,9 +2,9 @@
 .mark-stars { display: inline-flex; gap: 1px; }
 .mark-stars button {
   padding: 0 1px; border: 0; background: none; cursor: pointer; line-height: 1;
-  color: color-mix(in srgb, var(--text-muted) 45%, transparent); font-size: 0.85rem;
+  color: color-mix(in srgb, var(--text-muted) 45%, transparent); font-size: var(--ui-fs-body);
 }
-.mark-stars.mark-md button { font-size: 1.2rem; padding: 0 2px; }
+.mark-stars.mark-md button { font-size: var(--ui-fs-title); padding: 0 2px; }
 .mark-stars button.is-on { color: var(--accent); }
 .mark-stars:hover button { color: color-mix(in srgb, var(--text-muted) 45%, transparent); }
 .mark-stars:hover button:has(~ button:hover), .mark-stars button:hover { color: var(--accent); }
@@ -13,7 +13,7 @@
 }
 
 .mark-favorite {
-  border: 0; background: none; cursor: pointer; font-size: 0.95rem; line-height: 1; padding: 0 2px;
+  border: 0; background: none; cursor: pointer; font-size: var(--ui-fs-lg); line-height: 1; padding: 0 2px;
   color: color-mix(in srgb, var(--text-muted) 60%, transparent);
 }
 .mark-favorite.is-on { color: var(--danger); }

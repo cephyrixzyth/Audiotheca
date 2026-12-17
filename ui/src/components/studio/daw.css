@@ -21,17 +21,17 @@
   min-width: 8.5rem;
 }
 .daw-counter b {
-  font-size: 1.05rem;
+  font-size: var(--ui-fs-lg);
 }
 .daw-counter span {
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .daw-field {
   display: inline-flex;
   flex-direction: column;
   gap: 0.15rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .daw-field input,
@@ -39,7 +39,7 @@
 .daw select,
 .daw input[type="number"] {
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -53,11 +53,11 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 .daw-hint {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-empty {
   color: var(--text-muted);
@@ -66,7 +66,7 @@
 .daw-button,
 .daw-mini {
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -79,7 +79,7 @@
   padding: 0.1rem 0.35rem;
   min-width: 1.6rem;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-button:hover,
 .daw-mini:hover {
@@ -126,7 +126,7 @@
 }
 .daw-tabs button {
   font: inherit;
-  font-size: 0.86rem;
+  font-size: var(--ui-fs-body);
   padding: 0.4rem 0.95rem;
   background: var(--bg-panel);
   color: var(--text);
@@ -200,7 +200,7 @@
   display: flex;
   align-items: center;
   padding: 0 0.6rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .daw-ruler {
@@ -216,7 +216,7 @@
   bottom: 0;
   border-left: 1px solid var(--border);
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--text-muted);
   padding: 2px 0 0 3px;
   height: 40%;
@@ -242,7 +242,7 @@
   bottom: 1px;
   transform: translateX(-1px);
   font: inherit;
-  font-size: 0.64rem;
+  font-size: var(--ui-fs-3xs);
   line-height: 1;
   padding: 2px 4px;
   border: 0;
@@ -272,7 +272,7 @@
 }
 .daw-track-head input {
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
   width: 100%;
 }
 .daw-track-name {
@@ -287,14 +287,14 @@
   min-width: 0;
 }
 .daw-track-name b {
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .daw-track-name small {
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--text-muted);
 }
 .daw-track-buttons {
@@ -341,7 +341,7 @@
   left: 0.6rem;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   pointer-events: none;
 }
@@ -372,7 +372,7 @@
   align-items: center;
   gap: var(--ui-space-1);
   color: var(--text-muted);
-  font-size: .78rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-clip-wave {
   position: absolute;
@@ -399,7 +399,7 @@
   left: 5px;
   top: 1px;
   right: 5px;
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -489,10 +489,10 @@
   display: grid;
   gap: 0.2rem;
   padding: 0.25rem 0.45rem 0.25rem 1rem;
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-lane-head select {
-  font-size: 0.72rem !important;
+  font-size: var(--ui-fs-xs) !important;
   max-width: 100%;
 }
 .daw-lane-head > div {
@@ -596,7 +596,7 @@
   border-top: 4px solid var(--clip-color);
   border-radius: 8px;
   background: var(--bg-panel);
-  font-size: 0.76rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-strip.is-selected {
   border-color: var(--accent);
@@ -624,7 +624,7 @@
 .daw-strip select {
   width: 100%;
   min-width: 0;
-  font-size: 0.72rem !important;
+  font-size: var(--ui-fs-xs) !important;
 }
 .daw-inserts,
 .daw-sends {
@@ -643,7 +643,7 @@
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   text-align: left;
   padding: 0.15rem 0.3rem;
   border-radius: 4px;
@@ -669,7 +669,7 @@
 }
 .daw-send span {
   flex: 0 0 2.6rem;
-  font-size: 0.66rem;
+  font-size: var(--ui-fs-2xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -819,13 +819,13 @@
   right: -4px;
   text-align: center;
   font-family: var(--mono);
-  font-size: 0.6rem;
+  font-size: var(--ui-fs-3xs);
   color: var(--text-muted);
 }
 .daw-db {
   text-align: center;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-strip-buttons {
   display: flex;
@@ -892,7 +892,7 @@
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.1rem 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-param input {
   grid-column: 1 / -1;
@@ -901,7 +901,7 @@
   grid-row: 1;
   grid-column: 2;
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-param.is-automated span i {
   color: var(--accent);
@@ -938,11 +938,11 @@
 .daw-report-list {
   margin: 0.6rem 0 0;
   padding-left: 1.1rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-report {
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .daw-report b {
@@ -957,7 +957,7 @@
 .daw-shortcuts dl div {
   display: flex;
   gap: 0.5rem;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-shortcuts dt {
   font-family: var(--mono);
@@ -1028,7 +1028,7 @@
   position: absolute;
   left: 6px;
   bottom: 6px;
-  font-size: 0.66rem;
+  font-size: var(--ui-fs-2xs);
   color: var(--text-muted);
   pointer-events: none;
 }
@@ -1052,7 +1052,7 @@
   padding: 0 0.5rem 0 1.4rem;
   background: var(--bg-panel);
   border-right: 1px solid var(--border);
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-take-head b {
   font-weight: 500;
@@ -1113,7 +1113,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-video-head small {
   color: var(--text-muted);
@@ -1128,7 +1128,7 @@
   border-radius: 4px;
   background: repeating-linear-gradient(90deg, var(--bg-elevated) 0 18px, var(--bg-hover) 18px 20px);
   border: 1px solid var(--border-bright);
-  font-size: 0.68rem;
+  font-size: var(--ui-fs-2xs);
   padding: 0 6px;
   display: flex;
   align-items: center;
@@ -1166,12 +1166,12 @@
   box-shadow: inset 4px 0 0 var(--clip-color);
 }
 .daw-roll-bar b {
-  font-size: 0.85rem;
+  font-size: var(--ui-fs-body);
 }
 .daw-roll-bar small {
   color: var(--text-muted);
   font-family: var(--mono);
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-roll-bar .daw-edit-buttons {
   margin-left: auto;
@@ -1300,7 +1300,7 @@
 .daw-timepitch summary,
 .daw-plugins summary {
   cursor: pointer;
-  font-size: 0.82rem;
+  font-size: var(--ui-fs-sm);
 }
 .daw-video-frame {
   position: relative;
@@ -1323,7 +1323,7 @@
   inset: auto 0 0.5rem 0;
   text-align: center;
   color: #fff;
-  font-size: 0.75rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-midi-input {
   display: flex;
@@ -1361,7 +1361,7 @@
   border-style: dashed;
 }
 .daw-softclip {
-  font-size: 0.7rem;
+  font-size: var(--ui-fs-xs);
   justify-content: center;
 }
 
@@ -1551,7 +1551,7 @@
   list-style: none;
   margin: 6px 0;
   padding: 0;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-midi-maps li {
   display: flex;
@@ -1566,7 +1566,7 @@
   width: 100%;
   border-collapse: collapse;
   margin: 0.5rem 0;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-keys th {
   text-align: left;
@@ -1583,7 +1583,7 @@
   border: 1px solid var(--border-bright);
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: var(--ui-fs-xs);
 }
 .daw-keys-actions {
   display: flex;
@@ -1609,7 +1609,7 @@
   bottom: 1px;
   padding: 0 4px;
   border-left: 2px solid var(--warning);
-  font-size: 0.62rem;
+  font-size: var(--ui-fs-3xs);
   color: var(--warning);
   white-space: nowrap;
   pointer-events: none;
@@ -1624,7 +1624,7 @@
 .daw-tempo-map table {
   border-collapse: collapse;
   margin: 0.5rem 0;
-  font-size: 0.8rem;
+  font-size: var(--ui-fs-caption);
 }
 .daw-tempo-map th,
 .daw-tempo-map td {
@@ -1678,26 +1678,26 @@
 
 /* File menu */
 .daw-file-menu { font-weight: 600; }
-.daw-menu-label { display: block; padding-top: 4px; color: var(--text-muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; }
+.daw-menu-label { display: block; padding-top: 4px; color: var(--text-muted); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: .06em; }
 .daw-recent { display: grid; gap: 1px; min-width: 0; max-width: 340px; }
 .daw-recent span, .daw-recent small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.daw-recent small { color: var(--text-muted); font-size: .7rem; }
+.daw-recent small { color: var(--text-muted); font-size: var(--ui-fs-xs); }
 
 /* Import from another DAW */
-.daw-import { display: grid; gap: 12px; min-width: 0; font-size: .86rem; }
+.daw-import { display: grid; gap: 12px; min-width: 0; font-size: var(--ui-fs-body); }
 .daw-import-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .daw-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
-.daw-import-formats { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.daw-import-formats { width: 100%; border-collapse: collapse; font-size: var(--ui-fs-caption); }
 .daw-import-formats th, .daw-import-formats td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.daw-import-formats td small { display: block; color: var(--text-muted); font-family: var(--mono); font-size: .7rem; }
-.daw-support { display: inline-block; white-space: nowrap; padding: 2px 7px; border-radius: 999px; font-size: .72rem; font-weight: 600; border: 1px solid currentColor; }
+.daw-import-formats td small { display: block; color: var(--text-muted); font-family: var(--mono); font-size: var(--ui-fs-xs); }
+.daw-support { display: inline-block; white-space: nowrap; padding: 2px 7px; border-radius: 999px; font-size: var(--ui-fs-xs); font-weight: 600; border: 1px solid currentColor; }
 .daw-support.is-full { color: var(--success, #3fae6a); }
 .daw-support.is-partial { color: var(--warning, #d9a21b); }
 .daw-support.is-media { color: var(--accent); }
 .daw-support.is-none { color: var(--text-muted); }
 .daw-import-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .daw-import-summary div { display: grid; min-width: 0; }
-.daw-import-summary strong { font-size: 1rem; overflow-wrap: anywhere; }
+.daw-import-summary strong { font-size: var(--ui-fs-lg); overflow-wrap: anywhere; }
 .daw-import-summary small, .daw-import-counts { color: var(--text-muted); margin: 0; }
 .daw-import-report { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
 .daw-import-report li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; align-items: start; line-height: 1.35; }
@@ -1708,7 +1708,7 @@
 .daw-import-report .is-info > span { color: var(--accent); }
 .daw-import-media header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .daw-import-media header span { display: flex; gap: 6px; }
-.daw-import-media h4 { margin: 0; font-size: .85rem; }
+.daw-import-media h4 { margin: 0; font-size: var(--ui-fs-body); }
 .daw-import-media ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
 .daw-import-media li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
 .daw-import-media li:last-child { border-bottom: 0; }
@@ -1863,7 +1863,7 @@
 .daw .daw-viewbar > details > summary {
   list-style: none;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--ui-fs-caption);
   font-weight: 500;
   color: var(--text);
   background: var(--bg-elevated);
@@ -1906,7 +1906,7 @@
 }
 /* One size for every fold-out heading in the inspector; the track name stays the largest text. */
 .daw .studio-inspector summary {
-  font-size: 0.86rem;
+  font-size: var(--ui-fs-body);
   font-weight: 600;
 }
 .daw .studio-inspector h3 {

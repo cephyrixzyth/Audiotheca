@@ -227,7 +227,7 @@ export function ArchivePeek({ stamp }: Props) {
           onDecision={() => refreshFeedback()} onClose={() => setDiffRow(null)}
         />
       )}
-      <div className="kpi-grid" style={{ marginBottom: "1rem" }}>
+      <div className="kpi-grid u-mb-4" >
         <Kpi label="Report candidates" value={deleteFiles} />
         <Kpi label="Potential space" value={`${(deleteMb / 1024).toFixed(1)} GB`} />
         <Kpi label="Approved for staging" value={confirmedCount} />
@@ -264,7 +264,7 @@ export function ArchivePeek({ stamp }: Props) {
         />
       )}
 
-      <div className="bucket-grid" style={{ marginBottom: "1rem" }}>
+      <div className="bucket-grid u-mb-4" >
         {Object.entries(verdictCounts).map(([name, count]) => (
           <button
             key={name}

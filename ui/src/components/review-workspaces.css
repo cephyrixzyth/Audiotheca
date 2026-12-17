@@ -4,7 +4,7 @@
 .review-workspace > .toolbar, .review-workspace > section, .review-workspace > .banner, .review-workspace > .bucket-grid { margin-block: 0 !important; }
 .work-scope { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border: 1px solid var(--ui-line); border-inline-start: 3px solid var(--accent); background: var(--ui-surface); border-radius: var(--ui-radius-lg); padding: clamp(.85rem, 2vw, 1.35rem); }
 .work-scope h3, .work-dialog h2, .review-workspace article h3, .work-queue-heading { margin: 0; font-weight: 650; color: var(--ui-fg); overflow-wrap: anywhere; }
-.work-scope p, .work-dialog header p { margin: .35rem 0 0; font-size: .9rem; line-height: 1.5; color: var(--ui-fg-muted); max-width: 80ch; }
+.work-scope p, .work-dialog header p { margin: .35rem 0 0; font-size: var(--ui-fs-md); line-height: 1.5; color: var(--ui-fg-muted); max-width: 80ch; }
 .work-scope-actions { align-self: center; }
 .work-disclosure { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-radius-md); padding: .7rem .9rem; min-width: 0; }
 .work-disclosure > summary, .work-record summary { cursor: pointer; font-weight: 600; }
@@ -17,7 +17,7 @@
 .work-dialog-wide { width: min(65rem, calc(100vw - 2rem)); }
 .work-dialog::backdrop { background: rgb(0 0 0 / .64); }
 .work-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding-bottom: 1rem; }
-.work-dialog h2 { font-size: 1.3rem; }
+.work-dialog h2 { font-size: var(--ui-fs-xl); }
 .work-dialog label { display: grid; gap: .3rem; margin-block: 1rem; }
 .work-dialog input { width: 100%; }
 .work-dialog footer { justify-content: flex-end; padding-top: 1rem; }
@@ -26,13 +26,13 @@
 .work-dialog-scope .work-dialog-warning { color: var(--warning); font-weight: 600; }
 .work-record-list { display: grid; gap: .45rem; max-height: 32rem; overflow: auto; }
 .work-record summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
-.work-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; }
+.work-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-fs-caption); }
 .work-record p { margin: .45rem 0 0; color: var(--ui-fg-muted); overflow-wrap: anywhere; }
 .review-workspace .work-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 1rem; }
 .review-workspace .execute-results-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .65rem; }
 @media(max-width:700px) { .work-scope { align-items: start; flex-direction: column; } .work-dialog .archive-diff-columns { grid-template-columns: 1fr; } .work-dialog .archive-diff-paths { flex-wrap: wrap; } }
 
-.work-row-options { margin-top: .4rem; font-size: .83rem; }
+.work-row-options { margin-top: .4rem; font-size: var(--ui-fs-sm); }
 .work-row-options summary { cursor: pointer; color: var(--accent); }
 .work-row-options[open] > div { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
 .work-dialog-scope pre { margin: 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

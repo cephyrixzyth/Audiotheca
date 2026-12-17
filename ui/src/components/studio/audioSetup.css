@@ -22,7 +22,7 @@
 }
 .studio-audio-step {
   margin: 0.8rem 0 0.3rem;
-  font-size: 0.9rem;
+  font-size: var(--ui-fs-md);
 }
 .studio-audio-signal {
   margin-block: 0.6rem;
