@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_TAB_PATHS,
+  workspaceLocation,
   DEFAULT_TAB,
   TAB_TO_PATH,
   pathForTab,
@@ -79,5 +80,12 @@ describe("run param", () => {
 
   it("round-trips through read/set", () => {
     expect(readRunParam(setRunParam("", "stamp-1"))).toBe("stamp-1");
+  });
+});
+
+describe("workspaceLocation", () => {
+  it("keeps a saved Library search only on the Library", () => {
+    expect(workspaceLocation("/library", "search=abc&run=1").search).toBe("search=abc&run=1");
+    expect(workspaceLocation("/dashboard", "search=abc&run=1").search).toBe("run=1");
   });
 });

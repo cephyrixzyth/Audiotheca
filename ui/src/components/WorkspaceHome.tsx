@@ -3,6 +3,7 @@ import type { RunListItem, RunSummary, TabId } from "../types";
 import { WorkspaceIcon, type WorkspaceIconName } from "../ui/WorkspaceIcon";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { Dashboard } from "./Dashboard";
+import { PinnedViews } from "./PinnedViews";
 
 import { scanLabel } from "../utils/scanDisplay";
 
@@ -28,6 +29,7 @@ export function WorkspaceHome({ summary, summaryLoading, runs, stamp, selectRun,
         <img src={import.meta.env.BASE_URL + "rooms/" + station.photo + ".webp"} alt="" />
         <span className="station-caption"><span><strong>{station.title}</strong><small>{station.action}</small></span><WorkspaceIcon name="upRight" /></span>
       </button>)}</div>
+      <PinnedViews />
       <div className="home-index">
         <section className="home-ledger"><div className="home-section-head"><h3>Recent scans</h3><WorkspaceIcon name="history" /></div>
           {runs.length ? <ul>{runs.slice(0, 5).map(run => <li key={run.stamp}>

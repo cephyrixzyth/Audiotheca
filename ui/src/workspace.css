@@ -224,3 +224,12 @@
 .workspace-content .tab-empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; margin-top: 12px; padding: clamp(20px,4vw,52px); border: 1px solid var(--workspace-line); border-radius: 9px; background: var(--workspace-soft); }
 .tab-empty-state > svg { color: var(--accent); }
 .tab-empty-state :is(h3,p) { margin: 0; }
+.home-pins { margin-top: 24px; }
+.pinned-views { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 24px; }
+.pinned-views li { display: flex; align-items: center; border-bottom: 1px solid var(--workspace-line); }
+.pinned-views .ledger-link { border-bottom: 0; }
+.pinned-actions { display: flex; }
+.pinned-mini { border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: 4px 6px; font-size: var(--ui-fs-body); }
+.pinned-mini:hover:not(:disabled) { color: var(--text); }
+.pinned-mini:disabled { opacity: .35; cursor: default; }
+.pinned-empty { margin: 12px 0 0; }

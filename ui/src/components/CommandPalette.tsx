@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendStudioCommand } from "../studio/events";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
-import { fetchSpecCatalog } from "../api/client";
+import { fetchSpecCatalog, pinView, unpinView } from "../api/client";
 import { useFileExplorer } from "../contexts/FileExplorerContext";
 import { pathForTab, workspaceLocation } from "../routes";
 import type { TabId } from "../types";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { ALL_TABS } from "./NavTabs";
 import { requestNavMode } from "../utils/navMode";
+import { viewName, viewRoute } from "../utils/pinnedViews";
+import { useToast } from "../ui";
 import styles from "./CommandPalette.module.css";
 
 /** Event other components (e.g. a topbar button) dispatch to open the palette. */
@@ -37,6 +39,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const location = useLocation();
   const { openAtRoots } = useFileExplorer();
+  const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -210,6 +213,26 @@ export function CommandPalette() {
     for (const [id, label, keywords, mode] of navModes)
       list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
     list.push({
+      id: "act-pin-view",
+      label: "Pin this view to the dashboard",
+      hint: "View",
+      keywords: "pin dashboard save view favorite bookmark shortcut filter",
+      run: () => {
+        const name = viewName(location.pathname, location.search);
+        void pinView(name, viewRoute(location.pathname, location.search))
+          .then((pin) =>
+            toast({
+              tone: "success",
+              message: `Pinned “${pin.name}” to the dashboard.`,
+              undo: async () => {
+                await unpinView(pin.id);
+              },
+            }),
+          )
+          .catch((err: Error) => toast({ tone: "error", message: err.message }));
+      },
+    });
+    list.push({
       id: "act-uikit",
       label: "UI kit gallery",
       hint: "Open",
@@ -226,7 +249,7 @@ export function CommandPalette() {
       });
     }
     return list;
-  }, [goTab, navigate, location.search, openAtRoots, specs]);
+  }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

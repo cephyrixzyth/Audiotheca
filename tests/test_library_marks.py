@@ -71,3 +71,26 @@ def test_saved_searches(client):
     assert client.post("/api/library/searches", json={"name": "x", "query": "nope"}).status_code == 400
     assert client.delete(f"/api/library/searches/{saved['id']}").json() == {"ok": True}
     assert client.delete(f"/api/library/searches/{saved['id']}").status_code == 404
+
+
+def test_dashboard_pins(client):
+    first = client.post("/api/library/pins", json={"name": "High dupes", "route": "/review/duplicates?confidence=HIGH"})
+    assert first.status_code == 200, first.text
+    second = client.post("/api/library/pins", json={"name": "Kicks", "route": "/library?search=abc"}).json()
+    # Pinning the same location again renames it rather than adding a copy.
+    again = client.post("/api/library/pins", json={"name": "Sure dupes", "route": "/review/duplicates?confidence=HIGH"}).json()
+    assert again["id"] == first.json()["id"]
+    pins = client.get("/api/library/pins").json()["pins"]
+    assert [p["name"] for p in pins] == ["Sure dupes", "Kicks"]
+
+    moved = client.post(f"/api/library/pins/{second['id']}/move", json={"delta": -1}).json()["pins"]
+    assert [p["name"] for p in moved] == ["Kicks", "Sure dupes"]
+    assert client.delete(f"/api/library/pins/{second['id']}").status_code == 200
+    assert client.delete(f"/api/library/pins/{second['id']}").status_code == 404
+    assert [p["name"] for p in client.get("/api/library/pins").json()["pins"]] == ["Sure dupes"]
+
+
+def test_dashboard_pins_only_take_in_app_locations(client):
+    for route in ["https://example.com", "//example.com/x", "javascript:alert(1)", "", "/a\nb"]:
+        assert client.post("/api/library/pins", json={"name": "x", "route": route}).status_code == 400, route
+    assert client.post("/api/library/pins", json={"name": "", "route": "/library"}).status_code == 400
