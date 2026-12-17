@@ -79,6 +79,9 @@ Alternative allowlist file: `dedupe_reports/.library_roots.json` (see API securi
 | `ACOUSTID_CLIENT_KEY` | Optional AcoustID/MusicBrainz client key (`POST /api/audio/acoustid-lookup`; skipped if unset) |
 | `AUDIOTHECA_ACOUSTID_CLIENT` | Alternate name for the AcoustID client key |
 | `AUDIOTHECA_AIR_GAP` | Set `1` to disable outbound lookups (AcoustID, AI, harvest) |
+| `AUDIOTHECA_NOCTIFLUX_URL` | Noctiflux server address (overrides the saved setting; see [Noctiflux](NOCTIFLUX.md)) |
+| `AUDIOTHECA_NOCTIFLUX_TOKEN` | Noctiflux API token |
+| `AUDIOTHECA_NOCTIFLUX_OUTPUT` | Folder where Noctiflux writes results, as Audiotheca sees it |
 
 ---
 
