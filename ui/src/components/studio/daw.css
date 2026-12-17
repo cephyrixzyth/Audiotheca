@@ -606,8 +606,51 @@
 .daw-strip.is-silent {
   opacity: 0.6;
 }
-.daw-strip.is-master {
+/* Strips sit in user-arranged rows and groups (arrange.css); rows share the mixer's height. */
+.daw-mixer > .arr-surface {
+  flex: 1 0 auto;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  gap: 0.5rem;
+}
+.daw-mixer .arr-row {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+.daw-mixer .arr-group {
+  flex: 0 0 auto;
+}
+.daw-mixer .arr-group:not([data-collapsed]) {
+  flex-grow: 1;
+}
+.daw-mixer .arr-items {
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+.daw-mixer .arr-item {
+  flex: 1 0 96px;
+  max-width: 168px;
+}
+.daw-mixer .arr-item > .daw-strip {
+  flex: 1 1 auto;
+  max-width: none;
+}
+.daw-mixer .arr-item.daw-item-master {
   margin-left: auto;
+}
+.daw-strip.is-compact {
+  gap: 0.3rem;
+}
+.daw-strip.is-compact .daw-fader-row {
+  min-height: 90px;
+}
+.daw-mixer .arr-group[data-compact] .arr-item {
+  flex-basis: 72px;
+  max-width: 120px;
+}
+.daw-strip.is-master {
   background: var(--bg-elevated);
 }
 .daw-strip header {

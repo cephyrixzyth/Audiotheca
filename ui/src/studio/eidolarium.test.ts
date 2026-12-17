@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isSendOnlyAudio, MAX_PAIRING_TEXT, parseAnswer, preferStereo } from "./eidolarium";
-import { DJ_TAP_OPTIONS, djTapSource, studioTapOptions, studioTapSource } from "./eidolariumTaps";
+import { DJ_TAP_OPTIONS, djTapOptions, djTapSource, studioTapOptions, studioTapSource } from "./eidolariumTaps";
 
 const offer = [
   "v=0", "o=- 1 2 IN IP4 127.0.0.1", "s=-", "t=0 0",
@@ -53,6 +53,8 @@ describe("Eidolarium send sources", () => {
   it("maps every DJ option to a mixer point", () => {
     for (const o of DJ_TAP_OPTIONS) expect(djTapSource(o.value)).not.toBeNull();
     expect(djTapSource("B:mix")).toEqual({ deck: "B", point: "mix" });
-    expect(djTapSource("C:mix")).toBeNull();
+    expect(djTapSource("C:mix")).toEqual({ deck: "C", point: "mix" });
+    expect(djTapSource("I:mix")).toBeNull();
+    expect(djTapOptions(["A", "B", "C"]).filter((o) => o.group === "Deck C")).toHaveLength(2);
   });
 });

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
 import type { DjControlDispatch } from "../../studio/dj/controls";
-import { DJ_MIDI_TARGETS, DjMidiBindings, isDjMidiFader, loadDjMidiBindings, saveDjMidiBindings } from "../../studio/dj/midi";
+import type { DeckId } from "../../studio/dj/decks";
+import { DJ_MIDI_TARGETS, DjMidiBindings, djMidiTargetsFor, isDjMidiFader, loadDjMidiBindings, saveDjMidiBindings } from "../../studio/dj/midi";
 import { MidiInput, midiSupport, type MidiPortInfo } from "../../studio/midiInput";
 
 type Connection = "off" | "connecting" | "on";
 
-export function DjMidiPanel({ active, dispatch, unlockAudio }: {
+export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"] }: {
   active: boolean;
+  /** The decks shown; the target list offers these. */
+  decks?: readonly DeckId[];
   dispatch: DjControlDispatch;
   unlockAudio: () => void;
 }) {
@@ -126,7 +129,7 @@ export function DjMidiPanel({ active, dispatch, unlockAudio }: {
               setTarget(event.target.value);
               learn(null);
             }}>
-              {DJ_MIDI_TARGETS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {djMidiTargetsFor(decks).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
           <Button size="sm" disabled={connection !== "on" || !ports.length}

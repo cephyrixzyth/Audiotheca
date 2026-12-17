@@ -11,6 +11,7 @@
 import type { Point, Project as LegacyProject, Voice } from "./session";
 import { COLORS, DEMO_DURATION, clamp } from "./session";
 import { defaultEffect } from "./effects";
+import type { SurfaceLayout } from "./surfaceLayout";
 import type { Effect } from "./effects";
 import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
@@ -203,6 +204,8 @@ export type Session = {
   midiMap?: MidiMapping[];
   /** Tempo and meter changes, each starting at a bar line. The session's tempo and meter apply before the first. */
   tempoMap?: TempoChange[];
+  /** How the mixer's strips are grouped and stacked; unset shows one row in track order. */
+  mixerLayout?: SurfaceLayout;
 };
 
 /** A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar. */

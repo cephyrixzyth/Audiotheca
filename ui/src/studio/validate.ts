@@ -1,3 +1,4 @@
+import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
 import { EFFECTS, clampParam } from "./effects";
 import type { Effect, EffectType } from "./effects";
@@ -330,6 +331,7 @@ export function parseSession(raw: unknown): Session {
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
+    ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };
 }
 

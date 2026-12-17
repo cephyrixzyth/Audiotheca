@@ -28,6 +28,9 @@ import {
 } from "../../studio/model";
 import type { AutomationMode, MasterStrip, Session, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
+import { isPlainMixer, mixerLayoutOf } from "../../studio/mixerLayout";
+import type { SurfaceLayout } from "../../studio/surfaceLayout";
+import { ArrangeSurface } from "./ArrangeSurface";
 
 export type ControlPhase = "start" | "move" | "end";
 
@@ -388,7 +391,7 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
   );
 }
 
-function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; open: string; setOpen: (id: string) => void }) {
+function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; strip: Strip; open: string; setOpen: (id: string) => void; compact?: boolean }) {
   const s = api.session;
   const t = strip.track;
   const unit = t ?? s.master;
@@ -400,7 +403,7 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
   const set = (patch: Partial<Track>, label: string) => t && api.change(editTrack(s, t.id, patch), label);
   return (
     <section
-      className={"daw-strip" + (api.track === strip.id ? " is-selected" : "") + (t && !audible ? " is-silent" : "") + (strip.master ? " is-master" : "")}
+      className={"daw-strip" + (compact ? " is-compact" : "") + (api.track === strip.id ? " is-selected" : "") + (t && !audible ? " is-silent" : "") + (strip.master ? " is-master" : "")}
       style={{ "--clip-color": strip.color } as CSSProperties}
       aria-label={"Channel " + strip.name}
       onPointerDown={() => t && api.track !== t.id && api.select(t.id)}
@@ -415,9 +418,9 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
         <b title={strip.name}>{strip.name}</b>
         <small>{strip.master ? "Master" : t?.kind === "bus" ? "Bus" : t?.kind === "midi" ? "MIDI" : "Audio"}</small>
       </header>
-      <Inserts api={api} strip={strip} open={open} setOpen={setOpen} />
-      {t && <Sends api={api} track={t} />}
-      {t && (
+      {!compact && <Inserts api={api} strip={strip} open={open} setOpen={setOpen} />}
+      {t && !compact && <Sends api={api} track={t} />}
+      {t && !compact && (
         <label className="daw-route">
           <span>Out</span>
           <select aria-label={"Output of " + t.name} value={t.output} onChange={(e) => set({ output: e.target.value }, "Route output")}>
@@ -429,7 +432,7 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
           </select>
         </label>
       )}
-      {t && (
+      {t && !compact && (
         <div className="daw-pan">
           {t.panMode === "3d" ? (
             <button type="button" className="daw-mini" title="Panned in the 3D room. Click for stereo panning." onClick={() => set({ panMode: "stereo" }, "Stereo panning")}>
@@ -485,12 +488,12 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
           <button type="button" className={"daw-mini" + (t.solo ? " is-on is-solo" : "")} aria-pressed={t.solo} aria-label={"Solo " + t.name} onClick={() => set({ solo: !t.solo }, "Solo")}>
             S
           </button>
-          <button type="button" className={"daw-mini" + (t.phase ? " is-on" : "")} aria-pressed={t.phase} aria-label={"Invert phase of " + t.name} title="Phase invert" onClick={() => set({ phase: !t.phase }, "Phase invert")}>
+          {!compact && <button type="button" className={"daw-mini" + (t.phase ? " is-on" : "")} aria-pressed={t.phase} aria-label={"Invert phase of " + t.name} title="Phase invert" onClick={() => set({ phase: !t.phase }, "Phase invert")}>
             Ø
-          </button>
+          </button>}
         </div>
       )}
-      <select
+      {!compact && <select
         aria-label={"Automation mode for " + strip.name}
         value={unit.automationMode}
         title="Automation mode"
@@ -504,8 +507,8 @@ function ChannelStrip({ api, strip, open, setOpen }: { api: MixerApi; strip: Str
             {m[0].toUpperCase() + m.slice(1)}
           </option>
         ))}
-      </select>
-      {strip.master && (
+      </select>}
+      {strip.master && !compact && (
         <label className="daw-check daw-softclip" title="Rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS">
           <input
             type="checkbox"
@@ -532,6 +535,14 @@ export function Mixer({ api }: { api: MixerApi }) {
   const editing = strips
     .map((st) => ({ st, fx: stripOf(s, st.id)?.inserts.find((e) => e.id === open) }))
     .find((x) => x.fx);
+  const [arranging, setArranging] = useState(false);
+  const layout = mixerLayoutOf(s);
+  const byId = new Map(strips.map((st) => [st.id, st]));
+  const setLayout = (next: SurfaceLayout, label: string) => {
+    const rest = { ...s };
+    delete rest.mixerLayout;
+    api.change(isPlainMixer(next, s) ? rest : { ...s, mixerLayout: next }, label + " (mixer layout)");
+  };
   return (
     <div className="daw-mixer-wrap">
       <div className="daw-mixer-tools">
@@ -545,12 +556,26 @@ export function Mixer({ api }: { api: MixerApi }) {
         >
           Add bus
         </button>
+        <button type="button" className="daw-button" aria-pressed={arranging} onClick={() => setArranging(!arranging)}
+          title="Group strips, stack them in rows and move groups around">
+          {arranging ? "Done arranging" : "Arrange strips"}
+        </button>
+        {s.mixerLayout && (
+          <button type="button" className="daw-button" onClick={() => setLayout(mixerLayoutOf({ tracks: s.tracks }), "Reset")}>
+            Reset layout
+          </button>
+        )}
         <small>Sends feed busses; a soloed track keeps its busses open. Double-click a fader for 0 dB.</small>
       </div>
-      <div className="daw-mixer" role="group" aria-label="Mixer" ref={setBox} style={height ? { height } : undefined}>
-        {strips.map((st) => (
-          <ChannelStrip key={st.id} api={api} strip={st} open={open} setOpen={setOpen} />
-        ))}
+      <div className="daw-mixer" role="group" aria-label="Mixer" ref={setBox}
+        style={height ? (layout.rows.length > 1 ? { minHeight: height } : { height }) : undefined}>
+        <ArrangeSurface layout={layout} editing={arranging} label="Strip layout" onChange={setLayout}
+          itemLabel={(id) => byId.get(id)?.name ?? id} allowCompact="Compact strips: fader, meter, mute and solo only"
+          itemClass={(id) => (id === MASTER ? "daw-item-master" : undefined)}
+          renderItem={(id, group) => {
+            const st = byId.get(id);
+            return st ? <ChannelStrip api={api} strip={st} open={open} setOpen={setOpen} compact={group.compact} /> : null;
+          }} />
       </div>
       {editing?.fx && <EffectEditor key={editing.fx.id} api={api} stripId={editing.st.id} effect={editing.fx} />}
     </div>

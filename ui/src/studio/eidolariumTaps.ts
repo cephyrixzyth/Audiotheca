@@ -1,4 +1,4 @@
-import type { DjTapSource } from "./dj/engine";
+import type { DeckId, DjTapSource } from "./dj/engine";
 import type { StudioTapSource } from "./engine";
 import type { Track } from "./model";
 
@@ -27,19 +27,27 @@ export function studioTapSource(value: string): StudioTapSource | null {
   return m ? { track: m[2], point: m[1] as "pre" | "post" } : null;
 }
 
-/** The points in the DJ mixer that can be sent to Eidolarium. */
-export const DJ_TAP_OPTIONS: TapOption[] = [
+const DJ_MIX_TAPS: TapOption[] = [
   { value: "master", label: "Master (what the room hears)", group: "Mix" },
   { value: "cue", label: "Headphone cue mix", group: "Mix" },
   { value: "input", label: "External input (mic or line)", group: "Mix" },
-  { value: "A:mix", label: "Deck A as heard (after crossfader)", group: "Deck A" },
-  { value: "A:fader", label: "Deck A (after channel fader)", group: "Deck A" },
-  { value: "B:mix", label: "Deck B as heard (after crossfader)", group: "Deck B" },
-  { value: "B:fader", label: "Deck B (after channel fader)", group: "Deck B" },
 ];
+
+/** The points in the DJ mixer that can be sent to Eidolarium, for the decks shown. */
+export function djTapOptions(decks: readonly DeckId[] = ["A", "B"]): TapOption[] {
+  return [
+    ...DJ_MIX_TAPS,
+    ...decks.flatMap((id): TapOption[] => [
+      { value: `${id}:mix`, label: `Deck ${id} as heard (after crossfader)`, group: `Deck ${id}` },
+      { value: `${id}:fader`, label: `Deck ${id} (after channel fader)`, group: `Deck ${id}` },
+    ]),
+  ];
+}
+/** The two-deck list. */
+export const DJ_TAP_OPTIONS: TapOption[] = djTapOptions();
 
 export function djTapSource(value: string): DjTapSource | null {
   if (value === "master" || value === "cue" || value === "input") return value;
-  const m = /^([AB]):(mix|fader)$/.exec(value);
-  return m ? { deck: m[1] as "A" | "B", point: m[2] as "mix" | "fader" } : null;
+  const m = /^([A-H]):(mix|fader)$/.exec(value);
+  return m ? { deck: m[1] as DeckId, point: m[2] as "mix" | "fader" } : null;
 }

@@ -169,11 +169,13 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 | O5 | WebXR frame rate on a standalone headset; desktop (Tauri) smoke test of the 3D rooms | Hardware | ☐ |
 | O6 | Incremental scan cold/warm parity on SMB shares | A real SMB share | ☐ |
 | O7 | DJ mode on real music (beat grid, key, auto-level accuracy) | A real track set | ☐ |
+| O8 | Custom mixer and DJ layouts: any number of DJ decks, crossfader sides per deck, stacked fader rows, movable groups of controls, saved layouts. Plan in [CUSTOM_LAYOUTS.md](CUSTOM_LAYOUTS.md) | Phase 1 built; phases 2 (VCA-style group faders, block widths) and 3 (several crossfaders, booth layouts) planned | ◐ |
 
 ---
 
 ## Related
 
+- [Custom mixer and DJ layouts](CUSTOM_LAYOUTS.md)
 - [Sources inventory](SOURCES.md)
 - [Architecture & UI Roadmap](ARCHITECTURE_AND_UI_ROADMAP.md)
 - [Backend Enhancement Roadmap](BACKEND_ENHANCEMENT_ROADMAP.md)

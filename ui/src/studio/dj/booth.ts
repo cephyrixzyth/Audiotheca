@@ -6,8 +6,9 @@ import type { RoomMeshBuilder } from "../roomGearMesh";
 export type BoothSurface = "dual-decks" | "club-mixer" | "performance-pads";
 export type BoothState = {
   surface: BoothSurface;
-  tracks: Record<DeckId, string>;
-  playing: Record<DeckId, boolean>;
+  /** The booth shows decks A and B. */
+  tracks: Record<"A" | "B", string>;
+  playing: Record<"A" | "B", boolean>;
   crossfader: number;
   recording: boolean;
   librarySelection: string;

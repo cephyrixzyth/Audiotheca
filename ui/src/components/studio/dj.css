@@ -1,8 +1,14 @@
-/* DJ mode: two decks, a centre mixer and the library. Deck B takes a hue opposite the theme
-   accent so the two decks stay distinct in every theme. */
+/* DJ mode: up to eight decks, the mixer and the library. Each deck takes its own hue around the
+   theme accent so the decks stay distinct in every theme. */
 .dj-mode {
   --dj-a: var(--accent);
   --dj-b: var(--warning);
+  --dj-c: var(--success, var(--accent));
+  --dj-d: var(--danger, var(--warning));
+  --dj-e: var(--accent);
+  --dj-f: var(--warning);
+  --dj-g: var(--success, var(--accent));
+  --dj-h: var(--danger, var(--warning));
   --dj-surface: color-mix(in srgb, var(--bg) 55%, var(--bg-panel));
   --dj-well: color-mix(in srgb, var(--bg) 80%, #000);
   display: grid;
@@ -13,6 +19,12 @@
 @supports (color: oklch(from red l c h)) {
   .dj-mode {
     --dj-b: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 150));
+    --dj-c: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 75));
+    --dj-d: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 225));
+    --dj-e: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 300));
+    --dj-f: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 110));
+    --dj-g: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 35));
+    --dj-h: oklch(from var(--accent) max(l, 0.62) max(c, 0.09) calc(h + 190));
   }
 }
 .dj-visually-hidden {
@@ -50,37 +62,54 @@
   accent-color: var(--accent);
 }
 
-/* ---- Layout of the stage per surface ---- */
-.dj-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "deck-a" "deck-b" "mixer";
-  align-items: start;
-  gap: 0.6rem;
+/* ---- The stage: rows of blocks the user arranges (see arrange.css) ---- */
+.dj-stage .dj-item-deck { flex: 1 1 22rem; min-width: min(100%, 20rem); }
+.dj-stage .arr-group:has(> .arr-items > .dj-item-deck) { flex: 1 1 22rem; min-width: min(100%, 20rem); }
+.dj-stage .dj-item-strip { flex: 1 1 10rem; }
+.dj-stage .dj-item-master { flex: 1 1 13rem; }
+.dj-stage .dj-item-crossfader { flex: 1 1 100%; }
+.dj-stage .arr-group:has(> .arr-items > :is(.dj-item-strip, .dj-item-master, .dj-item-crossfader)) {
+  padding: 0.6rem;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--ui-radius-lg);
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--text) 4%, transparent), transparent 40%),
+    var(--dj-surface);
+  container: dj-mixer / inline-size;
 }
-.dj-deck[data-deck="A"] { grid-area: deck-a; }
-.dj-deck[data-deck="B"] { grid-area: deck-b; }
-.dj-mixer { grid-area: mixer; }
-@container dj (width >= 39rem) {
-  .dj-stage {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: "deck-a deck-b" "mixer mixer";
-  }
+.dj-stage .dj-item-crossfader .dj-crossfade {
+  justify-self: center;
+  width: min(100%, 30rem);
+  margin-inline: auto;
 }
-.dj-stage[data-surface="club-mixer"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "deck-a" "mixer" "deck-b";
+.dj-strip[data-deck] { --deck-accent: var(--dj-a); }
+.dj-strip[data-deck="B"], .dj-deck[data-deck="B"] { --deck-accent: var(--dj-b); }
+.dj-strip[data-deck="C"], .dj-deck[data-deck="C"] { --deck-accent: var(--dj-c); }
+.dj-strip[data-deck="D"], .dj-deck[data-deck="D"] { --deck-accent: var(--dj-d); }
+.dj-strip[data-deck="E"], .dj-deck[data-deck="E"] { --deck-accent: var(--dj-e); }
+.dj-strip[data-deck="F"], .dj-deck[data-deck="F"] { --deck-accent: var(--dj-f); }
+.dj-strip[data-deck="G"], .dj-deck[data-deck="G"] { --deck-accent: var(--dj-g); }
+.dj-strip[data-deck="H"], .dj-deck[data-deck="H"] { --deck-accent: var(--dj-h); }
+.dj-xf-assign {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: 0.2rem;
 }
-@container dj (width >= 58rem) {
-  .dj-stage[data-surface="club-mixer"] {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem) minmax(0, 1fr);
-    grid-template-areas: "deck-a mixer deck-b";
-    align-items: stretch;
-  }
+.dj-xf-assign button {
+  flex: 1 1 0;
+  max-width: 3.5rem;
+  min-height: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font: 600 var(--ui-fs-xs)/1 var(--mono);
 }
-.dj-stage[data-surface="performance-pads"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "mixer" "deck-a" "deck-b";
+.dj-xf-assign button[aria-checked="true"] {
+  border-color: var(--deck-accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--deck-accent) 22%, var(--bg-elevated));
 }
 
 /* ---- Shared hardware-style controls ---- */
@@ -175,7 +204,6 @@
 
 /* ---- Decks ---- */
 .dj-deck,
-.dj-mixer,
 .dj-library {
   min-width: 0;
   padding: 0.75rem;
@@ -788,33 +816,7 @@
 }
 
 /* ---- Mixer ---- */
-.dj-mixer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "strip-a strip-b" "centre centre" "xfade xfade";
-  gap: 0.6rem;
-  container: dj-mixer / inline-size;
-  background:
-    linear-gradient(to bottom, color-mix(in srgb, var(--text) 4%, transparent), transparent 40%),
-    var(--dj-surface);
-}
-.dj-strip[data-deck="A"] { grid-area: strip-a; --deck-accent: var(--dj-a); }
-.dj-strip[data-deck="B"] { grid-area: strip-b; --deck-accent: var(--dj-b); }
-.dj-mixer-center { grid-area: centre; }
-.dj-crossfade { grid-area: xfade; }
-@container dj (width >= 39rem) {
-  .dj-stage:not([data-surface="club-mixer"]) .dj-mixer {
-    grid-template-columns: minmax(0, 1fr) minmax(13rem, 18rem) minmax(0, 1fr);
-    grid-template-areas: "strip-a centre strip-b" "xfade xfade xfade";
-  }
-  .dj-stage:not([data-surface="club-mixer"]) .dj-strip {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .dj-stage:not([data-surface="club-mixer"]) .dj-crossfade {
-    justify-self: center;
-    width: min(100%, 30rem);
-  }
-}
+.dj-crossfade { display: grid; }
 .dj-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1104,13 +1106,8 @@
 }
 
 @container dj-mixer (width >= 50rem) {
-  .dj-stage:not([data-surface="club-mixer"]) .dj-strip-knobs {
+  .dj-stage .dj-strip-knobs {
     grid-template-columns: repeat(3, minmax(2.9rem, 1fr));
-  }
-}
-@container dj-mixer (width >= 72rem) {
-  .dj-stage:not([data-surface="club-mixer"]) .dj-strip-knobs {
-    grid-template-columns: repeat(6, minmax(2.9rem, 1fr));
   }
 }
 
@@ -1121,18 +1118,6 @@
   .dj-strip-knobs {
     gap: 0.45rem 0.15rem;
   }
-}
-
-/* ---- Club mixer: the mixer stands between the decks ---- */
-.dj-stage[data-surface="club-mixer"] .dj-mixer {
-  align-content: start;
-}
-.dj-stage[data-surface="club-mixer"] .dj-mixer-center {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-}
-.dj-stage[data-surface="club-mixer"] .dj-phase {
-  grid-column: 1 / -1;
 }
 
 /* ---- Performance pads: bigger pads and waveform, mixer on top ---- */
@@ -1147,12 +1132,6 @@
 }
 [data-surface="performance-pads"] .dj-detail {
   height: 8rem;
-}
-@container dj (width >= 39rem) {
-  .dj-stage[data-surface="performance-pads"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "mixer" "deck-a" "deck-b";
-  }
 }
 @container dj (width >= 60rem) {
   [data-surface="performance-pads"] .dj-deck {
