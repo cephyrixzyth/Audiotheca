@@ -194,11 +194,28 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
         ))}
       </ul>
 
-      {searches.length > 0 && (
+      {searches.some((search) => search.query.smart) && (
+        <>
+          <h4>Smart playlists</h4>
+          <ul>
+            {searches.filter((search) => search.query.smart).map((search) => (
+              <li key={search.id} className="shelf-row">
+                <button type="button" className={`shelf-link${active === "smart:" + search.id ? " is-active" : ""}`}
+                  aria-current={active === "smart:" + search.id || undefined} onClick={() => applySearch(search)}>{search.name}</button>
+                <span className="shelf-row-actions">
+                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title="Pin to the dashboard" onClick={() => pinSearch(search)}>Pin</button>
+                  <button type="button" className="shelf-mini" aria-label={`Remove smart playlist ${search.name}`} title="Remove" onClick={() => removeSearch(search)}>×</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {searches.some((search) => !search.query.smart) && (
         <>
           <h4>Saved searches</h4>
           <ul>
-            {searches.map((search) => (
+            {searches.filter((search) => !search.query.smart).map((search) => (
               <li key={search.id} className="shelf-row">
                 <button type="button" className="shelf-link" title={search.query.q} onClick={() => applySearch(search)}>{search.name}</button>
                 <span className="shelf-row-actions">

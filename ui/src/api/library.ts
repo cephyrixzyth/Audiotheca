@@ -35,7 +35,8 @@ export interface LibraryCollection {
 export interface SavedSearch {
   id: string;
   name: string;
-  query: { q?: string; root?: string; kind?: string };
+  /** smart: mark filters for a smart playlist, which lists whatever matches under root. */
+  query: { q?: string; root?: string; kind?: string; smart?: { favorite?: boolean; minRating?: number; color?: string; tag?: string } };
   pinned: boolean;
   created_at: number;
 }
