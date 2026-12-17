@@ -14,10 +14,10 @@ test("saves reference folders for a run and checks the library against them", as
   const library = (await folders.inputValue()).split("\n")[0];
   await folders.fill(`${library}/a/AcmeAudio`);
   await panel.getByRole("button", { name: "Save for this run" }).click();
-  await expect(panel.getByText("Saved 1 reference folder(s) for this run.")).toBeVisible();
+  await expect(panel.getByText("Saved 1 reference folder for this run.")).toBeVisible();
   await expect(panel.getByText("Reference folders saved for this run: 1.")).toBeVisible();
   await panel.getByRole("button", { name: "Check library now" }).click();
-  await expect(panel.getByText(/library file\(s\) duplicate a reference file|No library files outside the reference folders/)).toBeVisible();
+  await expect(panel.getByText(/library files? duplicates? a reference file|No library files outside the reference folders/)).toBeVisible();
 
   await folders.fill("/definitely/outside/the/library");
   await panel.getByRole("button", { name: "Check library now" }).click();
@@ -30,7 +30,7 @@ test("lists recorded scan jobs in the scan diagnostics", async ({ page }) => {
   await page.goto("/#/scan");
   await page.getByRole("button", { name: "Diagnostics", exact: true }).click();
   await expect(page.getByText("Scan history", { exact: true })).toBeVisible();
-  await expect(page.getByText(/recorded job\(s\), newest first/)).toBeVisible();
+  await expect(page.getByText(/recorded jobs?, newest first/)).toBeVisible();
 });
 
 test("flags duplicate copies that a DAW project still uses", async ({ page }) => {

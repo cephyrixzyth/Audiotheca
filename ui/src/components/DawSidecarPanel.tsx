@@ -2,8 +2,10 @@ import { useCallback, useState } from "react";
 import { exportDawSideBlueprint, installDawSidecar } from "../api/client";
 import { getApiBase } from "../platform";
 import { Button } from "../ui";
+import { useConfirm } from "./ReviewWorkbench";
 
 export function DawSidecarPanel() {
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
@@ -66,6 +68,7 @@ export function DawSidecarPanel() {
 
   return (
     <div className="env-section">
+      {confirmDialog}
       <h3>DAW Sidecar (VST3 / AU)</h3>
       <p className="muted">
         Export the Audiotheca Sidecar plugin (VST3/AU) to build with JUCE. In your DAW it searches this library, previews hits on the track and lets you drag them onto the timeline.
@@ -84,13 +87,12 @@ export function DawSidecarPanel() {
           variant="primary"
           disabled={busy}
           onClick={() => {
-            if (
-              window.confirm(
-                "Build and install the DAW sidecar? This runs CMake and may take several minutes (45 min timeout).",
-              )
-            ) {
-              void runInstall(true);
-            }
+            confirm({
+              title: "Build and install the DAW sidecar?",
+              detail: "This runs CMake and can take several minutes (it stops after 45 minutes).",
+              action: "Build and install",
+              run: () => runInstall(true),
+            });
           }}
         >
           Auto-install VST3/AU

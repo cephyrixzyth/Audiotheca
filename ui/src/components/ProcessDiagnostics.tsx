@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import type { ProgressEvent } from "../types";
 import { Badge, Button, LabeledSelect } from "../ui";
+import { useConfirm } from "./ReviewWorkbench";
 
 export interface LogLine {
   text: string;
@@ -37,6 +38,7 @@ function formatStoredEvent(e: ProgressEvent): LogLine {
 }
 
 export function ProcessDiagnostics({ onLoadPastLog }: Props) {
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [snapshot, setSnapshot] = useState<Record<string, unknown> | null>(null);
   const [logs, setLogs] = useState<{ id: string; kind: string; size_bytes: number }[]>([]);
   const [selectedLog, setSelectedLog] = useState("");
@@ -60,14 +62,17 @@ export function ProcessDiagnostics({ onLoadPastLog }: Props) {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  async function handleHardReset() {
-    if (
-      !window.confirm(
-        "Hard-reset Audiotheca processes? This kills orphan scan engines and optionally stale API listeners. No reboot required.",
-      )
-    ) {
-      return;
-    }
+  function handleHardReset() {
+    confirm({
+      title: "Hard-reset Audiotheca processes?",
+      detail: "This stops orphan scan engines and, if selected, stale API listeners. No reboot is needed.",
+      action: "Hard-reset",
+      danger: true,
+      run: runHardReset,
+    });
+  }
+
+  async function runHardReset() {
     setBusy(true);
     setMessage(null);
     try {
@@ -113,8 +118,9 @@ export function ProcessDiagnostics({ onLoadPastLog }: Props) {
 
   return (
     <div className="process-diagnostics">
+      {confirmDialog}
       <div className="toolbar">
-        <Button variant="danger" disabled={busy} onClick={() => void handleHardReset()}>
+        <Button variant="danger" disabled={busy} onClick={handleHardReset}>
           Hard-reset rogue processes
         </Button>
         <Button variant="ghost" disabled={busy} onClick={refresh}>

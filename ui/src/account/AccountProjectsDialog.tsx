@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { deleteAccountProject, listAccountProjects, renameAccountProject, type AccountProject } from "../api/account";
 import { Button, Dialog } from "../ui";
+import { LoadingStatus } from "../ui/LoadingStatus";
 import "./account.css";
+import { useConfirm } from "../components/ReviewWorkbench";
 
 const sizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
@@ -32,11 +34,13 @@ export function AccountProjectsDialog({ open, label, onClose, onOpen }: {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+  const { confirm, dialog: confirmDialog } = useConfirm();
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={"Open from " + label} description="Projects saved here are kept on the Audiotheca server and only you can open them.">
       <div className="account-dialog-body">
+        {confirmDialog}
         {!projects ? (
-          <p className="account-note">{error ? "" : "Loading…"}</p>
+          <p className="account-note">{error ? "" : <LoadingStatus>Loading projects…</LoadingStatus>}</p>
         ) : projects.length === 0 ? (
           <p className="account-note">Nothing saved yet. Use File → Save to {label} in the Studio.</p>
         ) : (
@@ -54,7 +58,7 @@ export function AccountProjectsDialog({ open, label, onClose, onOpen }: {
                     <span className="name" title={p.name}>{p.name}<br /><small>{new Date(p.updated_at * 1000).toLocaleString()} · {sizeLabel(p.size)}</small></span>
                     <Button size="sm" variant="primary" onClick={() => onOpen(p)}>Open</Button>
                     <Button size="sm" onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</Button>
-                    <Button size="sm" variant="danger" onClick={() => { if (window.confirm(`Delete "${p.name}" from ${label}?`)) void act(() => deleteAccountProject(p.id)); }}>Delete</Button>
+                    <Button size="sm" variant="danger" onClick={() => confirm({ title: `Delete “${p.name}” from ${label}?`, detail: "The project file is removed from the server.", action: "Delete project", danger: true, run: () => act(() => deleteAccountProject(p.id)) })}>Delete</Button>
                   </>
                 )}
               </li>

@@ -129,13 +129,18 @@
   }
 }
 
+/* Disabled phases are dimmed by their border and title, not by opacity, so their text stays readable. */
 .flow-node.disabled {
-  opacity: 0.55;
+  border-style: dashed;
+}
+
+.flow-node.disabled .flow-node-label {
+  color: var(--text-muted);
 }
 
 .flow-node-engine {
   font-size: 0.62rem;
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-family: var(--font-mono, monospace);
 }
 
@@ -162,7 +167,7 @@
 
 .flow-node-toggle.off {
   background: color-mix(in srgb, var(--warning) 15%, transparent);
-  color: var(--warning);
+  color: color-mix(in srgb, var(--warning) 70%, var(--text));
 }
 
 .flow-node-required {

@@ -15,6 +15,7 @@ import type { CoexistenceItem, JobSnapshot } from "../types";
 import { Button, Kpi, LabeledSelect, Tabs, VirtualTable } from "../ui";
 import { PathLink } from "./PathLink";
 import { CloneSupportBadges, SpaceTreemap } from "./SpaceTreemap";
+import { count } from "../utils/format";
 
 interface Props {
   stamp: string;
@@ -131,7 +132,7 @@ export function SpaceRecovery({ stamp }: Props) {
       });
       setJob(res.job);
       setMsg(
-        `Whitelisted ${paths.length} folder(s) and started full-library dry scan — job ${res.job.job_id}. Check Dashboard when complete.`,
+        `Whitelisted ${count(paths.length, "folder")} and started full-library dry scan — job ${res.job.job_id}. Check Dashboard when complete.`,
       );
       setSelected(new Set());
       reload();
@@ -148,7 +149,7 @@ export function SpaceRecovery({ stamp }: Props) {
     setError(null);
     try {
       const res = await seedKnownUnderscoreVendors();
-      setMsg(`Seeded ${res.added_folders.length} known vendor folder name(s) (${res.total_folders ?? "?"} total whitelisted)`);
+      setMsg(`Seeded ${count(res.added_folders.length, "known vendor folder name")} (${res.total_folders ?? "?"} total whitelisted)`);
       reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -165,7 +166,7 @@ export function SpaceRecovery({ stamp }: Props) {
       const res = await bulkWhitelistAllUnderscore(stamp, { dry_run: true, invalidate_cache: true });
       setJob(res.job);
       setMsg(
-        `Whitelisted all ${res.count} discovered folder(s) and started full-library dry scan — job ${res.job.job_id}`,
+        `Whitelisted all ${count(res.count, "discovered folder")} and started full-library dry scan — job ${res.job.job_id}`,
       );
       reload();
     } catch (err) {

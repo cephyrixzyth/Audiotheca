@@ -41,6 +41,7 @@ import {
   loadInitialSkipPhases,
 } from "./scan/scanSetupStorage";
 import { appendPathLine } from "../utils/folderPicker";
+import { count } from "../utils/format";
 
 
 type PickerTarget = { field: "root" | "staging" | "extra" | "reference"; title: string };
@@ -610,7 +611,7 @@ export function ScanPanel({ onRunComplete }: Props) {
                   ? "Discovery finished. Inspect the live preflight in the log and approve file actions, or stop to keep the library unchanged."
                   : <>Paused at <strong>{formatPhaseLabel(activePhase)}</strong>. Review progress, then continue or stop.</>}
                 {activePhase === "Approve live file actions" && livePreflight && (
-                  <p>{livePreflight.duplicate_groups} duplicate groups · {livePreflight.staging_candidates} staging candidates · {livePreflight.restructure_routes} planned routes · Empty-folder purge {livePreflight.purge_enabled ? "on" : "off"}</p>
+                  <p>{count(livePreflight.duplicate_groups, "duplicate group")} · {count(livePreflight.staging_candidates, "staging candidate")} · {count(livePreflight.restructure_routes, "planned route")} · Empty-folder purge {livePreflight.purge_enabled ? "on" : "off"}</p>
                 )}
               </div>
             )}
@@ -976,11 +977,11 @@ export function ScanPanel({ onRunComplete }: Props) {
         <div className="banner" style={{ marginBottom: "0.75rem" }}>
           Run <code>{completedSummary.stamp}</code> {job?.status === "failed" || job?.status === "stopped" ? "partial" : "complete"} —{" "}
           {(completedSummary.scan_failures ?? 0) > 0 && (
-            <span>{completedSummary.scan_failures} scan failure(s) · </span>
+            <span>{count(completedSummary.scan_failures, "scan failure")} · </span>
           )}
           {completedSummary.cache_hits > 0 && <span>{completedSummary.cache_hits} cache hits · </span>}
           {(completedSummary.coverage_gaps ?? 0) > 0 && (
-            <span>{completedSummary.coverage_gaps} coverage gap(s) · </span>
+            <span>{count(completedSummary.coverage_gaps, "coverage gap")} · </span>
           )}
           Open the <strong>Skipped files</strong> tab to review and rescan selected paths.
         </div>

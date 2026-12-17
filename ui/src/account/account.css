@@ -33,3 +33,10 @@
 .account-projects small { color: var(--text-muted); }
 .account-dialog-body { display: grid; gap: .5rem; min-width: 0; }
 .account-dialog-body > * { min-width: 0; }
+
+.account-trigger.setup { white-space: nowrap; }
+.account-setup-short { display: none; }
+@media (max-width: 540px) {
+  .account-setup-long { display: none; }
+  .account-setup-short { display: inline; }
+}

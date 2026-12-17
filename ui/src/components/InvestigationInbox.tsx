@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import type { InvestigationItem } from "../types";
 import { Badge, Button, Tabs, VirtualTable } from "../ui";
+import { count } from "../utils/format";
 import type { BadgeTone } from "../ui";
 import { pathKey } from "../utils/pathKey";
 import { useContextSidebar, useSidebarFilters } from "./ContextSidebar";
@@ -22,6 +23,7 @@ import { HoverMenu } from "./HoverMenu";
 import { InvestigationLookupPanel } from "./InvestigationLookupPanel";
 import { PathLink } from "./PathLink";
 import { VendorHintBadges } from "./VendorHintBadges";
+import { engineLabel } from "../utils/labels";
 
 interface Props {
   stamp: string;
@@ -69,7 +71,7 @@ export function InvestigationInbox({ stamp }: Props) {
           { value: "", label: `All (${Object.values(buckets).reduce((a, b) => a + b, 0)})` },
           ...Object.entries(buckets).map(([name, count]) => ({
             value: name,
-            label: `${name} (${count})`,
+            label: `${engineLabel(name)} (${count})`,
           })),
         ],
       },
@@ -197,7 +199,7 @@ export function InvestigationInbox({ stamp }: Props) {
     const company = group.group_key.replace(/\./g, " ").replace(/\s+/g, " ").trim();
     const res = await bulkAddVendorGaps(stamp, [group.group_key]);
     if (res.count > 0) {
-      setMsg(`Added ${company} to vendor_overrides.json (${group.count} items on next scan)`);
+      setMsg(`Added ${company} to vendor_overrides.json (${count(group.count, "item")} on next scan)`);
     } else {
       setMsg(`Could not add ${group.group_key} — check Vendors tab`);
     }
@@ -290,7 +292,7 @@ export function InvestigationInbox({ stamp }: Props) {
         />
         <span className="count-muted">
           {loading ? <LoadingStatus /> : `${total.toLocaleString()} ${view === "groups" ? "groups" : "items"}`}
-          {feedback ? ` · ${feedback.corrections.length} corrections` : ""}
+          {feedback ? ` · ${count(feedback.corrections.length, "correction")}` : ""}
         </span>
         <Button
           variant="secondary"
@@ -353,10 +355,10 @@ export function InvestigationInbox({ stamp }: Props) {
               </td>
               <td>{group.count}</td>
               <td>
-                <Badge tone="accent">{group.bucket}</Badge>
+                <Badge tone="accent" title={group.bucket}>{engineLabel(group.bucket)}</Badge>
               </td>
               <td>
-                <Badge tone={methodTone(group.id_method, "")}>{group.id_method}</Badge>
+                <Badge tone={methodTone(group.id_method, "")} title={group.id_method}>{engineLabel(group.id_method)}</Badge>
               </td>
               <td className="count-muted">
                 {group.sample_items.slice(0, 2).join(" · ")}
@@ -444,14 +446,14 @@ export function InvestigationInbox({ stamp }: Props) {
                   )}
                 </td>
                 <td>
-                  <Badge tone="accent">
-                    {bucketMap[row.current_path] ?? row.investigation_bucket}
+                  <Badge tone="accent" title={bucketMap[row.current_path] ?? row.investigation_bucket}>
+                    {engineLabel(bucketMap[row.current_path] ?? row.investigation_bucket)}
                   </Badge>
                   {status === "resolved" && <Badge tone="ready">resolved</Badge>}
                 </td>
                 <td>
-                  <Badge tone={methodTone(row.id_method, row.id_confidence)}>
-                    {row.id_method}
+                  <Badge tone={methodTone(row.id_method, row.id_confidence)} title={row.id_method}>
+                    {engineLabel(row.id_method)}
                   </Badge>
                   <Badge
                     tone={confidenceTierTone(row.id_confidence)}
@@ -483,9 +485,9 @@ export function InvestigationInbox({ stamp }: Props) {
                       },
                     ]}
                   >
-                    <span className="row-actions-trigger" aria-label="Actions">
+                    <button type="button" className="row-actions-trigger" aria-label="Actions">
                       ⋮
-                    </span>
+                    </button>
                   </HoverMenu>
                   <select
                     className="reject-select"
