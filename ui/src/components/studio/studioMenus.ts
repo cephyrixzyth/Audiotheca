@@ -57,6 +57,8 @@ export type MenuActions = {
   openEffect: (strip: string, effect: string) => void;
   /** Opens the list of Library sounds like this clip's, to swap its audio. Absent when the index is unavailable. */
   swapSimilar?: (clip: string) => void;
+  /** Sets the project tempo to the beat heard in a clip. */
+  tempoFromClip?: (clip: string) => void;
   newId: () => string;
 };
 
@@ -184,6 +186,7 @@ function clipItems(a: MenuActions, track: Track, clip: Clip, time: number): Menu
     { label: "Loop these clips", onSelect: () => a.command("loopSelection") },
     { label: "Select all on track", shortcut: k("selectAll"), onSelect: () => a.select(track.id, track.clips.map((c) => c.id)) },
     !many && audio.length === 1 && { label: "Play on a sampler", onSelect: () => a.command("sampleClip") },
+    !many && audio.length === 1 && a.tempoFromClip && { label: "Set project tempo from this clip", onSelect: () => a.tempoFromClip?.(clip.id) },
     !many && audio.length === 1 && a.swapSimilar && !!libraryPathOf(s, clip) && { label: "Swap for a similar sound…", onSelect: () => a.swapSimilar?.(clip.id) },
     { label: "Bounce track in place", onSelect: () => a.command("bounceTrack") },
   ]);
