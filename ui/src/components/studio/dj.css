@@ -1317,3 +1317,8 @@
   background: var(--bg);
   font: 0.75rem var(--mono);
 }
+
+/* Stems on a deck */
+.dj-stems { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 8px; }
+.dj-stem { display: inline-flex; align-items: center; gap: 6px; text-transform: capitalize; }
+.dj-stem input[type="range"] { width: 80px; }
