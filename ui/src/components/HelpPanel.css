@@ -1,5 +1,5 @@
 .manual {
-  --manual-rule: var(--border, #687285);
+  --manual-rule: var(--border);
   color: var(--text);
   container-type: inline-size;
   max-width: 96rem;

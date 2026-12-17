@@ -410,13 +410,13 @@
   border-radius: 6px;
   text-align: center;
   font-size: var(--ui-fs-caption);
-  color: var(--text-muted, #aaa);
+  color: var(--text-muted);
   transition: border-color 0.15s, background 0.15s;
 }
 
 .drop-zone-overlay.active {
-  border-color: var(--accent, #6cf);
-  background: color-mix(in srgb, var(--accent, #6cf) 12%, transparent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .vendor-hint-badges {
@@ -444,7 +444,7 @@
 .sparkline-svg {
   width: 100%;
   height: 36px;
-  color: var(--accent, #6cf);
+  color: var(--accent);
   opacity: 0.85;
 }
 
@@ -480,7 +480,7 @@
 }
 
 .waveform-bar {
-  fill: var(--accent, #6cb6ff);
+  fill: var(--accent);
   opacity: 0.85;
 }
 
