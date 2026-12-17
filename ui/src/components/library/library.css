@@ -78,4 +78,26 @@
 .shelf-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .shelf-tags small { color: var(--text-muted); }
 .library-view-banner { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Sound descriptors and similar sounds in the Library inspector */
+.library-similar { display: grid; gap: var(--ui-space-2, 8px); }
+.library-similar-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2, 8px); }
+.sound-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+.sound-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: var(--ui-fs-xs, 11px);
+  color: var(--text-muted);
+}
+.similar-results { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.similar-results li { display: flex; align-items: baseline; gap: var(--ui-space-2, 8px); min-width: 0; }
+.similar-results .linkish-btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.similar-score {
+  flex: none;
+  min-width: 3.5ch;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--ui-fs-xs, 11px);
+}
 .library-table-keys { display: contents; }
