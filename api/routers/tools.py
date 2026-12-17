@@ -476,12 +476,22 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
     remove = body.get("remove") or []
     if not isinstance(remove, list):
         raise HTTPException(status_code=400, detail="remove must be a list of tag names")
+    # Tags for single files (such as fields read from each name), keyed by the path sent.
+    per_file_raw = body.get("per_file") or {}
+    if not isinstance(per_file_raw, dict) or not all(isinstance(v, dict) for v in per_file_raw.values()):
+        raise HTTPException(status_code=400, detail="per_file must map paths to tag objects")
+    per_file = {
+        checked[i]: {str(k): str(v) for k, v in per_file_raw[str(raw)].items()}
+        for i, raw in enumerate(paths)
+        if str(raw) in per_file_raw
+    }
     dry_run = security.parse_dry_run(body.get("dry_run"))
     security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
         remove=[str(k) for k in remove],
+        per_file=per_file,
         dry_run=dry_run,
     )
 

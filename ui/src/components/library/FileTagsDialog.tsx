@@ -8,6 +8,7 @@ import {
 } from "../../api/client";
 import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
+import { NAME_PATTERN_EXAMPLES, compileNamePattern, tagsFromName } from "../../utils/nameTags";
 
 interface Item {
   path: string;
@@ -59,6 +60,7 @@ function tagText(tags: Record<string, string> | undefined): string {
 export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClose: () => void; items: Item[] }) {
   const [fields, setFields] = useState<FieldRow[]>([{ key: "", value: "" }]);
   const [removeText, setRemoveText] = useState("");
+  const [namePattern, setNamePattern] = useState("");
   const [preview, setPreview] = useState<FileTagsResponse | null>(null);
   const [error, setError] = useState("");
   const [writing, setWriting] = useState(false);
@@ -66,13 +68,24 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
   const paths = items.map((item) => item.path);
   const tags = cleanFields(fields);
   const remove = splitNames(removeText);
-  const editing = Object.keys(tags).length > 0 || remove.length > 0;
-  const requestKey = JSON.stringify([paths, tags, remove]);
+  const compiled = namePattern.trim() ? compileNamePattern(namePattern) : null;
+  const patternError = compiled && "error" in compiled ? compiled.error : "";
+  const perFile: Record<string, Record<string, string>> = {};
+  if (compiled && !("error" in compiled)) {
+    for (const path of paths) {
+      const found = tagsFromName(path, compiled);
+      if (found) perFile[path] = found;
+    }
+  }
+  const nameMatches = Object.keys(perFile).length;
+  const editing = Object.keys(tags).length > 0 || remove.length > 0 || nameMatches > 0;
+  const requestKey = JSON.stringify([paths, tags, remove, perFile]);
 
   useEffect(() => {
     if (!open) return;
     setFields([{ key: "", value: "" }]);
     setRemoveText("");
+    setNamePattern("");
     setPreview(null);
     setError("");
   }, [open]);
@@ -81,7 +94,7 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
     if (!open || !paths.length) return;
     let current = true;
     const timer = setTimeout(() => {
-      writeFileTags(paths, tags, remove)
+      writeFileTags(paths, tags, remove, false, perFile)
         .then((res) => {
           if (!current) return;
           setPreview(res);
@@ -100,7 +113,7 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
   async function write() {
     setWriting(true);
     try {
-      const res = await writeFileTags(paths, tags, remove, true);
+      const res = await writeFileTags(paths, tags, remove, true, perFile);
       const written = res.results.filter((row) => row.applied && row.before);
       const undo = written.map((row) => ({ path: row.path, tags: row.before ?? {} }));
       toast({
@@ -180,6 +193,27 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
           <span>Remove these tags (comma separated)</span>
           <input value={removeText} placeholder="bpm, old_vendor" onChange={(e) => setRemoveText(e.target.value)} />
         </label>
+        <label className="file-tags-remove">
+          <span>Read tags from file names</span>
+          <input
+            value={namePattern}
+            placeholder="{artist} - {title}"
+            list="file-tags-name-patterns"
+            aria-describedby="file-tags-name-help"
+            onChange={(e) => setNamePattern(e.target.value)}
+          />
+          <datalist id="file-tags-name-patterns">
+            {NAME_PATTERN_EXAMPLES.map((example) => (
+              <option key={example} value={example} />
+            ))}
+          </datalist>
+        </label>
+        <p id="file-tags-name-help" className="count-muted" role={namePattern.trim() ? "status" : undefined}>
+          {patternError ||
+            (namePattern.trim()
+              ? `The pattern fits ${count(nameMatches, "file name")} of ${paths.length}. Files that don't fit get only the tags above.`
+              : "Each {field} becomes a tag from that part of the name; {_} skips a part.")}
+        </p>
       </div>
       {error && <p className="error-text" role="alert">{error}</p>}
       {preview && !editing && (
