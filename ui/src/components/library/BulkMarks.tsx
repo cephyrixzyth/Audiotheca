@@ -5,6 +5,7 @@ import { count } from "../../utils/format";
 import { SendToNoctifluxButton } from "../NoctifluxPanel";
 import { COLOR_LABELS, ColorPicker, StarRating } from "./MarkControls";
 import { FileTagsDialog } from "./FileTagsDialog";
+import { ConvertDialog } from "./ConvertDialog";
 import { fetchSoundTypes } from "../../api/features";
 import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
 import type { LibraryMarksApi } from "./useLibraryMarks";
@@ -28,6 +29,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
 }) {
   const [editing, setEditing] = useState(false);
   const [fileTags, setFileTags] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [suggested, setSuggested] = useState<Record<string, string[]> | undefined>();
   const [suggesting, setSuggesting] = useState(false);
   const [collection, setCollection] = useState("");
@@ -107,6 +109,9 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       <Button size="sm" variant="ghost" title="Write tags into the sidecar file beside each audio file" onClick={() => setFileTags(true)}>
         File tags…
       </Button>
+      <Button size="sm" variant="ghost" title="Make copies in another format, sample rate or bit depth" onClick={() => setConverting(true)}>
+        Convert…
+      </Button>
       {newName === null ? (
         <label className="library-bulk-collect">
           <span className="visually-hidden">Add selected items to a collection</span>
@@ -157,6 +162,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       </Button>
       <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} suggested={suggested} />
       <FileTagsDialog open={fileTags} onClose={() => setFileTags(false)} items={items} />
+      <ConvertDialog open={converting} onClose={() => setConverting(false)} items={items.filter((item) => AUDIO.test(item.name))} />
     </div>
   );
 }

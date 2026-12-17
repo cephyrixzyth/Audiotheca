@@ -14,3 +14,4 @@ export * from "./installations";
 export * from "./workspaceTools";
 export * from "./library";
 export * from "./stems";
+export * from "./convert";

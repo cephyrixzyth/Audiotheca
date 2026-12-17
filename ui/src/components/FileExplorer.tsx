@@ -49,6 +49,7 @@ import { MarkEditor } from "./library/MarkEditor";
 import { BulkMarksBar } from "./library/BulkMarks";
 import { SpectrogramView } from "./library/Spectrogram";
 import { StemsDialog } from "./library/StemsDialog";
+import { ConvertDialog } from "./library/ConvertDialog";
 import { SoundMap } from "./library/SoundMap";
 import "./library/library.css";
 
@@ -242,6 +243,7 @@ function ExplorerPane({
   const [error, setError] = useState<string | null>(null);
   const [spectrogramOpen, setSpectrogramOpen] = useState(false);
   const [stemsOpen, setStemsOpen] = useState(false);
+  const [convertOpen, setConvertOpen] = useState(false);
   const [archiveEntries, setArchiveEntries] = useState<string[] | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -1306,6 +1308,10 @@ function ExplorerPane({
                       Separate stems…
                     </Button>
                     <StemsDialog open={stemsOpen} onClose={() => setStemsOpen(false)} path={selectedEntry.path} name={selectedEntry.name} />
+                    <Button variant="ghost" size="sm" onClick={() => setConvertOpen(true)}>
+                      Convert…
+                    </Button>
+                    <ConvertDialog open={convertOpen} onClose={() => setConvertOpen(false)} items={[{ path: selectedEntry.path, name: selectedEntry.name }]} />
                   </div>
                 )}
               <dl>

@@ -918,3 +918,78 @@ async def spec_code_invoke(code: str, body: dict = Body(default_factory=dict)) -
         raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}") from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------- batch convert
+
+
+@router.get("/api/convert/status")
+def convert_status() -> dict[str, object]:
+    from audiotheca import convert
+
+    return convert.status()
+
+
+@router.post("/api/convert")
+def convert_files(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Preview (default) or start converting library files into new copies.
+
+    Copies go to ``Converted/<FORMAT>/`` beside each source; sources are never
+    changed and existing files are never replaced.
+    """
+    from audiotheca import convert
+
+    paths = body.get("paths") or []
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(status_code=400, detail="paths list required")
+    if len(paths) > convert.MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Convert at most {convert.MAX_FILES} files at once.")
+    try:
+        options = convert.clean_options(body)
+    except (convert.ConvertError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    sources = []
+    for raw in paths:
+        src = security.assert_library_path(str(raw), must_exist=True, label="path")
+        if src.is_file():
+            sources.append(src)
+    if not sources:
+        raise HTTPException(status_code=400, detail="Choose audio files, not folders.")
+    rows = convert.plan(sources, options)
+    for row in rows:
+        target = security.assert_library_path(row["target"], label="target")
+        existing = target.parent
+        while not existing.exists() and existing.parent != existing:
+            existing = existing.parent
+        if security.path_is_read_only(existing):
+            raise HTTPException(
+                status_code=409,
+                detail=f"The library folder {existing} is read-only, so converted copies cannot be saved there. "
+                + security.READ_ONLY_LIBRARY_HINT,
+            )
+    if security.parse_dry_run(body.get("dry_run")):
+        return {"dry_run": True, "options": options, "plan": rows, "skipped": len(paths) - len(sources)}
+    try:
+        return {"dry_run": False, "job": convert.start(rows, options)}
+    except convert.ConvertError as exc:
+        raise HTTPException(status_code=409 if "already running" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.get("/api/convert/jobs/{job_id}")
+def convert_job(job_id: str) -> dict[str, object]:
+    from audiotheca import convert
+
+    job = convert.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="That conversion is no longer known.")
+    return job
+
+
+@router.post("/api/convert/jobs/{job_id}/cancel")
+def convert_cancel(job_id: str) -> dict[str, object]:
+    from audiotheca import convert
+
+    job = convert.cancel(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="That conversion is no longer known.")
+    return job
