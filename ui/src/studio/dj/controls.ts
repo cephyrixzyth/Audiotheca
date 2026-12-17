@@ -114,6 +114,8 @@ export type DjControlHost = {
   deck: (id: DeckId) => DeckState;
   updateDeck: (id: DeckId, patch: Partial<DeckState>) => void;
   updateMixer: (control: "crossfader" | "master", value: number) => void;
+  /** The deck `id` syncs to. Without it, decks A and B sync to each other. */
+  partner?: (id: DeckId) => DeckId | null;
   refresh: () => void;
   report: (message: string) => void;
 };
@@ -336,8 +338,9 @@ export function createDjControls(host: DjControlHost) {
           break;
         }
         case "sync": {
-          const partner = host.deck(id === "A" ? "B" : "A");
-          const target = command.targetBpm ?? (partner.bpm ? partner.bpm * partner.speed : 0);
+          const other = host.partner ? host.partner(id) : id === "A" ? "B" : id === "B" ? "A" : null;
+          const partner = other ? host.deck(other) : null;
+          const target = command.targetBpm ?? (partner?.bpm ? partner.bpm * partner.speed : 0);
           if (!target) {
             host.report("Set a BPM on both decks before syncing.");
             break;
@@ -346,11 +349,11 @@ export function createDjControls(host: DjControlHost) {
           if (rate === null) host.report("The matching tempo is outside the deck's speed range.");
           else {
             changeSpeed(rate);
-            const other = id === "A" ? "B" : "A";
-            const reference = host.deck(other);
-            if (state.bpm && state.beatOrigin !== null && reference.bpm && reference.beatOrigin !== null) {
+            const reference = partner;
+            const playing = other ? player.decks[other] : undefined;
+            if (playing && reference && state.bpm && state.beatOrigin !== null && reference.bpm && reference.beatOrigin !== null) {
               const position = phaseAlignedPosition(deck.position, state.bpm, state.beatOrigin,
-                player.decks[other].position, reference.bpm, reference.beatOrigin);
+                playing.position, reference.bpm, reference.beatOrigin);
               if (position < duration) seek(position);
             }
           }

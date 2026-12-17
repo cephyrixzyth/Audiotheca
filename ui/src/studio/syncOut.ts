@@ -185,12 +185,23 @@ export type DeckClock = { playing: boolean; position: number; bpm: number | null
 
 /**
  * Picks the deck a DJ sync follows: the one asked for, or with "auto" the deck
- * that is playing, and when both are, the side the crossfader leans to.
+ * that is playing, and when several are, the first one on the side the
+ * crossfader leans to. Decks are tried in the order given.
  */
-export function followedDeck(decks: { A: DeckClock; B: DeckClock }, follow: "auto" | "A" | "B", crossfader: number): "A" | "B" {
-  if (follow !== "auto") return follow;
-  if (decks.A.playing !== decks.B.playing) return decks.A.playing ? "A" : "B";
-  return crossfader > 0 ? "B" : "A";
+export function followedDeck<Id extends string>(
+  decks: Partial<Record<Id, DeckClock>>,
+  follow: "auto" | Id,
+  crossfader: number,
+  sides: Partial<Record<Id, "left" | "right" | "thru">> = {},
+): Id {
+  const ids = Object.keys(decks) as Id[];
+  if (follow !== "auto" && decks[follow]) return follow;
+  const playing = ids.filter((id) => decks[id]?.playing);
+  const pool = playing.length ? playing : ids;
+  if (pool.length === 1) return pool[0];
+  const side = (id: Id, n: number) => sides[id] ?? (n % 2 ? "right" : "left");
+  const leaning = crossfader > 0 ? "right" : "left";
+  return pool.find((id) => side(id, ids.indexOf(id)) === leaning) ?? pool[0];
 }
 
 /** A DJ deck as a clock: beats counted from its grid's first beat. */
@@ -208,21 +219,23 @@ const to7 = (x: number, lo: number, hi: number) => Math.round(Math.max(0, Math.m
 type DjMix = {
   crossfader: number;
   master: number;
-  decks: Record<"A" | "B", { volume: number; filter: number; eq: { low: number; mid: number; high: number }; echo: { amount: number }; playing: boolean }>;
+  /** The decks shown, in order. */
+  decks: Partial<Record<string, { volume: number; filter: number; eq: { low: number; mid: number; high: number }; echo: { amount: number }; playing: boolean }>>;
 };
 
 /**
  * The DJ mixer as MIDI control changes, so a follower can map them with MIDI
- * learn: CC 20 crossfader, 21 master, then per deck (A from 22, B from 30)
- * volume, filter, low, mid, high, echo and playing.
+ * learn: CC 20 crossfader, 21 master, then per deck slot (A from 22, B from
+ * 30, C from 38 and so on, 8 apart) volume, filter, low, mid, high, echo and playing.
  */
 export function djControls(mix: DjMix): MirroredControl[] {
   const out: MirroredControl[] = [
     { cc: 20, value: to7(mix.crossfader, -1, 1), label: "Crossfader" },
     { cc: 21, value: to7(mix.master, 0, 1.5), label: "Master" },
   ];
-  (["A", "B"] as const).forEach((id, n) => {
+  ["A", "B", "C", "D", "E", "F", "G", "H"].forEach((id, n) => {
     const d = mix.decks[id];
+    if (!d) return;
     const base = 22 + n * 8;
     out.push(
       { cc: base, value: to7(d.volume, 0, 1), label: `Deck ${id} volume` },

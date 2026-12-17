@@ -45,4 +45,13 @@ describe("DJ MIDI mapping", () => {
     expect(bindings.command(note(41, 100))).toEqual({ type: "sync", deck: "A" });
     expect(bindings.command(note(41, 0))).toBeNull();
   });
+
+  it("lists targets for the decks shown", async () => {
+    const { djMidiTargetsFor, DJ_MIDI_TARGETS } = await import("./midi");
+    const two = djMidiTargetsFor(["A", "B"]);
+    expect(two.some((t) => t.id === "play-C")).toBe(false);
+    expect(two.some((t) => t.id === "crossfader")).toBe(true);
+    expect(djMidiTargetsFor(["A", "B", "C", "D", "E"]).some((t) => t.id === "cue-E-4")).toBe(true);
+    expect(DJ_MIDI_TARGETS.some((t) => t.id === "trim-H")).toBe(true);
+  });
 });

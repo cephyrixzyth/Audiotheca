@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDjControls, heardKey, newDeckState, type DeckState } from "./controls";
-import type { DeckId, DjEngine } from "./engine";
+import type { DjEngine } from "./engine";
+import { perDeck } from "./decks";
 
 function setup(patch: Partial<DeckState> = {}) {
   const calls: string[] = [];
@@ -17,10 +18,8 @@ function setup(patch: Partial<DeckState> = {}) {
     setRate: (rate: number) => calls.push("rate " + rate.toFixed(4)),
   };
   const engine = { decks: { A: deck, B: deck } } as unknown as DjEngine;
-  const states: Record<DeckId, DeckState> = {
-    A: { ...newDeckState(), track: { key: "t", name: "t", duration: 120, peaks: new Float32Array(1) }, bpm: 120, ...patch },
-    B: newDeckState(),
-  };
+  const states = perDeck(() => newDeckState());
+  states.A = { ...newDeckState(), track: { key: "t", name: "t", duration: 120, peaks: new Float32Array(1) }, bpm: 120, ...patch };
   const reports: string[] = [];
   const controls = createDjControls({
     active: () => true,

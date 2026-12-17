@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- DJ mode runs one to eight decks. Each channel can sit on the crossfader's left or right side or bypass it, and Sync, the phase meter, MIDI learn, sync out and Eidolarium sends follow every deck. **Arrange** moves decks, channel strips, the master section and the crossfader anywhere on the stage, joins them into groups that move together and stacks them in rows; built-in layouts cover the usual setups and your own can be saved by name.
+- Studio mixer: **Arrange strips** groups channel strips (named and foldable), stacks them in rows and moves groups around. A group can switch to compact strips so more faders fit. The layout saves with the project. See docs/CUSTOM_LAYOUTS.md.
 - Studio and DJ mode can send audio to Eidolarium (formerly Prism Stage): pick the master, a bus, a track before or after its fader, a deck or the cue mix for each send, run several at once and reroute a live send without pairing again.
 - Studio and DJ mode can send MIDI clock, MIDI Time Code and Studio marker notes to a MIDI output, so Eidolarium and other apps follow the tempo, position and song sections. DJ mode can also mirror its mixer as MIDI control changes.
 - Studio markers can be saved as a cue file (CSV or Audacity labels) from the Markers panel. Eidolarium's **Import markers** turns each marker into a cue timed to the song. DJ decks can save their hot cues the same way.

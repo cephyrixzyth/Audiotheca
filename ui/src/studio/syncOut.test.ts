@@ -77,6 +77,12 @@ describe("sync sources", () => {
     expect(followedDeck({ A: deck(true), B: deck(true) }, "auto", 0.4)).toBe("B");
     expect(followedDeck({ A: deck(true), B: deck(true) }, "auto", 0)).toBe("A");
     expect(followedDeck({ A: deck(true), B: deck(true) }, "B", -1)).toBe("B");
+    const four = { A: deck(false), B: deck(true), C: deck(true), D: deck(true) };
+    expect(followedDeck(four, "auto", -0.5)).toBe("C");
+    expect(followedDeck(four, "auto", 0.5)).toBe("B");
+    expect(followedDeck(four, "auto", 0.5, { B: "thru" as const })).toBe("D");
+    expect(followedDeck({ A: deck(false), C: deck(false) }, "auto", 0)).toBe("A");
+    expect(followedDeck(four, "E" as keyof typeof four, 0)).toBe("C");
     const r = deckReading(deck(true));
     expect(r.quarter).toBeCloseTo(19);
     expect(r.bpm).toBeCloseTo(126);
@@ -97,6 +103,8 @@ describe("DJ control mirror", () => {
     const last = new Map<number, number>();
     expect(controlChanges(controls, last, 2)).toHaveLength(16);
     expect(controlChanges(controls, last, 2)).toEqual([]);
+    const three = djControls({ ...mix, decks: { ...mix.decks, C: deck } });
+    expect(three.filter((c) => c.label.startsWith("Deck C")).map((c) => c.cc)).toEqual([38, 39, 40, 41, 42, 43, 44]);
     const moved = djControls({ ...mix, crossfader: 1 });
     expect(controlChanges(moved, last, 2)).toEqual([[0xb1, 20, 127]]);
   });
