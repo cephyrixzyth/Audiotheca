@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | **Engine** | 11.0.0 |
-| **Web UI / API** | 1.5.0 |
+| **Web UI / API** | 1.6.0 |
 | **Platforms** | Windows, macOS and Linux desktop (Tauri), Docker / Unraid (HTTPS web UI), CLI |
 
 ---
@@ -54,7 +54,7 @@ When you are ready, live runs support **per-section or per-item approval** with 
 
 ## Capabilities overview
 
-The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), since 1.1 the **Studio** DAW with DJ mode and 3D rooms, since 1.4 VST3/CLAP/LV2/AU plugin hosting in the desktop app, a DAW sidecar VST3/AU and acoustic near-duplicate matching, since 1.4.1 an HTTPS web UI in the Docker images, and since 1.5 optional user accounts for the web UI. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
+The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), since 1.1 the **Studio** DAW with DJ mode and 3D rooms, since 1.4 VST3/CLAP/LV2/AU plugin hosting in the desktop app, a DAW sidecar VST3/AU and acoustic near-duplicate matching, since 1.4.1 an HTTPS web UI in the Docker images, since 1.5 optional user accounts for the web UI, and since 1.6 Library marks and smart playlists, stem separation, DJ layouts with up to eight decks, gear skins and the Eidolarium and Noctiflux bridges. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
 
 | Area | What you get in the UI |
 |------|-------------------------|
@@ -524,24 +524,24 @@ python scripts/library_probe.py                      # Lightweight library stats
 
 ## Docker (Unraid / Linux / Docker Desktop)
 
-Engine **11.0.0** · Web UI / API **1.5.0**
+Engine **11.0.0** · Web UI / API **1.6.0**
 
 ### Pull from GitHub Container Registry
 
-Release tags (`v*`) publish three images to GHCR (replace `1.5.0` with your release version):
+Release tags (`v*`) publish three images to GHCR (replace `1.6.0` with your release version):
 
 | Image | Use |
 | --- | --- |
-| `ghcr.io/cephyrixzyth/audiotheca:1.5.0` | All-in-one — API + nginx UI (Unraid Add Container) |
-| `ghcr.io/cephyrixzyth/audiotheca-api:1.5.0` | API / engine only (Docker Compose `api` service) |
-| `ghcr.io/cephyrixzyth/audiotheca-ui:1.5.0` | Static UI only (Docker Compose `ui` service) |
+| `ghcr.io/cephyrixzyth/audiotheca:1.6.0` | All-in-one — API + nginx UI (Unraid Add Container) |
+| `ghcr.io/cephyrixzyth/audiotheca-api:1.6.0` | API / engine only (Docker Compose `api` service) |
+| `ghcr.io/cephyrixzyth/audiotheca-ui:1.6.0` | Static UI only (Docker Compose `ui` service) |
 
 Each release tag also publishes `:latest` on the all-in-one, API, and UI images.
 
 The all-in-one image is public, so no login is needed:
 
 ```bash
-docker pull ghcr.io/cephyrixzyth/audiotheca:1.5.0
+docker pull ghcr.io/cephyrixzyth/audiotheca:1.6.0
 ```
 
 **All-in-one** — API + nginx UI in a single container (Unraid Add Container template):
@@ -554,7 +554,7 @@ docker run -d --name audiotheca \
   -p 4211:443 -p 4210:80 \
   -v /path/to/appdata:/data \
   -v /path/to/library:/library:ro \
-  ghcr.io/cephyrixzyth/audiotheca:1.5.0
+  ghcr.io/cephyrixzyth/audiotheca:1.6.0
 ```
 
 Open `https://localhost:4211` (self-signed certificate, created in `/data/tls` on first start; accept it once) or
@@ -569,7 +569,7 @@ set the owner of files Audiotheca writes or moves (Unraid default `nobody:users`
 ```bash
 cd deploy/unraid
 cp .env.example .env   # set LIBRARY_HOST_PATH to your library on the host
-# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.5.0 in compose overrides
+# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.6.0 in compose overrides
 docker compose up -d --build
 ```
 
