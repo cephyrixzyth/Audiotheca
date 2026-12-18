@@ -2,7 +2,7 @@
 
 Start with the [main README](../README.md) for overview, quick start, UI tour, and media placeholders.
 
-Engine **11.0.0** · Web UI **1.5.0**
+Engine **11.0.0** · Web UI **1.6.0**
 
 ---
 
