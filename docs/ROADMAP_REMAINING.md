@@ -1,6 +1,6 @@
 # Audiotheca — Remaining Roadmap (phases E–N)
 
-As of **2026-12-16** · Engine **11.0.0** · Web UI **1.5.0**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.5.0. What is still open is listed under [Open backlog](#open-backlog).
+As of **2026-12-18** · Engine **11.0.0** · Web UI **1.6.0**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.6.0. What is still open is listed under [Open backlog](#open-backlog).
 
 Phases **0–5** and spec waves **A–R** are complete ([PHASED_ROADMAP.md](PHASED_ROADMAP.md), [SPEC_CATALOG.md](SPEC_CATALOG.md)). Phases **E–L** below are complete as of v1.0.12. The **1.0.12 review upgrade** and follow-on **auth/path hardening** are on `main`. **Phase M** (external sources build-out) is complete — see [SOURCES.md](SOURCES.md).
 
