@@ -30,6 +30,13 @@ server {
 
     client_max_body_size 32m;
 
+    # Baseline security headers on every response (the API sets the same ones).
+    # Microphone stays allowed for Studio recording.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), microphone=(self), fullscreen=(self), midi=(self)" always;
+
     # Resolve the Compose-selected API upstream at request time so the UI can
     # start before the API and switch between api and Gluetun in the VPN profile.
     resolver 127.0.0.11 ipv6=off valid=10s;

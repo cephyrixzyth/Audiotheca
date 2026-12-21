@@ -13,6 +13,8 @@
 .account-form .form-row > label { flex: 1 1 9rem; min-width: 0; }
 .account-error { margin: 0; padding: .55rem .7rem; color: var(--danger); background: var(--danger-soft); border-radius: 7px; font-size: var(--ui-fs-body); }
 .account-note { margin: 0; color: var(--text-muted); font-size: var(--ui-fs-sm); line-height: 1.45; }
+.account-hint { display: block; margin-top: .3rem; color: var(--text-muted); font-size: var(--ui-fs-sm); font-weight: normal; line-height: 1.45; }
+.account-hint code { font-size: .92em; word-break: break-all; }
 .account-ok { margin: 0; color: var(--success); font-size: var(--ui-fs-body); }
 .account-trigger { display: inline-flex; align-items: center; gap: .45rem; min-height: 32px; padding: 3px 10px 3px 4px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; font: inherit; font-size: var(--ui-fs-body); }
 .account-trigger:hover { background: var(--bg-hover); }

@@ -18,7 +18,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from api import accounts, deps, security
+from api import accounts, deps, security, setup_code
+from api.security_headers import SecurityHeadersMiddleware
 from api import service as api_service
 from api.service import API_VERSION
 from api.routers import (
@@ -66,6 +67,11 @@ async def lifespan(app: FastAPI):
     )
     api_service.startup_checks()
     accounts.seed_admin_from_env()
+    if accounts.accounts_enabled():
+        setup_code.forget()
+    elif security.proxy_secret_expected():
+        # Web UI install with no account yet: print the one-time setup code.
+        setup_code.current(announce=True)
     from audiotheca.watcher import LibraryWatcher, watcher_enabled
 
     if watcher_enabled():
@@ -155,6 +161,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(AuthMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
