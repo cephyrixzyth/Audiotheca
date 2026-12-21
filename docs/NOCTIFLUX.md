@@ -122,6 +122,40 @@ Every live send is a batch. When all of its jobs have finished (applied, waiting
 rejected, failed or discarded), Audiotheca sends one message through the targets set under
 **Notifications**, with the counts and the space saved. Turn it off under **Connection**.
 
+## Noctiflux asks Audiotheca
+
+The Audiotheca element plugin for Noctiflux lets a blueprint ask Audiotheca about a file before it
+changes anything. It lives in `plugins/noctiflux/audiotheca/` and adds three elements under
+**Audiotheca** in the Noctiflux blueprint editor:
+
+| Element | Outcomes | Sets |
+| --- | --- | --- |
+| **Audiotheca: Identify** | Known, Unknown | `audiotheca.Vendor`, `audiotheca.Confidence`, `audiotheca.SoundType`, `audiotheca.SoundTypes` |
+| **Audiotheca: Duplicate Check** | Duplicate, Unique | `audiotheca.DuplicateOf`, `audiotheca.DuplicateCount` |
+| **Audiotheca: Keep As Is?** | Keep as is, Free to change | `audiotheca.Rating`, `audiotheca.Favorite`, `audiotheca.Tags` |
+
+Identify uses the vendor guessed from the name (or an installer's version info) and the sound types
+Audiotheca hears. Duplicate Check looks for files with exactly the same content in the same library
+folder. Keep As Is? reads the file's Audiotheca marks: favorites are always kept, and so are files
+rated at least the chosen number of stars or carrying one of the chosen tags (`keep` by default).
+For example, put Keep As Is? first in a lossless or repack blueprint so your favorites are never
+converted, or send Duplicate results to a review folder.
+
+To install it:
+
+1. Copy the `audiotheca` folder into the directory named by `NOCTIFLUX_ELEMENT_PLUGINS` on the
+   Noctiflux server and on every worker.
+2. Set `AUDIOTHECA_URL` (for example `https://192.168.1.20:4211`) and `AUDIOTHECA_TOKEN`
+   (Audiotheca's API token) for Noctiflux. Add `AUDIOTHECA_VERIFY_TLS=0` to accept Audiotheca's own
+   self-signed certificate.
+3. Restart Noctiflux.
+
+Each element asks about the original file by default; choose **Working file** to ask about the
+current one instead. When Audiotheca cannot be reached the step fails, unless **Continue if
+unreachable** is on: then Identify takes Unknown, Duplicate Check takes Unique and Keep As Is? takes
+Keep as is. Audiotheca maps the path back with the path mappings under **Connection** and only
+answers for files inside its library folders. Every question is read-only.
+
 ## API
 
 All routes are under `/api/integrations/noctiflux` and need the usual Audiotheca sign-in. Changing
@@ -144,6 +178,7 @@ applies need `"confirm_live": true`; a send is a dry run unless `"dry_run": fals
 | `POST .../jobs/{id}/discard`, `/retry` | Drop a result, or send a failed job again |
 | `GET .../batches` | Recent batches and their summaries |
 | `PUT .../automation` | `enabled`, `folders`, `interval_minutes`, `window_start`, `window_end`, `settle_seconds`, `max_per_pass` |
+| `POST .../ask` | `{"path", "checks"?: ["identify", "duplicate", "marks"], "keep_rating"?, "keep_tags"?}`: read-only answers for the Noctiflux plugin |
 | `POST .../automation/run` | Run a watch-folder pass now (dry run unless `"dry_run": false` with `"confirm_live": true`) |
 
 The callback route `POST /api/integrations/noctiflux/callback/{secret}?job=...` needs no sign-in but

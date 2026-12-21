@@ -1,0 +1,49 @@
+{
+  "id": "audiotheca",
+  "name": "Audiotheca",
+  "elements": [
+    {
+      "id": "audiotheca.identify",
+      "label": "Audiotheca: Identify",
+      "group": "Audiotheca",
+      "icon": "fas fa-fingerprint",
+      "outcomes": ["Known", "Unknown"],
+      "fields": [
+        {"name": "AskAbout", "kind": "choice", "default": "Original file", "options": ["Original file", "Working file"],
+         "help": "Which file to ask about. The original is the one in your library."},
+        {"name": "MinimumConfidence", "kind": "decimal", "default": 0.8,
+         "help": "How sure Audiotheca must be about the vendor, from 0 to 1. Sound types count as known at any score."},
+        {"name": "ContinueIfUnreachable", "kind": "flag", "default": false,
+         "help": "Take the Unknown outcome when Audiotheca cannot be reached, instead of failing the step."}
+      ]
+    },
+    {
+      "id": "audiotheca.duplicate",
+      "label": "Audiotheca: Duplicate Check",
+      "group": "Audiotheca",
+      "icon": "fas fa-clone",
+      "outcomes": ["Duplicate", "Unique"],
+      "fields": [
+        {"name": "AskAbout", "kind": "choice", "default": "Original file", "options": ["Original file", "Working file"],
+         "help": "Which file to compare. The original is the one in your library."},
+        {"name": "ContinueIfUnreachable", "kind": "flag", "default": false,
+         "help": "Take the Unique outcome when Audiotheca cannot be reached, instead of failing the step."}
+      ]
+    },
+    {
+      "id": "audiotheca.keep_check",
+      "label": "Audiotheca: Keep As Is?",
+      "group": "Audiotheca",
+      "icon": "fas fa-star",
+      "outcomes": ["Keep as is", "Free to change"],
+      "fields": [
+        {"name": "Rating", "kind": "integer", "default": 4,
+         "help": "Keep files rated this many stars or more in Audiotheca. 0 ignores ratings."},
+        {"name": "Tags", "kind": "list", "default": ["keep"],
+         "help": "Keep files with any of these Audiotheca tags. Favorites are always kept."},
+        {"name": "ContinueIfUnreachable", "kind": "flag", "default": false,
+         "help": "Take the Keep as is outcome when Audiotheca cannot be reached, instead of failing the step."}
+      ]
+    }
+  ]
+}
