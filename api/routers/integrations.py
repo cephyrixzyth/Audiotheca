@@ -235,6 +235,41 @@ def run_automation(body: dict = Body(default_factory=dict)) -> dict[str, object]
     return result
 
 
+@router.post(f"{PREFIX}/ask")
+def ask(request: Request, body: dict = Body(...)) -> dict[str, object]:
+    """Read-only questions from the Audiotheca element plugin running inside Noctiflux.
+    The path is the one Noctiflux sees; it is mapped back and must be inside a library folder."""
+    from api import accounts
+    from audiotheca import noctiflux_ask
+
+    security.rate_limiter.check("noctiflux_ask", limit=600, window_s=60.0)
+    raw = str(body.get("path") or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="path is required")
+    checks = body.get("checks") or list(noctiflux_ask.CHECKS)
+    if not isinstance(checks, list):
+        raise HTTPException(status_code=400, detail="checks must be a list")
+    keep_tags = body.get("keep_tags")
+    if keep_tags is not None and (not isinstance(keep_tags, list) or len(keep_tags) > 50):
+        raise HTTPException(status_code=400, detail="keep_tags must be a list")
+    try:
+        keep_rating = int(body.get("keep_rating", 4))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="keep_rating must be 0 to 5") from None
+    local = noctiflux.to_local(raw, noctiflux.load_config().get("mappings") or [])
+    path = security.assert_library_path(local, label="path")
+    identity = getattr(request.state, "identity", None)
+    if not isinstance(identity, accounts.Identity):
+        identity = accounts.current_identity()
+    try:
+        answer = noctiflux_ask.ask(path, [str(c) for c in checks], owner=identity.storage_key,
+                                   keep_rating=max(0, min(5, keep_rating)),
+                                   keep_tags=[str(t) for t in keep_tags] if keep_tags is not None else None)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    return {**answer, "asked_path": raw}
+
+
 @router.post(noctiflux.CALLBACK_PATH + "/{secret}")
 def callback(secret: str, request: Request, job: str = Query(default="")) -> dict[str, object]:
     """Called by the last step of an Audiotheca blueprint. Public, but needs the per-install

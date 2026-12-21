@@ -6,6 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Audiotheca element plugin for Noctiflux (`plugins/noctiflux/audiotheca`): blueprints can ask Audiotheca to identify a file, check for an identical copy in the library, or check whether its marks (favorite, rating, a `keep` tag) say to leave it as is, before changing anything. See docs/NOCTIFLUX.md.
 - Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.
 - Noctiflux sends a notification when a batch of jobs finishes, with the counts and the space saved, through the targets under Notifications.
 - Creating the first admin from a browser now asks for a one-time setup code printed in the container log, so nobody who reaches a fresh install first can take the admin account. `AUDIOTHECA_SETUP_CODE` sets your own; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns it off. The desktop app is unchanged.
