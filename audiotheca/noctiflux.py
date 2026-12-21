@@ -52,6 +52,8 @@ from audiotheca.local_storage import locked, write_json
 
 CONFIG_NAME = "noctiflux.json"
 JOBS_NAME = "noctiflux_jobs.json"
+BATCHES_NAME = "noctiflux_batches.json"
+MAX_BATCHES = 500
 MAX_JOBS = 5000
 TIMEOUT_S = 20.0
 JOB_VARIABLE = "audiotheca.job"
@@ -80,6 +82,10 @@ def _now_iso() -> str:
 
 def config_path() -> Path:
     return report_dir() / CONFIG_NAME
+
+
+def batches_path() -> Path:
+    return report_dir() / BATCHES_NAME
 
 
 def jobs_path() -> Path:
@@ -320,7 +326,31 @@ def _default_config() -> dict[str, Any]:
         "modes": {},
         "routes": [],
         "auto_refresh": True,
+        "notify_batches": True,
+        "automation": _default_automation(),
     }
+
+
+def _default_automation() -> dict[str, Any]:
+    return {
+        "enabled": False,
+        "folders": [],
+        "interval_minutes": 60,
+        "window_start": "",
+        "window_end": "",
+        "settle_seconds": 120,
+        "max_per_pass": 200,
+        "last_run": None,
+        "last_result": None,
+    }
+
+
+def _automation(config: dict[str, Any]) -> dict[str, Any]:
+    merged = _default_automation()
+    raw = config.get("automation")
+    if isinstance(raw, dict):
+        merged.update({k: v for k, v in raw.items() if k in merged})
+    return merged
 
 
 def load_config() -> dict[str, Any]:
@@ -386,6 +416,8 @@ def public_config() -> dict[str, Any]:
         "modes": {key: config["modes"].get(key, DEFAULT_MODE) for key in USE_CASES},
         "routes": config["routes"],
         "auto_refresh": bool(config.get("auto_refresh", True)),
+        "notify_batches": bool(config.get("notify_batches", True)),
+        "automation": _automation(config),
         "env_overrides": sorted(
             name for name in ("AUDIOTHECA_NOCTIFLUX_URL", "AUDIOTHECA_NOCTIFLUX_TOKEN", "AUDIOTHECA_NOCTIFLUX_OUTPUT")
             if os.environ.get(name, "").strip()
@@ -428,7 +460,8 @@ def _validate_mappings(raw: Any) -> list[dict[str, str]]:
 
 
 def update_settings(body: dict[str, Any]) -> dict[str, Any]:
-    allowed = {"url", "token", "verify_tls", "output_dir", "mappings", "callback_url", "modes", "auto_refresh"}
+    allowed = {"url", "token", "verify_tls", "output_dir", "mappings", "callback_url", "modes", "auto_refresh",
+               "notify_batches"}
     unknown = set(body) - allowed
     if unknown:
         raise ValueError("Unknown setting: " + ", ".join(sorted(unknown)))
@@ -445,6 +478,8 @@ def update_settings(body: dict[str, Any]) -> dict[str, Any]:
             config["verify_tls"] = bool(body["verify_tls"])
         if "auto_refresh" in body:
             config["auto_refresh"] = bool(body["auto_refresh"])
+        if "notify_batches" in body:
+            config["notify_batches"] = bool(body["notify_batches"])
         if "output_dir" in body:
             config["output_dir"] = str(body["output_dir"] or "").strip()
         if "mappings" in body:
@@ -752,6 +787,7 @@ def _validate_route(raw: dict[str, Any]) -> dict[str, Any]:
         "mode": mode,
         "worker": worker,
         "stop": bool(raw.get("stop", True)),
+        "auto": bool(raw.get("auto", False)),
     }
 
 
@@ -797,7 +833,8 @@ def route_matches(route: dict[str, Any], path: str, size_mb: float | None) -> bo
     return True
 
 
-def plan_routes(paths: list[str], *, routes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def plan_routes(paths: list[str], *, routes: list[dict[str, Any]] | None = None,
+                auto_only: bool = False) -> dict[str, Any]:
     """Which use cases each path would be sent to. A route can fan out to several use cases;
     a route with ``stop`` off lets later routes add more."""
     config = load_config()
@@ -808,7 +845,9 @@ def plan_routes(paths: list[str], *, routes: list[dict[str, Any]] | None = None)
         size = _size_mb(path)
         sends: list[dict[str, Any]] = []
         for route in routes:
-            if not route.get("enabled", True) or not route_matches(route, path, size):
+            if not route.get("enabled", True) or (auto_only and not route.get("auto")):
+                continue
+            if not route_matches(route, path, size):
                 continue
             for key in route["use_cases"]:
                 if any(s["use_case"] == key for s in sends):
@@ -896,7 +935,7 @@ def _estimate(use_case: str, size_bytes: int | None) -> int | None:
     return int(size_bytes * ratio)
 
 
-def send(items: list[dict[str, Any]], *, dry_run: bool = True) -> dict[str, Any]:
+def send(items: list[dict[str, Any]], *, dry_run: bool = True, source: str = "manual") -> dict[str, Any]:
     """Queue files on Noctiflux. Each item is {path, use_case, mode?, worker?, route?}.
 
     A dry run contacts nothing and returns what would be sent with estimated sizes."""
@@ -915,10 +954,11 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True) -> dict[str, Any]
         if worker:
             worker = str(uuid.UUID(str(worker)))
         try:
-            size = os.path.getsize(path)
+            stat = os.stat(path)
+            size, mtime = stat.st_size, stat.st_mtime
         except OSError:
-            size = None
-        planned.append({"path": path, "remote_path": to_remote(path, config["mappings"]), "use_case": use_case,
+            size, mtime = None, None
+        planned.append({"source_mtime": mtime, "path": path, "remote_path": to_remote(path, config["mappings"]), "use_case": use_case,
                         "mode": mode, "worker": worker, "route": item.get("route"), "original_bytes": size,
                         "estimated_bytes": _estimate(use_case, size)})
     if dry_run:
@@ -930,6 +970,7 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True) -> dict[str, Any]
     if missing:
         raise ValueError("Install or choose a blueprint first for: " + ", ".join(USE_CASES[m]["title"] for m in missing))
     results = []
+    batch_id = uuid.uuid4().hex[:10]
     for p in planned:
         job_id = uuid.uuid4().hex[:12]
         out_dir = _job_output_dir(config, job_id)
@@ -939,7 +980,8 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True) -> dict[str, Any]
                "remote_output": to_remote(str(out_dir), config["mappings"]),
                "blueprint": config["blueprints"][p["use_case"]], "remote_id": None, "remote_status": None,
                "failure": None, "original_bytes": p["original_bytes"], "final_bytes": None, "outputs": [],
-               "verify": None, "applied": None}
+               "verify": None, "applied": None, "batch": batch_id, "source": source,
+               "source_mtime": p["source_mtime"]}
         with _jobs_lock():
             jobs = _load_jobs()
             jobs.append(job)
@@ -956,7 +998,9 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True) -> dict[str, Any]
             continue
         _update_job(job_id, state="sent")
         results.append({"id": job_id, "path": p["path"], "ok": True})
-    return {"dry_run": False, "results": results, "sent": sum(1 for r in results if r["ok"])}
+    _record_batch(batch_id, source, [r["id"] for r in results])
+    check_batches()
+    return {"dry_run": False, "batch": batch_id, "results": results, "sent": sum(1 for r in results if r["ok"])}
 
 
 _REMOTE_STATE = {"queued": "processing", "processing": "processing", "on_hold": "processing",
@@ -1044,6 +1088,7 @@ def refresh(job_ids: list[str] | None = None) -> dict[str, Any]:
                 changed.append(updated["id"])
                 if updated["state"] == "done":
                     settle(updated["id"])
+    check_batches()
     return {"checked": len(jobs), "changed": changed}
 
 
@@ -1244,9 +1289,12 @@ def apply(job_id: str, *, mode: str | None = None, decided_by: str = "user") -> 
                 raise ValueError(f"Could not place {out.name}: {error}")
             placed.append(str(target))
     _cleanup_output(Path(job["output_dir"]))
-    return _update_job(job_id, state="applied", mode=mode,
-                       applied={"mode": mode, "placed": placed, "staged_original": staged, "batch_id": batch_id,
-                                "decided_by": decided_by, "at": _now_iso()}) or {}
+    result = _update_job(job_id, state="applied", mode=mode,
+                         applied={"mode": mode, "placed": placed, "staged_original": staged, "batch_id": batch_id,
+                                  "decided_by": decided_by, "at": _now_iso()}) or {}
+    if decided_by == "user":
+        check_batches()
+    return result
 
 
 def _cleanup_output(out_dir: Path) -> None:
@@ -1273,7 +1321,9 @@ def discard(job_id: str) -> dict[str, Any]:
     if job.get("state") == "applied":
         raise ValueError("This result was already applied; undo it from the transaction ledger instead")
     _cleanup_output(Path(job["output_dir"]))
-    return _update_job(job_id, state="discarded") or {}
+    result = _update_job(job_id, state="discarded") or {}
+    check_batches()
+    return result
 
 
 def retry(job_id: str) -> dict[str, Any]:
@@ -1283,10 +1333,287 @@ def retry(job_id: str) -> dict[str, Any]:
     if job.get("state") not in {"failed", "error", "rejected", "no_output", "discarded"}:
         raise ValueError("Only a failed or discarded job can be sent again")
     result = send([{"path": job["local_path"], "use_case": job["use_case"], "mode": job["mode"],
-                    "worker": job.get("worker"), "route": job.get("route")}], dry_run=False)
+                    "worker": job.get("worker"), "route": job.get("route")}], dry_run=False, source="retry")
     return result
 
 
 def check_callback_secret(secret: str) -> bool:
     expected = str(load_config().get("callback_secret") or "")
     return bool(expected) and hmac.compare_digest(expected.encode(), (secret or "").encode())
+
+
+# ── Batches and notifications ────────────────────────────────────────────────
+
+SETTLED_STATES = FINAL_STATES | {"verified"}
+
+
+def _load_batches() -> list[dict[str, Any]]:
+    path = batches_path()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def _batches_lock() -> Any:
+    return locked(batches_path().with_suffix(".lock"))
+
+
+def _record_batch(batch_id: str, source: str, job_ids: list[str]) -> None:
+    if not job_ids:
+        return
+    with _batches_lock():
+        batches = _load_batches()
+        batches.append({"id": batch_id, "created": _now_iso(), "source": source, "jobs": job_ids,
+                        "finished": None, "summary": None})
+        write_json(batches_path(), batches[-MAX_BATCHES:])
+
+
+def list_batches(limit: int = 50) -> list[dict[str, Any]]:
+    return sorted(_load_batches(), key=lambda b: b.get("created", ""), reverse=True)[: max(1, min(limit, MAX_BATCHES))]
+
+
+def _summarize(jobs: list[dict[str, Any]]) -> dict[str, Any]:
+    counts: dict[str, int] = {}
+    saved = 0
+    for job in jobs:
+        counts[job.get("state", "?")] = counts.get(job.get("state", "?"), 0) + 1
+        if job.get("state") == "applied" and job.get("mode") == "replace":
+            saved += max(0, int(job.get("original_bytes") or 0) - int(job.get("final_bytes") or 0))
+    return {"files": len(jobs), "counts": counts, "bytes_saved": saved}
+
+
+_SOURCE_LABEL = {"manual": "Send", "auto": "Automatic send", "retry": "Retry"}
+
+
+def compose_batch_message(batch: dict[str, Any], summary: dict[str, Any]) -> tuple[str, str]:
+    counts = summary["counts"]
+    files = summary["files"]
+    title = f"Noctiflux finished {files} file{'s' if files != 1 else ''}"
+    lines = [f"{_SOURCE_LABEL.get(batch.get('source', ''), 'Send')} from {batch.get('created', '')[:16].replace('T', ' ')} UTC"]
+    labels = [("applied", "applied"), ("verified", "waiting for your review"), ("rejected", "rejected by Audiotheca's checks"),
+              ("failed", "failed in Noctiflux"), ("error", "could not be sent"), ("no_output", "had nothing to do"),
+              ("discarded", "discarded")]
+    for key, label in labels:
+        if counts.get(key):
+            lines.append(f"- {counts[key]} {label}")
+    if summary["bytes_saved"]:
+        lines.append(f"Saved {summary['bytes_saved'] / (1024 * 1024):.1f} MB")
+    return title, "\n".join(lines)
+
+
+def check_batches() -> list[str]:
+    """Mark batches whose jobs have all settled, and send one notification for each."""
+    jobs = {j.get("id"): j for j in _load_jobs()}
+    finished: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    with _batches_lock():
+        batches = _load_batches()
+        changed = False
+        for batch in batches:
+            if batch.get("finished"):
+                continue
+            members = [jobs[i] for i in batch.get("jobs", []) if i in jobs]
+            if members and any(m.get("state") not in SETTLED_STATES for m in members):
+                continue
+            summary = _summarize(members)
+            batch["finished"] = _now_iso()
+            batch["summary"] = summary
+            finished.append((batch, summary))
+            changed = True
+        if changed:
+            write_json(batches_path(), batches)
+    if finished and load_config().get("notify_batches", True):
+        try:
+            from audiotheca import notify
+
+            for batch, summary in finished:
+                if summary["files"]:
+                    title, body = compose_batch_message(batch, summary)
+                    notify.send(title, body)
+        except Exception:  # noqa: BLE001 - a notifier outage must not break the bridge
+            pass
+    return [b["id"] for b, _ in finished]
+
+
+# ── Automatic sends (watch folders) ──────────────────────────────────────────
+
+_SKIP_DIRS = {"_delete-canidates", SCRATCH_DIR, ".git", "@eaDir", "#recycle", "$RECYCLE.BIN"}
+
+
+def _hhmm(value: Any, label: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        hours, minutes = (int(part) for part in text.split(":", 1))
+    except ValueError:
+        raise ValueError(f"{label} must look like 01:30") from None
+    if not (0 <= hours < 24 and 0 <= minutes < 60):
+        raise ValueError(f"{label} must be a time of day")
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def update_automation(body: dict[str, Any]) -> dict[str, Any]:
+    """Save watch-folder settings. Folder paths must already be checked by the caller."""
+    allowed = {"enabled", "folders", "interval_minutes", "window_start", "window_end", "settle_seconds", "max_per_pass"}
+    unknown = set(body) - allowed
+    if unknown:
+        raise ValueError("Unknown automation setting: " + ", ".join(sorted(unknown)))
+
+    def _int(key: str, low: int, high: int) -> int:
+        try:
+            number = int(body[key])
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a whole number") from None
+        if not low <= number <= high:
+            raise ValueError(f"{key} must be between {low} and {high}")
+        return number
+
+    with _lock():
+        stored = _stored_config()
+        auto = _automation(stored)
+        if "enabled" in body:
+            auto["enabled"] = bool(body["enabled"])
+        if "folders" in body:
+            folders = body["folders"] or []
+            if not isinstance(folders, list):
+                raise ValueError("folders must be a list")
+            auto["folders"] = list(dict.fromkeys(str(f).strip() for f in folders if str(f).strip()))
+        if "interval_minutes" in body:
+            auto["interval_minutes"] = _int("interval_minutes", 5, 7 * 24 * 60)
+        if "settle_seconds" in body:
+            auto["settle_seconds"] = _int("settle_seconds", 0, 24 * 3600)
+        if "max_per_pass" in body:
+            auto["max_per_pass"] = _int("max_per_pass", 1, 5000)
+        if "window_start" in body:
+            auto["window_start"] = _hhmm(body["window_start"], "Start time")
+        if "window_end" in body:
+            auto["window_end"] = _hhmm(body["window_end"], "End time")
+        if bool(auto["window_start"]) != bool(auto["window_end"]):
+            raise ValueError("Set both a start and an end time, or neither")
+        if auto["enabled"] and not auto["folders"]:
+            raise ValueError("Add at least one watch folder before turning automatic sends on")
+        stored["automation"] = auto
+        _save(stored)
+    return public_config()
+
+
+def in_window(auto: dict[str, Any], now: datetime) -> bool:
+    start, end = auto.get("window_start") or "", auto.get("window_end") or ""
+    if not start or not end:
+        return True
+    current = now.strftime("%H:%M")
+    if start <= end:
+        return start <= current < end
+    return current >= start or current < end
+
+
+def automation_due(now: datetime | None = None) -> bool:
+    config = load_config()
+    auto = _automation(config)
+    if not auto["enabled"] or not auto["folders"] or not is_configured(config):
+        return False
+    now = now or datetime.now()
+    if not in_window(auto, now):
+        return False
+    last = auto.get("last_run")
+    if not last:
+        return True
+    try:
+        previous = datetime.fromisoformat(str(last))
+    except ValueError:
+        return True
+    elapsed = (datetime.now(timezone.utc) - previous).total_seconds()
+    return elapsed >= int(auto["interval_minutes"]) * 60
+
+
+def _already_sent(jobs: list[dict[str, Any]]) -> tuple[set[tuple[str, str, float | None]], set[str]]:
+    seen: set[tuple[str, str, float | None]] = set()
+    produced: set[str] = set()
+    for job in jobs:
+        if job.get("state") != "error":
+            seen.add((_norm(str(job.get("local_path") or "")), str(job.get("use_case") or ""),
+                      job.get("source_mtime")))
+        for placed in (job.get("applied") or {}).get("placed") or []:
+            produced.add(_norm(str(placed)))
+    return seen, produced
+
+
+def _watch_candidates(folders: list[str], *, settle_seconds: int, skip: set[str], output_dir: str) -> list[str]:
+    cutoff = time.time() - settle_seconds
+    out_norm = _norm(output_dir) if output_dir else ""
+    found: list[str] = []
+    for folder in folders:
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".")]
+            if out_norm and (_norm(root) == out_norm or _norm(root).startswith(out_norm + "/")):
+                dirs[:] = []
+                continue
+            for name in files:
+                if name.startswith(".") or name.endswith((".part", ".crdownload", ".tmp", ".!qB")):
+                    continue
+                path = os.path.join(root, name)
+                if _norm(path) in skip:
+                    continue
+                try:
+                    if os.path.getmtime(path) > cutoff:
+                        continue
+                except OSError:
+                    continue
+                found.append(path)
+    return sorted(found)
+
+
+def auto_pass(*, dry_run: bool = False, force: bool = False) -> dict[str, Any]:
+    """Send files in the watch folders that an automatic route matches and that were not sent before."""
+    config = load_config()
+    auto = _automation(config)
+    if not force and not automation_due():
+        return {"skipped": "not due"}
+    if not auto["folders"]:
+        return {"skipped": "no watch folders"}
+    jobs = _load_jobs()
+    seen, produced = _already_sent(jobs)
+    candidates = _watch_candidates(auto["folders"], settle_seconds=int(auto["settle_seconds"]), skip=produced,
+                                   output_dir=str(config.get("output_dir") or ""))
+    plan = plan_routes(candidates, auto_only=True)
+    items: list[dict[str, Any]] = []
+    for entry in plan["planned"]:
+        try:
+            mtime = os.path.getmtime(entry["path"])
+        except OSError:
+            continue
+        for send_spec in entry["sends"]:
+            if (_norm(entry["path"]), send_spec["use_case"], mtime) in seen:
+                continue
+            items.append({"path": entry["path"], **send_spec})
+    limit = int(auto["max_per_pass"])
+    held = max(0, len(items) - limit)
+    items = items[:limit]
+    result: dict[str, Any] = {"at": _now_iso(), "scanned": len(candidates), "matched": len(items) + held,
+                              "held_for_next_pass": held, "dry_run": dry_run}
+    if items:
+        try:
+            sent = send(items, dry_run=dry_run, source="auto")
+        except (ValueError, NoctifluxError) as exc:
+            result["error"] = str(exc)
+        else:
+            result["sent"] = sent.get("sent", 0) if not dry_run else 0
+            result["planned"] = [{"path": i["path"], "use_case": i["use_case"], "route": i.get("route")}
+                                 for i in items[:50]]
+            if not dry_run:
+                result["batch"] = sent.get("batch")
+    else:
+        result["sent"] = 0
+    if not dry_run:
+        with _lock():
+            stored = _stored_config()
+            stored_auto = _automation(stored)
+            stored_auto["last_run"] = result["at"]
+            stored_auto["last_result"] = {k: v for k, v in result.items() if k != "planned"}
+            stored["automation"] = stored_auto
+            _save(stored)
+    return result

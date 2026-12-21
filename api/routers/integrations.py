@@ -198,6 +198,43 @@ def retry(job_id: str, body: dict = Body(default_factory=dict)) -> dict[str, obj
         raise _bad(exc) from exc
 
 
+@router.get(f"{PREFIX}/batches")
+def batches(limit: int = Query(default=50, ge=1, le=500)) -> dict[str, object]:
+    return {"batches": noctiflux.list_batches(limit)}
+
+
+@router.put(f"{PREFIX}/automation")
+def put_automation(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("change Noctiflux automatic sends")
+    if "folders" in body:
+        folders = body.get("folders") or []
+        if not isinstance(folders, list) or len(folders) > 50:
+            raise HTTPException(status_code=400, detail="folders must be a list of at most 50")
+        body = {**body, "folders": [str(p) for p in security.assert_library_paths(
+            [str(f) for f in folders], must_exist=True, label="watch folder")]}
+    try:
+        result = noctiflux.update_automation(body)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("noctiflux_automation", fields=sorted(body), enabled=result["automation"]["enabled"])
+    return result
+
+
+@router.post(f"{PREFIX}/automation/run")
+def run_automation(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Run the watch-folder pass now. Dry run by default: shows what would be sent."""
+    security.require_admin_role("run Noctiflux automatic sends")
+    dry_run = body.get("dry_run", True) is not False
+    security.require_live_confirmation(body, dry_run=dry_run, action="Noctiflux automatic send")
+    security.rate_limiter.check("noctiflux_auto_run", limit=10, window_s=60.0)
+    folders = (noctiflux.load_config().get("automation") or {}).get("folders") or []
+    security.assert_library_paths([str(f) for f in folders], must_exist=True, label="watch folder")
+    result = noctiflux.auto_pass(dry_run=dry_run, force=True)
+    if not dry_run and result.get("sent"):
+        security.audit("noctiflux_auto_send", sent=result["sent"], batch=result.get("batch"), trigger="manual")
+    return result
+
+
 @router.post(noctiflux.CALLBACK_PATH + "/{secret}")
 def callback(secret: str, request: Request, job: str = Query(default="")) -> dict[str, object]:
     """Called by the last step of an Audiotheca blueprint. Public, but needs the per-install
