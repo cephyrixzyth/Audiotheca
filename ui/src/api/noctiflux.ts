@@ -27,6 +27,41 @@ export interface NoctifluxRoute {
   mode: OutputMode | null;
   worker: string | null;
   stop: boolean;
+  auto?: boolean;
+}
+
+export interface NoctifluxAutomation {
+  enabled: boolean;
+  folders: string[];
+  interval_minutes: number;
+  window_start: string;
+  window_end: string;
+  settle_seconds: number;
+  max_per_pass: number;
+  last_run: string | null;
+  last_result: AutoPassResult | null;
+}
+
+export interface AutoPassResult {
+  at?: string;
+  skipped?: string;
+  scanned?: number;
+  matched?: number;
+  held_for_next_pass?: number;
+  sent?: number;
+  dry_run?: boolean;
+  error?: string;
+  batch?: string;
+  planned?: Array<{ path: string; use_case: string; route: string | null }>;
+}
+
+export interface NoctifluxBatch {
+  id: string;
+  created: string;
+  source: string;
+  jobs: string[];
+  finished: string | null;
+  summary: { files: number; counts: Record<string, number>; bytes_saved: number } | null;
 }
 
 export interface NoctifluxConfig {
@@ -43,6 +78,8 @@ export interface NoctifluxConfig {
   modes: Record<string, OutputMode>;
   routes: NoctifluxRoute[];
   auto_refresh: boolean;
+  notify_batches: boolean;
+  automation: NoctifluxAutomation;
   env_overrides: string[];
   configured: boolean;
   use_cases: NoctifluxUseCase[];
@@ -118,7 +155,7 @@ const BASE = "/integrations/noctiflux";
 export const fetchNoctiflux = () => getJson<NoctifluxConfig>(BASE);
 export const saveNoctifluxSettings = (body: Partial<{
   url: string; token: string; verify_tls: boolean; output_dir: string; mappings: PathMapping[];
-  callback_url: string; modes: Record<string, OutputMode>; auto_refresh: boolean;
+  callback_url: string; modes: Record<string, OutputMode>; auto_refresh: boolean; notify_batches: boolean;
 }>) => putJson<NoctifluxConfig>(`${BASE}/settings`, body);
 export const testNoctiflux = () =>
   postJson<{ ok: boolean; latency_ms?: number; error?: string }>(`${BASE}/test`, {});
@@ -143,3 +180,8 @@ export const applyNoctifluxJob = (id: string, mode: OutputMode) =>
 export const discardNoctifluxJob = (id: string) => postJson<NoctifluxJob>(`${BASE}/jobs/${encodeURIComponent(id)}/discard`, {});
 export const retryNoctifluxJob = (id: string) =>
   postJson<SendResult>(`${BASE}/jobs/${encodeURIComponent(id)}/retry`, { confirm_live: true });
+export const fetchNoctifluxBatches = () => getJson<{ batches: NoctifluxBatch[] }>(`${BASE}/batches`);
+export const saveNoctifluxAutomation = (body: Partial<Omit<NoctifluxAutomation, "last_run" | "last_result">>) =>
+  putJson<NoctifluxConfig>(`${BASE}/automation`, body);
+export const runNoctifluxAutomation = (dryRun: boolean) =>
+  postJson<AutoPassResult>(`${BASE}/automation/run`, dryRun ? { dry_run: true } : { dry_run: false, confirm_live: true });

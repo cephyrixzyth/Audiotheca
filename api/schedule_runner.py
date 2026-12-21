@@ -142,11 +142,40 @@ def noctiflux_pass() -> dict:
     from audiotheca import noctiflux
 
     config = noctiflux.load_config()
-    if not noctiflux.is_configured(config) or not config.get("auto_refresh", True):
-        return {"skipped": "not configured or auto refresh off"}
+    if not noctiflux.is_configured(config):
+        return {"skipped": "not configured"}
+    result: dict = {}
+    if noctiflux.automation_due():
+        result["auto"] = noctiflux_auto_pass()
+    if not config.get("auto_refresh", True):
+        return {**result, "skipped": "auto refresh off"}
     if not any(j.get("state") in noctiflux.ACTIVE_STATES for j in noctiflux.list_jobs(limit=2000)["jobs"]):
-        return {"skipped": "no active jobs"}
+        return {**result, "skipped": "no active jobs"}
     try:
-        return noctiflux.refresh()
+        return {**result, **noctiflux.refresh()}
     except noctiflux.NoctifluxError as exc:
-        return {"skipped": str(exc)}
+        return {**result, "skipped": str(exc)}
+
+
+def noctiflux_auto_pass() -> dict:
+    """Automatic sends from the watch folders. Folders are re-checked against the library roots
+    each time, and the pass stops if live changes are not allowed on this install."""
+    from api import security
+    from audiotheca import noctiflux
+
+    try:
+        from ctx_prof import require_permission
+
+        require_permission("live_execute")
+    except PermissionError as exc:
+        return {"skipped": f"Automatic sends are paused: {exc}"}
+    auto = noctiflux.load_config().get("automation") or {}
+    try:
+        security.assert_library_paths([str(f) for f in auto.get("folders") or []], must_exist=True,
+                                      label="watch folder")
+    except Exception as exc:  # noqa: BLE001 - HTTPException from path validation
+        return {"skipped": str(getattr(exc, "detail", None) or exc)}
+    result = noctiflux.auto_pass(force=True)
+    if result.get("sent"):
+        security.audit("noctiflux_auto_send", sent=result["sent"], batch=result.get("batch"))
+    return result

@@ -97,7 +97,30 @@ checked from the top. Each rule matches on any of:
 and sends a match to one or more use cases. A rule can fan out (for example FLAC to keep plus an
 MP3 listening copy), set its own output mode, and pin the work to one Noctiflux worker. **Stop here**
 (on by default) ends the search at the first matching rule; turn it off to let later rules add more.
-Choose **My routing rules** when sending.
+Choose **My routing rules** when sending. Mark a rule **Automatic** to use it for automatic sends too.
+
+## Automatic sends
+
+**Automatic** watches folders and sends new files on a schedule, so a downloads inbox or a sample
+drop folder gets processed without anyone selecting files. Each pass:
+
+1. lists the files in the watch folders (they must be inside a library folder),
+2. skips files changed in the last few minutes (default 2), so downloads still arriving are left
+   alone, plus `_delete-canidates`, hidden folders, partial downloads and the Noctiflux output folder,
+3. runs the rules marked **Automatic**, and
+4. sends each match once per use case. A file that changes later is sent again.
+
+Set how often it runs (every 60 minutes by default), optional quiet hours such as 01:00 to 06:00
+(times can cross midnight), and a cap on files per pass; anything over the cap waits for the next
+pass. **Preview a pass** shows what would go without sending. Results follow each rule's output
+mode, so "Ask me each time" still waits in **Jobs**. Automatic sends pause when live changes are
+not allowed on this install.
+
+## Notifications
+
+Every live send is a batch. When all of its jobs have finished (applied, waiting for review,
+rejected, failed or discarded), Audiotheca sends one message through the targets set under
+**Notifications**, with the counts and the space saved. Turn it off under **Connection**.
 
 ## API
 
@@ -108,7 +131,7 @@ applies need `"confirm_live": true`; a send is a dry run unless `"dry_run": fals
 | Request | Result |
 | --- | --- |
 | `GET /api/integrations/noctiflux` | Settings (the token is never returned), use cases, modes, routes |
-| `PUT .../settings` | `url`, `token`, `verify_tls`, `output_dir`, `mappings`, `callback_url`, `modes`, `auto_refresh` |
+| `PUT .../settings` | `url`, `token`, `verify_tls`, `output_dir`, `mappings`, `callback_url`, `modes`, `auto_refresh`, `notify_batches` |
 | `POST .../test` | Signed `GET /api/status` on Noctiflux |
 | `GET .../blueprints` | Which starter blueprints are installed |
 | `POST .../blueprints/install` | Create or update starters (`{"use_cases": [...]}` for some) |
@@ -119,6 +142,9 @@ applies need `"confirm_live": true`; a send is a dry run unless `"dry_run": fals
 | `POST .../jobs/refresh` | Check active jobs now |
 | `POST .../jobs/{id}/apply` | `{"mode": "beside" or "replace", "confirm_live": true}` |
 | `POST .../jobs/{id}/discard`, `/retry` | Drop a result, or send a failed job again |
+| `GET .../batches` | Recent batches and their summaries |
+| `PUT .../automation` | `enabled`, `folders`, `interval_minutes`, `window_start`, `window_end`, `settle_seconds`, `max_per_pass` |
+| `POST .../automation/run` | Run a watch-folder pass now (dry run unless `"dry_run": false` with `"confirm_live": true`) |
 
 The callback route `POST /api/integrations/noctiflux/callback/{secret}?job=...` needs no sign-in but
 does need the per-install secret. It only makes Audiotheca check that job now; its contents are not
