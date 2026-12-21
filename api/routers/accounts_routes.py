@@ -7,7 +7,7 @@ from urllib.parse import quote, urlparse
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-from api import accounts, security
+from api import accounts, login_limits, security, setup_code
 
 router = APIRouter()
 
@@ -56,7 +56,7 @@ def _same_origin(request: Request) -> bool:
 
 
 def _client(request: Request) -> str:
-    return security._client_host(request) or "unknown"
+    return security.client_address(request) or "unknown"
 
 
 def _local_owner_allowed(request: Request) -> bool:
@@ -66,6 +66,13 @@ def _local_owner_allowed(request: Request) -> bool:
         and not security.has_proxy_secret(request)
         and security.can_bootstrap_token(request)
     )
+
+
+def _setup_code_required(request: Request) -> bool:
+    """The web UI needs the one-time code from the log; the desktop app does not."""
+    if accounts.accounts_enabled() or _local_owner_allowed(request):
+        return False
+    return setup_code.current() is not None
 
 
 def state_payload(request: Request) -> dict[str, object]:
@@ -80,6 +87,7 @@ def state_payload(request: Request) -> dict[str, object]:
         "accounts_enabled": enabled,
         "login_required": required,
         "setup_allowed": not enabled and security.can_establish_session(request),
+        "setup_code_required": _setup_code_required(request),
         "signed_in": identity is not None and identity.kind == "user",
         "user": accounts.identity_payload(identity) if identity is not None else None,
     }
@@ -112,6 +120,15 @@ def setup_first_admin(request: Request, response: Response, body: dict = Body(de
     if not security.can_establish_session(request):
         raise HTTPException(status_code=403, detail="Set up accounts from the Audiotheca web UI.")
     security.rate_limiter.check(f"setup:{_client(request)}", limit=10, window_s=60.0)
+    if _setup_code_required(request) and not setup_code.check(body.get("setup_code")):
+        security.audit("account_setup_bad_code", client=_client(request))
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "That setup code is not right. Find it in the server log: "
+                "docker logs audiotheca 2>&1 | grep -i \"setup code\""
+            ),
+        )
     try:
         user = accounts.create_user(
             str(body.get("username") or ""),
@@ -122,6 +139,7 @@ def setup_first_admin(request: Request, response: Response, body: dict = Body(de
         )
     except accounts.AccountError as exc:
         _raise(exc)
+    setup_code.forget()
     security.audit("account_setup", username=user["username"], client=_client(request))
     identity = accounts.authenticate(str(body.get("username")), str(body.get("password")))
     assert identity is not None
@@ -134,13 +152,23 @@ def login(request: Request, response: Response, body: dict = Body(default_factor
         raise HTTPException(status_code=403, detail="CSRF check failed")
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
-    security.rate_limiter.check(f"login:{_client(request)}", limit=10, window_s=60.0)
-    security.rate_limiter.check(f"login-user:{username.lower()[:64]}", limit=20, window_s=300.0)
+    client = _client(request)
+    # Pauses count failed passwords per account (and, far more loosely, per
+    # address), so one person's typos never lock anyone else out.
+    wait = login_limits.check(username, client)
+    if wait:
+        security.audit("login_paused", username=username[:64], client=client, retry_after=wait)
+        raise HTTPException(
+            status_code=429,
+            detail=login_limits.paused_message(wait),
+            headers={"Retry-After": str(wait)},
+        )
     identity = accounts.authenticate(username, password)
     if identity is None:
-        security.audit("login_failed", username=username[:64], client=_client(request))
-        raise HTTPException(status_code=401, detail="That username and password don't match an account.")
-    security.audit("login", username=identity.username, client=_client(request))
+        security.audit("login_failed", username=username[:64], client=client)
+        raise HTTPException(status_code=401, detail=login_limits.failed(username, client))
+    login_limits.succeeded(username)
+    security.audit("login", username=identity.username, client=client)
     return _start_user_session(request, response, identity)
 
 

@@ -600,6 +600,53 @@ def _client_host(request: Request) -> str:
     return ""
 
 
+def _trusted_proxy_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    networks = []
+    for part in os.environ.get("AUDIOTHECA_TRUSTED_PROXIES", "").replace(";", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def _in_networks(address: str, networks: list) -> bool:
+    try:
+        addr = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(addr in net for net in networks)
+
+
+def client_address(request: Request) -> str:
+    """The visitor's address, for sign-in limits and the audit log.
+
+    Behind the bundled nginx every request reaches the API from loopback, so
+    the address nginx saw (X-Real-IP) is used, but only when the request also
+    carries the proxy secret. When that address is a reverse proxy listed in
+    AUDIOTHECA_TRUSTED_PROXIES (for example Nginx Proxy Manager), the nearest
+    X-Forwarded-For entry that is not a trusted proxy is used instead.
+    Never used for access decisions: those stay on the TCP peer.
+    """
+    peer = _client_host(request)
+    if not has_proxy_secret(request):
+        return peer
+    address = (request.headers.get("x-real-ip") or "").strip() or peer
+    networks = _trusted_proxy_networks()
+    if networks and _in_networks(address, networks):
+        forwarded = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+        for hop in reversed(forwarded):
+            if not _in_networks(hop, networks):
+                try:
+                    return str(ipaddress.ip_address(hop))
+                except ValueError:
+                    break
+    return address
+
+
 def validate_stamp(stamp: str) -> str:
     try:
         return normalize_stamp(stamp)

@@ -13,6 +13,8 @@ export type AuthState = {
   accounts_enabled: boolean;
   login_required: boolean;
   setup_allowed: boolean;
+  /** Creating the first admin from a browser needs the one-time code printed in the server log. */
+  setup_code_required?: boolean;
   signed_in: boolean;
   user: AccountUser | null;
 };
@@ -51,8 +53,13 @@ export function signIn(username: string, password: string) {
   return publicPost<{ ok: true; user: AccountUser }>("/auth/login", { username, password });
 }
 
-export function setUpFirstAdmin(username: string, password: string, displayName: string) {
-  return publicPost<{ ok: true; user: AccountUser }>("/auth/setup", { username, password, display_name: displayName });
+export function setUpFirstAdmin(username: string, password: string, displayName: string, setupCode = "") {
+  return publicPost<{ ok: true; user: AccountUser }>("/auth/setup", {
+    username,
+    password,
+    display_name: displayName,
+    setup_code: setupCode,
+  });
 }
 
 export async function signOut(): Promise<void> {
