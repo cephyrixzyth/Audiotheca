@@ -40,7 +40,7 @@ export function AccountMenu() {
           description="Create the admin account. From then on everyone opening this Audiotheca in a browser signs in, and each person keeps their own settings and Studio projects. Your current settings move into this account."
         >
           <div className="account-dialog-body">
-            <SetupForm submitLabel="Create admin account" onDone={() => { setOpen(""); void refresh(); }} />
+            <SetupForm submitLabel="Create admin account" codeRequired={Boolean(state.setup_code_required)} onDone={() => { setOpen(""); void refresh(); }} />
           </div>
         </Dialog>
       </>

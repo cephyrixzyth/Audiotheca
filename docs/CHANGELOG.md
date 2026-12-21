@@ -6,6 +6,11 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Creating the first admin from a browser now asks for a one-time setup code printed in the container log, so nobody who reaches a fresh install first can take the admin account. `AUDIOTHECA_SETUP_CODE` sets your own; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns it off. The desktop app is unchanged.
+- Sign-in pauses per account after repeated wrong passwords (default 10 in 5 minutes) instead of per address, so one visitor can no longer lock everyone behind the same proxy out. The form warns when three tries are left and says how long a pause lasts. Settings: `AUDIOTHECA_LOGIN_ATTEMPTS`, `AUDIOTHECA_LOGIN_LOCKOUT_SECONDS`, `AUDIOTHECA_LOGIN_LOCKOUT=0`.
+- Sign-in limits and the audit log record the visitor's real address behind the bundled nginx, and behind an outer reverse proxy listed in `AUDIOTHECA_TRUSTED_PROXIES`.
+- Security headers (nosniff, referrer policy, same-origin framing, permissions policy) on every web UI and API response; oversized sign-in requests are refused.
+
 ## v1.6.0
 
 - DJ mode runs one to eight decks. Each channel can sit on the crossfader's left or right side or bypass it, and Sync, the phase meter, MIDI learn, sync out and Eidolarium sends follow every deck. **Arrange** moves decks, channel strips, the master section and the crossfader anywhere on the stage, joins them into groups that move together and stacks them in rows; built-in layouts cover the usual setups and your own can be saved by name.
