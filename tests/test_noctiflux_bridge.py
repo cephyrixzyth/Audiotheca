@@ -314,3 +314,100 @@ def test_air_gap_blocks_requests(client, setup, monkeypatch):
     monkeypatch.setattr(noctiflux, "_air_gapped", lambda: True)
     result = client.post("/api/integrations/noctiflux/test").json()
     assert result["ok"] is False and "air-gap" in result["error"].lower()
+
+
+def test_batch_finishes_once_and_notifies(client, setup, monkeypatch):
+    from audiotheca import notify
+
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(notify, "send", lambda title, body, **_: sent.append((title, body)) or {})
+    source = _wav(setup["library"] / "Pads" / "air.wav")
+    job = _run_job(client, setup, "loudness_copy", source, process=_copy_as(".levelled.wav"))
+    assert job["state"] == "verified" and job["batch"]
+    batches = client.get("/api/integrations/noctiflux/batches").json()["batches"]
+    assert batches[0]["finished"] and batches[0]["summary"]["counts"] == {"verified": 1}
+    assert len(sent) == 1 and "1 waiting for your review" in sent[0][1]
+    client.post("/api/integrations/noctiflux/jobs/refresh", json={})
+    assert len(sent) == 1
+
+
+def test_batch_notifications_can_be_turned_off(client, setup, monkeypatch):
+    from audiotheca import notify
+
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "send", lambda title, body, **_: sent.append(title) or {})
+    _configure(client, setup, notify_batches=False)
+    source = _wav(setup["library"] / "b.wav")
+    _run_job(client, setup, "loudness_copy", source, process=_copy_as(".levelled.wav"))
+    assert sent == []
+
+
+def _auto_setup(client, setup, **automation):
+    _configure(client, setup)
+    assert client.post("/api/integrations/noctiflux/blueprints/install",
+                       json={"use_cases": ["lossless_flac"]}).json()["installed"] == 1
+    inbox = setup["library"] / "Inbox"
+    inbox.mkdir(exist_ok=True)
+    routes = [{"name": "Inbox WAVs", "use_case": "lossless_flac", "match": {"extensions": ["wav"]}, "auto": True},
+              {"name": "Manual only", "use_case": "listening_mp3", "match": {"extensions": ["wav"]}, "stop": False}]
+    assert client.put("/api/integrations/noctiflux/routes", json={"routes": routes}).status_code == 200
+    body = {"enabled": True, "folders": [str(inbox)], "settle_seconds": 0, **automation}
+    res = client.put("/api/integrations/noctiflux/automation", json=body)
+    assert res.status_code == 200, res.text
+    return inbox
+
+
+def test_automation_validates_folders_and_times(client, setup):
+    _configure(client, setup)
+    assert client.put("/api/integrations/noctiflux/automation", json={"folders": ["/etc"]}).status_code == 403
+    assert client.put("/api/integrations/noctiflux/automation", json={"enabled": True}).status_code == 400
+    assert client.put("/api/integrations/noctiflux/automation", json={"window_start": "25:00"}).status_code == 400
+    assert client.put("/api/integrations/noctiflux/automation", json={"window_start": "01:00"}).status_code == 400
+    assert client.put("/api/integrations/noctiflux/automation", json={"interval_minutes": 1}).status_code == 400
+
+
+def test_automatic_pass_sends_new_files_once(client, setup):
+    inbox = _auto_setup(client, setup)
+    wav = _wav(inbox / "loop.wav")
+    dry = client.post("/api/integrations/noctiflux/automation/run", json={}).json()
+    assert dry["dry_run"] is True and dry["matched"] == 1 and dry["planned"][0]["use_case"] == "lossless_flac"
+    assert not any(path == "/api/files" for _m, path in setup["fake"].calls)
+    assert client.post("/api/integrations/noctiflux/automation/run", json={"dry_run": False}).status_code == 400
+    live = client.post("/api/integrations/noctiflux/automation/run", json={"dry_run": False, "confirm_live": True}).json()
+    assert live["sent"] == 1 and live["batch"]
+    job = client.get("/api/integrations/noctiflux/jobs").json()["jobs"][0]
+    assert job["source"] == "auto" and job["local_path"] == str(wav)
+    again = client.post("/api/integrations/noctiflux/automation/run", json={"dry_run": False, "confirm_live": True}).json()
+    assert again["matched"] == 0
+    state = client.get("/api/integrations/noctiflux").json()["automation"]
+    assert state["last_run"] and state["last_result"]["sent"] == 0
+
+
+def test_automatic_pass_waits_for_files_to_settle_and_respects_the_cap(client, setup):
+    inbox = _auto_setup(client, setup, settle_seconds=3600, max_per_pass=1)
+    _wav(inbox / "fresh.wav")
+    assert client.post("/api/integrations/noctiflux/automation/run", json={}).json()["matched"] == 0
+    client.put("/api/integrations/noctiflux/automation", json={"settle_seconds": 0})
+    _wav(inbox / "second.wav")
+    capped = client.post("/api/integrations/noctiflux/automation/run", json={}).json()
+    assert capped["matched"] == 2 and capped["held_for_next_pass"] == 1 and len(capped["planned"]) == 1
+
+
+def test_quiet_window_and_due_check():
+    from datetime import datetime
+
+    auto = {"window_start": "23:00", "window_end": "05:00"}
+    assert noctiflux.in_window(auto, datetime(2026, 1, 1, 23, 30))
+    assert noctiflux.in_window(auto, datetime(2026, 1, 1, 4, 59))
+    assert not noctiflux.in_window(auto, datetime(2026, 1, 1, 12, 0))
+    assert noctiflux.in_window({"window_start": "", "window_end": ""}, datetime(2026, 1, 1, 12, 0))
+
+
+def test_scheduler_runs_the_automatic_pass_when_due(client, setup):
+    from api import schedule_runner
+
+    inbox = _auto_setup(client, setup)
+    _wav(inbox / "night.wav")
+    result = schedule_runner.noctiflux_pass()
+    assert result["auto"]["sent"] == 1
+    assert schedule_runner.noctiflux_pass().get("auto") is None  # not due again until the interval passes

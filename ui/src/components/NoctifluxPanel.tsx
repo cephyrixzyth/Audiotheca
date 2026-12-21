@@ -9,10 +9,13 @@ import {
   planRoutes,
   refreshNoctifluxJobs,
   retryNoctifluxJob,
+  runNoctifluxAutomation,
+  saveNoctifluxAutomation,
   saveNoctifluxSettings,
   saveRoutes,
   sendToNoctiflux,
   testNoctiflux,
+  type AutoPassResult,
   type BlueprintState,
   type NoctifluxConfig,
   type NoctifluxJob,
@@ -103,6 +106,7 @@ export function NoctifluxView() {
           { value: "jobs", label: "Jobs" },
           { value: "send", label: "Send" },
           { value: "routes", label: "Routing" },
+          { value: "automatic", label: "Automatic" },
           { value: "blueprints", label: "Use cases" },
           { value: "connection", label: "Connection" },
         ]}
@@ -110,6 +114,7 @@ export function NoctifluxView() {
       {config && view === "jobs" && <JobsView />}
       {config && view === "send" && <SendView config={config} />}
       {config && view === "routes" && <RoutesView config={config} onSaved={setConfig} />}
+      {config && view === "automatic" && <AutomaticView config={config} onSaved={setConfig} />}
       {config && view === "blueprints" && <UseCasesView config={config} onSaved={setConfig} />}
       {config && view === "connection" && <ConnectionView config={config} onSaved={setConfig} />}
     </section>
@@ -125,6 +130,7 @@ function ConnectionView({ config, onSaved }: { config: NoctifluxConfig; onSaved:
   const [outputDir, setOutputDir] = useState(config.output_dir);
   const [callbackUrl, setCallbackUrl] = useState(config.callback_url);
   const [autoRefresh, setAutoRefresh] = useState(config.auto_refresh);
+  const [notifyBatches, setNotifyBatches] = useState(config.notify_batches);
   const [mappings, setMappings] = useState<PathMapping[]>(config.mappings);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +141,7 @@ function ConnectionView({ config, onSaved }: { config: NoctifluxConfig; onSaved:
     try {
       const body: Parameters<typeof saveNoctifluxSettings>[0] = {
         url, verify_tls: verifyTls, output_dir: outputDir, callback_url: callbackUrl, auto_refresh: autoRefresh,
+        notify_batches: notifyBatches,
         mappings: mappings.filter((m) => m.local.trim() && m.remote.trim()),
       };
       if (token.trim()) body.token = token.trim();
@@ -202,6 +209,10 @@ function ConnectionView({ config, onSaved }: { config: NoctifluxConfig; onSaved:
       <h3>Updates from Noctiflux</h3>
       <label className="checkbox-label">
         <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> Check running jobs in the background every 30 seconds
+      </label>
+      <label className="checkbox-label">
+        <input type="checkbox" checked={notifyBatches} onChange={(e) => setNotifyBatches(e.target.checked)} /> Send a notification when a batch of
+        jobs finishes (uses the targets under Notifications)
       </label>
       <label className="form-field">
         Audiotheca address that Noctiflux can reach (optional, for instant updates)
@@ -420,6 +431,7 @@ const EMPTY_ROUTE: NoctifluxRoute = {
   mode: null,
   worker: null,
   stop: true,
+  auto: false,
 };
 
 function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c: NoctifluxConfig) => void }) {
@@ -454,7 +466,8 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
     <div>
       <p className="count-muted">
         Rules are checked from the top. A rule can send a file to several use cases at once (for example FLAC to keep and MP3 for the phone).
-        With "Stop here" off, later rules can add more. Files that match no rule are skipped.
+        With "Stop here" off, later rules can add more. Files that match no rule are skipped. Rules marked Automatic are also used
+        for automatic sends from watch folders.
       </p>
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
@@ -465,6 +478,9 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
             <input className="field-input" placeholder="Name" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
             <label className="checkbox-label"><input type="checkbox" checked={r.enabled} onChange={(e) => edit(i, { enabled: e.target.checked })} /> On</label>
             <label className="checkbox-label"><input type="checkbox" checked={r.stop} onChange={(e) => edit(i, { stop: e.target.checked })} /> Stop here</label>
+            <label className="checkbox-label" title="Used by automatic sends from watch folders">
+              <input type="checkbox" checked={!!r.auto} onChange={(e) => edit(i, { auto: e.target.checked })} /> Automatic
+            </label>
             <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)}>Up</Button>
             <Button size="sm" variant="ghost" disabled={i === routes.length - 1} onClick={() => move(i, 1)}>Down</Button>
             <Button size="sm" variant="danger" onClick={() => setRoutes(routes.filter((_, j) => j !== i))}>Remove</Button>
@@ -506,6 +522,135 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
         <Button variant="secondary" onClick={() => setRoutes([...routes, { ...EMPTY_ROUTE, name: `Rule ${routes.length + 1}` }])}>Add rule</Button>
         <Button variant="primary" onClick={() => void save()}>Save rules</Button>
       </div>
+    </div>
+  );
+}
+
+// ── Automatic sends ──────────────────────────────────────────────────────────
+
+function passSummary(r: AutoPassResult): string {
+  if (r.skipped) return r.skipped;
+  if (r.error) return r.error;
+  const parts = [`${count(r.scanned ?? 0, "file")} checked`, `${r.matched ?? 0} matched an automatic rule`];
+  if (r.dry_run) parts.push("nothing sent (preview)");
+  else parts.push(`${r.sent ?? 0} sent`);
+  if (r.held_for_next_pass) parts.push(`${r.held_for_next_pass} held for the next pass`);
+  return parts.join(", ");
+}
+
+function AutomaticView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c: NoctifluxConfig) => void }) {
+  const auto = config.automation;
+  const [enabled, setEnabled] = useState(auto.enabled);
+  const [folders, setFolders] = useState(auto.folders.join("\n"));
+  const [intervalMinutes, setIntervalMinutes] = useState(String(auto.interval_minutes));
+  const [windowStart, setWindowStart] = useState(auto.window_start);
+  const [windowEnd, setWindowEnd] = useState(auto.window_end);
+  const [settle, setSettle] = useState(String(Math.round(auto.settle_seconds / 60)));
+  const [cap, setCap] = useState(String(auto.max_per_pass));
+  const [preview, setPreview] = useState<AutoPassResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
+  const autoRules = config.routes.filter((r) => r.auto && r.enabled);
+
+  async function save() {
+    setError(null);
+    setMsg(null);
+    try {
+      const next = await saveNoctifluxAutomation({
+        enabled, folders: lines(folders), interval_minutes: Number(intervalMinutes), window_start: windowStart,
+        window_end: windowEnd, settle_seconds: Math.round(Number(settle) * 60), max_per_pass: Number(cap),
+      });
+      onSaved({ ...next, air_gap: config.air_gap });
+      setMsg("Saved.");
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function run(dryRun: boolean) {
+    setError(null);
+    setMsg(null);
+    if (dryRun) {
+      void runPass(true);
+      return;
+    }
+    confirm({
+      title: "Send matching files now?",
+      detail: "Files in the watch folders that an automatic rule matches, and that were not sent before, go to Noctiflux now. Results follow each rule's output mode.",
+      action: "Send now",
+      run: () => runPass(false),
+    });
+  }
+
+  async function runPass(dryRun: boolean) {
+    try {
+      const r = await runNoctifluxAutomation(dryRun);
+      setPreview(r);
+      if (!dryRun) setMsg(passSummary(r));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <div className="form-grid">
+      {dialog}
+      <p className="count-muted">
+        Audiotheca checks the watch folders on a schedule and sends new files that an Automatic routing rule matches. Each file is sent
+        once per use case; a file that changes is sent again. Results land in the output folder and follow each rule's output mode,
+        so "Ask me each time" still waits for you.
+      </p>
+      {error && <WorkIssue message={error} />}
+      {msg && <div className="banner dry" role="status">{msg}</div>}
+      {autoRules.length === 0 && (
+        <div className="banner dry">No routing rule is marked Automatic yet. Mark one under Routing, or nothing will be sent.</div>
+      )}
+      <label className="checkbox-label">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Send automatically
+      </label>
+      <label className="form-field">
+        Watch folders, one per line (must be inside a library folder; a downloads inbox works well)
+        <textarea className="field-input" rows={3} value={folders} onChange={(e) => setFolders(e.target.value)} />
+      </label>
+      <div className="toolbar">
+        <label>Every <input className="field-input" type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} /> minutes</label>
+        <label>Only between <input className="field-input" type="time" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} /></label>
+        <label>and <input className="field-input" type="time" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} /></label>
+      </div>
+      <div className="toolbar">
+        <label>Skip files changed in the last <input className="field-input" type="number" min={0} value={settle} onChange={(e) => setSettle(e.target.value)} /> minutes</label>
+        <label>At most <input className="field-input" type="number" min={1} value={cap} onChange={(e) => setCap(e.target.value)} /> files per pass</label>
+      </div>
+      <p className="count-muted">Leave both times empty to run at any hour. The skip time keeps downloads that are still arriving out.</p>
+      <div className="toolbar">
+        <Button variant="primary" onClick={() => void save()}>Save</Button>
+        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(true)}>Preview a pass</Button>
+        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(false)}>Run now</Button>
+      </div>
+      {auto.last_run && auto.last_result && (
+        <p className="count-muted">Last pass {new Date(auto.last_run).toLocaleString()}: {passSummary(auto.last_result)}.</p>
+      )}
+      {preview && (
+        <div>
+          <h3>{preview.dry_run ? "Preview" : "Sent"}</h3>
+          <p className="count-muted">{passSummary(preview)}</p>
+          {preview.planned && preview.planned.length > 0 && (
+            <table className="data-table">
+              <thead><tr><th>File</th><th>Use case</th><th>Rule</th></tr></thead>
+              <tbody>
+                {preview.planned.map((p) => (
+                  <tr key={`${p.path}:${p.use_case}`}>
+                    <td><PathLink path={p.path} /></td>
+                    <td>{config.use_cases.find((u) => u.id === p.use_case)?.title ?? p.use_case}</td>
+                    <td>{p.route ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }
