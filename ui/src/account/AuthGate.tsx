@@ -129,7 +129,7 @@ function SignInScreen({ state, onSignedIn }: { state: AuthState; onSignedIn: () 
           <>
             <h2>Create the admin account</h2>
             <p>This Audiotheca asks everyone to sign in. Make the first account now; it can add other people and change the library.</p>
-            <SetupForm onDone={onSignedIn} />
+            <SetupForm onDone={onSignedIn} codeRequired={Boolean(state.setup_code_required)} />
           </>
         ) : (
           <>
@@ -177,7 +177,16 @@ function SignInForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function SetupForm({ onDone, submitLabel = "Create account and sign in" }: { onDone: () => void; submitLabel?: string }) {
+export function SetupForm({
+  onDone,
+  submitLabel = "Create account and sign in",
+  codeRequired = false,
+}: {
+  onDone: () => void;
+  submitLabel?: string;
+  codeRequired?: boolean;
+}) {
+  const [setupCode, setSetupCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -193,7 +202,7 @@ export function SetupForm({ onDone, submitLabel = "Create account and sign in" }
     setBusy(true);
     setError("");
     try {
-      await setUpFirstAdmin(username, password, displayName);
+      await setUpFirstAdmin(username, password, displayName, setupCode);
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -202,9 +211,27 @@ export function SetupForm({ onDone, submitLabel = "Create account and sign in" }
   }
   return (
     <form className="account-form" onSubmit={submit}>
+      {codeRequired && (
+        <label>
+          Setup code
+          <input
+            autoFocus
+            autoComplete="one-time-code"
+            spellCheck={false}
+            value={setupCode}
+            onChange={(e) => setSetupCode(e.target.value)}
+            placeholder="ABCDE-FGHJK"
+            required
+          />
+          <small className="account-hint">
+            Only someone who can read the server log can make the first admin. Find the code with{" "}
+            <code>docker logs audiotheca 2&gt;&amp;1 | grep -i "setup code"</code> (or the container's Logs view in Unraid).
+          </small>
+        </label>
+      )}
       <label>
         Your name
-        <input autoFocus autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Shown in the app" />
+        <input autoFocus={!codeRequired} autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Shown in the app" />
       </label>
       <label>
         Username

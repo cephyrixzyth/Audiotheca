@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from api import accounts, security
+from api import accounts, login_limits, security
 from api.server import app
 
 PROXY = {security.PROXY_SECRET_HEADER: "proxy-secret-for-tests"}
+SETUP_CODE = "ABCDE-FGH23"
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +22,8 @@ def _web_proxy(monkeypatch, api_token):
     security._local_sessions.clear()
     security._tickets.clear()
     security.rate_limiter._hits.clear()
+    login_limits.reset()
+    monkeypatch.setenv("AUDIOTHECA_SETUP_CODE", SETUP_CODE)
     yield
     security._sessions.clear()
     security._local_sessions.clear()
@@ -33,7 +36,9 @@ def web() -> TestClient:
 
 
 def setup_admin(client: TestClient, username="chris", password="correct horse 1") -> None:
-    res = client.post("/api/auth/setup", json={"username": username, "password": password})
+    res = client.post(
+        "/api/auth/setup", json={"username": username, "password": password, "setup_code": SETUP_CODE}
+    )
     assert res.status_code == 200, res.text
 
 
