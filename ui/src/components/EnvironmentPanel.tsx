@@ -396,7 +396,7 @@ export function EnvironmentPanel() {
     {
       id: "spec-catalog",
       title: "Architecture spec catalog",
-      subtitle: "94-code registry with done / partial / mvp status",
+      subtitle: "91-code registry with done / partial / mvp status",
       fullWidth: true,
       minBodyHeight: 320,
       content: <SpecCatalogPanel />,

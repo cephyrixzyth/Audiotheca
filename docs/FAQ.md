@@ -281,7 +281,7 @@ Hash routes: `#/dashboard`, `#/scan`, `#/review/investigation`, `#/system/enviro
 
 ### How do I jump around the UI quickly?
 
-**⌘K** / **Ctrl+K**, or the **Search** button in the top bar. The palette fuzzy-searches every tab, the library explorer, the UI-kit gallery (`#/ui-kit`), and all 94 architecture spec codes.
+**⌘K** / **Ctrl+K**, or the **Search** button in the top bar. The palette fuzzy-searches every tab, the library explorer, the UI-kit gallery (`#/ui-kit`), and all 91 architecture spec codes.
 
 ---
 

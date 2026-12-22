@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- The feature catalog is now a read-only list. The generic `POST /api/spec/{code}/invoke` and `GET /api/spec/{code}` routes are gone; every feature keeps its own route, which is where its path and permission checks live. Three features with no screen were removed with them: the registry emulator, phonetic transcript search and the plugin version matrix.
+
 ## v1.7.0
 
 - Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.
