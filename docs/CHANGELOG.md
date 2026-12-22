@@ -6,6 +6,15 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.7.0
+
+- Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.
+- Noctiflux sends a notification when a batch of jobs finishes, with the counts and the space saved, through the targets under Notifications.
+- Audiotheca element plugin for Noctiflux (`plugins/noctiflux/audiotheca`): blueprints can ask Audiotheca to identify a file, check for an identical copy in the library, or check whether its marks (favorite, rating, a `keep` tag) say to leave it as is, before changing anything. See docs/NOCTIFLUX.md.
+- Creating the first admin from a browser now asks for a one-time setup code printed in the container log, so nobody who reaches a fresh install first can take the admin account. `AUDIOTHECA_SETUP_CODE` sets your own; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns it off. The desktop app is unchanged.
+- Sign-in pauses per account after repeated wrong passwords (default 10 in 5 minutes) instead of per address, so one visitor can no longer lock everyone behind the same proxy out. The form warns when three tries are left and says how long a pause lasts. Settings: `AUDIOTHECA_LOGIN_ATTEMPTS`, `AUDIOTHECA_LOGIN_LOCKOUT_SECONDS`, `AUDIOTHECA_LOGIN_LOCKOUT=0`.
+- Sign-in limits and the audit log record the visitor's real address behind the bundled nginx, and behind an outer reverse proxy listed in `AUDIOTHECA_TRUSTED_PROXIES`.
+- Security headers (nosniff, referrer policy, same-origin framing, permissions policy) on every web UI and API response; oversized sign-in requests are refused.
 - Noctiflux results are settled once. The status poll, the scheduler and the callback could place the same result twice, which in replace mode left the original path empty with both files in the holding folder. A discard is no longer overwritten by a status check that was already running, and when a result cannot be placed the original is put back automatically.
 - Noctiflux send, apply and retry, tag propagation and tag restore now need the live permission (`AUDIOTHECA_REQUIRE_ADMIN`) like every other action that changes files.
 - Noctiflux jobs are kept in a small database (`noctiflux_jobs.sqlite3`) instead of one file rewritten on every change; the old `noctiflux_jobs.json` is brought in on first use. The move ledger reads only its new lines.
@@ -16,13 +25,6 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - A scan in progress stays on screen when the connection drops for a moment.
 - Leftover scan engines are detected in Docker and in the packaged desktop app, and engines of another data folder are left alone.
 - OSC out: an address set through `AUDIOTHECA_OSC_HOST` or `AUDIOTHECA_OSC_PORT` is no longer written into the saved settings, and host lookups are reused for a minute.
-- Audiotheca element plugin for Noctiflux (`plugins/noctiflux/audiotheca`): blueprints can ask Audiotheca to identify a file, check for an identical copy in the library, or check whether its marks (favorite, rating, a `keep` tag) say to leave it as is, before changing anything. See docs/NOCTIFLUX.md.
-- Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.
-- Noctiflux sends a notification when a batch of jobs finishes, with the counts and the space saved, through the targets under Notifications.
-- Creating the first admin from a browser now asks for a one-time setup code printed in the container log, so nobody who reaches a fresh install first can take the admin account. `AUDIOTHECA_SETUP_CODE` sets your own; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns it off. The desktop app is unchanged.
-- Sign-in pauses per account after repeated wrong passwords (default 10 in 5 minutes) instead of per address, so one visitor can no longer lock everyone behind the same proxy out. The form warns when three tries are left and says how long a pause lasts. Settings: `AUDIOTHECA_LOGIN_ATTEMPTS`, `AUDIOTHECA_LOGIN_LOCKOUT_SECONDS`, `AUDIOTHECA_LOGIN_LOCKOUT=0`.
-- Sign-in limits and the audit log record the visitor's real address behind the bundled nginx, and behind an outer reverse proxy listed in `AUDIOTHECA_TRUSTED_PROXIES`.
-- Security headers (nosniff, referrer policy, same-origin framing, permissions policy) on every web UI and API response; oversized sign-in requests are refused.
 
 ## v1.6.0
 
