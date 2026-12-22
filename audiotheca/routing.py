@@ -275,6 +275,13 @@ class RoutingMixin:
             return prefix_destination(self.root_dir, dest_path, relative_dest, lane)
         return dest_path, relative_dest
 
+    def _note_moved_from(self, folder: Path) -> None:
+        """Remember a folder this run moved something out of (see the Phase 4 purge)."""
+        moved = getattr(self, "_moved_from", None)
+        if moved is None:
+            moved = self._moved_from = set()
+        moved.add(Path(folder))
+
     def move_and_merge(self, src: str | Path, dst: str | Path) -> bool:
         from audiotheca.transaction_ledger import guarded_move, new_batch_id
 
@@ -299,6 +306,8 @@ class RoutingMixin:
                 if not ok:
                     self.logger.error("move_and_merge failed %s -> %s: %s", src_path, dst_path, err)
                     self._inc("errors")
+                else:
+                    self._note_moved_from(src_path.parent)
                 return ok
 
             # Preflight the full merge tree so we do not partially move then fail.
@@ -331,10 +340,13 @@ class RoutingMixin:
                         )
                         self._inc("errors")
                         ok = False
+                    else:
+                        self._note_moved_from(src_path)
 
             if src_path.exists() and not any(src_path.iterdir()):
                 try:
                     src_path.rmdir()
+                    self._note_moved_from(src_path.parent)
                 except OSError as exc:
                     self.logger.warning("Could not remove empty source %s: %s", src_path, exc)
                     ok = False
@@ -370,11 +382,14 @@ class RoutingMixin:
         self._move_batch_id = batch_id
         final_dst = Path(dst)
         if final_dst.exists():
-            stem = final_dst.name
+            # Keep a file's extension when the name is taken: kit.zip -> kit_1.zip, not kit.zip_1.
+            is_file = Path(src).is_file()
+            stem = final_dst.stem if is_file else final_dst.name
+            ext = final_dst.suffix if is_file else ""
             parent = final_dst.parent
             suffix = 1
             while final_dst.exists():
-                final_dst = parent / f"{stem}_{suffix}"
+                final_dst = parent / f"{stem}_{suffix}{ext}"
                 suffix += 1
         ok, err = guarded_move(
             Path(src),
@@ -387,6 +402,8 @@ class RoutingMixin:
         if not ok:
             self.logger.error("safe_move failed %s -> %s: %s", src, final_dst, err)
             self._inc("errors")
+        else:
+            self._note_moved_from(Path(src).parent)
         return ok
 
     def write_sidecar_metadata(self, folder_path: Path, original_data: dict) -> None:

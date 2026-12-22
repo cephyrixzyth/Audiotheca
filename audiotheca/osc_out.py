@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import struct
+import time
 from typing import Any
 
 from api.paths import report_dir
@@ -40,7 +41,8 @@ def _default() -> dict[str, Any]:
     return {"enabled": False, "host": "", "port": 9000}
 
 
-def load_config() -> dict[str, Any]:
+def _stored_config() -> dict[str, Any]:
+    """The file as saved, without environment overrides (so they are never written back)."""
     config = _default()
     path = config_path()
     if path.is_file():
@@ -50,6 +52,11 @@ def load_config() -> dict[str, Any]:
             data = {}
         if isinstance(data, dict):
             config.update({k: v for k, v in data.items() if k in config})
+    return config
+
+
+def load_config() -> dict[str, Any]:
+    config = _stored_config()
     if host := os.environ.get("AUDIOTHECA_OSC_HOST", "").strip():
         config["host"] = host
         config["enabled"] = True
@@ -78,7 +85,7 @@ def update_settings(body: dict[str, Any]) -> dict[str, Any]:
     unknown = set(body) - {"enabled", "host", "port"}
     if unknown:
         raise OscError("Unknown setting: " + ", ".join(sorted(unknown)))
-    config = load_config()
+    config = _stored_config()
     if "enabled" in body:
         if not isinstance(body["enabled"], bool):
             raise OscError("enabled must be true or false.")
@@ -90,7 +97,8 @@ def update_settings(body: dict[str, Any]) -> dict[str, Any]:
     if "port" in body:
         config["port"] = _check_port(body["port"])
     write_json(config_path(), {k: config[k] for k in _default()})
-    return config
+    _resolved.clear()
+    return load_config()
 
 
 # ── Encoding ────────────────────────────────────────────────────────────────
@@ -156,15 +164,29 @@ def check_messages(raw: Any) -> list[tuple[str, list[Any]]]:
 
 # ── Sending ─────────────────────────────────────────────────────────────────
 
+# Beats arrive several times a second; look a host up once a minute, not once a batch.
+_RESOLVE_TTL_S = 60.0
+_resolved: dict[tuple[str, int, bool], tuple[float, tuple[Any, ...]]] = {}
+
+
 def _resolve(host: str, port: int, *, local_only: bool) -> tuple[Any, ...]:
+    key = (host, port, local_only)
+    cached = _resolved.get(key)
+    if cached and time.monotonic() - cached[0] < _RESOLVE_TTL_S:
+        return cached[1]
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_DGRAM)
     except OSError as exc:
         raise OscError(f"Cannot find {host}: {exc.strerror or exc}") from exc
     for family, _, _, _, address in infos:
-        ip = ipaddress.ip_address(address[0])
+        try:
+            # A link-local IPv6 address carries its interface ("fe80::1%eth0").
+            ip = ipaddress.ip_address(str(address[0]).split("%", 1)[0])
+        except ValueError:
+            continue
         if local_only and not (ip.is_private or ip.is_loopback or ip.is_link_local):
             continue
+        _resolved[key] = (time.monotonic(), (family, address))
         return family, address
     raise OscError("Air-gap mode only sends OSC to this computer or the local network.")
 

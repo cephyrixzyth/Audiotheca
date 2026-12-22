@@ -6,6 +6,16 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Noctiflux results are settled once. The status poll, the scheduler and the callback could place the same result twice, which in replace mode left the original path empty with both files in the holding folder. A discard is no longer overwritten by a status check that was already running, and when a result cannot be placed the original is put back automatically.
+- Noctiflux send, apply and retry, tag propagation and tag restore now need the live permission (`AUDIOTHECA_REQUIRE_ADMIN`) like every other action that changes files.
+- Noctiflux jobs are kept in a small database (`noctiflux_jobs.sqlite3`) instead of one file rewritten on every change; the old `noctiflux_jobs.json` is brought in on first use. The move ledger reads only its new lines.
+- A file moved onto an existing name keeps its extension (`kick_1.wav`, not `kick.wav_1`).
+- Restructure reports a run with failures as partial instead of done, counts items already in place, and runs one request at a time.
+- The cleanup at the end of a scan removes only folders that scan emptied, and logs each one. Empty folders you keep on purpose stay.
+- Scene rename refuses names that contain a folder separator.
+- A scan in progress stays on screen when the connection drops for a moment.
+- Leftover scan engines are detected in Docker and in the packaged desktop app, and engines of another data folder are left alone.
+- OSC out: an address set through `AUDIOTHECA_OSC_HOST` or `AUDIOTHECA_OSC_PORT` is no longer written into the saved settings, and host lookups are reused for a minute.
 - Audiotheca element plugin for Noctiflux (`plugins/noctiflux/audiotheca`): blueprints can ask Audiotheca to identify a file, check for an identical copy in the library, or check whether its marks (favorite, rating, a `keep` tag) say to leave it as is, before changing anything. See docs/NOCTIFLUX.md.
 - Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.
 - Noctiflux sends a notification when a batch of jobs finishes, with the counts and the space saved, through the targets under Notifications.

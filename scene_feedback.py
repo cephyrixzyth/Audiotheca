@@ -282,6 +282,11 @@ def reject_rename(
 
 
 @serialized_store(lambda: GLOBAL_PATH)
+def is_plain_name(name: str) -> bool:
+    """A rename keeps the item in its folder, so the new name must be one path part."""
+    return bool(name) and name not in {".", ".."} and not any(ch in name for ch in "/\\\0")
+
+
 def override_name(
     *,
     source_path: str,
@@ -295,6 +300,8 @@ def override_name(
     clean = proposed_name.strip()
     if not clean:
         raise ValueError("proposed_name is required")
+    if not is_plain_name(clean):
+        raise ValueError("A new name cannot contain / or \\, or be . or ..")
     _set_stamp_value(store.name_overrides, stamp, norm, clean)
     store.corrections.append(
         SceneCorrection(
