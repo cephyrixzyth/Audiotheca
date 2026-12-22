@@ -338,6 +338,7 @@ export function ScanPanel({ onRunComplete }: Props) {
     try {
       const snapshot = await startScan({
         dry_run: !live,
+        confirm_live: live || undefined,
         root: launchRoot,
         scan_options: { ...launchOptions, approve_live_actions: live },
       });

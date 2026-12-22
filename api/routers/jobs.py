@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
 from api import security
+from api.deps import require_live
 from api.job_runner import job_manager
 from scan_options import SKIPPABLE_PHASES
 
@@ -49,7 +50,7 @@ def get_job_progress(job_id: str) -> dict[str, object]:
 @router.post("/api/jobs")
 async def start_job(request: Request, body: dict = Body(default_factory=dict)) -> dict:
     security.rate_limiter.check("start_job", limit=4, window_s=60.0)
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
+    dry_run = require_live(body, "scan")
     root_raw = body.get("root")
     root = str(security.assert_library_path(root_raw, label="root")) if root_raw else None
     scan_options = body.get("scan_options") or {
