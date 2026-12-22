@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { usePolling } from "../hooks/usePolling";
 import { WorkIssue, useReviewDecision } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -82,23 +83,18 @@ export function EnvironmentPanel() {
   }, []);
 
   useEffect(() => {
-    reload();
     void fetchNodeSyncStatus().then(setNodeSync).catch(() => undefined);
-    void fetchMountEvents(1)
-      .then((payload) => setWatcherMeta({ active: payload.active, enabled: payload.enabled }))
-      .catch(() => setWatcherMeta({}));
-    const timer = window.setInterval(reload, 30_000);
-    const watcherTimer = window.setInterval(() => {
-      void fetchMountEvents(1)
-        .then((payload) => setWatcherMeta({ active: payload.active, enabled: payload.enabled }))
-        .catch(() => undefined);
-    }, 15_000);
     return () => {
       healthRequest.current++;
-      window.clearInterval(timer);
-      window.clearInterval(watcherTimer);
     };
-  }, [reload]);
+  }, []);
+
+  usePolling(reload, 30_000);
+  usePolling(() => {
+    void fetchMountEvents(1)
+      .then((payload) => setWatcherMeta({ active: payload.active, enabled: payload.enabled }))
+      .catch(() => undefined);
+  }, 15_000);
 
   async function handleRepair(dep: EnvironmentDependency, dryRun: boolean) {
     if (!dep.repair_action) return;

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import {
   fetchSessionLog,
   fetchSessionLogs,
@@ -56,11 +57,7 @@ export function ProcessDiagnostics({ onLoadPastLog }: Props) {
       .catch(() => setLogs([]));
   }, []);
 
-  useEffect(() => {
-    refresh();
-    const timer = window.setInterval(refresh, 8000);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  usePolling(refresh, 8000);
 
   function handleHardReset() {
     confirm({
