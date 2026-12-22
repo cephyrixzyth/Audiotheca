@@ -6,6 +6,7 @@ import json
 import secrets
 import errno
 import os
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,21 +79,49 @@ def mark_reversed(entry_id: str, *, batch_id: str, note: str = "") -> None:
              **({"note": note} if note else {})})
 
 
+# The ledger only grows, and every staging request and undo reads it. Keep what was already
+# parsed and read just the lines added since, checking first that the file is still the one
+# that was parsed (its last bytes match).
+_parse_lock = threading.Lock()
+_parsed: dict[str, tuple[int, bytes, dict[str, dict]]] = {}
+_TAIL_BYTES = 64
+
+
 def _load_entries() -> list[dict[str, Any]]:
     if not LEDGER_PATH.is_file():
         return []
-    entries: dict[str, dict] = {}
-    for line in LEDGER_PATH.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        entry_id = row.get("id")
-        if row.get("status") == "pending" and entry_id and entry_id not in entries:
-            entries[entry_id] = row
-        elif entry_id in entries and row.get("status") in {"pending", "committed", "failed", "reversing", "reversed"}:
-            entries[entry_id].update({k: v for k, v in row.items() if k != "ts"})
-    return list(entries.values())
+    key = str(LEDGER_PATH)
+    with _parse_lock:
+        offset, tail, entries = _parsed.get(key, (0, b"", {}))
+        with open(LEDGER_PATH, "rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            if offset:
+                handle.seek(offset - len(tail))
+                if size < offset or handle.read(len(tail)) != tail:
+                    offset, entries = 0, {}
+            handle.seek(offset)
+            fresh = handle.read()
+        # A line still being written by another process is read on the next call.
+        end = fresh.rfind(b"\n") + 1
+        for line in fresh[:end].decode("utf-8", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            entry_id = row.get("id")
+            if row.get("status") == "pending" and entry_id and entry_id not in entries:
+                entries[entry_id] = row
+            elif entry_id in entries and row.get("status") in {"pending", "committed", "failed", "reversing", "reversed"}:
+                entries[entry_id].update({k: v for k, v in row.items() if k != "ts"})
+        if end:
+            consumed = fresh[:end]
+            tail = (tail + consumed)[-_TAIL_BYTES:] if offset else consumed[-_TAIL_BYTES:]
+            offset += end
+        _parsed[key] = (offset, tail, entries)
+        # Callers change the rows they get, so hand out copies.
+        return [dict(row) for row in entries.values()]
 
 
 def _move(src: Path, dst: Path, identity: str, src_id: list[int], status: dict, direction: str) -> list[int]:

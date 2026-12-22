@@ -487,6 +487,8 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
     }
     dry_run = security.parse_dry_run(body.get("dry_run"))
     security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
+    if not dry_run:
+        _require_ctx_permission("live_execute")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
@@ -510,6 +512,7 @@ def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, obje
         path = security.assert_library_path(str(item.get("path", "")), must_exist=True, label="path")
         checked.append({"path": str(path), "tags": item.get("tags") or {}})
     security.require_live_confirmation(body, dry_run=False, action="tag restore")
+    _require_ctx_permission("live_execute")
     return restore_tags(checked)
 
 @router.post("/api/tools/installer/inspect")
