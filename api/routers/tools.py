@@ -16,7 +16,7 @@ import investigation_feedback as inv_feedback
 
 import feedback_export
 from api.deps import (
-    require_ctx_permission as _require_ctx_permission,
+    require_live as _require_live,
 )
 
 router = APIRouter()
@@ -270,10 +270,7 @@ async def rollback_transaction_batch(body: dict = Body(...)) -> dict[str, object
     batch_id = str(body.get("batch_id", "")).strip()
     if not batch_id:
         raise HTTPException(status_code=400, detail="batch_id is required")
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="transaction rollback")
-    if not dry_run:
-        _require_ctx_permission("live_execute")
+    dry_run = _require_live(body, "transaction rollback")
     security.audit("transaction_rollback", batch_id=batch_id, dry_run=dry_run)
     ids = body.get("entry_ids")
     if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)):
@@ -469,10 +466,7 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
         for i, raw in enumerate(paths)
         if str(raw) in per_file_raw
     }
-    dry_run = security.parse_dry_run(body.get("dry_run"))
-    security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
-    if not dry_run:
-        _require_ctx_permission("live_execute")
+    dry_run = _require_live(body, "tag propagation")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
@@ -495,8 +489,7 @@ def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, obje
             raise HTTPException(status_code=400, detail="each item needs a path and tags")
         path = security.assert_library_path(str(item.get("path", "")), must_exist=True, label="path")
         checked.append({"path": str(path), "tags": item.get("tags") or {}})
-    security.require_live_confirmation(body, dry_run=False, action="tag restore")
-    _require_ctx_permission("live_execute")
+    _require_live(body, "tag restore", dry_run=False)
     return restore_tags(checked)
 
 @router.post("/api/tools/installer/inspect")
@@ -687,13 +680,8 @@ def tools_daw_side_blueprint(body: dict = Body(default_factory=dict)) -> dict[st
 def tools_daw_side_install(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from daw_side import install_daw_sidecar
 
-    dry_run = bool(body.get("dry_run", True))
-    if not dry_run and not body.get("confirm_live"):
-        raise HTTPException(status_code=400, detail="confirm_live required for live install")
-    if not dry_run:
-        from api.deps import require_ctx_permission
-
-        require_ctx_permission("live_execute")
+    # The plugin is installed outside the library, so a read-only library does not block it.
+    dry_run = _require_live(body, "DAW sidecar install", writable=False)
     timeout_raw = body.get("timeout_sec")
     timeout_sec = int(timeout_raw) if timeout_raw is not None else 45 * 60
     return install_daw_sidecar(

@@ -910,18 +910,6 @@ def require_admin_role(action: str = "") -> None:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
-def require_live_confirmation(body: dict, *, dry_run: bool, action: str) -> None:
-    if dry_run:
-        return
-    if body.get("confirm_live") is not True:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Live {action} requires confirm_live: true in request body",
-        )
-    require_admin_role(f"live {action}")
-    require_writable_library()
-
-
 def _public_addresses(host: str, port: int) -> list[str]:
     """Resolve *host* and return its addresses, refusing when any is not public."""
     try:
