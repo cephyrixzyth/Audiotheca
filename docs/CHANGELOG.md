@@ -6,6 +6,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Settings and index files that are damaged or hold the wrong kind of data now load as empty instead of raising an error, and the install registry, update manifest, virtual paths and node sync files are written atomically like the other stores.
 - Starting a live scan now takes the same checks as every other action that changes files: `confirm_live: true` in the request, an admin account, the admin gate (`AUDIOTHECA_REQUIRE_ADMIN`) and a library that is not read-only. Before, a member account could start one. Scripts that start live scans through `POST /api/jobs` need to add `confirm_live: true`.
 - All live routes share one permission check, so the order and wording of refusals is the same everywhere. Malware quarantine, delete and shred now also record a refused member in the audit log.
 - The feature catalog is now a read-only list. The generic `POST /api/spec/{code}/invoke` and `GET /api/spec/{code}` routes are gone; every feature keeps its own route, which is where its path and permission checks live. Three features with no screen were removed with them: the registry emulator, phonetic transcript search and the plugin version matrix.
