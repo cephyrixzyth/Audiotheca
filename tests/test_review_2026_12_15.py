@@ -88,25 +88,6 @@ def test_tools_read_the_checked_path_not_the_raw_one(api_token, monkeypatch, tmp
     assert carved.status_code == 200
     assert "TOPSECRET" not in carved.text and "leak.example" not in carved.text
 
-    found = client.post("/api/tools/phonetic-search", json={"path": raw, "query": "TOPSECRET", "phonetic": False})
-    assert found.status_code == 200 and found.json()["token_hits"] == []
-
-
-def test_phonetic_search_reads_a_library_file(api_token, monkeypatch, tmp_path):
-    """Searching a file by path used to fail with a server error."""
-    library = tmp_path / "library"
-    library.mkdir()
-    (library / "notes.txt").write_text("The drummer hits the kick drum", encoding="utf-8")
-    monkeypatch.setattr(security, "library_roots", lambda: [library])
-    client = TestClient(app)
-    client.headers.update({"Authorization": f"Bearer {api_token}"})
-    found = client.post("/api/tools/phonetic-search", json={"path": str(library / "notes.txt"), "query": "kick"})
-    assert found.status_code == 200
-    assert found.json()["match_ratio"] > 0
-
-
-# --------------------------------------------------------------- Studio bounces
-
 
 def test_dropped_upload_leaves_no_partial_bounce(api_token, monkeypatch, tmp_path):
     from api.routers import studio
@@ -308,14 +289,13 @@ def test_sidecar_vst3_folder_matches_the_platform(monkeypatch):
     assert daw_side.system_vst3_dir() == Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3"
 
 
-def test_semver_scan_spec_handler_runs(monkeypatch, tmp_path):
-    """SEMVER-SCN passed arguments check_installation does not take, so it always failed."""
+def test_semver_scan_runs(monkeypatch, tmp_path):
     import version_verify
-    from audiotheca.spec import invoke_handler
 
     monkeypatch.setattr(version_verify, "load_manifest", lambda: {"products": {}})
     install = tmp_path / "Acme Synth"
     install.mkdir()
-    result = invoke_handler("SEMVER-SCN", {"install_path": str(install), "expected_version": "2.0.0"})
+    result = version_verify.check_installation(
+        product_key="Acme Synth", install_path=str(install), manifest_version="2.0.0")
     text = str(result)
     assert "Acme Synth" in text and "2.0.0" in text

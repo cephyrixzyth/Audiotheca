@@ -1,6 +1,5 @@
-"""Audiotheca architecture spec catalog."""
+"""Audiotheca feature catalog: a read-only list of feature codes and where each lives."""
 
-from audiotheca.spec.handlers import get_handler_info, invoke_handler
 from audiotheca.spec.schema import (
     SPEC_BY_CODE,
     SPEC_ENTRIES,
@@ -16,7 +15,5 @@ __all__ = [
     "SpecEntry",
     "catalog_summary",
     "get_entry",
-    "get_handler_info",
-    "invoke_handler",
     "list_entries",
 ]

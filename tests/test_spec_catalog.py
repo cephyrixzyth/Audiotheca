@@ -1,19 +1,18 @@
-"""Tests for Audiotheca architecture spec catalog and MVP handlers."""
+"""Tests for the feature catalog and the features it lists."""
 
 from __future__ import annotations
 
 import json
 
 
-from audiotheca.spec import catalog_summary, get_entry, invoke_handler, list_entries
+from audiotheca.spec import catalog_summary, get_entry, list_entries
 from audiotheca.spec.schema import SPEC_ENTRIES
 
 
-def test_registry_has_94_codes():
-    assert len(SPEC_ENTRIES) == 94
+def test_registry_counts_agree():
     summary = catalog_summary()
-    assert summary["total"] == 94
-    assert sum(summary["by_section"].values()) == 94
+    assert summary["total"] == len(SPEC_ENTRIES) == 91
+    assert sum(summary["by_section"].values()) == 91
 
 
 def test_all_codes_unique():
@@ -38,95 +37,67 @@ def test_get_entry_case_insensitive():
     assert entry.code == "PTH-MSK"
 
 
-def test_pth_nrm_handler():
-    result = invoke_handler("PTH-NRM", {"path": r"C:\Users\Test\verylongpath"})
-    assert result["code"] == "PTH-NRM"
-    info = result["result"]
-    assert "extended" in info
+def test_pth_nrm():
+    from pth_nrm import path_info
+
+    assert "extended" in path_info(r"C:\Users\Test\verylongpath")
 
 
-def test_sym_agg_handler():
-    result = invoke_handler("SYM-AGG", {"mappings": {"/virtual": "D:/Libraries/demo"}})
-    assert result["result"]["count"] == 1
+def test_sym_agg():
+    from sym_agg import build_virtual_tree
+
+    assert build_virtual_tree({"/virtual": "D:/Libraries/demo"})["count"] == 1
 
 
-def test_carve_str_handler(tmp_path):
+def test_carve_str(tmp_path):
+    from carve_str import carve_strings
+
     sample = tmp_path / "sample.bin"
     sample.write_bytes(b"hello https://example.com/test v1.2.3 padding")
-    result = invoke_handler("CARVE-STR", {"path": str(sample)})
-    assert "example.com" in " ".join(result["result"]["urls"])
+    assert "example.com" in " ".join(carve_strings(str(sample))["urls"])
 
 
-def test_anti_phone_handler():
-    result = invoke_handler("ANTI-PHONE", {"domains": ["phonehome.test"]})
-    assert "0.0.0.0 phonehome.test" in result["result"]["hosts_text"]
+def test_anti_phone():
+    from anti_phone import generate_hosts_block
+
+    assert "0.0.0.0 phonehome.test" in generate_hosts_block(["phonehome.test"])["hosts_text"]
 
 
-def test_air_gap_handler():
-    result = invoke_handler("AIR-GAP", {})
-    assert "air_gap" in result["result"]
+def test_air_gap_flags():
+    from runtime_policy import runtime_flags
+
+    assert "air_gap" in runtime_flags()
 
 
-def test_ucs_map_handler():
-    result = invoke_handler("UCS-MAP", {"name": "AMB_PAD_GUST.wav"})
-    assert result["result"]["ucs_aligned"] is True
+def test_ucs_map():
+    from ucs_map import parse_ucs_filename
+
+    assert parse_ucs_filename("AMB_PAD_GUST.wav")["ucs_aligned"] is True
 
 
 def test_net_safe_toggle():
-    off = invoke_handler("NET-SAFE", {"paused": False})
-    assert off["result"]["paused"] is False
-    on = invoke_handler("NET-SAFE", {"paused": True})
-    assert on["result"]["paused"] is True
+    from net_safe import set_paused
+
+    try:
+        assert set_paused(True)["paused"] is True
+    finally:
+        assert set_paused(False)["paused"] is False
 
 
 def test_shred_erase(tmp_path):
     target = tmp_path / "secret.txt"
     target.write_text("data", encoding="utf-8")
-    result = invoke_handler("SHRED-ERASE", {"path": str(target), "passes": 1})
-    assert result["result"]["deleted"] is True
+    from shred_erase import secure_delete
+
+    assert secure_delete(target, passes=1)["deleted"] is True
     assert not target.exists()
-
-
-def test_ui_code_frontend_only():
-    result = invoke_handler("LOG-FIXED", {})
-    assert result["frontend"] is True
 
 
 def test_spec_catalog_api(client):
     res = client.get("/api/spec/catalog")
     assert res.status_code == 200
     body = res.json()
-    assert body["summary"]["total"] == 94
-    assert len(body["entries"]) == 94
-
-
-def test_spec_code_info_api(client):
-    res = client.get("/api/spec/PTH-MSK")
-    assert res.status_code == 200
-    assert res.json()["code"] == "PTH-MSK"
-    assert res.json()["invokable"] is True
-
-
-def test_spec_code_unknown(client):
-    res = client.get("/api/spec/NOT-A-CODE")
-    assert res.status_code == 404
-
-
-def test_spec_invoke_api(client):
-    res = client.post("/api/spec/BPM-DET/invoke", json={"name": "Kick_120bpm.wav"})
-    assert res.status_code == 200
-    assert res.json()["result"]["bpm"] == 120.0
-
-
-def test_spec_invoke_path_mask(client):
-    res = client.post(
-        "/api/spec/PTH-MSK/invoke",
-        json={"path": r"C:\Users\RealPerson\Music\kick.wav"},
-    )
-    assert res.status_code == 200
-    masked = res.json()["result"]
-    assert "TemplateUser" in masked
-    assert "RealPerson" not in masked
+    assert body["summary"]["total"] == len(body["entries"]) == 91
 
 
 def test_audit_log_masked(client, monkeypatch, tmp_path):
@@ -165,13 +136,15 @@ def test_dkr_tun_config():
 def test_mmap_eng_preview(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "b.wav").write_bytes(b"x")
-    result = invoke_handler("MMAP-ENG", {"root": str(tmp_path), "limit": 10})
-    assert result["result"]["count"] >= 1
+    from mmap_eng import list_tree_preview
+
+    assert list_tree_preview(str(tmp_path), limit=10)["count"] >= 1
 
 
 def test_architecture_warning():
-    result = invoke_handler("ARCH-ALRT", {"install_path": "."})
-    assert "warnings" in result["result"]
+    from version_verify import architecture_warning
+
+    assert "warnings" in architecture_warning(".")
 
 
 def test_architecture_warning_tolerates_unreadable_executables(tmp_path):
@@ -179,3 +152,9 @@ def test_architecture_warning_tolerates_unreadable_executables(tmp_path):
 
     (tmp_path / "Tool.exe").write_bytes(b"")  # truncated or placeholder build output
     assert "warnings" in architecture_warning(str(tmp_path))
+
+
+def test_catalog_is_read_only(client):
+    """Features run through their own routes; the catalog only lists them."""
+    assert client.get("/api/spec/PTH-MSK").status_code in (404, 405)
+    assert client.post("/api/spec/SHRED-ERASE/invoke", json={}).status_code in (404, 405)
