@@ -597,6 +597,8 @@ def scene_override_name(stamp: str, body: dict = Body(...)) -> dict[str, object]
     proposed_name = str(body.get("proposed_name", "")).strip()
     if not source_path or not proposed_name:
         raise HTTPException(status_code=400, detail="source_path and proposed_name are required")
+    if not scene_fb.is_plain_name(proposed_name):
+        raise HTTPException(status_code=400, detail="A new name cannot contain / or \\, or be . or ..")
     scene_fb.override_name(
         source_path=source_path,
         proposed_name=proposed_name,

@@ -35,14 +35,16 @@ import json
 import os
 import secrets
 import shutil
+import sqlite3
 import ssl
 import subprocess
 import time
 import uuid
 import wave
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -52,6 +54,7 @@ from audiotheca.local_storage import locked, write_json
 
 CONFIG_NAME = "noctiflux.json"
 JOBS_NAME = "noctiflux_jobs.json"
+JOBS_DB_NAME = "noctiflux_jobs.sqlite3"
 BATCHES_NAME = "noctiflux_batches.json"
 MAX_BATCHES = 500
 MAX_JOBS = 5000
@@ -89,7 +92,12 @@ def batches_path() -> Path:
 
 
 def jobs_path() -> Path:
+    """The jobs file of earlier versions. It is read once, into the jobs table."""
     return report_dir() / JOBS_NAME
+
+
+def jobs_db_path() -> Path:
+    return report_dir() / JOBS_DB_NAME
 
 
 # ── Use cases and their starter blueprints ───────────────────────────────────
@@ -869,39 +877,106 @@ def plan_routes(paths: list[str], *, routes: list[dict[str, Any]] | None = None,
 # ── Jobs ledger ──────────────────────────────────────────────────────────────
 
 
-def _load_jobs() -> list[dict[str, Any]]:
-    path = jobs_path()
-    if not path.is_file():
-        return []
+_JOBS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    state TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+_jobs_ready: set[str] = set()
+
+
+@contextmanager
+def _jobs_db(*, write: bool = False) -> Iterator[sqlite3.Connection]:
+    """The jobs table. A job changes many times in its life and a send adds hundreds at once,
+    so each change touches one row instead of rewriting one file that holds them all."""
+    path = jobs_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=30.0, isolation_level=None)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
-    return data if isinstance(data, list) else []
+        if str(path) not in _jobs_ready or not conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = 'jobs'").fetchone():
+            conn.executescript(_JOBS_SCHEMA)
+            _import_json_jobs(conn)
+            _jobs_ready.add(str(path))
+        if write:
+            # Take the write lock before reading, so a check-then-change is one step even
+            # with another API process on the same data folder.
+            conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+        except BaseException:
+            if write:
+                conn.execute("ROLLBACK")
+            raise
+        if write:
+            conn.execute("COMMIT")
+    finally:
+        conn.close()
 
 
-def _jobs_lock() -> Any:
-    return locked(jobs_path().with_suffix(".lock"))
+def _import_json_jobs(conn: sqlite3.Connection) -> None:
+    """Bring in the jobs file that earlier versions kept, once."""
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'json_imported'").fetchone():
+        return
+    legacy = jobs_path()
+    rows: list[dict[str, Any]] = []
+    if legacy.is_file():
+        try:
+            data = json.loads(legacy.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = []
+        rows = [row for row in data if isinstance(row, dict) and row.get("id")] if isinstance(data, list) else []
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if not conn.execute("SELECT 1 FROM meta WHERE key = 'json_imported'").fetchone():
+            conn.executemany("INSERT OR IGNORE INTO jobs (id, state, data) VALUES (?, ?, ?)",
+                             [(str(row["id"]), str(row.get("state") or ""), json.dumps(row)) for row in rows])
+            conn.execute("INSERT INTO meta (key, value) VALUES ('json_imported', ?)", (_now_iso(),))
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
 
 
-def _save_jobs(jobs: list[dict[str, Any]]) -> None:
-    if len(jobs) > MAX_JOBS:
-        active = [j for j in jobs if j.get("state") not in FINAL_STATES]
-        final = [j for j in jobs if j.get("state") in FINAL_STATES]
-        jobs = final[-max(0, MAX_JOBS - len(active)):] + active
-        jobs.sort(key=lambda j: j.get("created", ""))
-    write_json(jobs_path(), jobs)
+def _load_jobs(states: set[str] | None = None) -> list[dict[str, Any]]:
+    """Jobs, oldest first. With ``states``, only jobs in those states."""
+    with _jobs_db() as conn:
+        if states:
+            marks = ",".join("?" * len(states))
+            found = conn.execute(f"SELECT data FROM jobs WHERE state IN ({marks}) ORDER BY seq", sorted(states))
+        else:
+            found = conn.execute("SELECT data FROM jobs ORDER BY seq")
+        return [json.loads(row[0]) for row in found]
+
+
+def _add_jobs(jobs: list[dict[str, Any]]) -> None:
+    with _jobs_db(write=True) as conn:
+        conn.executemany("INSERT INTO jobs (id, state, data) VALUES (?, ?, ?)",
+                         [(job["id"], job["state"], json.dumps(job)) for job in jobs])
+        extra = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] - MAX_JOBS
+        if extra > 0:
+            # Drop the oldest finished jobs; one still in progress is never dropped.
+            marks = ",".join("?" * len(FINAL_STATES))
+            conn.execute(
+                f"DELETE FROM jobs WHERE seq IN (SELECT seq FROM jobs WHERE state IN ({marks}) ORDER BY seq LIMIT ?)",
+                [*sorted(FINAL_STATES), extra])
 
 
 def list_jobs(*, state: str | None = None, limit: int = 200) -> dict[str, Any]:
-    jobs = _load_jobs()
+    everything = _load_jobs()
+    jobs = everything
     if state:
         wanted = set(state.split(","))
         jobs = [j for j in jobs if j.get("state") in wanted]
     jobs = sorted(jobs, key=lambda j: j.get("created", ""), reverse=True)
     counts: dict[str, int] = {}
     saved = 0
-    for job in _load_jobs():
+    for job in everything:
         counts[job.get("state", "?")] = counts.get(job.get("state", "?"), 0) + 1
         if job.get("state") == "applied" and job.get("mode") == "replace":
             saved += max(0, int(job.get("original_bytes") or 0) - int(job.get("final_bytes") or 0))
@@ -909,19 +984,32 @@ def list_jobs(*, state: str | None = None, limit: int = 200) -> dict[str, Any]:
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
-    return next((j for j in _load_jobs() if j.get("id") == job_id), None)
+    with _jobs_db() as conn:
+        row = conn.execute("SELECT data FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    return json.loads(row[0]) if row else None
 
 
-def _update_job(job_id: str, **changes: Any) -> dict[str, Any] | None:
-    with _jobs_lock():
-        jobs = _load_jobs()
-        for job in jobs:
-            if job.get("id") == job_id:
-                job.update(changes)
-                job["updated"] = _now_iso()
-                _save_jobs(jobs)
-                return job
-    return None
+def _update_job(job_id: str, *, expect: set[str] | None = None, **changes: Any) -> dict[str, Any] | None:
+    """Change a job. With ``expect`` the change is made only while the job is in one of those
+    states, so a slow status check cannot write over a newer decision. Returns None otherwise."""
+    with _jobs_db(write=True) as conn:
+        row = conn.execute("SELECT data FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        if row is None:
+            return None
+        job = json.loads(row[0])
+        if expect is not None and job.get("state") not in expect:
+            return None
+        job.update(changes)
+        job["updated"] = _now_iso()
+        conn.execute("UPDATE jobs SET state = ?, data = ? WHERE id = ?",
+                     (str(job.get("state") or ""), json.dumps(job), job_id))
+        return job
+
+
+def _settle_lock() -> Any:
+    """Held while a result is verified, applied or discarded. Status checks run from the page,
+    the background loop and the callback at once; without this two of them act on one job."""
+    return locked(report_dir() / "noctiflux_settle.lock")
 
 
 def _job_output_dir(config: dict[str, Any], job_id: str) -> Path:
@@ -982,10 +1070,7 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True, source: str = "ma
                "failure": None, "original_bytes": p["original_bytes"], "final_bytes": None, "outputs": [],
                "verify": None, "applied": None, "batch": batch_id, "source": source,
                "source_mtime": p["source_mtime"]}
-        with _jobs_lock():
-            jobs = _load_jobs()
-            jobs.append(job)
-            _save_jobs(jobs)
+        _add_jobs([job])
         payload: dict[str, Any] = {"paths": [p["remote_path"]], "blueprint": job["blueprint"],
                                    "variables": {JOB_VARIABLE: job_id, OUTPUT_VARIABLE: job["remote_output"]}}
         if p["worker"]:
@@ -993,10 +1078,10 @@ def send(items: list[dict[str, Any]], *, dry_run: bool = True, source: str = "ma
         try:
             call("POST", "/api/files", payload, config=config)
         except NoctifluxError as exc:
-            _update_job(job_id, state="error", failure=str(exc))
+            _update_job(job_id, expect={"sending"}, state="error", failure=str(exc))
             results.append({"id": job_id, "path": p["path"], "ok": False, "error": str(exc)})
             continue
-        _update_job(job_id, state="sent")
+        _update_job(job_id, expect={"sending"}, state="sent")
         results.append({"id": job_id, "path": p["path"], "ok": True})
     _record_batch(batch_id, source, [r["id"] for r in results])
     check_batches()
@@ -1044,7 +1129,7 @@ def _tree_bytes(path: Path) -> int:
 def refresh(job_ids: list[str] | None = None) -> dict[str, Any]:
     """Ask Noctiflux how the active jobs are doing, then verify and settle finished ones."""
     config = load_config()
-    jobs = [j for j in _load_jobs() if j.get("state") in ACTIVE_STATES]
+    jobs = _load_jobs(ACTIVE_STATES)
     if job_ids:
         wanted = set(job_ids)
         jobs = [j for j in jobs if j["id"] in wanted]
@@ -1083,7 +1168,7 @@ def refresh(job_ids: list[str] | None = None) -> dict[str, Any]:
         else:
             changes["state"] = "processing"
         if changes.get("state") != job.get("state") or remote_status != job.get("remote_status"):
-            updated = _update_job(job["id"], **changes)
+            updated = _update_job(job["id"], expect=ACTIVE_STATES, **changes)
             if updated:
                 changed.append(updated["id"])
                 if updated["state"] == "done":
@@ -1193,20 +1278,23 @@ def verify(job: dict[str, Any]) -> dict[str, Any]:
 
 def settle(job_id: str) -> dict[str, Any] | None:
     """Verify a finished job, then follow its output mode."""
-    job = get_job(job_id)
-    if job is None or job.get("state") != "done":
+    with _settle_lock():
+        job = get_job(job_id)
+        if job is None or job.get("state") != "done":
+            return job
+        result = verify(job)
+        if not result["ok"]:
+            return _update_job(job_id, expect={"done"}, state="rejected", verify=result,
+                               failure="Audiotheca's checks did not pass; nothing was changed.") or get_job(job_id)
+        job = _update_job(job_id, expect={"done"}, state="verified", verify=result)
+        if job is None:
+            return get_job(job_id)
+        if job["mode"] in {"beside", "replace"} and result["complete"]:
+            try:
+                return _apply_locked(job_id, mode=None, decided_by="mode")
+            except ValueError as exc:
+                return _update_job(job_id, expect={"verified"}, failure=str(exc)) or get_job(job_id)
         return job
-    result = verify(job)
-    if not result["ok"]:
-        return _update_job(job_id, state="rejected", verify=result,
-                           failure="Audiotheca's checks did not pass; nothing was changed.")
-    job = _update_job(job_id, state="verified", verify=result) or job
-    if job["mode"] in {"beside", "replace"} and result["complete"]:
-        try:
-            return apply(job_id, decided_by="mode")
-        except ValueError as exc:
-            return _update_job(job_id, state="verified", failure=str(exc))
-    return job
 
 
 # ── Applying results ─────────────────────────────────────────────────────────
@@ -1243,6 +1331,24 @@ def _library_root_for(path: Path) -> Path | None:
 def apply(job_id: str, *, mode: str | None = None, decided_by: str = "user") -> dict[str, Any]:
     """Put a verified result where the chosen mode says. ``replace`` stages the original in
     ``_delete-canidates`` through the transaction ledger, so it can be recovered."""
+    with _settle_lock():
+        result = _apply_locked(job_id, mode=mode, decided_by=decided_by)
+    if decided_by == "user":
+        check_batches()
+    return result
+
+
+def _undo_partial(batch_id: str) -> bool:
+    """Put back what an apply that failed part way already moved."""
+    from audiotheca.transaction_ledger import rollback_batch
+
+    try:
+        return bool(rollback_batch(batch_id).get("ok"))
+    except (OSError, ValueError):
+        return False
+
+
+def _apply_locked(job_id: str, *, mode: str | None, decided_by: str) -> dict[str, Any]:
     from audiotheca.transaction_ledger import guarded_move
 
     job = get_job(job_id)
@@ -1278,6 +1384,8 @@ def apply(job_id: str, *, mode: str | None = None, decided_by: str = "user") -> 
         ok, error = guarded_move(outputs[0], target, batch_id=batch_id, op="noctiflux_replace_place",
                                  meta={"job": job_id})
         if not ok:
+            if _undo_partial(batch_id):
+                raise ValueError(f"The result could not be placed, so the original was put back: {error}")
             raise ValueError(f"The original is in {staged}, but the result could not be placed: {error}")
         placed.append(str(target))
     else:
@@ -1286,15 +1394,14 @@ def apply(job_id: str, *, mode: str | None = None, decided_by: str = "user") -> 
             ok, error = guarded_move(out, target, batch_id=batch_id, op="noctiflux_place_beside",
                                      meta={"job": job_id})
             if not ok:
+                if placed:
+                    _undo_partial(batch_id)
                 raise ValueError(f"Could not place {out.name}: {error}")
             placed.append(str(target))
     _cleanup_output(Path(job["output_dir"]))
-    result = _update_job(job_id, state="applied", mode=mode,
-                         applied={"mode": mode, "placed": placed, "staged_original": staged, "batch_id": batch_id,
-                                  "decided_by": decided_by, "at": _now_iso()}) or {}
-    if decided_by == "user":
-        check_batches()
-    return result
+    return _update_job(job_id, state="applied", mode=mode,
+                       applied={"mode": mode, "placed": placed, "staged_original": staged, "batch_id": batch_id,
+                                "decided_by": decided_by, "at": _now_iso()}) or {}
 
 
 def _cleanup_output(out_dir: Path) -> None:
@@ -1318,10 +1425,12 @@ def discard(job_id: str) -> dict[str, Any]:
                 call("POST", "/api/files/cancel", {"ids": [job["remote_id"]]})
         except NoctifluxError:
             pass
-    if job.get("state") == "applied":
-        raise ValueError("This result was already applied; undo it from the transaction ledger instead")
-    _cleanup_output(Path(job["output_dir"]))
-    result = _update_job(job_id, state="discarded") or {}
+    with _settle_lock():
+        job = get_job(job_id) or job
+        if job.get("state") == "applied":
+            raise ValueError("This result was already applied; undo it from the transaction ledger instead")
+        _cleanup_output(Path(job["output_dir"]))
+        result = _update_job(job_id, state="discarded") or {}
     check_batches()
     return result
 
