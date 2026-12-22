@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import {
   confirmAiLookup,
   fetchAiLookupCache,
@@ -39,11 +40,7 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
     void fetchAiLookupCache(50).then((res) => setCached(res.items)).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    refresh();
-    const timer = window.setInterval(refresh, 5000);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  usePolling(refresh, 5000);
 
   useEffect(() => {
     if (events.some((e) => AI_EVENT_TYPES.has(e.type))) {

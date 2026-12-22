@@ -1,4 +1,6 @@
 import { LoadingStatus } from "../ui/LoadingStatus";
+import { useActiveJob } from "../hooks/useJobs";
+import { usePolling } from "../hooks/usePolling";
 import { useEffect, useMemo, useState } from "react";
 import {
   compareRuns,
@@ -6,7 +8,6 @@ import {
   fetchFeedbackExecuteHistory,
   fetchFeedbackSummary,
   fetchHarvestCandidates,
-  fetchJobs,
   fetchSystemMetrics,
   fetchVerification,
   type FeedbackExecuteHistory,
@@ -14,7 +15,6 @@ import {
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import type {
   FeedbackApplyEstimate,
-  JobSnapshot,
   QualityScorecard,
   RunListItem,
   RunSummary,
@@ -136,7 +136,7 @@ function DashboardRun({
 }) {
   const libraryRoot = useLibraryRoot();
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
-  const [jobs, setJobs] = useState<JobSnapshot[]>([]);
+  const activeJob = useActiveJob();
   const [feedback, setFeedback] = useState<Record<string, number> | null>(null);
   const [feedbackEstimate, setFeedbackEstimate] = useState<FeedbackApplyEstimate | null>(null);
   const [executeHistory, setExecuteHistory] = useState<FeedbackExecuteHistory | null>(null);
@@ -168,10 +168,8 @@ function DashboardRun({
       .catch(() => setCompareResult(null));
   }, [compareStamp, summary.stamp]);
 
-  useEffect(() => {
-    const load = () => {
+  usePolling(() => {
       void fetchSystemMetrics(libraryRoot).then(setMetrics).catch(() => undefined);
-      void fetchJobs().then(setJobs).catch(() => undefined);
       void fetchFeedbackSummary(summary.stamp).then(setFeedback).catch(() => undefined);
       void fetchFeedbackEstimate(summary.stamp).then(setFeedbackEstimate).catch(() => undefined);
       void fetchFeedbackExecuteHistory(summary.stamp, 6)
@@ -180,11 +178,7 @@ function DashboardRun({
       void fetchHarvestCandidates(false)
         .then((r) => setHarvestPending(r.total_pending))
         .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 12_000);
-    return () => window.clearInterval(timer);
-  }, [summary.stamp, libraryRoot]);
+  }, 12_000, [summary.stamp, libraryRoot]);
 
   const routeReadyPct =
     summary.route_ready_pct ??
@@ -196,9 +190,6 @@ function DashboardRun({
   const invPct =
     summary.scanned > 0 ? Math.round((summary.investigation / summary.scanned) * 100) : null;
   const identifyOnly = summary.routes_planned === 0;
-  const activeJob = jobs.find((j) =>
-      ["running", "paused", "pause_pending", "stop_pending"].includes(j.status),
-    );
   const bucketData = Object.entries(summary.investigation_buckets).map(([label, value]) => ({
     label,
     value,
