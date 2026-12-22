@@ -29,6 +29,7 @@ export function studioTapSource(value: string): StudioTapSource | null {
 
 const DJ_MIX_TAPS: TapOption[] = [
   { value: "master", label: "Master (what the room hears)", group: "Mix" },
+  { value: "booth", label: "Booth output (at the booth level)", group: "Mix" },
   { value: "cue", label: "Headphone cue mix", group: "Mix" },
   { value: "input", label: "External input (mic or line)", group: "Mix" },
 ];
@@ -47,7 +48,7 @@ export function djTapOptions(decks: readonly DeckId[] = ["A", "B"]): TapOption[]
 export const DJ_TAP_OPTIONS: TapOption[] = djTapOptions();
 
 export function djTapSource(value: string): DjTapSource | null {
-  if (value === "master" || value === "cue" || value === "input") return value;
+  if (value === "master" || value === "booth" || value === "cue" || value === "input") return value;
   const m = /^([A-H]):(mix|fader)$/.exec(value);
   return m ? { deck: m[1] as DeckId, point: m[2] as "mix" | "fader" } : null;
 }

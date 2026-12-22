@@ -1,5 +1,6 @@
 import { clamp, fromDb } from "../model";
 import type { BandPeaks } from "./bands";
+import { MAX_CROSSFADERS } from "./decks";
 import type { DeckId, DjEngine, Echo, EqBand } from "./engine";
 import { shiftKey, type KeyEstimate, type MusicalKey } from "./key";
 import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
@@ -81,7 +82,9 @@ export const loopLengthLabel = (beats: number) =>
   beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : `${beats} ${beats === 1 ? "beat" : "beats"}`;
 
 export type DjControlCommand =
-  | { type: "crossfader" | "master"; value: number }
+  | { type: "master" | "booth"; value: number }
+  /** `index` picks a crossfader; the first when left out. */
+  | { type: "crossfader"; value: number; index?: number }
   | { type: "play" | "pause" | "toggle-play"; deck: DeckId }
   | { type: "seek"; deck: DeckId; seconds: number }
   | { type: "beat-jump"; deck: DeckId; direction: -1 | 1 }
@@ -113,7 +116,7 @@ export type DjControlHost = {
   engine: () => DjEngine | null;
   deck: (id: DeckId) => DeckState;
   updateDeck: (id: DeckId, patch: Partial<DeckState>) => void;
-  updateMixer: (control: "crossfader" | "master", value: number) => void;
+  updateMixer: (control: "crossfader" | "master" | "booth", value: number, index?: number) => void;
   /** The deck `id` syncs to. Without it, decks A and B sync to each other. */
   partner?: (id: DeckId) => DeckId | null;
   refresh: () => void;
@@ -131,8 +134,14 @@ export function createDjControls(host: DjControlHost) {
       if (!Number.isFinite(command.value)) return;
       if (command.type === "crossfader") {
         const value = clamp(command.value, -1, 1);
-        player?.setCrossfader(value);
-        host.updateMixer("crossfader", value);
+        const index = command.index ?? 0;
+        if (!Number.isInteger(index) || index < 0 || index >= MAX_CROSSFADERS) return;
+        player?.setCrossfader(value, false, undefined, index);
+        host.updateMixer("crossfader", value, index);
+      } else if (command.type === "booth") {
+        const value = clamp(command.value, 0, 1.5);
+        player?.setBooth(value);
+        host.updateMixer("booth", value);
       } else {
         const value = clamp(command.value, 0, 1.5);
         player?.setMaster(value);

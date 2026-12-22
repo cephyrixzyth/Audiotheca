@@ -483,15 +483,36 @@ export function allowedOutputs(s: Session, trackId: string): string[] {
  * track feeds it (implicit solo), so soloing a vocal keeps its reverb return.
  */
 export function audibleTracks(s: Session): Set<string> {
-  const soloed = s.tracks.filter((t) => t.solo);
+  const groups = groupControls(s);
+  const muted = (t: Track) => t.mute || !!groups.get(t.id)?.mute;
+  const soloed = s.tracks.filter((t) => t.solo || groups.get(t.id)?.solo);
   const open = new Set<string>();
   if (!soloed.length) {
-    for (const t of s.tracks) if (!t.mute) open.add(t.id);
+    for (const t of s.tracks) if (!muted(t)) open.add(t.id);
     return open;
   }
   for (const t of soloed) for (const id of downstream(s, t.id)) open.add(id);
-  for (const t of s.tracks) if (t.mute) open.delete(t.id);
+  for (const t of s.tracks) if (muted(t)) open.delete(t.id);
   return open;
+}
+
+export type GroupControl = { gain: number; mute: boolean; solo: boolean };
+
+/**
+ * The group fader, mute and solo each track is under, for tracks in a mixer
+ * group that has a group fader. The fader scales each member after its own
+ * fader, so post-fader sends follow it and the members keep their balance.
+ */
+export function groupControls(s: Pick<Session, "mixerLayout">): Map<string, GroupControl> {
+  const out = new Map<string, GroupControl>();
+  for (const row of s.mixerLayout?.rows ?? []) {
+    for (const group of row.groups) {
+      if (group.gain === undefined) continue;
+      const control = { gain: group.gain, mute: !!group.mute, solo: !!group.solo };
+      for (const item of group.items) if (item !== MASTER && !out.has(item)) out.set(item, control);
+    }
+  }
+  return out;
 }
 
 /* ---- Tempo and grid ---- */

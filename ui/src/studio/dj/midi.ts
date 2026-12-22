@@ -1,6 +1,6 @@
 import type { MidiInputEvent, MidiPortInfo } from "../midiInput";
 import { CUE_SLOTS, EQ_BANDS, EQ_MAX_DB, EQ_MIN_DB, type DjControlCommand } from "./controls";
-import { DECK_SLOTS, type DeckId } from "./decks";
+import { DECK_SLOTS, MAX_CROSSFADERS, type DeckId } from "./decks";
 
 type MidiTarget = {
   id: string;
@@ -19,7 +19,12 @@ const midiDb = (value: number) => {
 
 export const DJ_MIDI_TARGETS: readonly MidiTarget[] = [
   { id: "crossfader", label: "Crossfader", command: (value) => ({ type: "crossfader", value: midiPosition(value) }) },
+  ...Array.from({ length: MAX_CROSSFADERS - 1 }, (_, n): MidiTarget => ({
+    id: "crossfader-" + (n + 2), label: "Crossfader " + (n + 2),
+    command: (value) => ({ type: "crossfader", value: midiPosition(value), index: n + 1 }),
+  })),
   { id: "master", label: "Master level", command: (value) => ({ type: "master", value: Math.round(value * 150 / 127) / 100 }) },
+  { id: "booth", label: "Booth level", command: (value) => ({ type: "booth", value: Math.round(value * 150 / 127) / 100 }) },
   ...DECK_SLOTS.flatMap((deck): MidiTarget[] => [
     { id: "play-" + deck, label: "Deck " + deck + " play/pause", command: { type: "toggle-play", deck } },
     { id: "loop-" + deck, label: "Deck " + deck + " loop", command: { type: "toggle-loop", deck } },
@@ -53,9 +58,11 @@ const targetDeck = (target: MidiTarget) => {
   const command = typeof target.command === "function" ? target.command(64) : target.command;
   return "deck" in command ? command.deck : null;
 };
-/** The targets for the decks shown, plus the crossfader and master. Bindings to other decks are kept. */
-export const djMidiTargetsFor = (decks: readonly DeckId[]) =>
+/** The targets for the decks and crossfaders shown, plus the master and booth. Bindings to the others are kept. */
+export const djMidiTargetsFor = (decks: readonly DeckId[], crossfaders = 1) =>
   DJ_MIDI_TARGETS.filter((target) => {
+    const command = typeof target.command === "function" ? target.command(64) : target.command;
+    if (command.type === "crossfader") return (command.index ?? 0) < crossfaders;
     const deck = targetDeck(target);
     return !deck || decks.includes(deck);
   });

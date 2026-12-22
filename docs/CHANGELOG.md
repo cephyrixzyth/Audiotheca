@@ -6,6 +6,13 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio mixer groups can have a group fader with group mute and solo. The fader scales every strip in the group after its own fader, so the balance, automation and post-fader sends are kept. Switch it on with **Fader** in **Arrange strips**.
+- Mixer and DJ groups can be given a colour and a set width (drag the bar on a group's right edge, or use the arrow keys on it).
+- DJ mode: a crossfader for each pair of decks, up to four, each with its own curve. Choose **Crossfaders** with four or more decks; **XF** under a channel picks its crossfader. MIDI learn and the CC mirror cover the extra crossfaders.
+- DJ mode: a booth output plays the mix on a second device at its own level, set with the **Booth** knob beside the master. Turn it on under **DJ audio devices**.
+- The 3D DJ booth shows every deck, not only A and B.
+- Group names in arrange mode can contain spaces.
+
 ## v1.7.0
 
 - Noctiflux automatic sends: watch folders (a downloads inbox, a sample drop folder) are checked on a schedule and new files that a routing rule marked **Automatic** matches are sent once each, with optional quiet hours, a settle time for downloads still arriving and a cap per pass. **Preview a pass** shows what would go. See **Automation → Noctiflux → Automatic**.

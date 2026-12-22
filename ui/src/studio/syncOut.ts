@@ -191,7 +191,8 @@ export type DeckClock = { playing: boolean; position: number; bpm: number | null
 export function followedDeck<Id extends string>(
   decks: Partial<Record<Id, DeckClock>>,
   follow: "auto" | Id,
-  crossfader: number,
+  /** The crossfader position, or each deck's own when there are several crossfaders. */
+  crossfader: number | ((id: Id) => number),
   sides: Partial<Record<Id, "left" | "right" | "thru">> = {},
 ): Id {
   const ids = Object.keys(decks) as Id[];
@@ -200,8 +201,8 @@ export function followedDeck<Id extends string>(
   const pool = playing.length ? playing : ids;
   if (pool.length === 1) return pool[0];
   const side = (id: Id, n: number) => sides[id] ?? (n % 2 ? "right" : "left");
-  const leaning = crossfader > 0 ? "right" : "left";
-  return pool.find((id) => side(id, ids.indexOf(id)) === leaning) ?? pool[0];
+  const leaning = (id: Id) => (typeof crossfader === "number" ? crossfader : crossfader(id)) > 0 ? "right" : "left";
+  return pool.find((id) => side(id, ids.indexOf(id)) === leaning(id)) ?? pool[0];
 }
 
 /** A DJ deck as a clock: beats counted from its grid's first beat. */
@@ -219,6 +220,9 @@ const to7 = (x: number, lo: number, hi: number) => Math.round(Math.max(0, Math.m
 type DjMix = {
   crossfader: number;
   master: number;
+  /** Every crossfader in order, the first included; further ones are mirrored too. */
+  crossfaders?: readonly number[];
+  booth?: number;
   /** The decks shown, in order. */
   decks: Partial<Record<string, { volume: number; filter: number; eq: { low: number; mid: number; high: number }; echo: { amount: number }; playing: boolean }>>;
 };
@@ -227,6 +231,7 @@ type DjMix = {
  * The DJ mixer as MIDI control changes, so a follower can map them with MIDI
  * learn: CC 20 crossfader, 21 master, then per deck slot (A from 22, B from
  * 30, C from 38 and so on, 8 apart) volume, filter, low, mid, high, echo and playing.
+ * After the decks come CC 86 booth level and CC 87 to 89 crossfaders 2 to 4.
  */
 export function djControls(mix: DjMix): MirroredControl[] {
   const out: MirroredControl[] = [
@@ -246,6 +251,10 @@ export function djControls(mix: DjMix): MirroredControl[] {
       { cc: base + 5, value: to7(d.echo.amount, 0, 1), label: `Deck ${id} echo` },
       { cc: base + 6, value: d.playing ? 127 : 0, label: `Deck ${id} playing` },
     );
+  });
+  if (mix.booth !== undefined) out.push({ cc: 86, value: to7(mix.booth, 0, 1.5), label: "Booth" });
+  (mix.crossfaders ?? []).slice(1, 4).forEach((position, n) => {
+    out.push({ cc: 87 + n, value: to7(position, -1, 1), label: `Crossfader ${n + 2}` });
   });
   return out;
 }
