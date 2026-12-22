@@ -342,20 +342,24 @@ function ExplorerPane({
   }
   const { apply: applyMarks, applyMany: applyManyMarks } = marksApi;
 
+  const markRequest = useRef(0);
   const openShelf = useCallback(async (view: ShelfView) => {
     setMarkView(view);
     setChecked([]);
     setMarkLoading(true);
     setSelectedEntry(null);
     setPathQuery("");
+    // Opening another shelf while this one loads must not show this one's rows under its name.
+    const request = ++markRequest.current;
     try {
       const items = await view.load();
-      setMarkItems(items);
+      if (markRequest.current === request) setMarkItems(items);
     } catch (err) {
+      if (markRequest.current !== request) return;
       setMarkItems([]);
       toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
     } finally {
-      setMarkLoading(false);
+      if (markRequest.current === request) setMarkLoading(false);
     }
   }, [toast]);
 
