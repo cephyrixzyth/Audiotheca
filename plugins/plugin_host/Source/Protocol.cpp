@@ -150,7 +150,10 @@ void Protocol::openEditor(const juce::var& id, const PluginRef& ref, const juce:
     w->setVisible(false);
     w->clearContentComponent();
     w->plugin->releaseResources();
-    windows.removeObject(w);
+    // This runs inside the window's own close callback (and owns this lambda), so the window
+    // is only taken off the list here and deleted once the callback has returned.
+    windows.removeObject(w, false);
+    juce::MessageManager::callAsync([w] { delete w; });
   });
   window->getProperties().set("request", id.toString());
   windows.add(window);

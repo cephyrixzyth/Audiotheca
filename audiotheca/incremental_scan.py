@@ -10,6 +10,17 @@ from pathlib import Path
 from typing import Any
 
 SECTION_CACHE_KEY = "sections"
+# Findings the scan worker records beside an item, kept with the cached item so
+# an unchanged section reports them again.
+SECTION_COEXISTENCE_KEY = "section_coexistence"
+SECTION_TRUNCATIONS_KEY = "section_truncations"
+# Scene-wrapper notes from target discovery, kept per section.
+SECTION_WRAPPERS_KEY = "wrapper_issues"
+# Bump when cached section items change shape or meaning. Older entries are
+# ignored, which re-reads those sections from the per-item cache (no cold scan).
+# 2: items carry their coexistence/truncation findings; platform tags are only
+#    stripped from names as whole words.
+SECTION_FORMAT = 2
 
 
 def tree_signature(root: Path) -> str | None:
@@ -74,6 +85,8 @@ def cached_section_items(
     cached = section_cache.get(key)
     if not cached:
         return None
+    if cached.get("format") != SECTION_FORMAT:
+        return None
     if rules is not None and cached.get("rules") != rules:
         return None
     # Callers that already walked the section pass its signature so the tree is
@@ -82,7 +95,15 @@ def cached_section_items(
     if mtime is None or cached.get("signature") != mtime:
         return None
     items = cached.get("items")
-    return list(items) if items else None
+    # Copies: the engine turns paths back into Path objects and later phases
+    # edit items in place, and neither may reach the cache that is saved again.
+    return [dict(item) for item in items] if items else None
+
+
+def cached_section_extra(section_dir: Path, section_cache: dict[str, dict[str, Any]], name: str) -> list[dict]:
+    """Section-level rows saved beside a section's items (see ``update_section_cache``)."""
+    cached = section_cache.get(str(section_dir.resolve())) or {}
+    return [dict(row) for row in cached.get(name) or [] if isinstance(row, dict)]
 
 
 def update_section_cache(
@@ -92,6 +113,7 @@ def update_section_cache(
     *,
     before_scan: str | None = None,
     rules: str | None = None,
+    extra: dict[str, list[dict]] | None = None,
 ) -> None:
     """Persist section snapshot for next incremental run."""
     mtime = tree_signature(section_dir)
@@ -108,9 +130,12 @@ def update_section_cache(
                 if k != "info" or isinstance(v, dict)
             }
         )
-    entry: dict[str, Any] = {"signature": mtime, "items": slim}
+    entry: dict[str, Any] = {"format": SECTION_FORMAT, "signature": mtime, "items": slim}
     if rules is not None:
         entry["rules"] = rules
+    for name, rows in (extra or {}).items():
+        if rows:
+            entry[name] = rows
     sections[str(section_dir.resolve())] = entry
 
 

@@ -93,7 +93,9 @@ export async function parseDawProject(bytes: Uint8Array, fileName: string): Prom
       const cu = c.attrs.timeUnit ?? u;
       const start = toSec(num(c.attrs.time), cu) + outerStart - outerOffset;
       const length = toSec(num(c.attrs.duration), cu);
-      const playStart = num(c.attrs.playStart);
+      // contentTimeUnit governs playStart and the nested timeline; time and duration keep the parent's unit.
+      const inner = c.attrs.contentTimeUnit ?? cu;
+      const playStart = toSec(num(c.attrs.playStart), inner);
       const fu = c.attrs.fadeTimeUnit ?? cu;
       const clipName = c.attrs.name || track.name;
       if (c.attrs.enable === "false") report.skip("Disabled clips were imported muted");
@@ -101,12 +103,12 @@ export async function parseDawProject(bytes: Uint8Array, fileName: string): Prom
       const begin = Math.max(start, outerStart);
       if (end <= begin) continue;
       for (const content of c.children) {
-        const contentUnit = content.attrs.timeUnit ?? cu;
+        const contentUnit = content.attrs.timeUnit ?? inner;
         if (content.name === "Notes") {
           const notes = children(content, "Note").map((n) => ({
             pitch: Math.max(0, Math.min(127, Math.round(num(n.attrs.key, 60)))),
             velocity: Math.max(0.01, Math.min(1, num(n.attrs.vel, 0.8))),
-            time: toSec(num(n.attrs.time), contentUnit) - toSec(playStart, cu) - (begin - start),
+            time: toSec(num(n.attrs.time), contentUnit) - playStart - (begin - start),
             length: Math.max(0.01, toSec(num(n.attrs.duration, 0.25), contentUnit)),
           })).filter((n) => n.time > -n.length && n.time < end - begin);
           track.clips.push({ kind: "midi", name: clipName, start: begin, length: end - begin, notes, mute: c.attrs.enable === "false" });
@@ -116,7 +118,7 @@ export async function parseDawProject(bytes: Uint8Array, fileName: string): Prom
           const audio = content.name === "Audio" ? content : child(content, "Audio");
           const ref = mediaFor(child(audio, "File"));
           if (!ref) continue;
-          let offset = toSec(playStart, cu);
+          let offset = playStart;
           if (content.name === "Warps") {
             const warps = children(content, "Warp").map((w) => ({ t: num(w.attrs.time), c: num(w.attrs.contentTime) }));
             const cuWarp = content.attrs.contentTimeUnit ?? "seconds";
@@ -125,7 +127,7 @@ export async function parseDawProject(bytes: Uint8Array, fileName: string): Prom
                 b = warps[warps.length - 1];
               const ratio = (toSec(b.c, cuWarp) - toSec(a.c, cuWarp)) / Math.max(1e-6, toSec(b.t, contentUnit) - toSec(a.t, contentUnit));
               if (Math.abs(ratio - 1) > 0.01) report.skip("Time-stretched (warped) audio plays at its original speed");
-              offset = toSec(a.c, cuWarp) + (toSec(playStart, cu) - toSec(a.t, contentUnit)) * ratio;
+              offset = toSec(a.c, cuWarp) + (playStart - toSec(a.t, contentUnit)) * ratio;
             }
           }
           const fadeIn = toSec(num(c.attrs.fadeInTime), fu),
@@ -143,9 +145,9 @@ export async function parseDawProject(bytes: Uint8Array, fileName: string): Prom
           });
           if (track.kind === "midi") report.skip("Audio clips on instrument tracks were moved to the track's audio");
         } else if (content.name === "Clips") {
-          clipsIn(content, contentUnit, track, begin, toSec(playStart, cu), end);
+          clipsIn(content, contentUnit, track, begin, playStart, end);
         } else if (content.name === "Lanes") {
-          for (const l of children(content, "Clips")) clipsIn(l, contentUnit, track, begin, toSec(playStart, cu), end);
+          for (const l of children(content, "Clips")) clipsIn(l, contentUnit, track, begin, playStart, end);
         }
       }
     }

@@ -20,10 +20,12 @@ export function SpaceTreemap({ stamp }: { stamp: string }) {
   const [hover, setHover] = useState<string>("");
 
   useEffect(() => {
+    let current = true;
     setError(null);
     fetchSpaceMap(stamp, groupBy)
-      .then(setData)
-      .catch((err) => setError(errorText(err)));
+      .then((res) => { if (current) setData(res); })
+      .catch((err) => { if (current) setError(errorText(err)); });
+    return () => { current = false; };
   }, [stamp, groupBy]);
 
   const groups = useMemo(() => {
