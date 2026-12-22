@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 STORE_PATH = report_dir() / "plugin_ledger.json"
 FORMATS = ("VST3", "AU", "CLAP", "VST2", "AAX", "LV2")
@@ -337,18 +337,10 @@ def iter_plugins(folder: Path, fmt: str, *, max_depth: int = _MAX_WALK) -> Itera
 
 
 def _load() -> dict[str, Any]:
-    if not STORE_PATH.is_file():
-        return {"version": 1, "extra_dirs": [], "inventory": [], "scanned_at": None, "host": "", "ignored": []}
-    try:
-        data = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    data.setdefault("extra_dirs", [])
-    data.setdefault("inventory", [])
-    data.setdefault("scanned_at", None)
-    data.setdefault("host", "")
-    data.setdefault("ignored", [])
-    return data
+    return read_json(
+        STORE_PATH,
+        {"version": 1, "extra_dirs": [], "inventory": [], "scanned_at": None, "host": "", "ignored": []},
+    )
 
 
 def _save(data: dict[str, Any]) -> None:

@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import bisect
 import gzip
-import json
 import struct
 import zipfile
 from urllib.parse import unquote, urlparse
@@ -33,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 INDEX_PATH = report_dir() / "daw_project_index.json"
 PROJECT_EXTS = {
@@ -375,15 +374,7 @@ def find_projects(root: Path, *, max_depth: int = 8) -> list[Path]:
 
 
 def _load() -> dict[str, Any]:
-    if not INDEX_PATH.is_file():
-        return {"version": 1, "roots": [], "projects": [], "indexed_at": None, "errors": []}
-    try:
-        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    for key, default in (("roots", []), ("projects", []), ("indexed_at", None), ("errors", [])):
-        data.setdefault(key, default)
-    return data
+    return read_json(INDEX_PATH, {"version": 1, "roots": [], "projects": [], "indexed_at": None, "errors": []})
 
 
 def set_roots(roots: list[str]) -> list[str]:

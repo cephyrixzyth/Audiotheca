@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from typing import Any
+
+from audiotheca.local_storage import read_json, write_json
 
 
 def _store_path() -> Path:
@@ -15,21 +16,12 @@ def _store_path() -> Path:
 
 
 def load_mappings() -> dict[str, str]:
-    path = _store_path()
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {str(k): str(v) for k, v in data.items()}
-    except (OSError, json.JSONDecodeError):
-        pass
-    return {}
+    return {str(k): str(v) for k, v in read_json(_store_path()).items()}
 
 
 def save_mappings(mappings: dict[str, str]) -> dict[str, Any]:
     path = _store_path()
-    path.write_text(json.dumps(mappings, indent=2), encoding="utf-8")
+    write_json(path, mappings)
     return {"saved": True, "count": len(mappings), "path": str(path)}
 
 

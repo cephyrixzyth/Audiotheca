@@ -30,7 +30,6 @@ def test_live_action_refused_with_clear_message(client, tmp_path, monkeypatch):
 
 
 def test_dry_runs_still_allowed(tmp_path, monkeypatch):
-    import api.security as sec
 
     _read_only(monkeypatch, tmp_path)
     from api.deps import require_live

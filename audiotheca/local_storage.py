@@ -1,7 +1,8 @@
-"""Serialize local store updates across threads and processes, and publish JSON atomically."""
+"""Small JSON stores: read with defaults, serialize updates across threads and processes, publish atomically."""
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -42,6 +43,28 @@ def serialized_store(path_getter):
                 return func(*args, **kwargs)
         return update
     return decorate
+
+
+def read_json(path: Path, defaults: dict | None = None, *, known_only: bool = False) -> dict:
+    """The JSON object stored at *path*, with *defaults* filled in for missing keys.
+
+    A missing, unreadable or malformed file (or one that is not an object) gives the
+    defaults alone, so callers never handle those cases themselves. With *known_only*
+    keys that are not in *defaults* are dropped, which suits settings files.
+    """
+    data: dict = {}
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        loaded = None
+    if isinstance(loaded, dict):
+        data = loaded
+    defaults = defaults or {}
+    if known_only:
+        data = {key: value for key, value in data.items() if key in defaults}
+    for key, value in defaults.items():
+        data.setdefault(key, copy.deepcopy(value))
+    return data
 
 
 def write_json(path: Path, value) -> None:
