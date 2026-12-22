@@ -262,7 +262,9 @@ export function ScanPanel({ onRunComplete }: Props) {
       void fetchJob(job.job_id)
         .then((snap) => setJob((prev) => prev?.job_id === snap.job_id ? { ...prev, ...snap } : prev))
         .catch(async () => {
-          const jobs = await fetchJobs().catch(() => []);
+          // A failed list is "unknown", not "no scan": keep the view and try again next tick.
+          const jobs = await fetchJobs().catch(() => null);
+          if (!jobs) return;
           const active = jobs.find((j) => ACTIVE_STATUSES.includes(j.status));
           if (active) {
             await attachActiveJob(active, false);

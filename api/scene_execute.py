@@ -53,6 +53,14 @@ def execute_approved_renames(
             store,
             stamp=stamp,
         )
+        if not scene_fb.is_plain_name(proposed):
+            results.append({
+                "path": row.source_path,
+                "scene_id": row.scene_id,
+                "ok": False,
+                "error": "new name cannot contain a folder separator",
+            })
+            continue
         dest = src.parent / proposed
         _, dest_err = validate_execute_path(str(dest), must_exist=False, label="destination")
         if dest_err:

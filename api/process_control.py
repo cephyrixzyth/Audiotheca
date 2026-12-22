@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from api import engine_lock
-from api.paths import report_dir, workspace_root
+from api.paths import engine_main_script, report_dir, workspace_root
 
 logger = logging.getLogger("audiotheca.api")
 
@@ -107,14 +107,15 @@ def _free_port(port: int) -> list[int]:
 
 
 def _iter_workspace_processes() -> list[dict[str, Any]]:
-    marker = str((workspace_root() / "main.py").resolve()).lower()
+    marker = str(engine_main_script().resolve()).lower()
     rows: list[dict[str, Any]] = []
     if sys.platform != "win32":
         return rows
     escaped = marker.replace("\\", "\\\\")
     script = (
         "Get-CimInstance Win32_Process | Where-Object { "
-        f"$_.CommandLine -and ($_.CommandLine -like '*{escaped}*' -or $_.CommandLine -like '*api.server*' "
+        f"$_.CommandLine -and ($_.CommandLine -like '*{escaped}*' -or $_.CommandLine -like '*audiotheca-engine*' "
+        "-or $_.CommandLine -like '*api.server*' "
         "-or $_.CommandLine -like '*overnight_watch*') "
         "} | Select-Object ProcessId, Name, CommandLine | ConvertTo-Json"
     )
@@ -136,7 +137,7 @@ def _iter_workspace_processes() -> list[dict[str, Any]]:
     for item in data:
         cmd = str(item.get("CommandLine", ""))
         kind = "other"
-        if "main.py" in cmd.lower():
+        if "main.py" in cmd.lower() or "audiotheca-engine" in cmd.lower():
             kind = "engine"
         elif "api.server" in cmd:
             kind = "api"

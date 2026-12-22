@@ -154,6 +154,8 @@ class DeduplicationEngine(
         self.investigation_store = load_investigation_store()
         self.restructure_store = load_restructure_store()
         self._stopped_by_user = False
+        # Folders this run moved something out of: the only ones the purge may remove.
+        self._moved_from: set[Path] = set()
 
     # ------------------------------------------------------------------
     # Setup / infrastructure
@@ -1297,15 +1299,24 @@ class DeduplicationEngine(
                     purge_roots.append(top)
             purge_progress = PhaseProgress("Phase 4 - Purge empty dirs", len(purge_roots), "section")
 
+            # A folder that was already empty before this run may be empty on purpose, and a
+            # removed folder cannot be undone from the ledger. Remove only what this run emptied:
+            # folders it moved something out of, and their parents once those are empty too.
+            emptied: set[Path] = set()
+            for folder in self._moved_from:
+                emptied.add(folder)
+                emptied.update(folder.parents)
+
             def _purge_bin(category_bin: Path, *, dry_run: bool = False) -> None:
                 if dry_run:
                     return
                 try:
                     for dirpath, dirs, _filenames in os.walk(category_bin, topdown=False):
                         _limit_walk(category_bin, dirpath, dirs)
-                        if not os.listdir(dirpath):
+                        if Path(dirpath) in emptied and not os.listdir(dirpath):
                             try:
                                 os.rmdir(dirpath)
+                                self.logger.info("Removed folder emptied by this run: %s", dirpath)
                             except OSError:
                                 pass
                 except (OSError, PermissionError) as exc:

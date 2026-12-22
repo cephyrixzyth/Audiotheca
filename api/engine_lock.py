@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from api.paths import report_dir, workspace_root
+from api.paths import engine_executable, engine_main_script, report_dir, workspace_root
 
 logger = logging.getLogger("audiotheca.api")
 
@@ -242,13 +242,40 @@ def _reconcile_lock_unlocked() -> str | None:
     return str(data.get("job_id", ""))
 
 
-def _main_py_marker() -> str:
-    return str((workspace_root() / "main.py").resolve()).lower()
+def _norm_path(value: str | Path) -> str:
+    try:
+        return str(Path(value).resolve()).lower()
+    except OSError:
+        return str(value).lower()
+
+
+def is_engine_command(cmdline: list[str]) -> bool:
+    """True when a command line is this install's scan engine.
+
+    The engine is the packaged engine binary when there is one, otherwise ``main.py`` from the
+    code folder. The code folder is not the data folder in Docker (``/app`` and ``/data``).
+    """
+    parts = [str(part) for part in cmdline if part]
+    if not parts:
+        return False
+    binary = engine_executable()
+    if binary is not None and _norm_path(parts[0]) == _norm_path(binary):
+        return True
+    script = _norm_path(engine_main_script())
+    return any(_norm_path(part) == script for part in parts[1:3])
+
+
+def _other_workspace(proc: Any) -> bool:
+    """An engine started for a different data folder belongs to another install."""
+    try:
+        home = proc.environ().get("AUDIOTHECA_HOME")
+    except Exception:  # noqa: BLE001 - not permitted to read it, or the process is gone
+        return False
+    return bool(home) and _norm_path(home) != _norm_path(workspace_root())
 
 
 def find_orphan_engines() -> list[dict[str, Any]]:
     """Return engine processes for this workspace not tracked by the lock file."""
-    marker = _main_py_marker()
     lock = read_lock()
     lock_pid = int(lock.get("pid") or 0) or None if lock else None
     orphans: list[dict[str, Any]] = []
@@ -264,10 +291,11 @@ def find_orphan_engines() -> list[dict[str, Any]]:
             cmdline = proc.info.get("cmdline") or []
         except (psutil.Error, TypeError, ValueError):
             continue
-        joined = " ".join(str(part) for part in cmdline).lower()
-        if marker not in joined or "main.py" not in joined:
+        if pid == os.getpid() or not is_engine_command(cmdline):
             continue
         if lock_pid is not None and pid == lock_pid:
+            continue
+        if _other_workspace(proc):
             continue
         orphans.append({"pid": pid, "cmdline": cmdline})
     return orphans

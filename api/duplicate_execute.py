@@ -182,10 +182,10 @@ def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
 
             dst = delete_dir / src.name
             if dst.exists() or dst in reserved:
-                stem = src.name
+                stem, ext = (src.stem, src.suffix) if src.is_file() else (src.name, "")
                 suffix = 1
                 while dst.exists() or dst in reserved:
-                    dst = delete_dir / f"{stem}_{suffix}"
+                    dst = delete_dir / f"{stem}_{suffix}{ext}"
                     suffix += 1
 
             reserved.add(dst)

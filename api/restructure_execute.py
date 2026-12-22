@@ -7,6 +7,8 @@ from pathlib import Path
 from api import report_loader
 from api.duplicate_execute import infer_library_root
 from api.execute_paths import validate_execute_path
+from api.paths import report_dir
+from audiotheca.local_storage import locked
 from audiotheca.transaction_ledger import guarded_move, new_batch_id
 import restructure_feedback as rst_fb
 
@@ -17,6 +19,12 @@ def execute_approved_sections(
     dry_run: bool = True,
     root: str | None = None,
 ) -> dict:
+    # One restructure at a time: a second request must see the files where the first left them.
+    with locked(report_dir() / "restructure_execute.lock"):
+        return _execute(stamp, dry_run=dry_run, root=root)
+
+
+def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
     approved = rst_fb.get_section_approvals(stamp)
     if not approved:
         return {
@@ -101,7 +109,19 @@ def execute_approved_sections(
             })
             continue
 
-        if dest.exists() and src != dest:
+        if src == dest:
+            results.append({
+                "path": row.current_path,
+                "section": row.section,
+                "ok": True,
+                "dry_run": dry_run,
+                "destination": str(dest),
+                "relative_dest": rel,
+                "already_in_place": True,
+            })
+            continue
+
+        if dest.exists():
             results.append({
                 "path": row.current_path,
                 "section": row.section,
@@ -149,14 +169,16 @@ def execute_approved_sections(
             })
 
     ok_count = sum(1 for row in results if row.get("ok"))
+    fail_count = len(results) - ok_count
     return {
-        "ok": ok_count > 0,
+        "ok": fail_count == 0 and ok_count > 0,
+        "partial": ok_count > 0 and fail_count > 0,
         "dry_run": dry_run,
         "stamp": stamp,
         "approved_sections": sorted(approved),
         "library_root": str(library_root) if library_root else None,
         "batch_id": batch_id,
         "moved": ok_count,
-        "failed": len(results) - ok_count,
+        "failed": fail_count,
         "results": results,
     }
