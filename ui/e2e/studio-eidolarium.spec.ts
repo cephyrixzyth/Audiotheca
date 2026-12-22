@@ -101,7 +101,7 @@ test("mirrors the DJ mixer as MIDI control changes", async ({ page }) => {
   await panel.getByRole("combobox", { name: "Mixer as MIDI CC" }).selectOption("1");
   await panel.getByRole("button", { name: "Send sync" }).click();
   await expect.poll(() => page.evaluate(() =>
-    (window as unknown as { midiSent: { data: number[] }[] }).midiSent.filter((m) => m.data[0] === 0xb0).length)).toBe(16);
+    (window as unknown as { midiSent: { data: number[] }[] }).midiSent.filter((m) => m.data[0] === 0xb0).length)).toBe(17);
   const crossfader = await page.evaluate(() =>
     (window as unknown as { midiSent: { data: number[] }[] }).midiSent.find((m) => m.data[0] === 0xb0 && m.data[1] === 20)?.data);
   expect(crossfader).toEqual([0xb0, 20, 64]);

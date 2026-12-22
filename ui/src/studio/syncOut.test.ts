@@ -81,6 +81,9 @@ describe("sync sources", () => {
     expect(followedDeck(four, "auto", -0.5)).toBe("C");
     expect(followedDeck(four, "auto", 0.5)).toBe("B");
     expect(followedDeck(four, "auto", 0.5, { B: "thru" as const })).toBe("D");
+    // With several crossfaders each deck is judged by its own.
+    expect(followedDeck(four, "auto", (id) => (id === "B" || id === "D" ? -1 : 1))).toBe("B");
+    expect(followedDeck({ B: deck(true), C: deck(true) }, "auto", () => -1, { B: "right", C: "left" })).toBe("C");
     expect(followedDeck({ A: deck(false), C: deck(false) }, "auto", 0)).toBe("A");
     expect(followedDeck(four, "E" as keyof typeof four, 0)).toBe("C");
     const r = deckReading(deck(true));
@@ -107,5 +110,9 @@ describe("DJ control mirror", () => {
     expect(three.filter((c) => c.label.startsWith("Deck C")).map((c) => c.cc)).toEqual([38, 39, 40, 41, 42, 43, 44]);
     const moved = djControls({ ...mix, crossfader: 1 });
     expect(controlChanges(moved, last, 2)).toEqual([[0xb1, 20, 127]]);
+    const wide = djControls({ ...mix, booth: 1.5, crossfaders: [0, -1, 1] });
+    expect(wide.slice(-3)).toEqual([
+      { cc: 86, value: 127, label: "Booth" }, { cc: 87, value: 0, label: "Crossfader 2" }, { cc: 88, value: 127, label: "Crossfader 3" },
+    ]);
   });
 });

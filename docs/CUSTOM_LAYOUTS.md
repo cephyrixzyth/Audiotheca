@@ -1,6 +1,6 @@
 # Custom mixer and DJ layouts
 
-Status: **phase 1 built** (backlog item O8 in [ROADMAP_REMAINING.md](ROADMAP_REMAINING.md)).
+Status: **built** (all three phases) (backlog item O8 in [ROADMAP_REMAINING.md](ROADMAP_REMAINING.md)).
 
 The Studio mixer and DJ mode should be laid out however the user wants: as many DJ decks as the set needs, faders stacked in rows, and groups of controls that can be moved around the screen as one block. This page is the plan and the record of what is built.
 
@@ -17,12 +17,18 @@ The Studio mixer and DJ mode should be laid out however the user wants: as many 
 Both surfaces use one model in `ui/src/studio/surfaceLayout.ts`:
 
 ```ts
-type LayoutGroup = { id: string; name?: string; items: string[]; collapsed?: boolean; compact?: boolean };
+type LayoutGroup = {
+  id: string; name?: string; items: string[]; collapsed?: boolean; compact?: boolean;
+  color?: string;   // #rrggbb tint
+  width?: number;   // percent of the row; automatic without it
+  gain?: number;    // group fader (linear); present when the group has one
+  mute?: boolean; solo?: boolean;   // only with a group fader
+};
 type LayoutRow = { id: string; groups: LayoutGroup[] };
 type SurfaceLayout = { rows: LayoutRow[] };
 ```
 
-- An **item** is anything the surface can show: `deck:C`, `strip:C`, `master`, `crossfader` in DJ mode; a track id or `master` in the Studio mixer.
+- An **item** is anything the surface can show: `deck:C`, `strip:C`, `master`, `crossfader` (then `crossfader:2` and on) in DJ mode; a track id or `master` in the Studio mixer.
 - A **group** is one or more items that move together. A group with one item is a lone block.
 - A **row** is a horizontal line of groups. Rows stack top to bottom; that is how faders are stacked.
 - `normalizeLayout(layout, items)` drops items that no longer exist, removes empty groups and rows, and appends new items (a new track, a new deck) to the last row, so a saved layout never loses or duplicates a control.
@@ -32,8 +38,8 @@ type SurfaceLayout = { rows: LayoutRow[] };
 
 | Piece | Where |
 |---|---|
-| Deck list `A`..`H`, deck count, crossfader side per deck | `studio/dj/decks.ts` |
-| Engine adds and removes decks while running; key lock attaches to new decks; crossfader gains follow each deck's side | `studio/dj/engine.ts` |
+| Deck list `A`..`H`, deck count, crossfader side and crossfader per deck | `studio/dj/decks.ts` |
+| Engine adds and removes decks while running; key lock attaches to new decks; crossfader gains follow each deck's side and crossfader; booth output | `studio/dj/engine.ts` |
 | MIDI targets for every deck slot; mappings for decks that are not shown are kept | `studio/dj/midi.ts` |
 | Sync out follows any deck; MIDI CC mirror continues the 8-CC pattern per deck | `studio/syncOut.ts` |
 | Eidolarium sends offer every deck | `studio/eidolariumTaps.ts` |
@@ -46,7 +52,9 @@ Decisions:
 - The deck count and arrangement are a DJ preference kept in the browser, like the DJ surface style. They are not part of a Studio project.
 - Keyboard shortcuts stay on decks A and B. Other decks use the on-screen controls or MIDI.
 - The phase meter compares the two decks on the crossfader's sides (the first left deck and the first right deck).
-- The 3D DJ booth keeps two decks (A and B).
+- Crossfaders: one by default, up to one per pair of decks (four). Decks pair up in order, and changing the count pairs them again. Each crossfader has its own position and curve. Two decks on one crossfader's opposite sides is the usual case, but any deck can go on any crossfader.
+- The booth output takes the mix before the master level and has its own level and limiter, so it is a second master rather than a copy of the first. It plays through a media element on its own device; the master stays on the audio context's device.
+- The 3D DJ booth shows every deck. Decks alternate left and right of the mixer and step outwards (C A, mixer, B D); decks E to H sit on a second tier. It shows the first crossfader.
 - Removing a deck stops and unloads it. Its mixer settings are forgotten.
 - The surface style (dual decks, club mixer, performance pads) stays a separate choice; the built-in arrangements match each style.
 
@@ -60,16 +68,19 @@ Decisions:
 Decisions:
 
 - The layout is part of the session, so it saves in `.audiotheca` files and changes are undoable like any other mixer edit.
-- A mixer group is only a layout. It does not route audio; use a bus for that. (Linking faders within a group, VCA style, is listed under later phases.)
+- A mixer group does not route audio; use a bus for that. A group can have a group fader with mute and solo. The fader multiplies each member's level after the member's own fader (in the engine's per-strip gate), so automation on the members keeps playing, post-fader sends follow, and the members' balance stays. Group mute and solo feed the same rule as track mute and solo (`audibleTracks`). Splitting a group ends its fader, mute, solo and width; its colour stays on the parts.
+- A group's width is a percentage of its row, so a layout keeps its proportions in a different window size.
 - Rows share the mixer's fitted height, so two rows of compact strips fit on a 1080p screen.
 
 ## Phases
 
 1. **Phase 1 (built):** shared layout model; DJ decks 1 to 8 with crossfader sides; DJ arrange editor with presets and saved layouts; Studio mixer groups, rows and compact strips; docs.
-2. **Phase 2:** per-group fader linking (VCA-style) and group mute/solo; drag a block's width; group colours.
-3. **Phase 3:** more than one crossfader (one per pair of decks) and a second master or booth output; DJ layouts in the 3D booth.
+2. **Phase 2 (built):** group faders with group mute and solo; drag a block's width; group colours.
+3. **Phase 3 (built):** more than one crossfader (one per pair of decks); a booth output with its own level; every deck in the 3D booth.
+
+Not built: group fader automation and MIDI learn for group faders; more than the first crossfader in the 3D booth; keyboard shortcuts for decks C and on.
 
 ## Testing
 
-- Unit: `surfaceLayout.test.ts` (model operations), `dj/decks.test.ts` (deck list, crossfader sides, sync partner), `dj/djLayout.test.ts` (presets, adding decks, saved layouts), `mixerLayout.test.ts`, and `syncOut`, `midi` and `eidolarium` for more decks.
-- End to end: `e2e/custom-layouts.spec.ts` runs five decks, sets a crossfader side, moves and groups blocks, drags one into a new row, saves and reloads the layout; and groups, stacks, compacts, folds and resets Studio mixer strips.
+- Unit: `surfaceLayout.test.ts` (model operations, group settings), `dj/booth.test.ts` (deck places in the 3D booth), `dj/decks.test.ts` (deck list, crossfader sides, sync partner), `dj/djLayout.test.ts` (presets, adding decks, saved layouts), `mixerLayout.test.ts`, and `syncOut`, `midi` and `eidolarium` for more decks.
+- End to end: `e2e/custom-layouts.spec.ts` runs five decks, sets a crossfader side, moves and groups blocks, drags one into a new row, saves and reloads the layout; and groups, stacks, compacts, folds and resets Studio mixer strips; gives a mixer group a fader, mute, solo, colour and width; and runs two crossfaders over four decks.
