@@ -1,6 +1,6 @@
 # Audiotheca — Feature Guide
 
-Engine version: **11.0.0** · Web UI **1.6.0**
+Engine version: **11.0.0** · Web UI **1.7.0**
 
 See also the [main README](../README.md) and [User Guide](USER_GUIDE.md) for launch commands and tab workflows.
 

@@ -1,6 +1,6 @@
 # Audiotheca — FAQ
 
-Engine version: **11.0.0** · Web UI **1.6.0**
+Engine version: **11.0.0** · Web UI **1.7.0**
 
 See the [main README](../README.md) for quick start and [User Guide](USER_GUIDE.md) for tab workflows.
 
