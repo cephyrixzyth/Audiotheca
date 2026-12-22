@@ -6,6 +6,17 @@ import type { Point } from "./session";
 /** Small mesh and label builders shared by the room's panels, speakers and gear. */
 export const matte = (color: THREE.ColorRepresentation) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.12 });
+/**
+ * Paint for skinned gear. Room lighting lifts and warms a matte surface a long way from its
+ * colour, which would turn a dark desk tan and wash out its lettering, so a skinned part is
+ * mostly self-coloured and takes only its shading from the room.
+ */
+export const finished = (color: THREE.ColorRepresentation) => {
+  const base = new THREE.Color(color);
+  return new THREE.MeshStandardMaterial({
+    color: base.clone().multiplyScalar(0.1), emissive: base, emissiveIntensity: 0.7, roughness: 1, metalness: 0,
+  });
+};
 export const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export function box(

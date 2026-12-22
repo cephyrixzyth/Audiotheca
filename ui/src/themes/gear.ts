@@ -1,12 +1,13 @@
 /**
  * Gear skins: per-piece looks for the hardware-like parts of the app (mixer strips, DJ decks,
- * DJ mixer, keys, pads, effects rack, meters). Each skin is a set of CSS values that
+ * DJ mixer, keys, pads, effects rack, meters, instrument browser). The 3D rooms read the same
+ * skins through studio/roomFinish.ts. Each skin is a set of CSS values that
  * gearSkins.css reads through `--g-<piece>-<key>` variables, switched on by a
  * `data-gear-<piece>` attribute on the root element. Names are homages to places and eras,
  * never brand or model names.
  */
 
-export const GEAR_PIECES = ["console", "deck", "mixer", "keys", "pads", "rack", "meter"] as const;
+export const GEAR_PIECES = ["console", "deck", "mixer", "keys", "pads", "rack", "meter", "browser"] as const;
 export type GearPiece = (typeof GEAR_PIECES)[number];
 
 /** A theme's (or the user's) skin choice per piece. */
@@ -32,6 +33,7 @@ export const GEAR_PIECE_LABELS: Record<GearPiece, { label: string; hint: string 
   pads: { label: "Pads", hint: "DJ hot cue pads" },
   rack: { label: "Effects rack", hint: "Insert slots and effect editor faceplates" },
   meter: { label: "Meters", hint: "Mixer and DJ level meters" },
+  browser: { label: "Instrument browser", hint: "Instrument search, preset list and readout" },
 };
 
 const capV = (top: string, mid: string, line: string, low: string) =>
@@ -324,6 +326,48 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
       id: "plasma-bar", name: "Plasma Bar",
       description: "Orange plasma bargraph.",
       vars: { low: "#ff8a1f", mid: "#ffb54a", high: "#ff3b1f", well: "#1a0d05", hold: "#ffd9a0" },
+    },
+  ],
+  browser: [
+    {
+      id: "backlit-lcd", name: "Backlit LCD",
+      description: "Charcoal preset panel with a yellow-green backlit display.",
+      vars: {
+        body: "linear-gradient(180deg, #303236, #25272a)", edge: "#4a4d52", text: "#ecece6", muted: "#bcbfc2",
+        screen: "#b7c94a", "screen-text": "#1c2408", button: "#4a4d52", "button-text": "#f2f2ee", lamp: "#ff5a4a",
+      },
+    },
+    {
+      id: "vacuum-display", name: "Vacuum Display",
+      description: "Black glass panel with glowing blue-green characters.",
+      vars: {
+        body: "linear-gradient(180deg, #14171a, #0c0e10)", edge: "#2c3236", text: "#dfe7e8", muted: "#a4b4b7",
+        screen: "#04100f", "screen-text": "#5ff2d6", button: "#23282b", "button-text": "#e6eeee", lamp: "#5ff2d6",
+      },
+    },
+    {
+      id: "red-segment", name: "Red Segment",
+      description: "Grey rack sampler with a red LED window and cream keys.",
+      vars: {
+        body: "linear-gradient(180deg, #979b9e, #868a8d)", edge: "#5d6164", text: "#121416", muted: "#24282b",
+        screen: "#240505", "screen-text": "#ff5a4c", button: "#e7e2d3", "button-text": "#1b1b1b", lamp: "#d8261b",
+      },
+    },
+    {
+      id: "walnut-preset", name: "Walnut Preset",
+      description: "Walnut panel with a cream legend strip and ivory tab switches.",
+      vars: {
+        body: "linear-gradient(180deg, #6b4026, #55311c)", edge: "#3a2112", text: "#f6ead0", muted: "#e6d6b2",
+        screen: "#efe4c4", "screen-text": "#2a1d0e", button: "#f1e9d2", "button-text": "#2a1d0e", lamp: "#f0a530",
+      },
+    },
+    {
+      id: "osaka-module", name: "Osaka Module",
+      description: "Black half-rack sound module with an orange display.",
+      vars: {
+        body: "linear-gradient(180deg, #1f2023, #17181a)", edge: "#3a3c40", text: "#ececec", muted: "#b4b7bc",
+        screen: "#261000", "screen-text": "#ff9a3a", button: "#2e3034", "button-text": "#f0f0f0", lamp: "#ff9a3a",
+      },
     },
   ],
 };

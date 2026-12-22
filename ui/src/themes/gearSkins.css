@@ -287,6 +287,81 @@
   background: color-mix(in srgb, var(--g-meter-well) 88%, transparent);
 }
 
+/* ---------- Instrument browser ---------- */
+:root[data-gear-browser] .studio-instrument-browser {
+  --text: var(--g-browser-text);
+  --text-muted: var(--g-browser-muted);
+  --border: var(--g-browser-edge);
+  --border-bright: color-mix(in srgb, var(--g-browser-edge) 60%, var(--g-browser-text));
+  --bg-elevated: var(--g-browser-button);
+  --bg-hover: color-mix(in srgb, var(--g-browser-button) 85%, var(--g-browser-button-text));
+  padding: 0.55rem 0.65rem 0.6rem;
+  color: var(--g-browser-text);
+  background: var(--g-browser-body);
+  border: 1px solid var(--g-browser-edge);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent), inset 0 -1px 0 color-mix(in srgb, #000 35%, transparent);
+}
+:root[data-gear-browser] .studio-instrument-browser .daw-field > span,
+:root[data-gear-browser] .studio-instrument-browser .daw-hint {
+  color: var(--g-browser-muted);
+}
+/* Only the readout is lit like the display; the fields are dark wells tinted by it. */
+:root[data-gear-browser] .studio-instrument-browser :is(select, input) {
+  background: color-mix(in srgb, var(--g-browser-screen) 14%, #0b0c0d);
+  color: color-mix(in srgb, var(--g-browser-screen) 25%, #f4f4ee);
+  border-color: color-mix(in srgb, var(--g-browser-edge) 70%, #000);
+  border-radius: 2px;
+  font-family: var(--mono);
+}
+:root[data-gear-browser] .studio-instrument-browser input::placeholder {
+  color: color-mix(in srgb, var(--g-browser-screen) 20%, #c2c4c0);
+  opacity: 1;
+}
+:root[data-gear-browser] .studio-instrument-browser button {
+  background: var(--g-browser-button);
+  color: var(--g-browser-button-text);
+  border-color: color-mix(in srgb, var(--g-browser-button) 70%, #000);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), 0 1px 0 color-mix(in srgb, #000 35%, transparent);
+}
+/* The unit's display: a lamp, the preset name and its family. */
+:root[data-gear-browser] .studio-instrument-readout {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.3rem 0.55rem;
+  background: var(--g-browser-screen);
+  color: var(--g-browser-screen-text);
+  border: 1px solid color-mix(in srgb, var(--g-browser-edge) 60%, #000);
+  border-radius: 2px;
+  box-shadow: inset 0 2px 5px color-mix(in srgb, #000 40%, transparent);
+  font: 600 0.85rem var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background-clip: padding-box;
+}
+:root[data-gear-browser] .studio-instrument-readout::before {
+  content: attr(data-name);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 1.1em;
+  background: radial-gradient(circle at 0.35em 50%, color-mix(in srgb, var(--g-browser-lamp) 30%, #222) 0 0.3em, transparent 0.34em);
+}
+:root[data-gear-browser] .studio-instrument-readout[data-playing]::before {
+  background: radial-gradient(circle at 0.35em 50%, #fff 0 0.08em, var(--g-browser-lamp) 0.14em 0.3em, transparent 0.34em);
+}
+:root[data-gear-browser] .studio-instrument-readout::after {
+  content: attr(data-family);
+  flex: none;
+  font-size: 0.7rem;
+  opacity: 0.85;
+}
+
 /* ---------- Picker previews (Appearance > Gear) ---------- */
 .gear-preview {
   display: flex;
@@ -328,6 +403,11 @@
 .gear-preview[data-piece="rack"] em { width: 7px; height: 7px; border-radius: 50%; background: var(--g-rack-pilot, var(--danger)); box-shadow: 0 0 5px var(--g-rack-pilot, var(--danger)); }
 .gear-preview[data-piece="meter"] { background: var(--g-meter-well, var(--bg)); align-items: flex-end; }
 .gear-preview[data-piece="meter"] i { width: 7px; background: linear-gradient(0deg, var(--g-meter-low, var(--ready)) 0 60%, var(--g-meter-mid, var(--warning)) 60% 85%, var(--g-meter-high, var(--danger)) 85%); }
+
+.gear-preview[data-piece="browser"] { flex-wrap: wrap; align-content: center; gap: 3px 4px; background: var(--g-browser-body, var(--bg-panel)); border: 1px solid var(--g-browser-edge, var(--border)); }
+.gear-preview[data-piece="browser"] em { width: 6px; height: 6px; border-radius: 50%; background: var(--g-browser-lamp, var(--accent)); }
+.gear-preview[data-piece="browser"] b { flex: 0 0 70%; height: 14px; border-radius: 2px; background: linear-gradient(var(--g-browser-screen-text, var(--text-muted)) 0 0) 4px 50% / 55% 3px no-repeat, var(--g-browser-screen, var(--bg)); }
+.gear-preview[data-piece="browser"] i { width: 24px; height: 9px; border-radius: 2px; background: var(--g-browser-button, var(--bg-elevated)); }
 
 /* ---------- Gear picker and rig artwork ---------- */
 .rig-art {

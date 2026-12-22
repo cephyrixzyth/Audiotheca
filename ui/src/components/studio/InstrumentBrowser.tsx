@@ -128,6 +128,9 @@ export function InstrumentBrowser({ label, instrument, select, getMonitor, activ
 
   return (
     <div className="studio-instrument-browser">
+      {/* Drawn only with an instrument browser gear skin: the preset in the unit's display. */}
+      <div className="studio-instrument-readout" aria-hidden="true" data-playing={playing || undefined}
+        data-name={selected ? selected.name : "Custom"} data-family={selected ? presetFamily(selected) : ""} />
       <label className="daw-field">
         <span>Find an instrument</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, family, or variant" />
