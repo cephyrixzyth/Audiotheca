@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../../contexts/ThemeContext";
 import { StudioRoom } from "../../studio/room";
+import { resolveGear } from "../../themes/gear";
 import type { BoothActions, BoothState } from "../../studio/dj/booth";
 import { Button } from "../../ui";
 import "../SpatialStudio.css";
 
 export default function DjBoothPanel({ state, actions }: { state: BoothState; actions: BoothActions }) {
-  const { activeTheme } = useTheme();
+  const { activeTheme, gearOverrides } = useTheme();
+  const gearSkins = useMemo(() => resolveGear(activeTheme.gear, gearOverrides), [activeTheme, gearOverrides]);
   const host = useRef<HTMLDivElement>(null);
   const room = useRef<StudioRoom | null>(null);
   const latest = useRef(actions);
@@ -42,6 +44,7 @@ export default function DjBoothPanel({ state, actions }: { state: BoothState; ac
   }, []);
 
   useEffect(() => room.current?.setTheme(activeTheme.id, activeTheme.tokens), [activeTheme]);
+  useEffect(() => room.current?.setGearSkins(gearSkins), [gearSkins]);
   useEffect(() => room.current?.setBooth(state), [state]);
   return (
     <section className="studio-room-panel" aria-label="DJ booth">

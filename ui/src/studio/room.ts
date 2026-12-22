@@ -8,9 +8,11 @@ import { buildVenue, STUDIO_VENUES, VENUE_IDS, type VenueId, type VenueProfile }
 import { studioArchitecture } from "./venueControlRoom";
 import { VenueFx } from "./venueAtmosphere";
 import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
+import type { GearSkins } from "../themes/gear";
+import { finishColors, roomFinish } from "./roomFinish";
 import { GEAR_KEY, RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
-import { box, disposeTree, lettering, v } from "./roomDraw";
+import { box, disposeTree, finished, lettering, v } from "./roomDraw";
 import { applyReflections, configureRenderer, studioEnvironment } from "./roomRender";
 import { bakeStatic } from "./roomBake";
 import { SpeakerField } from "./roomSpeakers";
@@ -66,6 +68,7 @@ export class StudioRoom {
   private environment: THREE.Texture;
   private track?: Track;
   private gear?: RoomGearMesh;
+  private skinned = new Set<string>();
   private booth?: DjBooth;
   private releases = new Map<number, () => void>();
   private orbit?: { x: number; y: number };
@@ -152,15 +155,17 @@ export class StudioRoom {
     this.station.setVenue(this.venue.label);
     this.speakers = new SpeakerField(this.scene, (z) => floorHeight(this.venue, z),
       (group) => applyReflections(group, this.environment, this.venue.lighting.reflections * 2));
+    // Gear keys share the station's themed key finish so the whole mix position reads as one set,
+    // and parts wearing a gear skin get its paint.
+    const gearBox: typeof box = (parent, size, at, color, radius) =>
+      box(parent, size, at, color === GEAR_KEY ? this.station.keyFinish
+        : typeof color === "string" && this.skinned.has(color) ? finished(color) : color, radius);
     if (this.events.gear) {
-      // Gear keys share the station's themed key finish so the whole mix position reads as one set.
-      const gearBox: typeof box = (parent, size, at, color, radius) =>
-        box(parent, size, at, color === GEAR_KEY ? this.station.keyFinish : color, radius);
       this.gear = new RoomGearMesh(this.scene, { box: gearBox, lettering, dispose: disposeTree }, this.events.gear);
     }
     if (this.events.dj) {
       this.station.root.visible = this.speakers.floor.visible = false;
-      this.booth = new DjBooth(this.scene, { box, lettering, dispose: disposeTree }, this.events.dj);
+      this.booth = new DjBooth(this.scene, { box: gearBox, lettering, dispose: disposeTree }, this.events.dj);
       canvas.setAttribute("aria-label", "3D DJ booth. Select decks, cues, loops, and crossfade positions.");
     }
     for (let i = 0; i < 2; i++) {
@@ -380,6 +385,15 @@ export class StudioRoom {
   }
   setGear(state: RoomGearState) {
     this.gear?.update(state);
+    this.dirty = true;
+  }
+  /** The gear skins in use (see themes/gear.ts); the desk, rack, instrument and DJ booth take their looks. */
+  setGearSkins(gear: GearSkins) {
+    const finish = roomFinish(gear);
+    this.skinned = finishColors(finish);
+    this.station.setSkin(finish.console);
+    this.gear?.setFinish(finish);
+    this.booth?.setFinish(finish);
     this.dirty = true;
   }
   setBooth(state: BoothState) {

@@ -16,3 +16,7 @@
 .studio-instrument-browser .daw-field > :is(input, select) {
   width: 100%;
 }
+/* Shown by an instrument browser gear skin (themes/gearSkins.css). */
+.studio-instrument-readout {
+  display: none;
+}
