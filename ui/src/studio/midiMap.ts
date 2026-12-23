@@ -2,7 +2,7 @@
 import { automatableParams } from "./automation";
 import type { ParamInfo } from "./automation";
 import { EFFECTS } from "./effects";
-import { MASTER } from "./model";
+import { MASTER, faderGroups, groupStripId, stripOf } from "./model";
 import type { MidiMapping, Session } from "./model";
 
 export type ControlTarget = { strip: string; name: string; params: ParamInfo[] };
@@ -11,6 +11,10 @@ export type ControlTarget = { strip: string; name: string; params: ParamInfo[] }
 export function controlTargets(s: Session): ControlTarget[] {
   const list: ControlTarget[] = s.tracks.map((t) => ({ strip: t.id, name: t.name, params: automatableParams(t, s) }));
   list.push({ strip: MASTER, name: "Master", params: automatableParams({ ...s.master, sends: [] }, s, true) });
+  for (const group of faderGroups(s)) {
+    const strip = stripOf(s, groupStripId(group.id));
+    if (strip) list.push({ strip: strip.id, name: "Group " + strip.name, params: automatableParams(strip, s) });
+  }
   return list;
 }
 

@@ -24,6 +24,8 @@ import {
   formatBars,
   formatClock,
   isMidi,
+  faderGroups,
+  groupStripId,
   mapStripAutomation,
   mapTrack,
   sessionLength,
@@ -943,38 +945,42 @@ function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
   );
 }
 
-/* ---------- Master automation ---------- */
+/* ---------- Master and group fader automation ---------- */
 
-function MasterRow({ api, width }: { api: TimelineApi; width: number }) {
+/** The master's row, or the row of a mixer group's fader: a header and its automation lane. */
+function MasterRow({ api, width, id = MASTER }: { api: TimelineApi; width: number; id?: string }) {
   const s = api.session;
-  const strip = stripOf(s, MASTER)!;
-  const shown = s.master.automation.find((l) => l.show);
-  const info = shown && automatableParams(strip, s, true).find((p) => p.param === shown.param);
+  const strip = stripOf(s, id);
+  if (!strip) return null;
+  const master = id === MASTER;
+  const title = master ? "Master" : strip.name;
+  const shown = strip.automation.find((l) => l.show);
+  const info = shown && automatableParams(strip, s, master).find((p) => p.param === shown.param);
   return (
-    <div className="daw-row-group daw-master-group" data-track={MASTER}>
+    <div className="daw-row-group daw-master-group" data-track={id}>
       <div className="daw-row" style={{ height: 40 }}>
         <div
           className="daw-track-head is-master"
           onContextMenu={(e) => {
-            if (!api.menu) return;
+            if (!api.menu || !master) return;
             e.preventDefault();
             api.menu(e, { kind: "master" });
           }}
         >
           <span className="daw-track-name">
-            <b>Master</b>
-            <small>{s.master.automation.some((l) => l.points.length) ? "Automated" : "Mix bus"}</small>
+            <b title={title}>{title}</b>
+            <small>{strip.automation.some((l) => l.points.length) ? "Automated" : master ? "Mix bus" : "Group fader"}</small>
           </span>
           <div className="daw-track-buttons">
             <button
               type="button"
               className={"daw-mini" + (shown ? " is-on" : "")}
               aria-pressed={!!shown}
-              aria-label="Show automation for Master"
-              title="Master automation lane"
+              aria-label={"Show automation for " + (master ? "Master" : "group " + title)}
+              title={master ? "Master automation lane" : "Group fader automation lane"}
               onClick={() =>
                 api.change(
-                  mapStripAutomation(s, MASTER, (m) =>
+                  mapStripAutomation(s, id, (m) =>
                     shown
                       ? { ...m, automation: m.automation.map((l) => ({ ...l, show: false })) }
                       : {
@@ -993,7 +999,7 @@ function MasterRow({ api, width }: { api: TimelineApi; width: number }) {
           </div>
         </div>
         <div className="daw-lane-area is-bus" style={{ width }}>
-          <span className="daw-bus-note">Master · everything you hear</span>
+          <span className="daw-bus-note">{master ? "Master · everything you hear" : "Group fader · scales every strip in the group"}</span>
         </div>
       </div>
       {info && <AutomationRow api={api} strip={strip} info={info} width={width} />}
@@ -1211,6 +1217,7 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
             </div>
           );
         })}
+        {faderGroups(s).map((g) => <MasterRow key={g.id} api={api} width={width} id={groupStripId(g.id)} />)}
         {s.tracks.length > 0 && <MasterRow api={api} width={width} />}
         <i className="daw-playhead" style={{ left: HEADER + api.cursor * pps }} aria-hidden="true" />
         {s.loop.enabled && (

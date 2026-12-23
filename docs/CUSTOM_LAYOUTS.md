@@ -54,7 +54,7 @@ Decisions:
 - The phase meter compares the two decks on the crossfader's sides (the first left deck and the first right deck).
 - Crossfaders: one by default, up to one per pair of decks (four). Decks pair up in order, and changing the count pairs them again. Each crossfader has its own position and curve. Two decks on one crossfader's opposite sides is the usual case, but any deck can go on any crossfader.
 - The booth output takes the mix before the master level and has its own level and limiter, so it is a second master rather than a copy of the first. It plays through a media element on its own device; the master stays on the audio context's device.
-- The 3D DJ booth shows every deck. Decks alternate left and right of the mixer and step outwards (C A, mixer, B D); decks E to H sit on a second tier. It shows the first crossfader.
+- The 3D DJ booth shows every deck. Decks alternate left and right of the mixer and step outwards (C A, mixer, B D); decks E to H sit on a second tier. It shows every crossfader as a slot with its cap above a row of position keys; two to four crossfaders share the room of one, each a little smaller.
 - Removing a deck stops and unloads it. Its mixer settings are forgotten.
 - The surface style (dual decks, club mixer, performance pads) stays a separate choice; the built-in arrangements match each style.
 
@@ -78,7 +78,9 @@ Decisions:
 2. **Phase 2 (built):** group faders with group mute and solo; drag a block's width; group colours.
 3. **Phase 3 (built):** more than one crossfader (one per pair of decks); a booth output with its own level; every deck in the 3D booth.
 
-Not built: group fader automation and MIDI learn for group faders; more than the first crossfader in the 3D booth; keyboard shortcuts for decks C and on.
+Group fader automation and MIDI learn: a group with a fader is addressed as the strip `group:<group id>` (`groupStripId`, `stripOf`), so controls, automation lanes, write passes and MIDI mappings use the same paths as a track. Its lanes (volume and mute) and automation mode are saved on the group in the layout and end with the fader. In the engine each member strip has a group gain and a group mute gain after its own fader; a followed lane ramps those, otherwise they hold the fader's value.
+
+Not built: keyboard shortcuts for decks C and on.
 
 ## Testing
 
