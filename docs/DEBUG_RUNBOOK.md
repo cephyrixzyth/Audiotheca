@@ -2,7 +2,7 @@
 
 Use this runbook when a scan fails, produces unexpected results, or appears hung.
 
-Engine version at time of writing: **11.0.0** · Web UI **1.7.0**
+Engine version at time of writing: **11.0.0** · Web UI **1.8.0**
 
 See also [main README](../README.md) troubleshooting table and [FAQ](FAQ.md).
 

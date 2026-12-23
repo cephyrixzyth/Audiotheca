@@ -14,7 +14,7 @@ Website: https://chrisjrovira.com/Audiotheca/ · Source, docs and desktop builds
 ## Tags
 
 - `latest`: the newest release
-- `X.Y.Z`: a specific release, for example `1.7.0`
+- `X.Y.Z`: a specific release, for example `1.8.0`
 
 This image is a digest-verified copy of `ghcr.io/cephyrixzyth/audiotheca`.
 
