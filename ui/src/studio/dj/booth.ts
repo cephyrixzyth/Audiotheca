@@ -27,7 +27,7 @@ export class DjBooth {
   private labels = new Map<string, (text: string) => void>();
   private displayed = new Map<string, string>();
   private faders: THREE.Mesh[] = [];
-  private finish: RoomFinish = { id: "" };
+  private finish: RoomFinish = { id: "", surfaces: {} };
   private state?: BoothState;
 
   constructor(parent: THREE.Object3D, private draw: RoomMeshBuilder, private actions: BoothActions) {
@@ -90,7 +90,7 @@ export class DjBooth {
     const dark = surface === "club-mixer" ? "#342d37" : "#20272e";
     const pad = surface === "performance-pads" ? "#70463b" : "#39565f";
     const names = { "dual-decks": "Dual decks", "club-mixer": "Club mixer", "performance-pads": "Performance pads" };
-    const { deck, mixer, pads } = this.finish;
+    const { deck, mixer, pads, surfaces } = this.finish;
     const button = (x: number, y: number, width: number, title: string, action: () => void, color = pad, text?: string, height = 0.089) => {
       const key = this.draw.box(this.desk, [width, height, 0.03], [x, y, 0.072], color, Math.min(0.009, height / 4));
       this.targets.set(key, action);
@@ -106,10 +106,11 @@ export class DjBooth {
       const reach = (side: -1 | 1) => Math.max(0.33, ...slots.filter((slot) => slot.tier === tier && Math.sign(slot.x) === side)
         .map((slot) => Math.abs(slot.x) + 0.44));
       const left = reach(-1), right = reach(1);
-      this.draw.box(this.desk, [left + right, 1.03, 0.1], [(right - left) / 2, tier * TIER_RISE, 0], mixer?.plate ?? dark, 0.035);
+      this.draw.box(this.desk, [left + right, 1.03, 0.1], [(right - left) / 2, tier * TIER_RISE, 0], mixer?.plate ?? dark, 0.035,
+        mixer && surfaces.mixer);
     }
     // A mixer skin shows its trim down both sides of the centre section.
-    if (mixer) for (const sign of [-1, 1]) this.draw.box(this.desk, [0.012, 0.95, 0.008], [sign * 0.345, 0, 0.052], mixer.trim);
+    if (mixer) for (const sign of [-1, 1]) this.draw.box(this.desk, [0.012, 0.95, 0.008], [sign * 0.345, 0, 0.052], mixer.trim, 0, surfaces.mixerTrim);
     this.draw.lettering(this.desk, 0.58, 0.067, [0, 0.415, 0.055], names[surface], mixer?.text ?? "#f0c486");
     this.labels.set("library", this.draw.lettering(this.desk, 0.59, 0.052, [0, 0.315, 0.055], "", mixer?.text));
     mixerKey(-0.15, 0.225, 0.275, "Previous", () => this.actions.libraryStep(-1));
@@ -130,7 +131,8 @@ export class DjBooth {
     for (const [fader, row] of rows.entries()) {
       const sides = state.crossfaders[fader] ?? { value: 0, left: "", right: "" };
       this.draw.box(this.desk, [0.57, Math.min(0.02, row.cap / 2), 0.012], [0, row.slot, 0.065], mixer?.slot ?? "#080d17");
-      this.faders.push(this.draw.box(this.desk, [0.10, row.cap, 0.03], [sides.value * 0.24, row.slot, 0.085], mixer?.cap ?? "#d9e0d5", Math.min(0.009, row.cap / 4)));
+      this.faders.push(this.draw.box(this.desk, [0.10, row.cap, 0.03], [sides.value * 0.24, row.slot, 0.085], mixer?.cap ?? "#d9e0d5", Math.min(0.009, row.cap / 4),
+        mixer && surfaces.mixerCap));
       const a = short(sides.left, "Left"), b = short(sides.right, "Right");
       for (const [index, value] of [-1, -0.5, 0, 0.5, 1].entries()) {
         mixerKey((index - 2) * 0.122, row.keys, 0.109, [a, "¾ " + a, "Center", "¾ " + b, b][index],
@@ -141,14 +143,17 @@ export class DjBooth {
     for (const { id, x, tier } of slots) {
       const y = tier * TIER_RISE;
       // A deck skin lays its own plate over each deck's part of the booth.
-      if (deck) this.draw.box(this.desk, [0.83, 0.99, 0.006], [x, y, 0.0475], deck.plate, 0.02);
+      if (deck) this.draw.box(this.desk, [0.83, 0.99, 0.006], [x, y, 0.0475], deck.plate, 0.02, surfaces.deck);
       this.labels.set(id, this.draw.lettering(this.desk, 0.74, 0.05, [x, y + 0.397, 0.053], "", deck?.text ?? mixer?.text));
       if (surface !== "performance-pads") {
         const platter = deck ? [deck.rim, deck.platter, deck.label] : ["#121719", "#414647", "#181d21"];
         for (const [part, [radius, height]] of ([[0.208, 0.028], [0.192, 0.012], [0.14, 0.009]] as const).entries()) {
           const color = platter[part];
+          const metal = (map?: THREE.Texture) => new THREE.MeshStandardMaterial({ color: map ? "#ffffff" : color, map: map ?? null, metalness: 0.63, roughness: 0.44 });
+          // A skinned platter shows its mat, strobe dots and label on the face that points up.
+          const top = deck && [surfaces.rim, surfaces.platter, surfaces.label][part];
           const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 48),
-            new THREE.MeshStandardMaterial({ color, metalness: 0.63, roughness: 0.44 }));
+            top ? [metal(), metal(this.draw.texture(top)), metal()] : metal());
           wheel.rotation.x = Math.PI / 2;
           wheel.position.set(x, y + 0.122, radius === 0.208 ? 0.069 : 0.103 - radius * 0.06);
           this.desk.add(wheel);
