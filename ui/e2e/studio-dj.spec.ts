@@ -734,6 +734,31 @@ test("mixer knobs turn by dragging up and return to rest on double-click", async
   await expect(channel.getByText("−1 dB", { exact: true })).toBeVisible();
 });
 
+test("plays decks past B from the keyboard after choosing their pair", async ({ page }) => {
+  await page.getByLabel("Number of decks").selectOption("4");
+  const a = page.getByRole("region", { name: "Deck A" });
+  const c = page.getByRole("region", { name: "Deck C" });
+  await a.getByLabel("Load audio for Deck A").setInputFiles({ name: "a.wav", mimeType: "audio/wav", buffer: groove() });
+  await c.getByLabel("Load audio for Deck C").setInputFiles({ name: "c.wav", mimeType: "audio/wav", buffer: groove() });
+  await expect(a.getByText("Beat grid aligned")).toBeVisible();
+  await expect(c.getByText("Beat grid aligned")).toBeVisible();
+  const keys = page.locator(".dj-keys");
+  await expect(keys.locator("summary")).toContainText("Decks A and B");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("x");
+  await expect(keys.locator("summary")).toContainText("Decks C and D");
+  await page.keyboard.press("q");
+  await expect(c.getByRole("button", { name: "Pause Deck C" })).toBeVisible();
+  await expect(a.getByRole("button", { name: "Play Deck A" })).toBeVisible();
+  await page.keyboard.press("q");
+  await page.keyboard.press("z");
+  await expect(keys.locator("summary")).toContainText("Decks A and B");
+  await page.keyboard.press("q");
+  await expect(a.getByRole("button", { name: "Pause Deck A" })).toBeVisible();
+  await expect(c.getByRole("button", { name: "Play Deck C" })).toBeVisible();
+  await page.keyboard.press("q");
+});
+
 test("plays decks from the keyboard and shows the beat phase between them", async ({ page }) => {
   const a = page.getByRole("region", { name: "Deck A" });
   const b = page.getByRole("region", { name: "Deck B" });

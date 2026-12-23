@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- DJ mode: the keyboard reaches decks C to H. With more than two decks, **Z**, **X**, **C** and **V** point the deck keys (Q W E, P O I and the hot cue numbers) at decks A and B, C and D, E and F or G and H. Decks A and B keep their keys, and **Keyboard** above the decks names the pair being played.
+
 ## v1.8.0
 
 - The Python modules that sat loose in the project root now live in the `audiotheca` package (`audiotheca/vendor_db.py`, `audiotheca/scan_options.py` and so on). `main.py`, `cli.py`, `peek_archives.py`, `gen_archive_delete_candidates.py` and `space_recovery.py` stay where they were, so every command runs as before. Scripts of your own that import one of the moved modules need the `audiotheca.` prefix.
