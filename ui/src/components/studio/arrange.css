@@ -149,3 +149,66 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* Group colour */
+.arr-group[data-color] {
+  padding: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--arr-color) 65%, var(--border));
+  border-top: 3px solid var(--arr-color);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--arr-color) 9%, var(--bg-panel));
+}
+.arr-surface[data-editing] .arr-group[data-color] {
+  border-top: 3px solid var(--arr-color);
+}
+.arr-group[data-color] .arr-title {
+  color: color-mix(in srgb, var(--arr-color) 55%, var(--text));
+}
+.arr-color {
+  height: 1.5rem;
+  max-width: 6.5rem;
+  padding: 0 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+}
+
+/* Group width */
+.arr-group {
+  position: relative;
+}
+.arr-group[data-sized] {
+  min-width: 0;
+  max-width: 100%;
+}
+.arr-group[data-sized] > .arr-items {
+  overflow-x: auto;
+}
+.arr-resize {
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  right: -0.3rem;
+  width: 0.6rem;
+  border-radius: 0.3rem;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.arr-resize::after {
+  content: "";
+  position: absolute;
+  inset: 25% 0.2rem;
+  border-radius: 0.2rem;
+  background: var(--border-bright);
+}
+.arr-resize:hover::after,
+.arr-resize:focus-visible::after {
+  background: var(--accent);
+}
+.arr-resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

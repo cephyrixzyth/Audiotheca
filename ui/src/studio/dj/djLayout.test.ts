@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutItems } from "../surfaceLayout";
 import { decksFor, readSides } from "./decks";
-import { DJ_ARRANGEMENTS, djItems, readDjSetup, saveDjLayout, withDeckCount } from "./djLayout";
+import { crossfaderDecks, DJ_ARRANGEMENTS, djItems, readDjSetup, saveDjLayout, withCrossfaders, withDeckCount } from "./djLayout";
 
 const shape = (layout: { rows: { groups: { items: string[] }[] }[] }) => layout.rows.map((row) => row.groups.map((group) => group.items));
 
@@ -53,5 +53,28 @@ describe("DJ layouts", () => {
     expect(setup.saved).toHaveLength(1);
     expect(setup.saved[0]).toMatchObject({ name: "club", decks: 3 });
     expect(saveDjLayout(setup, "  ")).toBe(setup);
+  });
+
+  it("adds and removes crossfaders, pairing the decks again", () => {
+    const four = withDeckCount(readDjSetup(null, "dual-decks"), 4);
+    expect(four.crossfaders).toBe(1);
+    const two = withCrossfaders(four, 2);
+    expect(shape(two.layout)[1]).toEqual([["strip:A", "strip:B", "strip:C", "strip:D", "master", "crossfader", "crossfader:2"]]);
+    expect([two.faders.A, two.faders.B, two.faders.C, two.faders.D]).toEqual([0, 0, 1, 1]);
+    expect(crossfaderDecks(two, decksFor(4), 1, "left")).toBe("C");
+    expect(crossfaderDecks(two, decksFor(4), 0, "right")).toBe("B");
+    expect(withCrossfaders(two, 9)).toBe(two);
+    // Two decks leave one pair, so the second crossfader goes with decks C and D.
+    const fewer = withDeckCount(two, 2);
+    expect(fewer.crossfaders).toBe(1);
+    expect(layoutItems(fewer.layout)).not.toContain("crossfader:2");
+    expect(Object.values(fewer.faders).every((fader) => fader === 0)).toBe(true);
+    const back = readDjSetup(JSON.stringify(saveDjLayout(two, "Two faders")), "dual-decks");
+    expect(back.crossfaders).toBe(2);
+    expect(back.saved[0]).toMatchObject({ name: "Two faders", crossfaders: 2 });
+    expect(layoutItems(back.layout)).toContain("crossfader:2");
+    for (const preset of DJ_ARRANGEMENTS) {
+      expect(layoutItems(preset.build(decksFor(6), readSides({}), 3)).sort()).toEqual(djItems(decksFor(6), 3).sort());
+    }
   });
 });
