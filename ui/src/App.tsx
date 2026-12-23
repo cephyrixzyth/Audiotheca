@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import "./App.css";
 import "./workspace.css";
 import { LoadingStatus } from "./ui/LoadingStatus";
-import { fetchRun, fetchRuns, fetchJobs, fetchHealth, fetchLibraryRoots } from "./api/client";
+import { fetchRun, fetchRuns, fetchHealth, fetchLibraryRoots } from "./api/client";
+import { useActiveJob } from "./hooks/useJobs";
 import { ContextSidebar, ContextSidebarProvider } from "./components/ContextSidebar";
 import { TabEmptyState } from "./components/TabEmptyState";
 import { FirstRunWizard, shouldShowFirstRunWizard } from "./components/FirstRunWizard";
@@ -86,7 +87,7 @@ export default function App() {
     [navigate, location.pathname, location.search],
   );
   const [error, setError] = useState<string | null>(null);
-  const [scanActive, setScanActive] = useState(false);
+  const scanActive = useActiveJob() !== null;
   const [engineVersion, setEngineVersion] = useState<string | null>(null);
   const [uiVersion, setUiVersion] = useState<string | null>(null);
   const [showFirstRun, setShowFirstRun] = useState(false);
@@ -119,18 +120,6 @@ export default function App() {
         }
       })
       .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    const ACTIVE = ["running", "paused", "pause_pending", "stop_pending"];
-    const poll = () => {
-      fetchJobs()
-        .then((jobs) => setScanActive(jobs.some((j) => ACTIVE.includes(j.status))))
-        .catch(() => undefined);
-    };
-    poll();
-    const timer = setInterval(poll, 5000);
-    return () => clearInterval(timer);
   }, []);
 
   const reloadRuns = useCallback(() => {

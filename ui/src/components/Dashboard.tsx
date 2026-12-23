@@ -1,4 +1,6 @@
 import { LoadingStatus } from "../ui/LoadingStatus";
+import { useActiveJob } from "../hooks/useJobs";
+import { usePolling } from "../hooks/usePolling";
 import { useEffect, useMemo, useState } from "react";
 import {
   compareRuns,
@@ -6,7 +8,6 @@ import {
   fetchFeedbackExecuteHistory,
   fetchFeedbackSummary,
   fetchHarvestCandidates,
-  fetchJobs,
   fetchSystemMetrics,
   fetchVerification,
   type FeedbackExecuteHistory,
@@ -14,7 +15,6 @@ import {
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import type {
   FeedbackApplyEstimate,
-  JobSnapshot,
   QualityScorecard,
   RunListItem,
   RunSummary,
@@ -136,7 +136,7 @@ function DashboardRun({
 }) {
   const libraryRoot = useLibraryRoot();
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
-  const [jobs, setJobs] = useState<JobSnapshot[]>([]);
+  const activeJob = useActiveJob();
   const [feedback, setFeedback] = useState<Record<string, number> | null>(null);
   const [feedbackEstimate, setFeedbackEstimate] = useState<FeedbackApplyEstimate | null>(null);
   const [executeHistory, setExecuteHistory] = useState<FeedbackExecuteHistory | null>(null);
@@ -174,26 +174,19 @@ function DashboardRun({
     return () => { current = false; };
   }, [compareStamp, summary.stamp]);
 
-  useEffect(() => {
+  usePolling((isCurrent) => {
     // A reply for the run that was open before a switch must not land on this one.
-    let current = true;
-    const keep = <T,>(set: (value: T) => void) => (value: T) => { if (current) set(value); };
-    const load = () => {
-      void fetchSystemMetrics(libraryRoot).then(keep(setMetrics)).catch(() => undefined);
-      void fetchJobs().then(keep(setJobs)).catch(() => undefined);
-      void fetchFeedbackSummary(summary.stamp).then(keep(setFeedback)).catch(() => undefined);
-      void fetchFeedbackEstimate(summary.stamp).then(keep(setFeedbackEstimate)).catch(() => undefined);
-      void fetchFeedbackExecuteHistory(summary.stamp, 6)
-        .then(keep(setExecuteHistory))
-        .catch(() => undefined);
-      void fetchHarvestCandidates(false)
-        .then((r) => { if (current) setHarvestPending(r.total_pending); })
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 12_000);
-    return () => { current = false; window.clearInterval(timer); };
-  }, [summary.stamp, libraryRoot]);
+    const keep = <T,>(set: (value: T) => void) => (value: T) => { if (isCurrent()) set(value); };
+    void fetchSystemMetrics(libraryRoot).then(keep(setMetrics)).catch(() => undefined);
+    void fetchFeedbackSummary(summary.stamp).then(keep(setFeedback)).catch(() => undefined);
+    void fetchFeedbackEstimate(summary.stamp).then(keep(setFeedbackEstimate)).catch(() => undefined);
+    void fetchFeedbackExecuteHistory(summary.stamp, 6)
+      .then(keep(setExecuteHistory))
+      .catch(() => undefined);
+    void fetchHarvestCandidates(false)
+      .then((r) => { if (isCurrent()) setHarvestPending(r.total_pending); })
+      .catch(() => undefined);
+  }, 12_000, [summary.stamp, libraryRoot]);
 
   const routeReadyPct =
     summary.route_ready_pct ??
@@ -205,9 +198,6 @@ function DashboardRun({
   const invPct =
     summary.scanned > 0 ? Math.round((summary.investigation / summary.scanned) * 100) : null;
   const identifyOnly = summary.routes_planned === 0;
-  const activeJob = jobs.find((j) =>
-      ["running", "paused", "pause_pending", "stop_pending"].includes(j.status),
-    );
   const bucketData = Object.entries(summary.investigation_buckets).map(([label, value]) => ({
     label,
     value,

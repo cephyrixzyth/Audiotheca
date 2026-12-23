@@ -23,7 +23,7 @@ Engine **11.0.0** · Web UI **1.7.0**
 | Architecture & roadmap | [ARCHITECTURE_AND_UI_ROADMAP.md](ARCHITECTURE_AND_UI_ROADMAP.md) · [ROADMAP_REMAINING.md](ROADMAP_REMAINING.md) |
 | External sources (considered + remaining deepeners) | [SOURCES.md](SOURCES.md) |
 | Vendor research pipeline (KVR / vi-control) | [VENDOR_RESEARCH.md](VENDOR_RESEARCH.md) |
-| **94-code spec catalog** | [SPEC_CATALOG.md](SPEC_CATALOG.md) |
+| **91-code spec catalog** | [SPEC_CATALOG.md](SPEC_CATALOG.md) |
 | Add doc screenshots/videos | [assets/README.md](assets/README.md) · [assets/ASSETS.md](assets/ASSETS.md) |
 | Deploy on Unraid Docker | [../deploy/unraid/README.md](../deploy/unraid/README.md) |
 | Optional web search helper | [../docker/searxng/README.md](../docker/searxng/README.md) |

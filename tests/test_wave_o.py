@@ -98,20 +98,3 @@ def test_validate_staging_root_unit(tmp_path):
     result = validate_staging_root(str(staging))
     assert result["valid"] is True
     assert "_delete-canidates" in result["delete_candidates"]
-
-
-def test_spec_invoke_env_yaml(client):
-    res = client.post("/api/spec/ENV-YAML/invoke", json={})
-    assert res.status_code == 200
-    assert "yaml" in res.json()["result"]
-
-
-def test_spec_invoke_stg_isol(client, tmp_path, monkeypatch):
-    import api.security as sec
-
-    monkeypatch.setattr(sec, "library_roots", lambda: [tmp_path])
-    staging = tmp_path / "stg"
-    staging.mkdir()
-    res = client.post("/api/spec/STG-ISOL/invoke", json={"path": str(staging)})
-    assert res.status_code == 200
-    assert res.json()["result"]["valid"] is True

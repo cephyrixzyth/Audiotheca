@@ -28,7 +28,7 @@ type SpecEntry = { code: string; title: string; section: string };
 
 /**
  * ⌘K / Ctrl+K command palette. Surfaces the app's full depth — every tab, key
- * actions, and all 94 architecture spec codes — behind a single fuzzy search,
+ * actions, and all 91 architecture spec codes — behind a single fuzzy search,
  * so the dense feature set is discoverable without cluttering the nav.
  */
 export function CommandPalette() {

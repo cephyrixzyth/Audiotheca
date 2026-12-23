@@ -54,7 +54,7 @@ When you are ready, live runs support **per-section or per-item approval** with 
 
 ## Capabilities overview
 
-The Web UI ships the full **94-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), since 1.1 the **Studio** DAW with DJ mode and 3D rooms, since 1.4 VST3/CLAP/LV2/AU plugin hosting in the desktop app, a DAW sidecar VST3/AU and acoustic near-duplicate matching, since 1.4.1 an HTTPS web UI in the Docker images, since 1.5 optional user accounts for the web UI, since 1.6 Library marks and smart playlists, stem separation, DJ layouts with up to eight decks, gear skins and the Eidolarium and Noctiflux bridges, and since 1.7 automatic Noctiflux sends and a hardened sign-in. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
+The Web UI ships the full **91-code architecture spec catalog** (waves A–R), the review-hardening from 1.0.12 (domain **API routers**, short-lived **access tickets** for WebSocket/media URLs, **logical path keys** across feedback stores, stamp-scoped scene/archive overrides, dedupe **VERSION_COEXIST** grouping), since 1.1 the **Studio** DAW with DJ mode and 3D rooms, since 1.4 VST3/CLAP/LV2/AU plugin hosting in the desktop app, a DAW sidecar VST3/AU and acoustic near-duplicate matching, since 1.4.1 an HTTPS web UI in the Docker images, since 1.5 optional user accounts for the web UI, since 1.6 Library marks and smart playlists, stem separation, DJ layouts with up to eight decks, gear skins and the Eidolarium and Noctiflux bridges, and since 1.7 automatic Noctiflux sends and a hardened sign-in. See [Spec catalog](docs/SPEC_CATALOG.md), [Studio](docs/STUDIO.md) and [Changelog](docs/CHANGELOG.md).
 
 | Area | What you get in the UI |
 |------|-------------------------|
@@ -81,7 +81,7 @@ Primary navigation is grouped: **Dashboard** · **Scan** · **Review** · **Libr
 | **Installing Python, 7-Zip, Node, or Tauri** | [Install guide](docs/INSTALL.md) |
 | **Configuring paths and env vars** | [Configuration](docs/CONFIGURATION.md) · copy [.env.example](.env.example) |
 | **Understanding scan phases and reports** | [Feature guide](docs/FEATURE_GUIDE.md) |
-| **94-code spec catalog (waves A–R)** | [Spec catalog](docs/SPEC_CATALOG.md) |
+| **91-code spec catalog (waves A–R)** | [Spec catalog](docs/SPEC_CATALOG.md) |
 | **Fixing a failed or hung scan** | [Debug runbook](docs/DEBUG_RUNBOOK.md) · [FAQ](docs/FAQ.md) |
 | **Adding screenshots/videos to docs** | [docs/assets/README.md](docs/assets/README.md) |
 
@@ -208,13 +208,13 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 |-----|-------------------|
 | **Space recovery** | Underscore whitelist, coexistence summary, hardlink/bloat plan links |
 | **Security** | Malware scan, quarantine/delete/shred, hash lookup URLs, MEM-SCAN, QRNT-RPR |
-| **Environment** | Dependency health & repairs, **theme studio**, mount watcher (MNT-LSTN), **cloud & S3 telemetry**, **orchestration tools** (NET-SAFE, CLN-SWEEP, XFER-BNDL, …), **94-code spec catalog** panel, virtual paths, preview session, audit log |
+| **Environment** | Dependency health & repairs, **theme studio**, mount watcher (MNT-LSTN), **cloud & S3 telemetry**, **orchestration tools** (NET-SAFE, CLN-SWEEP, XFER-BNDL, …), **91-code spec catalog** panel, virtual paths, preview session, audit log |
 | **Vendors** | Vendor gaps, web harvest inbox, keyword export |
 
 **Cross-cutting UI features:**
 
 - **Hash routes** — every tab/sub-tab is a shareable URL (`#/dashboard`, `#/review/duplicates`, …); back/forward works.
-- **Command palette** — ⌘K / Ctrl+K or top-bar **Search**; jumps to tabs, library explorer, and all 94 spec codes.
+- **Command palette** — ⌘K / Ctrl+K or top-bar **Search**; jumps to tabs, library explorer, and all 91 spec codes.
 - **Selected run** — `?run=<stamp>` in the URL; survives reloads and tab switches.
 - **Virtualized tables** — review, scan-audit, skipped, archives, vendors, security, space recovery, execute results, and the library explorer window large result sets.
 - **In-app file explorer** — top-bar **Library**, or **Browse** on path links; list folders or archive contents without extracting.
@@ -223,7 +223,7 @@ Use the workspace directory at the left to open Dashboard, Library, Scan, Review
 - **Reorderable sections** — drag panel headers or ⠿ handles; save named layouts on Dashboard, Scan, and Environment.
 - **Themes** — appearance menu in the top bar; full **theme studio** under **Environment**.
 - **Context sidebar** — search/filter on most data tabs.
-- **Spec catalog API** — `GET /api/spec/catalog` and per-code invoke; browse status in **Environment → Architecture spec catalog**.
+- **Spec catalog API** — `GET /api/spec/catalog` lists every code; browse status in **Environment → Architecture spec catalog**.
 
 Built-in help text also lives in the **Help** tab; full prose docs are in [`docs/`](docs/README.md).
 
@@ -309,7 +309,7 @@ python scripts/capture_doc_assets.py
 
 ![Architecture spec catalog](docs/assets/screenshots/environment-spec-catalog.png)
 
-*Architecture spec catalog — 94-code registry with done / partial / mvp status.*
+*Architecture spec catalog — 91-code registry with done / partial / mvp status.*
 
 ![Orchestration tools](docs/assets/screenshots/environment-orchestration.png)
 
@@ -414,7 +414,7 @@ Each animated preview links to the corresponding higher-resolution video.
 
 ![Environment and spec catalog](docs/assets/gifs/environment-and-spec-catalog.gif)
 
-*Environment tab — orchestration tools, cloud telemetry, 94-code spec registry.*
+*Environment tab — orchestration tools, cloud telemetry, 91-code spec registry.*
 
 [Download full video](docs/assets/videos/environment-and-spec-catalog.mp4)
 
@@ -479,7 +479,7 @@ For an offline, read-only project landing page with roadmap, quality, and docs s
 | **[Tauri build](docs/TAURI_BUILD.md)** | Desktop app packaging |
 | **[Architecture roadmap](docs/ARCHITECTURE_AND_UI_ROADMAP.md)** | How the stack fits together |
 | **[Noctiflux](docs/NOCTIFLUX.md)** | Send files to an Noctiflux server for lossless compression, archive repacking, loudness, tags and more, with routing rules and result checks |
-| **[Spec catalog (94 codes)](docs/SPEC_CATALOG.md)** | Architecture spec registry + invoke API |
+| **[Spec catalog (91 codes)](docs/SPEC_CATALOG.md)** | Feature catalog (read-only list) |
 | **[Doc media assets](docs/assets/README.md)** | Screenshot/video capture guide |
 | **[Unraid deploy](deploy/unraid/README.md)** | Docker compose for NAS |
 | **[SearXNG (optional)](docker/searxng/README.md)** | Private web search for vendor research |
@@ -500,7 +500,7 @@ audiotheca/
 ├── space_recovery.py            # Hardlink dedup + bloat finder
 ├── scripts/                     # Helpers (searx_search, library_probe, …)
 ├── docker/searxng/              # Optional private web search
-├── audiotheca/spec/             # 94-code architecture spec catalog
+├── audiotheca/spec/             # 91-code architecture spec catalog
 ├── deploy/unraid/               # NAS Docker + start-local.ps1
 ├── docs/                        # Documentation + assets/
 ├── tests/                       # pytest suite

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import { fetchCloudCacheStatus, fetchMetricsHistory, fetchS3StorageStatus } from "../api/client";
 
 function Sparkline({ values, label }: { values: number[]; label: string }) {
@@ -26,19 +27,13 @@ export function CloudStoragePanel() {
   useEffect(() => {
     void fetchCloudCacheStatus().then(setCloud).catch(() => setCloud(null));
     void fetchS3StorageStatus().then(setS3).catch(() => setS3(null));
-    void fetchMetricsHistory(30)
-      .then((payload) => {
-        const lines = (payload.sparklines as Record<string, number[]>) ?? {};
-        setSparklines(lines);
-      })
-      .catch(() => setSparklines({}));
-    const timer = window.setInterval(() => {
-      void fetchMetricsHistory(30)
-        .then((payload) => setSparklines((payload.sparklines as Record<string, number[]>) ?? {}))
-        .catch(() => undefined);
-    }, 30_000);
-    return () => window.clearInterval(timer);
   }, []);
+
+  usePolling(() => {
+    void fetchMetricsHistory(30)
+      .then((payload) => setSparklines((payload.sparklines as Record<string, number[]>) ?? {}))
+      .catch(() => undefined);
+  }, 30_000);
 
   const s3Status = s3?.status;
   const s3Probe = s3?.probe;
