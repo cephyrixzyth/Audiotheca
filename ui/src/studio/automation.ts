@@ -136,6 +136,8 @@ export function writePass(
   to: number,
   recorded: AutomationPoint[],
   step = false,
+  /** Go back to the old level after the pass even past the lane's last point (a Touch release). */
+  restore = false,
 ): AutomationPoint[] {
   if (to <= from) return points;
   const before = points.filter((x) => x.time < from);
@@ -146,9 +148,10 @@ export function writePass(
   const out = [...before];
   if (edgeIn !== undefined && before.length) out.push({ time: Math.max(0, from - 0.001), value: edgeIn });
   out.push(...middle);
-  if (edgeOut !== undefined && after.length) out.push({ time: to + 0.001, value: edgeOut });
+  if (edgeOut !== undefined && (after.length || restore)) out.push({ time: to + 0.001, value: edgeOut });
   out.push(...after);
-  return sortPoints(out);
+  // An edge point that lands on a point already there says nothing new; repeated passes would pile them up.
+  return sortPoints(out).filter((x, i, all) => i === 0 || x.time - all[i - 1].time > 0.0015 || x.value !== all[i - 1].value);
 }
 
 /** Drops points that a straight line through their neighbours already describes. */

@@ -51,9 +51,19 @@ export type MixerApi = {
   /** A continuous control gesture; the controller decides between plain edits and automation writes. */
   control: (stripId: string, param: string, value: number, phase: ControlPhase) => void;
   level: (id: string) => [number, number];
+  /** Whether a live automation pass is writing this control right now. */
+  writing?: (stripId: string, param: string) => boolean;
   /** Opens the right-click menu for a strip; `openEffect` shows an insert's settings. */
   menu?: (e: ReactMouseEvent, stripId: string, openEffect: (id: string) => void) => void;
 };
+
+/**
+ * Whether a control shows its lane's value at the playhead. While a live pass
+ * writes the control it shows the hand instead, so the fader does not pull away.
+ */
+function followsLane(api: MixerApi, strip: Pick<Track, "automation" | "automationMode">, stripId: string, param: string) {
+  return laneActive(strip.automationMode, lane(strip, param)) && !api.writing?.(stripId, param);
+}
 
 const FADER_MIN = -60;
 const FADER_MAX = 6;
@@ -198,7 +208,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
       </header>
       <div className="daw-fx-params">
         {def.params.map((spec) => {
-          const automated = laneActive(strip.automationMode, lane(strip, `fx:${effect.id}:${spec.key}`));
+          const automated = followsLane(api, strip, stripId, `fx:${effect.id}:${spec.key}`);
           const value = automated
             ? valueAt(lane(strip, `fx:${effect.id}:${spec.key}`)!.points, api.cursor)
             : (effect.params[spec.key] ?? spec.value);
@@ -327,7 +337,7 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
     <div className="daw-sends" aria-label={"Sends on " + track.name}>
       {track.sends.map((send) => {
         const bus = s.tracks.find((t) => t.id === send.target);
-        const automated = laneActive(track.automationMode, lane(track, "send:" + send.id));
+        const automated = followsLane(api, track, track.id, "send:" + send.id);
         const level = automated ? valueAt(lane(track, "send:" + send.id)!.points, api.cursor) : send.level;
         return (
           <div key={send.id} className="daw-send">
@@ -403,9 +413,9 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
   const t = strip.track;
   const unit = t ?? s.master;
   const volLane = lane(unit, "volume");
-  const volume = laneActive(unit.automationMode, volLane) ? valueAt(volLane!.points, api.cursor) : unit.volume;
+  const volume = followsLane(api, unit, strip.id, "volume") ? valueAt(volLane!.points, api.cursor) : unit.volume;
   const panLane = t && lane(t, "pan");
-  const pan = t ? (laneActive(t.automationMode, panLane) ? valueAt(panLane!.points, api.cursor) : t.pan) : 0;
+  const pan = t ? (followsLane(api, t, t.id, "pan") ? valueAt(panLane!.points, api.cursor) : t.pan) : 0;
   const audible = t ? audibleTracks(s).has(t.id) : true;
   const set = (patch: Partial<Track>, label: string) => t && api.change(editTrack(s, t.id, patch), label);
   return (
@@ -535,7 +545,7 @@ function GroupFader({ api, group, name }: { api: MixerApi; group: LayoutGroup; n
   const strip = stripView(api.session, id);
   const mode = strip?.automationMode ?? "read";
   const volLane = strip && lane(strip, "volume");
-  const automated = laneActive(mode, volLane);
+  const automated = !!strip && followsLane(api, strip, id, "volume");
   const gain = automated ? valueAt(volLane!.points, api.cursor) : group.gain ?? 1;
   return (
     <section className={"daw-strip is-compact is-group" + (automated ? " is-automated" : "")} aria-label={"Group fader " + name}

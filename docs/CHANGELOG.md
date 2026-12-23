@@ -6,6 +6,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Recording fader moves during playback (Touch, Latch, Write) is fixed for track, master and group faders, pans, sends and effect controls:
+  - While a pass writes over a lane that already has points, the control shows your hand. Before, it followed the old lane, so the fader pulled away from the mouse and the level read wrong.
+  - Letting go of a fader in Touch no longer starts a second pass that flattened the rest of the lane until playback stopped.
+  - After a Touch release the level goes back to where it was, also past the lane's last point and on a lane that was empty.
+  - A MIDI controller now records in Touch and Latch. In Touch the pass ends when the controller has rested for half a second.
+  - With the loop on, a pass carries on round the loop instead of losing what it wrote.
+  - Moving the playhead during playback keeps strips in Write recording, and a double-click reset during a Touch or Latch pass is no longer ignored.
+
 ## v1.8.0
 
 - The Python modules that sat loose in the project root now live in the `audiotheca` package (`audiotheca/vendor_db.py`, `audiotheca/scan_options.py` and so on). `main.py`, `cli.py`, `peek_archives.py`, `gen_archive_delete_candidates.py` and `space_recovery.py` stay where they were, so every command runs as before. Scripts of your own that import one of the moved modules need the `audiotheca.` prefix.
