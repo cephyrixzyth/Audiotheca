@@ -1,5 +1,5 @@
 /** OpenTimelineIO (.otio): a JSON editorial timeline, used by video editors and many audio tools. */
-import { Report, pathMedia, stripExt } from "./types";
+import { Report, decodeUrlPath, pathMedia, stripExt } from "./types";
 import type { ImportTrack, ImportedProject, MediaRef } from "./types";
 
 type Json = Record<string, unknown>;
@@ -35,7 +35,7 @@ export function parseOtio(text: string, fileName: string): ImportedProject {
     for (const item of (tr.children as Json[]) ?? []) {
       const s = schema(item);
       const range = item.source_range as Json | undefined;
-      const length = rt(range?.duration);
+      let length = rt(range?.duration);
       if (s === "Transition") {
         report.skip("Transitions were imported as plain cuts");
         continue;
@@ -44,11 +44,13 @@ export function parseOtio(text: string, fileName: string): ImportedProject {
         const refs = (item.media_references as Json | undefined) ?? undefined;
         const ref = (refs ? (refs[String(item.active_media_reference_key ?? "DEFAULT_MEDIA")] as Json) : (item.media_reference as Json)) ?? {};
         const url = String(ref.target_url ?? "");
+        // A clip with no source_range plays the whole of its media.
+        if (!range) length = rt((ref.available_range as Json)?.duration);
         if (url) {
-          const path = decodeURIComponent(url.replace(/^file:\/\/(localhost)?/, ""));
+          const path = decodeUrlPath(url.replace(/^file:\/\/(localhost)?/, ""));
           const m = media.get(path) ?? pathMedia(path);
           media.set(path, m);
-          const available = rt((ref.available_range as Json)?.start_time);
+          const available = range ? rt((ref.available_range as Json)?.start_time) : 0;
           track.clips.push({ kind: "audio", name: String(item.name || m.name), start: at, length, offset: Math.max(0, rt(range?.start_time) - available), media: m });
           if (((item.effects as unknown[]) ?? []).length) report.skip("Clip effects (speed changes and the like) were not imported");
         } else report.skip("Clips without media (generators, missing references) were left as gaps");

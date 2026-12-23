@@ -40,14 +40,15 @@ export function ProcessBanner() {
       setEvents([]);
       return;
     }
+    let current = true;
     const load = () => {
       fetchJobEvents(job.job_id)
-        .then((res) => setEvents(res.events))
+        .then((res) => { if (current) setEvents(res.events); })
         .catch(() => undefined);
     };
     load();
     const timer = window.setInterval(load, 3000);
-    return () => window.clearInterval(timer);
+    return () => { current = false; window.clearInterval(timer); };
   }, [job?.job_id]);
 
   useEffect(() => {
@@ -55,14 +56,15 @@ export function ProcessBanner() {
       setStalled(false);
       return;
     }
+    let current = true;
     const load = () => {
       fetchJobProgress(job.job_id)
-        .then((res) => setStalled(Boolean(res.stalled)))
+        .then((res) => { if (current) setStalled(Boolean(res.stalled)); })
         .catch(() => undefined);
     };
     load();
     const timer = window.setInterval(load, 5000);
-    return () => window.clearInterval(timer);
+    return () => { current = false; window.clearInterval(timer); };
   }, [job?.job_id]);
 
   if (!job) return null;
