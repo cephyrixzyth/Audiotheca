@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from api.paths import engine_executable, report_dir, workspace_root
-from archive_peek import find_7z
+from audiotheca.archive_peek import find_7z
 
 DependencyCategory = Literal["required", "recommended", "optional"]
 DependencyStatusKind = Literal["ok", "missing", "degraded", "skipped"]
@@ -207,7 +207,7 @@ def _probe_python_package(dep_id: str, name: str, import_name: str, *, category:
 
 
 def _probe_clamav() -> DependencyStatus:
-    from malware_scanner import find_clamdscan, find_clamscan
+    from audiotheca.malware_scanner import find_clamdscan, find_clamscan
 
     hints = [
         "Windows: winget install ClamAV.ClamAV or download from https://www.clamav.net/downloads",

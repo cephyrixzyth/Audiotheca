@@ -7,17 +7,17 @@ import wave
 from pathlib import Path
 
 
-from audio_analyze import analyze_audio_file
-from audio_wave import measure_integrated_loudness_db
-from cld_cache import cache_entry, read_cache
-from cln_sweep import scan_orphans
-from daw_side import write_blueprint
-from k_det import detect_key
-from lufs_norm import normalize_loudness
-from ml_sim import classify_spectral
-from prop_inj import inject_properties, read_properties
-from strg_tier import recommend_tier
-from surround_demux import detect_surround_layout
+from audiotheca.audio_analyze import analyze_audio_file
+from audiotheca.audio_wave import measure_integrated_loudness_db
+from audiotheca.cld_cache import cache_entry, read_cache
+from audiotheca.cln_sweep import scan_orphans
+from audiotheca.daw_side import write_blueprint
+from audiotheca.k_det import detect_key
+from audiotheca.lufs_norm import normalize_loudness
+from audiotheca.ml_sim import classify_spectral
+from audiotheca.prop_inj import inject_properties, read_properties
+from audiotheca.strg_tier import recommend_tier
+from audiotheca.surround_demux import detect_surround_layout
 
 
 def _write_stereo_wav(path: Path, *, channels: int = 6) -> None:

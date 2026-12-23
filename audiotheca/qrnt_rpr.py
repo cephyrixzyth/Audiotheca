@@ -5,9 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import malware_scanner as ms
-
-
+from audiotheca import malware_scanner as ms
 def analyze_quarantine(path: str, *, root: str | Path | None = None) -> dict[str, Any]:
     target = Path(path)
     scan_root = Path(root) if root else target.parent

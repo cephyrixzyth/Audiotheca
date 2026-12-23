@@ -147,7 +147,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         request.state.api_token = security.get_api_token()
         request.state.identity = identity
         accounts.current_identity_var.set(identity)
-        from ctx_prof import ADMIN_HEADER, admin_credential_var
+        from audiotheca.ctx_prof import ADMIN_HEADER, admin_credential_var
 
         admin_credential_var.set(request.headers.get(ADMIN_HEADER, ""))
         if path.startswith("/api/runs/") and not path.startswith("/api/runs/compare"):

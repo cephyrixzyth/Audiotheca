@@ -46,7 +46,7 @@ from datetime import datetime
 from api.paths import report_dir
 from pathlib import Path
 
-from progress import PhaseProgress
+from audiotheca.progress import PhaseProgress
 
 ROOT_DIR = Path(r"Z:\_software\_audio")
 REPORT_DIR = report_dir()

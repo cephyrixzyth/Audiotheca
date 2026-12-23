@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from prop_inj import inject_properties, read_properties
+from audiotheca.prop_inj import inject_properties, read_properties
 
 MAX_PATHS = 5000
 

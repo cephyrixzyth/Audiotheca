@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from runtime_policy import outbound_allowed, require_outbound
+from audiotheca.runtime_policy import outbound_allowed, require_outbound
 
 from audiotheca.ai_lookup.cache import LookupCache
 from audiotheca.ai_lookup.disambiguation import DeveloperLineage, LookupResult, ReleaseOrigin, SoftwareArchetype

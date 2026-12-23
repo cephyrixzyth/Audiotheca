@@ -96,8 +96,7 @@ def test_feedback_estimate_with_stamp(client):
 
 def test_feedback_execute_history(client, tmp_path, monkeypatch):
     import audiotheca.transaction_ledger as ledger
-    import duplicate_feedback as dup
-
+    from audiotheca import duplicate_feedback as dup
     monkeypatch.setattr(ledger, "LEDGER_PATH", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(dup, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(dup, "GLOBAL_FEEDBACK_PATH", tmp_path / "duplicate_feedback.json")
@@ -122,8 +121,7 @@ def test_feedback_execute_history(client, tmp_path, monkeypatch):
 
 
 def test_custom_bucket(client, tmp_path, monkeypatch):
-    import investigation_feedback as inv
-
+    from audiotheca import investigation_feedback as inv
     monkeypatch.setattr(inv, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(inv, "GLOBAL_PATH", tmp_path / "investigation_feedback.json")
     monkeypatch.setattr(inv, "HINTS_PATH", tmp_path / "investigation_hints.json")

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-import investigation_feedback as inv
-
-
+from audiotheca import investigation_feedback as inv
 @pytest.fixture
 def feedback_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(inv, "FEEDBACK_DIR", tmp_path)

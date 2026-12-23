@@ -86,7 +86,7 @@ See [Tauri Build](TAURI_BUILD.md).
 ```
 1. Dry run          → Scan tab or python main.py --dry-run
 2. Review reports   → Dashboard + CSV in dedupe_reports/
-3. Fix vendors      → Vendors tab or vendor_db.py / user_vendors.json
+3. Fix vendors      → Vendors tab or audiotheca/vendor_db.py / user_vendors.json
 4. Underscore bins  → Space recovery → whitelist _8Dio-style folders → full dry scan
 5. Stage 1 live     → Restructure (section approval)
 6. Stage 2          → Scene renames (item approval)

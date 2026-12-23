@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ucs_map import category_label, parse_ucs_filename
+from audiotheca.ucs_map import category_label, parse_ucs_filename
 
 
 def build_sm_fields(

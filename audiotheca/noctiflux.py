@@ -588,7 +588,7 @@ def set_transport(transport: Transport | None) -> None:
 
 def _air_gapped() -> bool:
     try:
-        from runtime_policy import is_air_gap
+        from audiotheca.runtime_policy import is_air_gap
     except ImportError:
         return False
     return bool(is_air_gap())
@@ -1202,7 +1202,7 @@ def _duration_seconds(path: Path) -> float | None:
 
 def _archive_files(path: Path) -> set[str] | None:
     try:
-        import archive_peek
+        from audiotheca import archive_peek
     except ImportError:
         return None
     try:

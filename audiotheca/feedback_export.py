@@ -7,12 +7,11 @@ from datetime import datetime, timezone
 from api.paths import report_dir
 from pathlib import Path
 
-import duplicate_feedback as dup_fb
-import investigation_feedback as inv_fb
-import restructure_feedback as rst_fb
-import archive_feedback as arch_fb
-import scene_feedback as scene_fb
-
+from audiotheca import duplicate_feedback as dup_fb
+from audiotheca import investigation_feedback as inv_fb
+from audiotheca import restructure_feedback as rst_fb
+from audiotheca import archive_feedback as arch_fb
+from audiotheca import scene_feedback as scene_fb
 FEEDBACK_DIR = report_dir() / "feedback"
 
 UNIFIED_HEADERS = [

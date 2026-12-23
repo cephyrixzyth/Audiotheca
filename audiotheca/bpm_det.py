@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from audio_wave import read_wav_info
+from audiotheca.audio_wave import read_wav_info
 
 _BPM_RE = re.compile(r"(\d{2,3})\s*bpm", re.I)
 _LOOP_DURATIONS = (

@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from audio_analyze import analyze_audio_file
-from audio_wave import measure_integrated_loudness_db
+from audiotheca.audio_analyze import analyze_audio_file
+from audiotheca.audio_wave import measure_integrated_loudness_db
 from audiotheca.acoustic_near_dupe import find_near_duplicates, fingerprint_similarity
 from audiotheca.audio_tags import HAS_MUTAGEN, read_audio_tags
-from bpm_det import detect_bpm
-from k_det import detect_key
+from audiotheca.bpm_det import detect_bpm
+from audiotheca.k_det import detect_key
 
 
 def _write_tone_wav(path: Path, *, frames: int = 16000, rate: int = 8000, amp: int = 12000) -> None:

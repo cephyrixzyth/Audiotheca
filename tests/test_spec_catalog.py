@@ -38,19 +38,19 @@ def test_get_entry_case_insensitive():
 
 
 def test_pth_nrm():
-    from pth_nrm import path_info
+    from audiotheca.pth_nrm import path_info
 
     assert "extended" in path_info(r"C:\Users\Test\verylongpath")
 
 
 def test_sym_agg():
-    from sym_agg import build_virtual_tree
+    from audiotheca.sym_agg import build_virtual_tree
 
     assert build_virtual_tree({"/virtual": "D:/Libraries/demo"})["count"] == 1
 
 
 def test_carve_str(tmp_path):
-    from carve_str import carve_strings
+    from audiotheca.carve_str import carve_strings
 
     sample = tmp_path / "sample.bin"
     sample.write_bytes(b"hello https://example.com/test v1.2.3 padding")
@@ -58,25 +58,25 @@ def test_carve_str(tmp_path):
 
 
 def test_anti_phone():
-    from anti_phone import generate_hosts_block
+    from audiotheca.anti_phone import generate_hosts_block
 
     assert "0.0.0.0 phonehome.test" in generate_hosts_block(["phonehome.test"])["hosts_text"]
 
 
 def test_air_gap_flags():
-    from runtime_policy import runtime_flags
+    from audiotheca.runtime_policy import runtime_flags
 
     assert "air_gap" in runtime_flags()
 
 
 def test_ucs_map():
-    from ucs_map import parse_ucs_filename
+    from audiotheca.ucs_map import parse_ucs_filename
 
     assert parse_ucs_filename("AMB_PAD_GUST.wav")["ucs_aligned"] is True
 
 
 def test_net_safe_toggle():
-    from net_safe import set_paused
+    from audiotheca.net_safe import set_paused
 
     try:
         assert set_paused(True)["paused"] is True
@@ -87,7 +87,7 @@ def test_net_safe_toggle():
 def test_shred_erase(tmp_path):
     target = tmp_path / "secret.txt"
     target.write_text("data", encoding="utf-8")
-    from shred_erase import secure_delete
+    from audiotheca.shred_erase import secure_delete
 
     assert secure_delete(target, passes=1)["deleted"] is True
     assert not target.exists()
@@ -126,7 +126,7 @@ def test_transaction_ledger_masked(client, monkeypatch, tmp_path):
 
 
 def test_dkr_tun_config():
-    from dkr_tun import gluetun_config
+    from audiotheca.dkr_tun import gluetun_config
 
     cfg = gluetun_config()
     assert cfg["service"] == "gluetun"
@@ -136,19 +136,19 @@ def test_dkr_tun_config():
 def test_mmap_eng_preview(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "b.wav").write_bytes(b"x")
-    from mmap_eng import list_tree_preview
+    from audiotheca.mmap_eng import list_tree_preview
 
     assert list_tree_preview(str(tmp_path), limit=10)["count"] >= 1
 
 
 def test_architecture_warning():
-    from version_verify import architecture_warning
+    from audiotheca.version_verify import architecture_warning
 
     assert "warnings" in architecture_warning(".")
 
 
 def test_architecture_warning_tolerates_unreadable_executables(tmp_path):
-    from version_verify import architecture_warning
+    from audiotheca.version_verify import architecture_warning
 
     (tmp_path / "Tool.exe").write_bytes(b"")  # truncated or placeholder build output
     assert "warnings" in architecture_warning(str(tmp_path))

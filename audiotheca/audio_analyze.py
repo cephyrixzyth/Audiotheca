@@ -5,17 +5,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from audio_wave import measure_integrated_loudness_db, read_wav_info
+from audiotheca.audio_wave import measure_integrated_loudness_db, read_wav_info
 from audiotheca.audio_tags import AUDIO_TAG_EXTS, read_audio_tags
-from bwf_metadata import parse_wav_metadata
-from bpm_det import detect_bpm
-from k_det import detect_key
-from lufs_norm import normalize_loudness
-from ml_sim import classify_spectral
-from sil_trunc import analyze_silence
-from surround_demux import detect_surround_layout
-from ucs_map import parse_ucs_filename
-from wav_cch import waveform_cache_key
+from audiotheca.bwf_metadata import parse_wav_metadata
+from audiotheca.bpm_det import detect_bpm
+from audiotheca.k_det import detect_key
+from audiotheca.lufs_norm import normalize_loudness
+from audiotheca.ml_sim import classify_spectral
+from audiotheca.sil_trunc import analyze_silence
+from audiotheca.surround_demux import detect_surround_layout
+from audiotheca.ucs_map import parse_ucs_filename
+from audiotheca.wav_cch import waveform_cache_key
 
 _WAV_SKIPPED = {"ok": False, "error": "not a wav file", "applied": False, "mode": "skipped"}
 

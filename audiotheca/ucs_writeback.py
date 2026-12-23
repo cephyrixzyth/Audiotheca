@@ -71,7 +71,7 @@ def ucs_name(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, user
 
 def plan(paths: list[str], *, cat_id: str, creator_id: str, source_id: str, user_data: str = "",
          fx_names: dict[str, str] | None = None) -> dict[str, Any]:
-    from ucs_map import parse_ucs_filename
+    from audiotheca.ucs_map import parse_ucs_filename
 
     rows: list[dict[str, Any]] = []
     targets: dict[str, int] = {}
@@ -154,7 +154,7 @@ def _audio_digest(path: Path) -> str:
 
 
 def ixml_payload(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, user_data: str = "") -> bytes:
-    from ucs_map import category_label
+    from audiotheca.ucs_map import category_label
 
     category, sub = split_catid(cat_id)
     fields = {

@@ -65,7 +65,7 @@ def test_jobs_list(client):
 
 
 def test_duplicate_reject_and_manual(client, tmp_path, monkeypatch):
-    import duplicate_feedback as df
+    from audiotheca import duplicate_feedback as df
     from api import security
 
     lib = tmp_path / "lib"

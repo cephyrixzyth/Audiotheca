@@ -23,7 +23,7 @@ START_COMMAND = "docker compose -f docker-compose.yml -f docker-compose.vpn.yml 
 
 
 def _compose_path() -> Path:
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parents[1]
     return root / _COMPOSE_REL
 
 

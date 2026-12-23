@@ -222,7 +222,7 @@ def _send_one(url: str, title: str, body: str, *, priority: str = "default") -> 
 
 def send(title: str, body: str, *, priority: str = "default", target_ids: list[str] | None = None) -> dict[str, Any]:
     """Deliver to every enabled target (or ``target_ids``). Never raises."""
-    from runtime_policy import outbound_allowed
+    from audiotheca.runtime_policy import outbound_allowed
 
     if not outbound_allowed():
         return {"sent": 0, "failed": 0, "skipped": "air_gap", "results": []}

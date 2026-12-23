@@ -119,7 +119,7 @@ def group_multitracks(folder: Path, *, audio_exts: frozenset[str] | None = None)
 
 def collapse_session_objects(folder: Path) -> dict[str, Any]:
     """MTRK-COLLAPSE: merge stem groups with DAW session audio references."""
-    from session_parse import summarize_session_folder
+    from audiotheca.session_parse import summarize_session_folder
 
     stem_groups = group_multitracks(folder)
     sessions = summarize_session_folder(folder)

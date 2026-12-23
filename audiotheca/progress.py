@@ -6,7 +6,7 @@ import os
 import sys
 import time
 
-from progress_events import emit_progress_event, log_step, verbose_enabled
+from audiotheca.progress_events import emit_progress_event, log_step, verbose_enabled
 
 
 def _emit_progress_event(event: dict) -> None:
@@ -64,7 +64,7 @@ class PhaseProgress:
     def update(self, amount: int = 1, detail: str = "") -> None:
         self.done = min(self.done + amount, self.total)
         if os.environ.get("AUDIOTHECA_CONTROL_FILE"):
-            from job_control import cooperative_checkpoint
+            from audiotheca.job_control import cooperative_checkpoint
 
             cooperative_checkpoint(
                 self.phase.lower().replace(" ", "_")[:48],

@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from runtime_policy import outbound_allowed, require_outbound
+from audiotheca.runtime_policy import outbound_allowed, require_outbound
 
 ACOUSTID_LOOKUP = "https://api.acoustid.org/v2/lookup"
 DEFAULT_TIMEOUT_S = 12.0

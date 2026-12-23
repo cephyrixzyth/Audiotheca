@@ -495,8 +495,10 @@ audiotheca/
 ├── main.py                      # Engine entry point
 ├── api/                         # FastAPI app (server.py + domain routers/)
 ├── ui/                          # React + Vite + Tauri shell
-├── audiotheca/                  # Engine modules (config, routing, scan, ai_lookup, …)
-├── archive_peek.py              # Archive listing, scene identity
+├── audiotheca/                  # Engine and feature modules (config, routing, scan, archive_peek, ai_lookup, …)
+├── cli.py                       # Same commands as python -m audiotheca
+├── peek_archives.py             # Re-peek archives from the last report
+├── gen_archive_delete_candidates.py  # Redundant archive cleanup script
 ├── space_recovery.py            # Hardlink dedup + bloat finder
 ├── scripts/                     # Helpers (searx_search, library_probe, …)
 ├── docker/searxng/              # Optional private web search

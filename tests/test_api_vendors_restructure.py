@@ -41,15 +41,14 @@ def test_feedback_summary(client):
 
 
 def test_unified_feedback_export(client, tmp_path, monkeypatch):
-    import feedback_export as fe
-
+    from audiotheca import feedback_export as fe
     monkeypatch.setattr(fe, "FEEDBACK_DIR", tmp_path)
     path = fe.export_unified_csv(STAMP)
     assert path.is_file()
 
 
 def test_restructure_feedback_roundtrip(client, tmp_path, monkeypatch):
-    import restructure_feedback as rst
+    from audiotheca import restructure_feedback as rst
     from api import security
 
     lib = tmp_path / "lib"

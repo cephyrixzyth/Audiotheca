@@ -12,7 +12,7 @@ from urllib.error import URLError
 
 import pytest
 
-import job_control
+from audiotheca import job_control
 from api import process_control, security
 
 
@@ -70,8 +70,7 @@ def test_tag_writes_are_refused_on_a_read_only_library(client, monkeypatch, tmp_
 
 
 def test_sidecar_write_failure_is_reported(tmp_path, monkeypatch):
-    import prop_inj
-
+    from audiotheca import prop_inj
     target = tmp_path / "clip.wav"
     target.write_bytes(b"RIFF")
 
@@ -174,8 +173,7 @@ def test_bad_arguments_still_exit_two():
 
 
 def test_catalog_sync_refuses_private_and_plain_http_urls(monkeypatch, tmp_path):
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     monkeypatch.setattr(vv, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.delenv(vv.PRIVATE_CATALOG_ENV, raising=False)
     monkeypatch.delenv("AUDIOTHECA_AIR_GAP", raising=False)
@@ -191,8 +189,7 @@ def test_catalog_sync_refuses_private_and_plain_http_urls(monkeypatch, tmp_path)
 def test_catalog_sync_private_opt_in(monkeypatch, tmp_path):
     import io
 
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     monkeypatch.setattr(vv, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setenv(vv.PRIVATE_CATALOG_ENV, "1")
     monkeypatch.delenv("AUDIOTHECA_AIR_GAP", raising=False)
@@ -205,8 +202,7 @@ def test_catalog_sync_private_opt_in(monkeypatch, tmp_path):
 def test_catalog_sync_caps_the_download(monkeypatch, tmp_path):
     import io
 
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     monkeypatch.setattr(vv, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setenv(vv.PRIVATE_CATALOG_ENV, "1")
     monkeypatch.delenv("AUDIOTHECA_AIR_GAP", raising=False)

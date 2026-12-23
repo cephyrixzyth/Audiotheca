@@ -27,8 +27,7 @@ def test_direct_vpn_and_single_modes_render_safely():
 
 
 def test_vpn_mode_is_an_override_not_a_second_api():
-    import dkr_tun
-
+    from audiotheca import dkr_tun
     vpn = (ROOT / "deploy/unraid/docker-compose.vpn.yml").read_text(encoding="utf-8")
     base = (ROOT / "deploy/unraid/docker-compose.yml").read_text(encoding="utf-8")
     assert "gluetun:" in vpn and "gluetun:" not in base

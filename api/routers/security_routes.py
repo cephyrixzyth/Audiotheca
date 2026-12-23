@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 
 from api import security
 from api.deps import require_live
-from shred_erase import MAX_PASSES as MAX_SHRED_PASSES
+from audiotheca.shred_erase import MAX_PASSES as MAX_SHRED_PASSES
 
 router = APIRouter()
 
@@ -36,8 +36,7 @@ def put_library_roots(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/security/scan")
 async def security_scan(body: dict = Body(...)) -> dict[str, object]:
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     root_raw = body.get("root")
     if not root_raw:
         raise HTTPException(status_code=400, detail="root is required")
@@ -62,8 +61,7 @@ async def security_scan(body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/security/latest")
 def security_latest() -> dict[str, object]:
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     report = ms.latest_scan_report()
     if report is None:
         return {"report": None, "findings": [], "total": 0}
@@ -77,16 +75,14 @@ def security_latest() -> dict[str, object]:
 
 @router.get("/api/security/lookup")
 def security_lookup(hash: str = Query(..., min_length=64, max_length=64)) -> dict[str, object]:
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     if not re.fullmatch(r"[a-fA-F0-9]{64}", hash):
         raise HTTPException(status_code=400, detail="hash must be SHA-256 hex")
     return {"hash": hash.lower(), "urls": ms.lookup_urls(hash.lower())}
 
 @router.post("/api/security/quarantine")
 async def security_quarantine(body: dict = Body(...)) -> dict[str, object]:
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     require_live(body, "quarantine", gate="quarantine", dry_run=False)
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
@@ -102,8 +98,7 @@ async def security_quarantine(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/security/delete")
 async def security_delete(body: dict = Body(...)) -> dict[str, object]:
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     require_live(body, "delete", gate="delete", dry_run=False)
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
@@ -115,7 +110,7 @@ async def security_delete(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/security/shred")
 async def security_shred(body: dict = Body(...)) -> dict[str, object]:
-    from shred_erase import secure_delete
+    from audiotheca.shred_erase import secure_delete
 
     require_live(body, "shred", gate="shred", dry_run=False)
     paths_raw = body.get("paths") or []
@@ -137,7 +132,7 @@ async def security_shred(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/security/quarantine/analyze")
 def security_quarantine_analyze(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from qrnt_rpr import analyze_quarantine
+    from audiotheca.qrnt_rpr import analyze_quarantine
 
     path = body.get("path")
     if not path:
@@ -150,7 +145,7 @@ def security_quarantine_analyze(body: dict = Body(default_factory=dict)) -> dict
 
 @router.post("/api/security/execution/evaluate")
 def security_execution_evaluate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from exe_intrcpt import evaluate_execution
+    from audiotheca.exe_intrcpt import evaluate_execution
 
     path = body.get("path")
     if not path:
@@ -159,7 +154,7 @@ def security_execution_evaluate(body: dict = Body(default_factory=dict)) -> dict
 
 @router.post("/api/security/anti-phone")
 def security_anti_phone(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from anti_phone import generate_hosts_block
+    from audiotheca.anti_phone import generate_hosts_block
 
     domains = body.get("domains")
     vendors = body.get("vendors")
@@ -170,7 +165,7 @@ def security_anti_phone(body: dict = Body(default_factory=dict)) -> dict[str, ob
 
 @router.post("/api/security/memory-scan")
 def security_memory_scan(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from mem_scan import scan_process
+    from audiotheca.mem_scan import scan_process
 
     pid = body.get("pid")
     if pid is None:
@@ -180,7 +175,7 @@ def security_memory_scan(body: dict = Body(default_factory=dict)) -> dict[str, o
 @router.post("/api/security/pe-hints")
 def security_pe_hints(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from audiotheca.pe_capabilities import assess_pe_capabilities
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     path = body.get("path")
     if not path:

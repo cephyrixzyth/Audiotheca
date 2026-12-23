@@ -6,8 +6,8 @@ import os
 import time
 from pathlib import Path
 
-import system_metrics
-from system_metrics import _disk_io_busy_pct, _disk_usage_path, collect_metrics
+from audiotheca import system_metrics
+from audiotheca.system_metrics import _disk_io_busy_pct, _disk_usage_path, collect_metrics
 
 
 def test_unc_path_uses_local_disk_for_usage():

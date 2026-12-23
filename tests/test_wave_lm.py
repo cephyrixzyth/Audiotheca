@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from ctx_prof import require_permission
-from reference_dedupe_engine import acoustic_fingerprint, find_acoustic_duplicates
-from system_metrics import get_metrics_history, record_metrics_sample
+from audiotheca.ctx_prof import require_permission
+from audiotheca.reference_dedupe_engine import acoustic_fingerprint, find_acoustic_duplicates
+from audiotheca.system_metrics import get_metrics_history, record_metrics_sample
 
 
 def test_ctx_prof_api_forbidden(client, monkeypatch):

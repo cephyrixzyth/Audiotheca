@@ -14,21 +14,20 @@ from api.restructure_execute import execute_approved_sections
 from api.scene_execute import execute_approved_renames
 from api.job_runner import job_manager
 from api.models import RunListItem, RunSummary, SceneRenameItem
-from duplicate_feedback import (
+from audiotheca.duplicate_feedback import (
     REJECT_REASONS,
     add_manual_finding,
     add_rejection,
 )
-import investigation_feedback as inv_feedback
-
-import restructure_feedback as rst_feedback
-import archive_feedback as arch_feedback
-import scene_feedback as scene_fb
+from audiotheca import investigation_feedback as inv_feedback
+from audiotheca import restructure_feedback as rst_feedback
+from audiotheca import archive_feedback as arch_feedback
+from audiotheca import scene_feedback as scene_fb
 from audiotheca.identification_metrics import compute_run_metrics
 from audiotheca.vendor_overrides import (
     all_known_vendors,
 )
-import vendor_gaps as vg
+from audiotheca import vendor_gaps as vg
 from api.deps import (
     parse_live_execute as _parse_live_execute,
     require_live as _require_live,
@@ -63,7 +62,7 @@ def get_run_metrics(stamp: str) -> dict[str, object]:
 
 @router.get("/api/runs/{stamp}/scan-insights")
 def get_scan_insights(stamp: str) -> dict[str, object]:
-    from scan_insights import analyze_run
+    from audiotheca.scan_insights import analyze_run
 
     try:
         return analyze_run(stamp)

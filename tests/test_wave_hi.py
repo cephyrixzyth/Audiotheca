@@ -5,15 +5,15 @@ from __future__ import annotations
 import struct
 
 
-from anti_phone import generate_hosts_block
-from btq_fpt import match_boutique
-from daw_val import validate_plugin
-from dist_scan import shard_paths
-from exe_intrcpt import evaluate_execution
-from node_sync import register_peer, sync_status
-from pkg_hrvst import inspect_installer
-from tag_prop import propagate_tags
-from web_spdr import plan_lookup
+from audiotheca.anti_phone import generate_hosts_block
+from audiotheca.btq_fpt import match_boutique
+from audiotheca.daw_val import validate_plugin
+from audiotheca.dist_scan import shard_paths
+from audiotheca.exe_intrcpt import evaluate_execution
+from audiotheca.node_sync import register_peer, sync_status
+from audiotheca.pkg_hrvst import inspect_installer
+from audiotheca.tag_prop import propagate_tags
+from audiotheca.web_spdr import plan_lookup
 
 
 def test_web_spider_plan():

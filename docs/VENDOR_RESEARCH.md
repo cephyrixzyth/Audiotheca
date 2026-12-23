@@ -1,7 +1,7 @@
 # Vendor research pipeline (KVR + vi-control)
 
 Local-first research for unknown library/plugin vendors. Does **not** auto-write
-`vendor_db.py` — candidates stay in the harvest inbox until you approve them.
+`audiotheca/vendor_db.py` — candidates stay in the harvest inbox until you approve them.
 
 ## Flow
 

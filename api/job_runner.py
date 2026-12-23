@@ -21,9 +21,9 @@ from api.paths import code_root, engine_executable, engine_main_script, workspac
 from api.security import ensure_library_path
 from audiotheca.config import ROOT_DIR as DEFAULT_ROOT
 from audiotheca.run_identity import new_stamp
-from job_control import PARENT_PID_ENV, STOP_EXIT_CODE
-from scan_options import ScanOptions
-from system_metrics import collect_metrics
+from audiotheca.job_control import PARENT_PID_ENV, STOP_EXIT_CODE
+from audiotheca.scan_options import ScanOptions
+from audiotheca.system_metrics import collect_metrics
 
 PROJECT_ROOT = workspace_root()
 CODE_ROOT = code_root()
@@ -352,7 +352,7 @@ class JobManager:
         root_dir = str(root_path)
         options = ScanOptions.from_dict(scan_options or {})
 
-        from drv_cooldwn import apply_cooldown_before_scan
+        from audiotheca.drv_cooldwn import apply_cooldown_before_scan
 
         cooldown_s = options.cooldown_s if options.cooldown_s > 0 else None
         if cooldown_s is None:
@@ -557,7 +557,7 @@ class JobManager:
 
                 now = time.monotonic()
                 if now - last_net_check >= 5.0:
-                    from net_safe import evaluate_job_network
+                    from audiotheca.net_safe import evaluate_job_network
 
                     net_status = await asyncio.to_thread(evaluate_job_network, root_dir)
                     last_net_check = now

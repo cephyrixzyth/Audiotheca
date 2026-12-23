@@ -65,11 +65,11 @@ Check **`Investigation_Breakdown_*.csv`**. Common reasons:
 - Scene hash folder with no product name (`_scene_release_id`)
 - Documentation/Samples subfolder treated as standalone (`_library_internal`)
 - Same fingerprint as another product (`_likely_component`)
-- NFO scraped a name not in `vendor_db.py` (`_unverified_vendor`)
+- NFO scraped a name not in `audiotheca/vendor_db.py` (`_unverified_vendor`)
 
 ### Why didn't it recognize a vendor I know is there?
 
-1. Vendor missing from `vendor_db.py` — add keywords
+1. Vendor missing from `audiotheca/vendor_db.py` — add keywords
 2. Folder name doesn't contain any keyword (scene hash release)
 3. Only PE header has company name but `pefile` isn't installed
 4. Item is a **component** of a library (Documentation, Update) not the product root
@@ -166,7 +166,7 @@ New in 9.7: `Archive_Peek_*.csv`, `Scene_Archive_Peek_*.csv`, `Multipart_Archive
 
 ## Configuration
 
-### Do I need to delete the cache after changing vendor_db.py?
+### Do I need to delete the cache after changing audiotheca/vendor_db.py?
 
 Not strictly — cache stores scan sizes/OS flags, not vendor routes. Bump `CACHE_SCHEMA` when scan tree format changes; identification-only `ENGINE_VERSION` bumps keep the warm cache.
 
@@ -202,7 +202,7 @@ Not yet. UCS taxonomy integration is on the roadmap for sample libraries.
 
 ### Does it integrate with Soundminer?
 
-No DAW or Soundminer plugin integration. Scan items can emit a **Soundminer-style sidecar field subset** (`sm_metadata.py`, Phase I6) for manual import. UCS filename tooling is not a Soundminer replacement.
+No DAW or Soundminer plugin integration. Scan items can emit a **Soundminer-style sidecar field subset** (`audiotheca/sm_metadata.py`, Phase I6) for manual import. UCS filename tooling is not a Soundminer replacement.
 
 ### How is loudness (LUFS) measured?
 

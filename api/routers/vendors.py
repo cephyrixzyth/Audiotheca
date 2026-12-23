@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from api import security
 from api import space_recovery_api, underscore_actions
 
-import vendor_harvest as vh
+from audiotheca import vendor_harvest as vh
 from audiotheca.vendor_overrides import (
     add_user_vendor,
     all_known_vendors,
@@ -169,8 +169,8 @@ def vendor_harvest_export(
 @router.post("/api/vendors/research")
 def vendor_research_pipeline(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     """Documented KVR / vi-control research pipeline: gaps → SearX plan → harvest preset."""
-    from searx_client import PRESETS
-    from web_spdr import plan_lookup
+    from audiotheca.searx_client import PRESETS
+    from audiotheca.web_spdr import plan_lookup
 
     query = str(body.get("query") or "").strip()
     preset = str(body.get("preset") or "kvr").strip()
