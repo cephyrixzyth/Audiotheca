@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import { fetchMountEvents, fetchSpecCatalog } from "../api/client";
 import { Badge } from "../ui";
 import type { BadgeTone } from "../ui";
@@ -104,24 +105,19 @@ export function MountEventsPanel() {
   const [events, setEvents] = useState<Array<Record<string, unknown>>>([]);
   const [meta, setMeta] = useState<{ enabled?: boolean; active?: boolean; watchdog_available?: boolean; roots?: string[] }>({});
 
-  useEffect(() => {
-    const load = () => {
-      void fetchMountEvents(80)
-        .then((payload) => {
-          setEvents(payload.events ?? []);
-          setMeta({
-            enabled: payload.enabled,
-            active: payload.active,
-            watchdog_available: payload.watchdog_available,
-            roots: payload.roots,
-          });
-        })
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  usePolling(() => {
+    void fetchMountEvents(80)
+      .then((payload) => {
+        setEvents(payload.events ?? []);
+        setMeta({
+          enabled: payload.enabled,
+          active: payload.active,
+          watchdog_available: payload.watchdog_available,
+          roots: payload.roots,
+        });
+      })
+      .catch(() => undefined);
+  }, 15_000);
 
   return (
     <div className="mount-events-panel">

@@ -1,7 +1,7 @@
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import {
-  findGroup, mergeWithNext, moveGroup, moveItemToGroup, moveItemToSpot, nudgeGroup, nudgeItem, shiftGroupRow,
-  ungroup, updateGroup, MAX_LAYOUT_ROWS, type LayoutGroup, type SurfaceLayout,
+  findGroup, mergeWithNext, moveGroup, moveItemToGroup, moveItemToSpot, nudgeGroup, nudgeItem, setGroupFader, shiftGroupRow,
+  ungroup, updateGroup, GROUP_COLORS, MAX_LAYOUT_ROWS, MIN_GROUP_WIDTH, type LayoutGroup, type SurfaceLayout,
 } from "../../studio/surfaceLayout";
 import "./arrange.css";
 
@@ -13,7 +13,7 @@ const DRAG_TYPE = "application/x-audiotheca-arrange";
  * group can be dragged, or moved with its buttons, to another place, joined
  * into a group or split out, and groups can be named and folded.
  */
-export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, renderItem, itemClass, allowCompact, className }: {
+export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, renderItem, itemClass, allowCompact, allowFader, groupHead, groupExtra, className }: {
   layout: SurfaceLayout;
   onChange: (next: SurfaceLayout, what: string) => void;
   editing: boolean;
@@ -24,10 +24,66 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
   itemClass?: (item: string) => string | undefined;
   /** Offers a compact switch on each group. */
   allowCompact?: string;
+  /** Offers a group fader switch on each group; the text is its tooltip. */
+  allowFader?: string;
+  /** Controls shown in a group's header, e.g. group mute and solo. */
+  groupHead?: (group: LayoutGroup) => ReactNode;
+  /** A control shown after a group's items, e.g. its group fader. */
+  groupExtra?: (group: LayoutGroup) => ReactNode;
   className?: string;
 }) {
   const dragged = useRef<Dragged | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  /** The width being dragged, shown before it is saved on release. */
+  const [sizing, setSizing] = useState<{ id: string; width: number } | null>(null);
+  const measure = (handle: HTMLElement) => {
+    const group = handle.closest<HTMLElement>(".arr-group");
+    const row = handle.closest<HTMLElement>(".arr-row");
+    if (!group || !row) return null;
+    const box = group.getBoundingClientRect();
+    return { left: box.left, row: row.getBoundingClientRect().width || 1, width: box.width };
+  };
+  const clampWidth = (width: number) => Math.round(Math.max(MIN_GROUP_WIDTH, Math.min(100, width)));
+  const resize = (group: LayoutGroup, name: string) => ({
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setSizing({ id: group.id, width: group.width ?? 0 });
+    },
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      if (sizing?.id !== group.id || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+      const box = measure(event.currentTarget);
+      if (box) setSizing({ id: group.id, width: clampWidth(((event.clientX - box.left) / box.row) * 100) });
+    },
+    onPointerUp: () => {
+      if (sizing?.id !== group.id) return;
+      setSizing(null);
+      if (sizing.width && sizing.width !== group.width) change(updateGroup(layout, group.id, { width: sizing.width }), "Resize");
+    },
+    onPointerCancel: () => setSizing(null),
+    onDoubleClick: () => change(updateGroup(layout, group.id, { width: undefined }), "Automatic width"),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key === "Home" || event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        return change(updateGroup(layout, group.id, { width: undefined }), "Automatic width");
+      }
+      const step = event.key === "ArrowLeft" ? -2 : event.key === "ArrowRight" ? 2 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const box = measure(event.currentTarget);
+      const from = group.width ?? (box ? (box.width / box.row) * 100 : 50);
+      change(updateGroup(layout, group.id, { width: clampWidth(from + step) }), "Resize");
+    },
+    role: "separator" as const,
+    "aria-orientation": "vertical" as const,
+    "aria-label": `Width of ${name}`,
+    "aria-valuemin": MIN_GROUP_WIDTH,
+    "aria-valuemax": 100,
+    "aria-valuenow": Math.round(group.width ?? 0) || undefined,
+    "aria-valuetext": group.width ? `${Math.round(group.width)}% of the row` : "Automatic",
+    tabIndex: 0,
+    title: "Drag to set the width, or use the left and right arrow keys. Double-click or press Home for automatic width.",
+  });
   const change = (next: SurfaceLayout, what: string) => { if (next !== layout) onChange(next, what); };
 
   const start = (event: DragEvent, payload: Dragged) => {
@@ -98,10 +154,16 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
           {row.groups.map((group, groupIndex) => {
             const named = !!group.name;
             const several = group.items.length > 1;
-            const showHeader = editing || named || group.collapsed;
+            const showHeader = editing || named || group.collapsed || group.gain !== undefined;
+            const width = sizing?.id === group.id && sizing.width ? sizing.width : group.width;
+            const style = {
+              ...(group.color ? { "--arr-color": group.color } : {}),
+              ...(width ? { flex: `0 1 calc(${width}% - 0.6rem)`, width: `calc(${width}% - 0.6rem)` } : {}),
+            } as CSSProperties;
             return [
               <section key={group.id} className="arr-group" data-grouped={several || named || undefined}
                 data-collapsed={group.collapsed || undefined} data-compact={group.compact || undefined}
+                data-color={group.color ? "" : undefined} data-sized={width ? "" : undefined} style={style}
                 aria-label={named || several ? groupName(group) : undefined}
                 {...(editing ? target(`group-${group.id}`, (what) => joinGroup(group, what)) : {})}>
                 {showHeader && (
@@ -123,7 +185,18 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                       onClick={() => change(updateGroup(layout, group.id, { collapsed: !group.collapsed }), group.collapsed ? "Show group" : "Fold group")}>
                       {group.collapsed ? "▸" : "▾"}
                     </button>
+                    {groupHead?.(group)}
                     {editing && <>
+                      <select className="arr-color" aria-label={`Colour of ${groupName(group)}`} title="Group colour" value={group.color ?? ""}
+                        onChange={(event) => change(updateGroup(layout, group.id, { color: event.target.value || undefined }), "Group colour")}>
+                        <option value="">No colour</option>
+                        {GROUP_COLORS.map((color) => <option key={color.id} value={color.id}>{color.name}</option>)}
+                      </select>
+                      {allowFader && (
+                        <button type="button" className="arr-btn arr-text" aria-pressed={group.gain !== undefined} title={allowFader}
+                          aria-label={`Group fader: ${groupName(group)}`}
+                          onClick={() => change(setGroupFader(layout, group.id, group.gain === undefined), group.gain === undefined ? "Add group fader" : "Remove group fader")}>Fader</button>
+                      )}
                       {allowCompact && (
                         <button type="button" className="arr-btn" aria-pressed={!!group.compact} title={allowCompact}
                           aria-label={`${allowCompact}: ${groupName(group)}`}
@@ -170,8 +243,10 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                         {renderItem(item, group)}
                       </div>
                     ))}
+                    {groupExtra?.(group)}
                   </div>
                 )}
+                {editing && !group.collapsed && <span className="arr-resize" {...resize(group, groupName(group))} />}
               </section>,
               editing ? gap(rowIndex, groupIndex + 1) : null,
             ];

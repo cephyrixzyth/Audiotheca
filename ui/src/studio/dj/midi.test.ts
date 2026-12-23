@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MidiInputEvent } from "../midiInput";
-import { DJ_MIDI_TARGETS, DjMidiBindings } from "./midi";
+import { DJ_MIDI_TARGETS, DjMidiBindings, djMidiTargetsFor } from "./midi";
 
 const port = { id: "p1", name: "Controller" } as MidiInputEvent["port"];
 const cc = (number: number, value: number): MidiInputEvent => ({ port, channel: 0, kind: "cc", number, value });
@@ -53,5 +53,18 @@ describe("DJ MIDI mapping", () => {
     expect(two.some((t) => t.id === "crossfader")).toBe(true);
     expect(djMidiTargetsFor(["A", "B", "C", "D", "E"]).some((t) => t.id === "cue-E-4")).toBe(true);
     expect(DJ_MIDI_TARGETS.some((t) => t.id === "trim-H")).toBe(true);
+  });
+
+  it("offers further crossfaders and the booth level only when the mixer has them", () => {
+    const ids = (crossfaders: number) => djMidiTargetsFor(["A", "B", "C", "D"], crossfaders).map((target) => target.id);
+    expect(ids(1)).toContain("booth");
+    expect(ids(1)).not.toContain("crossfader-2");
+    expect(ids(2)).toContain("crossfader-2");
+    expect(ids(2)).not.toContain("crossfader-3");
+    const bindings = new DjMidiBindings();
+    bindings.learn("crossfader-2", cc(30, 0));
+    bindings.learn("booth", cc(31, 0));
+    expect(bindings.command(cc(30, 127))).toEqual({ type: "crossfader", value: 1, index: 1 });
+    expect(bindings.command(cc(31, 127))).toEqual({ type: "booth", value: 1.5 });
   });
 });

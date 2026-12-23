@@ -88,12 +88,14 @@ export function InvestigationInbox({ stamp }: Props) {
   const [selectedGroup, setSelectedGroup] = useState<string>("");
 
   useEffect(() => {
+    let current = true;
     fetchBuckets(stamp)
-      .then(setBuckets)
-      .catch(() => setBuckets({}));
+      .then((res) => { if (current) setBuckets(res); })
+      .catch(() => { if (current) setBuckets({}); });
     fetchInvestigationFeedback(stamp)
-      .then(setFeedback)
-      .catch(() => setFeedback(null));
+      .then((res) => { if (current) setFeedback(res); })
+      .catch(() => { if (current) setFeedback(null); });
+    return () => { current = false; };
   }, [stamp]);
 
   useEffect(() => {

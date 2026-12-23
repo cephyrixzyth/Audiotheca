@@ -16,7 +16,7 @@ import investigation_feedback as inv_feedback
 
 import feedback_export
 from api.deps import (
-    require_ctx_permission as _require_ctx_permission,
+    require_live as _require_live,
 )
 
 router = APIRouter()
@@ -270,10 +270,7 @@ async def rollback_transaction_batch(body: dict = Body(...)) -> dict[str, object
     batch_id = str(body.get("batch_id", "")).strip()
     if not batch_id:
         raise HTTPException(status_code=400, detail="batch_id is required")
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="transaction rollback")
-    if not dry_run:
-        _require_ctx_permission("live_execute")
+    dry_run = _require_live(body, "transaction rollback")
     security.audit("transaction_rollback", batch_id=batch_id, dry_run=dry_run)
     ids = body.get("entry_ids")
     if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)):
@@ -281,22 +278,6 @@ async def rollback_transaction_batch(body: dict = Body(...)) -> dict[str, object
     from path_mask import mask_payload
     result = await asyncio.to_thread(rollback_batch, batch_id, dry_run=dry_run, entry_ids=set(ids) if ids is not None else None)
     return mask_payload(result)
-
-@router.post("/api/tools/phonetic-search")
-def tools_phonetic_search(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from phn_speech import search_file, search_transcript
-
-    query = str(body.get("query", "")).strip()
-    if not query:
-        raise HTTPException(status_code=400, detail="query required")
-    path = body.get("path")
-    if path:
-        target = security.assert_library_path(str(path), label="path")
-        return search_file(str(target), query, phonetic=bool(body.get("phonetic", True)))
-    text = str(body.get("text", ""))
-    if not text:
-        raise HTTPException(status_code=400, detail="path or text required")
-    return search_transcript(text, query, phonetic=bool(body.get("phonetic", True)))
 
 @router.post("/api/tools/carve/strings")
 def tools_carve_strings(body: dict = Body(default_factory=dict)) -> dict[str, object]:
@@ -485,10 +466,7 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
         for i, raw in enumerate(paths)
         if str(raw) in per_file_raw
     }
-    dry_run = security.parse_dry_run(body.get("dry_run"))
-    security.require_live_confirmation(body, dry_run=dry_run, action="tag propagation")
-    if not dry_run:
-        _require_ctx_permission("live_execute")
+    dry_run = _require_live(body, "tag propagation")
     return propagate_tags(
         checked,
         {str(k): str(v) for k, v in tags.items()},
@@ -511,8 +489,7 @@ def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, obje
             raise HTTPException(status_code=400, detail="each item needs a path and tags")
         path = security.assert_library_path(str(item.get("path", "")), must_exist=True, label="path")
         checked.append({"path": str(path), "tags": item.get("tags") or {}})
-    security.require_live_confirmation(body, dry_run=False, action="tag restore")
-    _require_ctx_permission("live_execute")
+    _require_live(body, "tag restore", dry_run=False)
     return restore_tags(checked)
 
 @router.post("/api/tools/installer/inspect")
@@ -703,13 +680,8 @@ def tools_daw_side_blueprint(body: dict = Body(default_factory=dict)) -> dict[st
 def tools_daw_side_install(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from daw_side import install_daw_sidecar
 
-    dry_run = bool(body.get("dry_run", True))
-    if not dry_run and not body.get("confirm_live"):
-        raise HTTPException(status_code=400, detail="confirm_live required for live install")
-    if not dry_run:
-        from api.deps import require_ctx_permission
-
-        require_ctx_permission("live_execute")
+    # The plugin is installed outside the library, so a read-only library does not block it.
+    dry_run = _require_live(body, "DAW sidecar install", writable=False)
     timeout_raw = body.get("timeout_sec")
     timeout_sec = int(timeout_raw) if timeout_raw is not None else 45 * 60
     return install_daw_sidecar(
@@ -765,23 +737,6 @@ def scan_extension_session_collapse(path: str = Query(..., description="Folder w
     if not folder.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
     return collapse_session_objects(folder)
-
-@router.get("/api/registry-emu/keys")
-def registry_emu_keys(prefix: str = Query(default="")) -> dict[str, object]:
-    import registry_emu as reg
-
-    return {"keys": reg.list_keys(prefix)}
-
-@router.post("/api/registry-emu/set")
-def registry_emu_set(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    import registry_emu as reg
-
-    key = str(body.get("key") or "")
-    name = str(body.get("name") or "")
-    value = str(body.get("value") or "")
-    if not key or not name:
-        raise HTTPException(status_code=400, detail="key and name required")
-    return reg.set_value(key, name, value)
 
 @router.post("/api/ai/lookup/offline")
 async def ai_lookup_offline(body: dict = Body(default_factory=dict)) -> dict[str, object]:
@@ -849,82 +804,6 @@ def spec_catalog(section: str | None = Query(default=None)) -> dict[str, object]
     from audiotheca.spec import catalog_summary, list_entries
 
     return {"summary": catalog_summary(), "entries": list_entries(section=section)}
-
-# Spec codes that change files, settings or queues. Their own endpoints check the
-# library allowlist, live confirmation and the admin gate; the generic invoke
-# route must not become a way around those checks.
-_SPEC_HTTP_BLOCKED: dict[str, str] = {
-    "SHRED-ERASE": "POST /api/security/shred",
-    "XFER-BNDL": "POST /api/tools/bundle/export",
-    "PROP-INJ": "the tag editor",
-    "TAG-PROP": "the tag editor",
-    "DAW-SIDE": "POST /api/tools/daw-side/blueprint",
-}
-# Codes whose path arguments are only text (masking, normalizing, translating).
-_SPEC_TEXT_PATH_CODES = frozenset({"PTH-MSK", "PTH-NRM", "PATH-RLOC", "SYM-AGG", "BTQ-FPT", "MCP-LOOP"})
-_SPEC_PATH_KEYS = ("path", "root", "install_path", "staging_root", "home", "output")
-
-
-def _guard_spec_invoke(code: str, body: dict) -> dict:
-    """Apply the same path and permission rules as the dedicated endpoints."""
-    code = code.upper()
-    if code in _SPEC_HTTP_BLOCKED:
-        raise HTTPException(
-            status_code=403,
-            detail=f"{code} changes files and cannot run through the spec catalog; use {_SPEC_HTTP_BLOCKED[code]}",
-        )
-    if code == "NET-SAFE" and "paused" in body:
-        raise HTTPException(status_code=403, detail="Use POST /api/system/net-safe to pause outbound traffic")
-    if code == "DRV-COOLDWN" and not body.get("status"):
-        raise HTTPException(status_code=403, detail="DRV-COOLDWN can only report status through the spec catalog")
-    if code in _SPEC_TEXT_PATH_CODES:
-        return body
-    checked = dict(body)
-    for key in _SPEC_PATH_KEYS:
-        value = checked.get(key)
-        if value not in (None, ""):
-            checked[key] = str(security.assert_library_path(str(value), label=key))
-    paths = checked.get("paths")
-    if isinstance(paths, list):
-        checked["paths"] = [str(p) for p in security.assert_library_paths([str(p) for p in paths], label="paths")]
-    return checked
-
-
-@router.get("/api/spec/{code}")
-def spec_code_info(code: str, invoke: bool = Query(default=False)) -> dict[str, object]:
-    from audiotheca.spec import get_handler_info, invoke_handler
-
-    info = get_handler_info(code)
-    if info is None:
-        raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
-    if invoke and info.get("invokable"):
-        try:
-            _guard_spec_invoke(code, {})
-            info["invoke_result"] = invoke_handler(code, {})
-        except Exception as exc:
-            info["invoke_error"] = str(exc)
-    return info
-
-@router.post("/api/spec/{code}/invoke")
-async def spec_code_invoke(code: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from audiotheca.spec import get_handler_info, invoke_handler
-
-    info = get_handler_info(code)
-    if info is None:
-        raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}")
-    body = _guard_spec_invoke(code, body if isinstance(body, dict) else {})
-    try:
-        result = await asyncio.to_thread(invoke_handler, code, body)
-        security.audit("spec_invoke", code=code.upper())
-        return result
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=f"Unknown spec code: {code}") from exc
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-# --------------------------------------------------------------------------- batch convert
-
 
 @router.get("/api/convert/status")
 def convert_status() -> dict[str, object]:

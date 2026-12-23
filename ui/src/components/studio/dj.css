@@ -68,6 +68,9 @@
 .dj-stage .dj-item-strip { flex: 1 1 10rem; }
 .dj-stage .dj-item-master { flex: 1 1 13rem; }
 .dj-stage .dj-item-crossfader { flex: 1 1 100%; }
+/* Several crossfaders share a line where there is room, and stack in a narrow mixer. */
+.dj-stage .dj-item-crossfader:has(~ .dj-item-crossfader),
+.dj-stage .dj-item-crossfader ~ .dj-item-crossfader { flex: 1 1 18rem; }
 .dj-stage .arr-group:has(> .arr-items > :is(.dj-item-strip, .dj-item-master, .dj-item-crossfader)) {
   padding: 0.6rem;
   border: 1px solid var(--border-bright);
@@ -110,6 +113,23 @@
   border-color: var(--deck-accent);
   color: var(--text);
   background: color-mix(in srgb, var(--deck-accent) 22%, var(--bg-elevated));
+}
+.dj-xf-pick {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  font: 600 var(--ui-fs-xs)/1 var(--mono);
+  color: var(--text-muted);
+}
+.dj-xf-pick select {
+  min-height: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
 }
 
 /* ---- Shared hardware-style controls ---- */
@@ -1038,6 +1058,8 @@
 }
 .dj-crossfade {
   display: grid;
+  /* The column may shrink below its header's width; the header wraps instead. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
   padding: 0.45rem 0.6rem 0.55rem;
   border: 1px solid var(--border);
@@ -1046,6 +1068,7 @@
 }
 .dj-crossfade-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   font-size: var(--ui-fs-xs);

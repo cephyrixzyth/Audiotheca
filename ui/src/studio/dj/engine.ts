@@ -2,7 +2,7 @@ import { SOFT_CLIP, SOFT_CLIP_RANGE } from "../dsp";
 import { setAudioContextOutput } from "../audioOutputs";
 import { clamp } from "../model";
 import { MAX_RATE, MIN_RATE, type Loop } from "./math";
-import { crossfaderGain, defaultSide, DECK_SLOTS, type CrossfaderSide, type DeckId } from "./decks";
+import { crossfaderGain, defaultSide, DECK_SLOTS, MAX_CROSSFADERS, type CrossfaderSide, type DeckId } from "./decks";
 import { PitchShifter } from "./pitchShift";
 import keyLockWorklet from "./pitchShift.worklet.ts?worker&url";
 
@@ -333,16 +333,23 @@ export class DjDeck {
 const RECORDING_FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 
 /** A point in the DJ mixer that can be sent outside it. */
-export type DjTapSource = "master" | "cue" | "input" | { readonly deck: DeckId; readonly point: "fader" | "mix" };
+export type DjTapSource = "master" | "booth" | "cue" | "input" | { readonly deck: DeckId; readonly point: "fader" | "mix" };
 
 export class DjEngine {
   readonly context = new AudioContext({ latencyHint: "interactive" });
   /** The decks in use. Use `deck(id)` to add one. */
   readonly decks: Partial<Record<DeckId, DjDeck>> = {};
   private readonly sides: Record<DeckId, CrossfaderSide> = Object.fromEntries(DECK_SLOTS.map((id) => [id, defaultSide(id)])) as Record<DeckId, CrossfaderSide>;
-  private crossfaderPosition = 0;
+  /** Which crossfader each deck is on. */
+  private readonly faders: Record<DeckId, number> = Object.fromEntries(DECK_SLOTS.map((id) => [id, 0])) as Record<DeckId, number>;
+  private readonly crossfaders = Array.from({ length: MAX_CROSSFADERS }, () => ({ position: 0, sharp: false }));
   private keyLockLatency: number | null = null;
+  /** Every deck and the line input, before the master level. Master and booth both take from here. */
+  private readonly mix = this.context.createGain();
   private readonly master = this.context.createGain();
+  private readonly booth = this.context.createGain();
+  private readonly boothLimiter = this.context.createWaveShaper();
+  private boothOutput?: { element: HTMLAudioElement; target: MediaStreamAudioDestinationNode; deviceId: string };
   private readonly output = this.context.createWaveShaper();
   private readonly meter = this.context.createAnalyser();
   private readonly inputGain = this.context.createGain();
@@ -360,9 +367,14 @@ export class DjEngine {
     const preClip = this.context.createGain();
     preClip.gain.value = 1 / SOFT_CLIP_RANGE;
     this.output.curve = SOFT_CLIP() as Float32Array<ArrayBuffer>;
-    this.master.connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
+    this.mix.connect(this.master).connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
+    // The booth has its own level and limiter, so the master level does not move it.
+    const boothPreClip = this.context.createGain();
+    boothPreClip.gain.value = 1 / SOFT_CLIP_RANGE;
+    this.boothLimiter.curve = SOFT_CLIP() as Float32Array<ArrayBuffer>;
+    this.mix.connect(this.booth).connect(boothPreClip).connect(this.boothLimiter);
     this.inputGain.gain.value = 0;
-    this.inputGain.connect(this.master);
+    this.inputGain.connect(this.mix);
     this.cueMix.gain.value = 0.25;
     this.deck("A");
     this.deck("B");
@@ -395,10 +407,10 @@ export class DjEngine {
   deck(id: DeckId): DjDeck {
     let deck = this.decks[id];
     if (!deck) {
-      deck = new DjDeck(this.context, this.master, this.cueMix);
+      deck = new DjDeck(this.context, this.mix, this.cueMix);
       this.decks[id] = deck;
       this.attachKeyLock(deck);
-      deck.setCrossfade(crossfaderGain(this.sides[id], this.crossfaderPosition, this.sharpCrossfade), true);
+      deck.setCrossfade(this.crossfadeFor(id), true);
     }
     return deck;
   }
@@ -409,20 +421,27 @@ export class DjEngine {
     delete this.decks[id];
   }
 
-  private sharpCrossfade = false;
+  private crossfadeFor(id: DeckId) {
+    const fader = this.crossfaders[this.faders[id]] ?? this.crossfaders[0];
+    return crossfaderGain(this.sides[id], fader.position, fader.sharp);
+  }
 
-  setCrossfader(position: number, immediate = false, sharp = this.sharpCrossfade) {
-    this.sharpCrossfade = sharp;
-    this.crossfaderPosition = position;
+  /** Moves crossfader `index` (the first when left out), and sets its curve when `sharp` is given. */
+  setCrossfader(position: number, immediate = false, sharp?: boolean, index = 0) {
+    const fader = this.crossfaders[index];
+    if (!fader) return;
+    fader.position = position;
+    if (sharp !== undefined) fader.sharp = sharp;
     for (const [id, deck] of Object.entries(this.decks) as [DeckId, DjDeck][]) {
-      deck.setCrossfade(crossfaderGain(this.sides[id], position, sharp), immediate);
+      if (this.faders[id] === index) deck.setCrossfade(this.crossfadeFor(id), immediate);
     }
   }
 
-  /** Puts a deck's channel on one side of the crossfader, or through it. */
-  setSide(id: DeckId, side: CrossfaderSide) {
+  /** Puts a deck's channel on one side of a crossfader, or through it. */
+  setSide(id: DeckId, side: CrossfaderSide, fader = this.faders[id]) {
     this.sides[id] = side;
-    this.decks[id]?.setCrossfade(crossfaderGain(side, this.crossfaderPosition, this.sharpCrossfade), false);
+    this.faders[id] = this.crossfaders[fader] ? fader : 0;
+    this.decks[id]?.setCrossfade(this.crossfadeFor(id), false);
   }
 
   setMaster(gain: number) { smooth(this.master.gain, gain, this.context.currentTime); }
@@ -430,6 +449,7 @@ export class DjEngine {
   async setOutput(deviceId: string) {
     if (this.settingMaster) throw new Error("A master output change is already in progress.");
     if (this.cueOutput) throw new Error("Disable headphone cue before changing the master output.");
+    if (deviceId && deviceId === this.boothOutput?.deviceId) throw new Error("The booth output is using that device. Turn the booth output off first.");
     this.settingMaster = true;
     try {
       const result = await setAudioContextOutput(this.context, deviceId);
@@ -448,6 +468,7 @@ export class DjEngine {
     if (!deviceId || deviceId === "default" || deviceId === "communications" || deviceId === this.masterDevice) {
       throw new Error("Choose a headphone device separate from the master output.");
     }
+    if (deviceId === this.boothOutput?.deviceId) throw new Error("Choose a headphone device separate from the booth output.");
     this.stopCueOutput();
     const element = new Audio();
     const target = this.context.createMediaStreamDestination();
@@ -463,6 +484,47 @@ export class DjEngine {
       if (this.cueOutput === route) this.stopCueOutput();
       throw error;
     }
+  }
+
+  /** The device the booth plays on, or "" when the booth output is off. */
+  get boothDevice() { return this.boothOutput?.deviceId ?? ""; }
+
+  setBooth(gain: number) { smooth(this.booth.gain, clamp(gain, 0, 1.5), this.context.currentTime); }
+
+  /**
+   * Plays the mix on a second device (booth monitors) at its own level. The
+   * booth carries what the master does, taken before the master level.
+   */
+  async startBoothOutput(deviceId: string) {
+    if (!deviceId || deviceId === "default" || deviceId === "communications" || deviceId === this.masterDevice) {
+      throw new Error("Choose a booth device separate from the master output.");
+    }
+    if (deviceId === this.cueOutput?.deviceId) throw new Error("Choose a booth device separate from the headphones.");
+    this.stopBoothOutput();
+    const element = new Audio();
+    const target = this.context.createMediaStreamDestination();
+    const route = { element, target, deviceId };
+    this.boothOutput = route;
+    this.boothLimiter.connect(target);
+    element.srcObject = target.stream;
+    try {
+      await Promise.all([this.context.resume(), element.setSinkId(deviceId)]);
+      if (this.boothOutput !== route) return;
+      await element.play();
+    } catch (error) {
+      if (this.boothOutput === route) this.stopBoothOutput();
+      throw error;
+    }
+  }
+
+  stopBoothOutput() {
+    const route = this.boothOutput;
+    if (!route) return;
+    this.boothOutput = undefined;
+    route.element.pause();
+    route.element.srcObject = null;
+    this.boothLimiter.disconnect(route.target);
+    route.target.stream.getTracks().forEach((track) => track.stop());
   }
 
   stopCueOutput() {
@@ -550,6 +612,7 @@ export class DjEngine {
    */
   tap(source: DjTapSource, target: AudioNode) {
     const node = source === "master" ? this.output
+      : source === "booth" ? this.boothLimiter
       : source === "cue" ? this.cueMix
       : source === "input" ? this.inputGain
       : this.deck(source.deck).tapNode(source.point);
@@ -566,6 +629,7 @@ export class DjEngine {
     this.pause();
     this.disconnectInput();
     this.stopCueOutput();
+    this.stopBoothOutput();
     void this.context.close().catch(() => undefined);
   }
 }

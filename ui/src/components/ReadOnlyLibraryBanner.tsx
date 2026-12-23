@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import { fetchLibraryRoots } from "../api/client";
 import { Button } from "../ui";
 
@@ -18,19 +19,14 @@ export function ReadOnlyLibraryBanner() {
   const [hint, setHint] = useState("");
   const [dismissed, setDismissed] = useState(readDismissed);
 
-  useEffect(() => {
-    const load = () => {
-      void fetchLibraryRoots()
-        .then((res) => {
-          setReadOnly(res.read_only ?? []);
-          setHint(res.read_only_hint ?? "");
-        })
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  usePolling(() => {
+    void fetchLibraryRoots()
+      .then((res) => {
+        setReadOnly(res.read_only ?? []);
+        setHint(res.read_only_hint ?? "");
+      })
+      .catch(() => undefined);
+  }, 60_000);
 
   const key = readOnly.join("|");
   if (!readOnly.length || dismissed === key) return null;

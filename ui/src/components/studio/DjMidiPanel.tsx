@@ -7,8 +7,10 @@ import { MidiInput, midiSupport, type MidiPortInfo } from "../../studio/midiInpu
 
 type Connection = "off" | "connecting" | "on";
 
-export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"] }: {
+export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"], crossfaders = 1 }: {
   active: boolean;
+  /** How many crossfaders the mixer shows. */
+  crossfaders?: number;
   /** The decks shown; the target list offers these. */
   decks?: readonly DeckId[];
   dispatch: DjControlDispatch;
@@ -129,7 +131,7 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"] 
               setTarget(event.target.value);
               learn(null);
             }}>
-              {djMidiTargetsFor(decks).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {djMidiTargetsFor(decks, crossfaders).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
           <Button size="sm" disabled={connection !== "on" || !ports.length}

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 from api.paths import report_dir
+from audiotheca.local_storage import read_json, write_json
 
 REGISTRY_PATH = report_dir() / "installations_registry.json"
 
@@ -51,17 +51,11 @@ def _now_iso() -> str:
 
 
 def _load_store() -> dict[str, Any]:
-    if not REGISTRY_PATH.is_file():
-        return {"version": 1, "installs": {}, "presets": {}}
-    try:
-        return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {"version": 1, "installs": {}, "presets": {}}
+    return read_json(REGISTRY_PATH, {"version": 1, "installs": {}, "presets": {}})
 
 
 def _save_store(data: dict[str, Any]) -> None:
-    REGISTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REGISTRY_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    write_json(REGISTRY_PATH, data)
 
 
 def list_installs() -> list[dict[str, Any]]:

@@ -6,7 +6,7 @@
  */
 import { readCfb } from "./cfb";
 import type { CfbEntry } from "./cfb";
-import { Report, baseName, stripExt } from "./types";
+import { Report, baseName, decodeUrlPath, stripExt } from "./types";
 import type { ImportTrack, ImportedProject, MediaRef } from "./types";
 import { formatFromSummary, startsWith, wavFromPcm } from "./pcm";
 
@@ -215,7 +215,7 @@ export function parseAaf(bytes: Uint8Array, fileName: string): ImportedProject {
       let ref = media.get(key);
       if (!ref) {
         const url = text(many(desc, P.locators)[0], P.url);
-        const name = url ? decodeURIComponent(baseName(url.replace(/^file:\/\/[^/]*/, ""))) : (text(mob, P.mobName) || "audio " + media.size) + ".wav";
+        const name = url ? decodeUrlPath(baseName(url.replace(/^file:\/\/[^/]*/, ""))) : (text(mob, P.mobName) || "audio " + media.size) + ".wav";
         ref = { key, name, path: url || undefined };
         const ess = essence.get(key);
         const stream = ess && ess.props.get(P.essenceData);

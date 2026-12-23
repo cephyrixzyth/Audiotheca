@@ -64,6 +64,8 @@ export function saveReferenceConfig(
 
 export function startScan(params: {
   dry_run?: boolean;
+  /** Required by the API for a live scan. */
+  confirm_live?: boolean;
   root?: string;
   scan_options?: {
     pause_between_phases?: boolean;

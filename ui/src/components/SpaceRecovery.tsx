@@ -1,5 +1,5 @@
 import { WorkScope, WorkIssue } from "./ReviewWorkbench";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addUnderscoreVendors,
   bulkWhitelistAllUnderscore,
@@ -44,23 +44,30 @@ export function SpaceRecovery({ stamp }: Props) {
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [reportLinks, setReportLinks] = useState<Array<{ label: string; filename: string }>>([]);
 
+  const reloadRequest = useRef(0);
   const reload = useCallback(() => {
+    // Only the newest reload may write: a slow reply for an earlier run or filter is dropped.
+    const request = ++reloadRequest.current;
+    const current = () => reloadRequest.current === request;
     setError(null);
     fetchSpaceRecoverySummary(stamp)
-      .then(setSummary)
-      .catch((err: Error) => setError(err.message));
+      .then((res) => { if (current()) setSummary(res); })
+      .catch((err: Error) => { if (current()) setError(err.message); });
     fetchUnderscoreVendors(stamp)
       .then((res) => {
+        if (!current()) return;
         setUnderscore(res.items);
         setWhitelistCount(res.whitelisted_count);
       })
-      .catch((err: Error) => { setUnderscore([]); setError(err.message); });
+      .catch((err: Error) => { if (current()) { setUnderscore([]); setError(err.message); } });
     fetchCoexistence(stamp, { issue_type: issueFilter, limit: 100 })
       .then((res) => {
+        if (!current()) return;
         setCoexistence(res.items);
         setCoexistenceTotal(res.total);
       })
       .catch((err: Error) => {
+        if (!current()) return;
         setError(err.message); setCoexistence([]);
         setCoexistenceTotal(0);
       });

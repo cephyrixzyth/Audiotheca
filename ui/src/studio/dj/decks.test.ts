@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampDeckCount, crossfaderGain, decksFor, defaultSide, perDeck, phasePair, readSides, syncPartner } from "./decks";
+import { clampCrossfaders, clampDeckCount, crossfaderGain, crossfaderIndex, crossfaderItems, decksFor, defaultFader, defaultSide, maxCrossfaders, readFaders, perDeck, phasePair, readSides, syncPartner } from "./decks";
 
 describe("DJ decks", () => {
   it("lists decks for a count between one and eight", () => {
@@ -37,5 +37,20 @@ describe("DJ decks", () => {
     expect(phasePair(visible, sides)).toEqual(["A", "B"]);
     expect(phasePair(visible, { ...sides, A: "thru", B: "thru" })).toEqual(["C", "D"]);
     expect(phasePair(["A"], sides)).toBeNull();
+  });
+
+  it("pairs decks on crossfaders and names the crossfader blocks", () => {
+    expect([1, 2, 3, 4, 5, 8].map(maxCrossfaders)).toEqual([1, 1, 1, 2, 2, 4]);
+    expect(clampCrossfaders(9, 6)).toBe(3);
+    expect(clampCrossfaders(Number.NaN, 8)).toBe(1);
+    expect(crossfaderItems(3)).toEqual(["crossfader", "crossfader:2", "crossfader:3"]);
+    expect(["crossfader", "crossfader:2", "crossfader:4", "crossfader:1", "master"].map(crossfaderIndex)).toEqual([0, 1, 3, -1, -1]);
+    expect(decksFor(6).map((id) => defaultFader(id, 2))).toEqual([0, 0, 1, 1, 0, 0]);
+    const faders = readFaders({ A: 1, B: 7, C: "x" }, 2);
+    expect([faders.A, faders.B, faders.C, faders.D]).toEqual([1, 0, 1, 1]);
+    // The phase meter reads the lowest crossfader with a deck on each side.
+    const sides = readSides({});
+    expect(phasePair(decksFor(4), sides, readFaders({ A: 1 }, 2))).toEqual(["A", "D"]);
+    expect(phasePair(decksFor(4), sides, readFaders({ A: 1, B: 1, C: 0, D: 0 }, 2))).toEqual(["C", "D"]);
   });
 });

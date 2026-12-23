@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { fetchHarvestCandidates, fetchJobs } from "../api/client";
+import { useMemo, useState } from "react";
+import { fetchHarvestCandidates } from "../api/client";
+import { useActiveJob } from "../hooks/useJobs";
+import { usePolling } from "../hooks/usePolling";
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
-import type { JobSnapshot, RunListItem, TabId } from "../types";
+import type { RunListItem, TabId } from "../types";
 import { Badge, Button } from "../ui";
 import { ReorderableSections } from "./ReorderableSections";
 import { EnvironmentSummaryWidget } from "./EnvironmentPanel";
@@ -15,24 +17,14 @@ interface Props {
 
 export function DashboardHome({ runs, onNavigate }: Props) {
   const libraryRoot = useLibraryRoot();
-  const [jobs, setJobs] = useState<JobSnapshot[]>([]);
+  const activeJob = useActiveJob();
   const [harvestPending, setHarvestPending] = useState(0);
 
-  useEffect(() => {
-    const load = () => {
-      void fetchJobs().then(setJobs).catch(() => undefined);
-      void fetchHarvestCandidates(false)
-        .then((r) => setHarvestPending(r.total_pending))
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 12_000);
-    return () => window.clearInterval(timer);
-  }, [libraryRoot]);
-
-  const activeJob = jobs.find((j) =>
-    ["running", "paused", "pause_pending", "stop_pending"].includes(j.status),
-  );
+  usePolling(() => {
+    void fetchHarvestCandidates(false)
+      .then((r) => setHarvestPending(r.total_pending))
+      .catch(() => undefined);
+  }, 12_000, [libraryRoot]);
 
   const sections = useMemo(
     () => [
