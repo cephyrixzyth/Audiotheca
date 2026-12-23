@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boothSlots } from "./booth";
+import { boothSlots, crossfaderRows } from "./booth";
 import { decksFor } from "./decks";
 
 describe("3D DJ booth", () => {
@@ -12,5 +12,23 @@ describe("3D DJ booth", () => {
     expect(eight[4].x).toBe(-0.77);
     // No two decks share a place.
     expect(new Set(eight.map((slot) => `${slot.tier}:${slot.x.toFixed(2)}`)).size).toBe(8);
+  });
+
+  it("fits every crossfader between the load buttons and the record button", () => {
+    expect(crossfaderRows(1)).toEqual([{ slot: -0.174, cap: 0.058, keys: -0.265, key: 0.089 }]);
+    for (const count of [2, 3, 4]) {
+      const rows = crossfaderRows(count);
+      expect(rows).toHaveLength(count);
+      let floor = -0.03;
+      for (const row of rows) {
+        // Each cap sits clear of what is above it, and its keys clear of the cap.
+        expect(row.slot + row.cap / 2).toBeLessThan(floor);
+        expect(row.keys + row.key / 2).toBeLessThan(row.slot - row.cap / 2);
+        expect(row.key).toBeGreaterThan(0.03);
+        floor = row.keys - row.key / 2;
+      }
+      // The record button's top edge.
+      expect(floor).toBeGreaterThan(-0.391 + 0.0445);
+    }
   });
 });

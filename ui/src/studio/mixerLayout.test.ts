@@ -27,7 +27,7 @@ describe("mixer layout", () => {
     const layout = layoutFrom([[["a", "b", MASTER], ["c"]]]);
     const group = layout.rows[0].groups[0].id;
     const faded = { ...s, mixerLayout: updateGroup(layout, group, { gain: 0.5 }) };
-    expect([...groupControls(faded)]).toEqual([["a", { gain: 0.5, mute: false, solo: false }], ["b", { gain: 0.5, mute: false, solo: false }]]);
+    expect([...groupControls(faded)]).toEqual([["a", { id: group, gain: 0.5, mute: false, solo: false }], ["b", { id: group, gain: 0.5, mute: false, solo: false }]]);
     expect(groupControls(s).size).toBe(0);
     const muted = { ...s, mixerLayout: updateGroup(faded.mixerLayout, group, { mute: true }) };
     expect([...audibleTracks(muted)]).toEqual(["c"]);
