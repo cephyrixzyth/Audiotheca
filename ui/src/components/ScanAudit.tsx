@@ -55,23 +55,29 @@ export function ScanAudit({ stamp }: Props) {
   );
 
   useEffect(() => {
+    let current = true;
     setInsightsStatus("loading");
     void fetchScanInsights(stamp)
       .then((payload) => {
+        if (!current) return;
         setInsights(payload);
         const recs = payload.recommendations;
         setInsightsStatus(Array.isArray(recs) && recs.length > 0 ? "ready" : "empty");
       })
       .catch(() => {
+        if (!current) return;
         setInsights(null);
         setInsightsStatus("error");
       });
+    return () => { current = false; };
   }, [stamp]);
 
   useEffect(() => {
+    let current = true;
     fetchInvestigationFeedback(stamp)
-      .then((state) => setBucketOptions(state.bucket_options ?? []))
-      .catch(() => setBucketOptions([]));
+      .then((state) => { if (current) setBucketOptions(state.bucket_options ?? []); })
+      .catch(() => { if (current) setBucketOptions([]); });
+    return () => { current = false; };
   }, [stamp]);
 
   useEffect(() => {

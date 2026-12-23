@@ -111,12 +111,14 @@ function SchedulesView() {
   }, [reload]);
 
   useEffect(() => {
+    // An answer for text typed earlier must not replace the one for the current text.
+    let current = true;
     const handle = window.setTimeout(() => {
       previewCron(cron)
-        .then((r) => setPreview(r.next_runs))
-        .catch(() => setPreview([]));
+        .then((r) => { if (current) setPreview(r.next_runs); })
+        .catch(() => { if (current) setPreview([]); });
     }, 300);
-    return () => window.clearTimeout(handle);
+    return () => { current = false; window.clearTimeout(handle); };
   }, [cron]);
 
   async function add() {
@@ -598,18 +600,21 @@ function NamingView({ stamp }: Props) {
 
   useEffect(() => {
     if (!template) return;
+    let current = true;
     const handle = window.setTimeout(() => {
       previewNamingTemplate(template, stamp)
         .then((p) => {
+          if (!current) return;
           setPreview(p);
           setError(null);
         })
         .catch((err) => {
+          if (!current) return;
           setPreview(null);
           setError(errorText(err));
         });
     }, 300);
-    return () => window.clearTimeout(handle);
+    return () => { current = false; window.clearTimeout(handle); };
   }, [template, stamp]);
 
   async function save() {

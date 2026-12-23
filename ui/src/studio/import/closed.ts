@@ -6,7 +6,7 @@
 import { readZip } from "./archive";
 import { descendants, num, parseXml } from "./xml";
 import type { XmlNode } from "./xml";
-import { Report, baseName, pathMedia, stripExt } from "./types";
+import { Report, baseName, decodeUrlPath, pathMedia, stripExt } from "./types";
 import type { ImportTrack, ImportedProject, MediaRef } from "./types";
 
 export const AUDIO_EXT = /\.(wav|wave|bwf|aif|aiff|aifc|mp3|flac|ogg|m4a|caf|sd2|opus)$/i;
@@ -122,7 +122,7 @@ export async function parseStudioOne(bytes: Uint8Array, fileName: string): Promi
   for (const el of pool ? descendants(pool, "AudioClip") : []) {
     const url = el.attrs.url ?? descendants(el, "Url")[0]?.attrs.url;
     const id = el.attrs.mediaID ?? el.attrs["x:id"] ?? el.attrs.id;
-    if (url && id) clips.set(id, pathMedia(decodeURIComponent(url.replace(/^file:\/\/(localhost)?/, ""))));
+    if (url && id) clips.set(id, pathMedia(decodeUrlPath(url.replace(/^file:\/\/(localhost)?/, ""))));
   }
   let tempo: number | undefined;
   const tempoEl = song && descendants(song, "TempoMapSegment")[0];
@@ -182,6 +182,8 @@ export function parseFl(bytes: Uint8Array, fileName: string): ImportedProject {
     }
     const data = bytes.subarray(at, at + size);
     at += size;
+    // A cut-off file ends inside an event; keep what was read so far.
+    if (at > bytes.length) break;
     if (id === 66 && !tempo) tempo = v.getUint16(at - 2, true);
     else if (id === 156) tempo = v.getUint32(at - 4, true) / 1000;
     else if (id === 199) unicode = /^(1[1-9]|[2-9]\d)\./.test(new TextDecoder().decode(data));

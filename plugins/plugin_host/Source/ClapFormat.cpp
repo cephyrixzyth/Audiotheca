@@ -252,7 +252,14 @@ struct HostShim {
 struct PortInfo {
   bool input = false, output = false;
   int inputChannels = 0, outputChannels = 0;
+  /** Channel count of every audio port the plugin declares; the main port is first. */
+  std::vector<int> inputPorts, outputPorts;
   uint32_t noteDialects = 0;
+  static int total(const std::vector<int>& counts) {
+    int sum = 0;
+    for (int c : counts) sum += c;
+    return sum;
+  }
 };
 
 /* ---------------- The plugin ---------------- */
@@ -322,7 +329,7 @@ public:
       maxBlock = newBlock;
       if (latencyExt != nullptr) setLatencySamples(static_cast<int>(latencyExt->get(plugin)));
     });
-    scratch.setSize(juce::jmax(2, ports.inputChannels, ports.outputChannels), juce::jmax(1, newBlock));
+    scratch.setSize(juce::jmax(2, PortInfo::total(ports.inputPorts) + PortInfo::total(ports.outputPorts)), juce::jmax(1, newBlock));
     steadyTime = 0;
   }
 
@@ -337,7 +344,10 @@ public:
       return;
     }
     if (!processing) processing = plugin->start_processing(plugin);
-    if (scratch.getNumSamples() < n) scratch.setSize(scratch.getNumChannels(), n, false, false, true);
+    // Sized before any pointer into it is taken: resizing later would move the channels.
+    const int totalIn = PortInfo::total(ports.inputPorts), totalOut = PortInfo::total(ports.outputPorts);
+    if (scratch.getNumChannels() < totalIn + totalOut || scratch.getNumSamples() < n)
+      scratch.setSize(juce::jmax(1, totalIn + totalOut, scratch.getNumChannels()), n, false, false, true);
 
     events.clear();
     clap_event_transport_t transport{};
@@ -345,30 +355,41 @@ public:
     takePendingParams();
     for (const auto meta : midi) addMidi(meta.getMessage(), meta.samplePosition);
 
-    // Inputs read from a copy, so plugins that do not process in place get separate buffers.
-    std::vector<float*> ins, outs;
-    const int inCount = ports.input ? juce::jmin(ports.inputChannels, buffer.getNumChannels()) : 0;
-    for (int ch = 0; ch < inCount; ++ch) {
-      scratch.copyFrom(ch, 0, buffer, ch, 0, n);
-      ins.push_back(scratch.getWritePointer(ch));
+    // A plugin indexes its buffers by the ports and channels it declared, so every port gets a
+    // buffer of its full width. The main ports carry the audio: inputs are read from a copy (so
+    // plugins that do not process in place get separate buffers) and outputs are written to
+    // `buffer`. Anything else (a sidechain, extra outputs, channels `buffer` lacks) reads silence
+    // and writes to scratch.
+    std::vector<float*> pointers(static_cast<size_t>(totalIn + totalOut));
+    std::vector<clap_audio_buffer_t> in(ports.inputPorts.size()), out(ports.outputPorts.size());
+    int at = 0;
+    for (size_t port = 0; port < in.size(); ++port) {
+      in[port].data32 = pointers.data() + at;
+      in[port].channel_count = static_cast<uint32_t>(ports.inputPorts[port]);
+      for (int ch = 0; ch < ports.inputPorts[port]; ++ch, ++at) {
+        auto* channel = scratch.getWritePointer(at);
+        if (port == 0 && ch < buffer.getNumChannels())
+          juce::FloatVectorOperations::copy(channel, buffer.getReadPointer(ch), n);
+        else
+          juce::FloatVectorOperations::clear(channel, n);
+        pointers[static_cast<size_t>(at)] = channel;
+      }
     }
-    // A plugin port wider than the buffer gets spare scratch channels; a narrower one leaves the rest as is.
-    for (int ch = 0; ch < ports.outputChannels; ++ch) outs.push_back(ch < buffer.getNumChannels() ? buffer.getWritePointer(ch) : spare(ch, n));
-
-    clap_audio_buffer_t in{}, out{};
-    in.data32 = ins.data();
-    in.channel_count = static_cast<uint32_t>(ins.size());
-    out.data32 = outs.data();
-    out.channel_count = static_cast<uint32_t>(outs.size());
+    for (size_t port = 0; port < out.size(); ++port) {
+      out[port].data32 = pointers.data() + at;
+      out[port].channel_count = static_cast<uint32_t>(ports.outputPorts[port]);
+      for (int ch = 0; ch < ports.outputPorts[port]; ++ch, ++at)
+        pointers[static_cast<size_t>(at)] = port == 0 && ch < buffer.getNumChannels() ? buffer.getWritePointer(ch) : scratch.getWritePointer(at);
+    }
 
     clap_process_t process{};
     process.steady_time = steadyTime;
     process.frames_count = static_cast<uint32_t>(n);
     process.transport = &transport;
-    process.audio_inputs = ports.input ? &in : nullptr;
-    process.audio_inputs_count = ports.input ? 1u : 0u;
-    process.audio_outputs = ports.output ? &out : nullptr;
-    process.audio_outputs_count = ports.output ? 1u : 0u;
+    process.audio_inputs = in.empty() ? nullptr : in.data();
+    process.audio_inputs_count = static_cast<uint32_t>(in.size());
+    process.audio_outputs = out.empty() ? nullptr : out.data();
+    process.audio_outputs_count = static_cast<uint32_t>(out.size());
     process.in_events = &events.list;
     process.out_events = &outEvents;
     if (plugin->process(plugin, &process) == CLAP_PROCESS_ERROR) buffer.clear();
@@ -438,17 +459,20 @@ private:
     PortInfo info;
     const auto* plugin = shim.plugin;
     const auto* audio = shim.extension<clap_plugin_audio_ports_t>(CLAP_EXT_AUDIO_PORTS);
-    auto mainPort = [&](bool input, int& channels) {
-      if (audio == nullptr || audio->count(plugin, input) == 0) return false;
-      clap_audio_port_info_t port{};
-      if (!audio->get(plugin, 0, input, &port)) return false;
-      channels = static_cast<int>(port.channel_count);
-      return channels > 0;
+    auto readAll = [&](bool input, std::vector<int>& counts) {
+      const auto count = audio != nullptr ? audio->count(plugin, input) : 0u;
+      for (uint32_t i = 0; i < count; ++i) {
+        clap_audio_port_info_t port{};
+        // A port that cannot be described still has to be passed, with no channels.
+        counts.push_back(audio->get(plugin, i, input, &port) ? static_cast<int>(juce::jmin<uint32_t>(port.channel_count, 64)) : 0);
+      }
     };
-    info.input = mainPort(true, info.inputChannels);
-    info.output = mainPort(false, info.outputChannels);
-    if (!info.input) info.inputChannels = 0;
-    if (!info.output) info.outputChannels = 0;
+    readAll(true, info.inputPorts);
+    readAll(false, info.outputPorts);
+    info.inputChannels = info.inputPorts.empty() ? 0 : info.inputPorts.front();
+    info.outputChannels = info.outputPorts.empty() ? 0 : info.outputPorts.front();
+    info.input = info.inputChannels > 0;
+    info.output = info.outputChannels > 0;
     if (const auto* notes = shim.extension<clap_plugin_note_ports_t>(CLAP_EXT_NOTE_PORTS); notes != nullptr && notes->count(plugin, true) > 0) {
       clap_note_port_info_t port{};
       if (notes->get(plugin, 0, true, &port)) info.noteDialects = port.supported_dialects;
@@ -625,11 +649,6 @@ private:
     }
   }
 
-  float* spare(int channel, int n) {
-    if (spareBuffer.getNumChannels() <= channel || spareBuffer.getNumSamples() < n) spareBuffer.setSize(channel + 1, n, true, false, true);
-    return spareBuffer.getWritePointer(channel);
-  }
-
   std::shared_ptr<ClapModule> module;
   const clap_plugin_descriptor_t* descriptor;
   std::unique_ptr<HostShim> shim;
@@ -643,7 +662,7 @@ private:
   double rate = 0;
   int maxBlock = 512;
   int64_t steadyTime = 0;
-  juce::AudioBuffer<float> scratch, spareBuffer;
+  juce::AudioBuffer<float> scratch;
   std::map<clap_id, ClapParameter*> params;
   juce::CriticalSection pendingLock;
   std::vector<std::pair<ClapParameter*, double>> pending;
