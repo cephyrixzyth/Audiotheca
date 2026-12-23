@@ -109,3 +109,11 @@ export function mediaKeyOf(path: string) {
 export function pathMedia(path: string): MediaRef {
   return { key: mediaKeyOf(path), name: baseName(path), path };
 }
+/** decodeURIComponent that leaves the text alone when it holds a bare "%" (as in "100% wet.wav"). */
+export function decodeUrlPath(path: string) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}

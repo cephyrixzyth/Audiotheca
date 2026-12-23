@@ -9,7 +9,7 @@ type Device = { deviceId: string; label: string };
 
 export type HeadphoneCue = { enabled: boolean; decks: Record<DeckId, boolean>; toggle: (deck: DeckId) => void };
 
-export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A", "B"] }: {
+export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, decks = ["A", "B"] }: {
   active: boolean;
   /** The decks shown. */
   decks?: readonly DeckId[];
@@ -17,6 +17,8 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
   onInput: (active: boolean) => void;
   /** Reports the headphone cue so the mixer strips can show and switch it. */
   onCue?: (cue: HeadphoneCue) => void;
+  /** Reports whether the booth output is playing, so the mixer's booth level comes alive. */
+  onBooth?: (on: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [devices, setDevices] = useState<{ inputs: Device[]; outputs: Device[] }>({ inputs: [], outputs: [] });
@@ -29,6 +31,11 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
   const [cueDecks, setCueDecks] = useState(() => perDeck(() => false));
   const [cueLevel, setCueLevel] = useState(0.25);
   const [cueMessage, setCueMessage] = useState("");
+  const [boothDevice, setBoothDevice] = useState("");
+  const [boothOn, setBoothOn] = useState(false);
+  const [boothPending, setBoothPending] = useState(false);
+  const [boothMessage, setBoothMessage] = useState("");
+  const boothRoute = useRef<{ engine: DjEngine; deviceId: string } | null>(null);
   const [source, setSource] = useState(false);
   const [volume, setVolume] = useState(0);
   const [inputPending, setInputPending] = useState(false);
@@ -41,7 +48,10 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
   const allowed = browserAudioOutputSupport();
   const cueSupported = allowed.mediaElementSink && allowed.contextSink;
   const explicitMaster = !!appliedOutput && appliedOutput !== "communications";
-  const cueOutputs = devices.outputs.filter(({ deviceId }) => deviceId !== appliedOutput && deviceId !== "communications");
+  const cueOutputs = devices.outputs.filter(({ deviceId }) => deviceId !== appliedOutput && deviceId !== "communications"
+    && !(boothOn && deviceId === boothDevice));
+  const boothOutputs = devices.outputs.filter(({ deviceId }) => deviceId !== appliedOutput && deviceId !== "communications"
+    && !((cueEnabled || cuePending) && deviceId === cueDevice));
 
   async function refresh() {
     const generation = ++refreshGeneration.current;
@@ -55,6 +65,11 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
     setAppliedOutput((id) => hasOutput(id) ? id : "");
     setOutput((id) => hasOutput(id) ? id : "");
     setCueDevice((id) => hasOutput(id) ? id : "");
+    setBoothDevice((id) => hasOutput(id) ? id : "");
+    if (boothRoute.current && !hasOutput(boothRoute.current.deviceId)) {
+      closeBooth();
+      setBoothMessage("The booth output disconnected.");
+    }
     const route = cueRoute.current;
     if (route && (!hasOutput(route.deviceId) || !hasOutput(route.masterDeviceId))) {
       closeCue();
@@ -79,6 +94,36 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
     setCueEnabled(false);
     setCuePending(false);
     setCueDecks(perDeck(() => false));
+  }
+
+  function closeBooth() {
+    boothRoute.current?.engine.stopBoothOutput();
+    boothRoute.current = null;
+    setBoothOn(false);
+    setBoothPending(false);
+    onBoothNow.current?.(false);
+  }
+
+  async function enableBooth() {
+    setBoothPending(true);
+    setBoothMessage("");
+    let route: NonNullable<typeof boothRoute.current> | undefined;
+    try {
+      route = { engine: getPlayer(), deviceId: boothDevice };
+      boothRoute.current = route;
+      await route.engine.startBoothOutput(boothDevice);
+      if (boothRoute.current === route) {
+        setBoothOn(true);
+        onBoothNow.current?.(true);
+      }
+    } catch (error) {
+      if (!route || boothRoute.current === route) {
+        closeBooth();
+        setBoothMessage(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (boothRoute.current === route) setBoothPending(false);
+    }
   }
 
   async function enableCue() {
@@ -108,6 +153,8 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
     cueDecksNow.current = { ...cueDecksNow.current, [deck]: next };
     setCueDecks(cueDecksNow.current);
   }
+  const onBoothNow = useRef(onBooth);
+  onBoothNow.current = onBooth;
   const cueDecksNow = useRef(cueDecks);
   cueDecksNow.current = cueDecks;
   const toggleNow = useRef(toggleCue);
@@ -124,10 +171,14 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
     return closeCue;
   }, [active]);
   useEffect(() => {
+    if (!active) setBoothMessage("");
+    return closeBooth;
+  }, [active]);
+  useEffect(() => {
     if (!active) return;
     if (open) void refresh();
     const media = navigator.mediaDevices;
-    const update = () => { if (open || cueRoute.current) void refresh(); };
+    const update = () => { if (open || cueRoute.current || boothRoute.current) void refresh(); };
     media?.addEventListener("devicechange", update);
     return () => {
       ++refreshGeneration.current;
@@ -181,6 +232,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
       if (result.status === "selected") {
         setAppliedOutput(result.deviceId);
         if (result.deviceId === cueDevice) setCueDevice("");
+        if (result.deviceId === boothDevice) setBoothDevice("");
       }
       setMessage(result.status === "selected" ? "DJ output applied." : "The browser could not select that DJ output.");
     } catch (error) {
@@ -194,7 +246,8 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
     <details className="dj-audio-devices" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <span>DJ audio devices</span>
-        <span className="dj-device-summary">{cueEnabled ? "Headphone cue active" : "Headphone cue and line input"}</span>
+        <span className="dj-device-summary">{[cueEnabled && "Headphone cue active", boothOn && "Booth output active"].filter(Boolean).join(" · ")
+          || "Headphone cue, booth output and line input"}</span>
       </summary>
       <div className="dj-toolbar">
         <label className="dj-field">
@@ -267,6 +320,35 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, decks = ["A"
           <p className="dj-muted">No separate output is listed. Connect headphones or an interface and refresh DJ devices.</p>
         )}
         {cueMessage && <p role="status">{cueMessage}</p>}
+      </fieldset>
+      <fieldset className="dj-monitor">
+        <legend>Booth output</legend>
+        <p className="dj-muted">
+          {allowed.mediaElementSink
+            ? "Play the mix on a second device, such as booth monitors, at its own level. The booth level is on the mixer's master section and the master level does not move it."
+            : "This browser cannot play the mix on a second output."}
+        </p>
+        {allowed.mediaElementSink && (
+          <div className="dj-toolbar dj-monitor-controls">
+            <label className="dj-field">
+              <span>Booth output device</span>
+              <select value={boothDevice} disabled={boothOn || boothPending} onChange={(event) => {
+                setBoothDevice(event.target.value);
+                setBoothMessage("");
+              }}>
+                <option value="">Choose an output</option>
+                {boothOutputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
+              </select>
+            </label>
+            {boothOn || boothPending
+              ? <Button size="sm" onClick={closeBooth}>{boothOn ? "Turn off booth output" : "Cancel booth connection"}</Button>
+              : <Button size="sm" disabled={!boothOutputs.some(({ deviceId }) => deviceId === boothDevice) || pending} onClick={() => void enableBooth()}>Turn on booth output</Button>}
+          </div>
+        )}
+        {allowed.mediaElementSink && !boothOutputs.length && (
+          <p className="dj-muted">No separate output is listed. Connect a second output and refresh DJ devices.</p>
+        )}
+        {boothMessage && <p role="status">{boothMessage}</p>}
       </fieldset>
       {message && <p role="status">{message}</p>}
     </details>

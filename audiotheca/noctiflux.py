@@ -50,7 +50,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 CONFIG_NAME = "noctiflux.json"
 JOBS_NAME = "noctiflux_jobs.json"
@@ -362,15 +362,7 @@ def _automation(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_config() -> dict[str, Any]:
-    base = _default_config()
-    path = config_path()
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        if isinstance(data, dict):
-            base.update({k: v for k, v in data.items() if k in base})
+    base = _stored_config()
     if env_url := os.environ.get("AUDIOTHECA_NOCTIFLUX_URL", "").strip():
         base["url"] = env_url
     if env_token := os.environ.get("AUDIOTHECA_NOCTIFLUX_TOKEN", "").strip():
@@ -382,16 +374,7 @@ def load_config() -> dict[str, Any]:
 
 def _stored_config() -> dict[str, Any]:
     """The file as saved, without environment overrides (so they are never written back)."""
-    base = _default_config()
-    path = config_path()
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        if isinstance(data, dict):
-            base.update({k: v for k, v in data.items() if k in base})
-    return base
+    return read_json(config_path(), _default_config(), known_only=True)
 
 
 def _save(config: dict[str, Any]) -> None:

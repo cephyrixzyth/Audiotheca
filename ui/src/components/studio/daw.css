@@ -653,6 +653,28 @@
 .daw-strip.is-master {
   background: var(--bg-elevated);
 }
+/* A group's own fader sits after its strips. */
+.daw-mixer .arr-item.daw-item-group {
+  flex: 0 0 72px;
+  max-width: 96px;
+}
+.daw-strip.is-group {
+  --clip-color: var(--accent);
+  background: var(--bg-elevated);
+  border-style: double;
+  border-width: 3px;
+  border-top-width: 4px;
+}
+.daw-group-db {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.daw-mixer .arr-group[data-sized] {
+  flex-grow: 0;
+}
+.daw-mixer .arr-group[data-sized] .arr-item:not(.daw-item-group) {
+  max-width: none;
+}
 .daw-strip header {
   display: grid;
 }

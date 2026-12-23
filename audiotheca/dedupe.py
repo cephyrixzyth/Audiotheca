@@ -40,6 +40,11 @@ class DedupeMixin:
         if not ref_prefixes:
             return []
 
+        def in_reference(item: dict) -> bool:
+            # Whole path components: "/lib/ref" must not claim "/lib/ref-old/...".
+            path = self._normalize_path(item["path"])
+            return any(path == prefix or path.startswith(prefix + "/") for prefix in ref_prefixes)
+
         by_key: dict[str, list[dict]] = defaultdict(list)
         for item in all_items:
             dedup_key = self.build_dedup_key(item)
@@ -49,18 +54,10 @@ class DedupeMixin:
 
         groups: list[dict] = []
         for dedup_key, items in by_key.items():
-            ref_items = [
-                item
-                for item in items
-                if any(self._normalize_path(item["path"]).startswith(prefix) for prefix in ref_prefixes)
-            ]
+            ref_items = [item for item in items if in_reference(item)]
             if not ref_items:
                 continue
-            extra_items = [
-                item
-                for item in items
-                if not any(self._normalize_path(item["path"]).startswith(prefix) for prefix in ref_prefixes)
-            ]
+            extra_items = [item for item in items if not in_reference(item)]
             if not extra_items:
                 continue
 

@@ -38,7 +38,10 @@ export function readCfb(bytes: Uint8Array): CfbEntry {
   const difat: number[] = [];
   for (let i = 0; i < 109; i++) difat.push(u32(0x4c + i * 4));
   let next = u32(0x44);
-  for (let guard = 0; next !== END && next !== FREE && guard < 1e6; guard++) {
+  // A damaged file can chain DIFAT sectors in a loop; visit each sector once.
+  const visited = new Set<number>();
+  while (next !== END && next !== FREE && !visited.has(next) && (next + 2) * sectorSize <= bytes.length) {
+    visited.add(next);
     const s = sector(next);
     const sv = new DataView(s.buffer, s.byteOffset, s.byteLength);
     for (let i = 0; i < sectorSize / 4 - 1; i++) difat.push(sv.getUint32(i * 4, true));

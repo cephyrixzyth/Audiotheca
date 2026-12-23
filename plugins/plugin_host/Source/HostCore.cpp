@@ -156,6 +156,10 @@ private:
   double rate, tempo;
 };
 
+/** Longest instrument render and input file: an hour at 384 kHz still fits an int sample count. */
+constexpr double maxInstrumentSeconds = 3600.0;
+constexpr juce::int64 maxInputSamples = 1'500'000'000;
+
 juce::var failure(const juce::String& message) {
   auto* o = new juce::DynamicObject();
   o->setProperty("ok", false);
@@ -169,18 +173,23 @@ juce::var HostCore::render(const RenderJob& job) {
   const int channels = 2;
   // Input audio, converted to stereo at the render rate's channel count.
   juce::AudioBuffer<float> input;
-  double rate = job.sampleRate;
+  // Requests come from the app, but a bad number here would size a buffer or divide by zero.
+  double rate = std::isfinite(job.sampleRate) ? juce::jlimit(8000.0, 384000.0, job.sampleRate) : 48000.0;
+  const double instrumentSeconds = std::isfinite(job.length) ? juce::jlimit(0.0, maxInstrumentSeconds, job.length) : 0.0;
   if (job.input != juce::File()) {
     juce::AudioFormatManager audio;
     audio.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(audio.createReaderFor(job.input));
     if (reader == nullptr) return failure("Cannot read the input audio: " + job.input.getFileName());
+    if (reader->sampleRate <= 0 || reader->lengthInSamples > maxInputSamples)
+      return failure(reader->sampleRate <= 0 ? "The input audio has no sample rate: " + job.input.getFileName()
+                                             : "The input audio is too long to render through plugins: " + job.input.getFileName());
     rate = reader->sampleRate;
     input.setSize(channels, static_cast<int>(reader->lengthInSamples));
     reader->read(&input, 0, static_cast<int>(reader->lengthInSamples), 0, true, true);
     if (reader->numChannels == 1) input.copyFrom(1, 0, input, 0, 0, input.getNumSamples());
   } else {
-    input.setSize(channels, static_cast<int>(std::ceil(juce::jmax(0.0, job.length) * rate)));
+    input.setSize(channels, static_cast<int>(std::ceil(instrumentSeconds * rate)));
     input.clear();
   }
 
@@ -213,15 +222,17 @@ juce::var HostCore::render(const RenderJob& job) {
     latency += p->getLatencySamples();
   }
 
-  double tail = juce::jlimit(0.0, 60.0, job.tail);
+  double tail = std::isfinite(job.tail) ? juce::jlimit(0.0, 60.0, job.tail) : 0.0;
   for (auto* p : plugins) tail = juce::jmax(tail, juce::jmin(30.0, p->getTailLengthSeconds()));
   const int total = input.getNumSamples() + static_cast<int>(tail * rate) + latency;
 
   // MIDI events in samples, sorted; note-offs come before note-ons at the same sample.
   juce::MidiBuffer midi;
   for (const auto& n : job.notes) {
+    if (!std::isfinite(n.time) || !std::isfinite(n.length) || n.time < 0.0 || n.time * rate >= total) continue;
     const int on = static_cast<int>(std::round(n.time * rate));
-    const int off = static_cast<int>(std::round((n.time + juce::jmax(0.005, n.length)) * rate));
+    // A note still sounding at the end is released on the last sample, so nothing hangs into the tail.
+    const int off = static_cast<int>(juce::jmin(static_cast<double>(total - 1), std::round((n.time + juce::jmax(0.005, n.length)) * rate)));
     const int pitch = juce::jlimit(0, 127, n.pitch);
     midi.addEvent(juce::MidiMessage::noteOn(1, pitch, juce::jlimit(0.01f, 1.0f, n.velocity)), on);
     midi.addEvent(juce::MidiMessage::noteOff(1, pitch), off);
@@ -242,9 +253,17 @@ juce::var HostCore::render(const RenderJob& job) {
     for (auto* p : plugins) {
       blockMidi.clear();
       if (p->acceptsMidi()) blockMidi.addEvents(midi, pos, n, -pos);
-      const int used = juce::jmax(1, p->getTotalNumInputChannels(), p->getTotalNumOutputChannels());
+      const int ins = p->getTotalNumInputChannels(), outs = p->getTotalNumOutputChannels();
+      // A mono effect hears both sides, and its one output goes to both: otherwise the right
+      // channel would pass through it untouched.
+      if (ins == 1) {
+        work.addFrom(0, 0, work, 1, 0, n);
+        work.applyGain(0, 0, n, 0.5f);
+      }
+      const int used = juce::jmax(1, ins, outs);
       juce::AudioBuffer<float> view(work.getArrayOfWritePointers(), used, n);
       p->processBlock(view, blockMidi);
+      if (outs == 1) work.copyFrom(1, 0, work, 0, 0, n);
     }
     for (int ch = 0; ch < channels; ++ch) out.copyFrom(ch, pos, work, ch, 0, n);
   }

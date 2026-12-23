@@ -2822,6 +2822,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               select(id, t?.clips[0] ? [t.clips[0].id] : []);
             },
             change,
+            preview,
+            commit,
             control,
             level,
             menu: mixerContextMenu,

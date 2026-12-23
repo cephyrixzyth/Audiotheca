@@ -73,6 +73,7 @@ export class MixStation {
   private waveId = "";
   private tokens?: ThemeTokens;
   private skin?: RoomFinish["console"];
+  private waveAudio?: AudioBuffer;
 
   constructor(parent: THREE.Object3D) {
     this.root.name = "Mix station";
@@ -214,9 +215,12 @@ export class MixStation {
       handle.visible = !!track;
       if (track) handle.position.x = -0.29 + (0.72 * track[rail]) / (rail === "volume" ? 1.5 : track.duration);
     }
-    if (this.waveId !== selected) {
+    // Keyed on the decoded audio as well as the track: a track selected while its
+    // file is still decoding (or whose audio is replaced) draws once the buffer arrives.
+    const audio = track && buffer();
+    if (this.waveId !== selected || this.waveAudio !== audio) {
       this.waveId = selected;
-      const audio = track && buffer();
+      this.waveAudio = audio;
       let points: THREE.Vector3[] = [];
       if (audio && track) {
         const peaks = waveformPeaks(audio, 120);

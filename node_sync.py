@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from pathlib import Path
 from typing import Any
+
+from audiotheca.local_storage import read_json, write_json
 
 
 def _manifest_path() -> Path:
@@ -16,17 +17,11 @@ def _manifest_path() -> Path:
 
 
 def _load() -> dict[str, Any]:
-    path = _manifest_path()
-    if not path.is_file():
-        return {"node_id": "local", "peers": [], "last_sync": None}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"node_id": "local", "peers": [], "last_sync": None}
+    return read_json(_manifest_path(), {"node_id": "local", "peers": [], "last_sync": None})
 
 
 def _save(data: dict[str, Any]) -> None:
-    _manifest_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    write_json(_manifest_path(), data)
 
 
 def sync_status(*, node_id: str = "local") -> dict[str, Any]:

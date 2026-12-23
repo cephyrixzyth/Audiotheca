@@ -16,6 +16,12 @@ type Speaker = {
   foot: THREE.Mesh;
   spot: THREE.Group;
   lead: THREE.BufferAttribute;
+  /** Rewrites the name plate; a no-op while the name is unchanged. */
+  label: (name: string) => void;
+  /** Trim that carries the track colour, besides the cabinet. */
+  tints: (THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | THREE.LineBasicMaterial)[];
+  name: string;
+  color: string;
 };
 
 /**
@@ -32,13 +38,13 @@ function createSpeaker(track: Track, floor: THREE.Group): Speaker {
   reflective(cabinet.material);
   box(group, [0.37, 0.5, 0.02], [0, 0.0, 0.128], baffle, 0.02);
   face(group, 0, -0.07, 0.141, 0.125, "#0e1214");
-  face(group, 0, -0.07, 0.144, 0.115, track.color, 0.104);
+  const surround = face(group, 0, -0.07, 0.144, 0.115, track.color, 0.104);
   face(group, 0, -0.07, 0.146, 0.08, "#2c3236");
   face(group, 0, -0.07, 0.149, 0.032, "#0f1315");
   face(group, 0, 0.14, 0.142, 0.056, "#0e1214");
   face(group, 0, 0.14, 0.144, 0.034, "#c4c9c6", 0.029);
   const label = box(group, [0.66, 0.11, 0.024], [0, 0.39, 0], "#101416", 0.02);
-  lettering(label, 0.63, 0.08, [0, 0, 0.014], track.name, "#f1f4f1");
+  const write = lettering(label, 0.63, 0.08, [0, 0, 0.014], track.name, "#f1f4f1");
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.4, 0.011, 6, 64),
     new THREE.MeshBasicMaterial({ color: track.color, toneMapped: false }),
@@ -72,7 +78,11 @@ function createSpeaker(track: Track, floor: THREE.Group): Speaker {
   leadLine.frustumCulled = false;
   spot.userData.lead = leadLine;
   floor.add(leadLine);
-  return { group, ring, cabinet, meter, pole, foot, spot, lead };
+  return {
+    group, ring, cabinet, meter, pole, foot, spot, lead, label: write,
+    tints: [surround.material, ring.material as THREE.MeshBasicMaterial, marker.material, leadLine.material],
+    name: track.name, color: track.color,
+  };
 }
 
 function ringGeometry(radius: number) {
@@ -135,6 +145,16 @@ export class SpeakerField {
         this.speakers.set(track.id, speaker);
         this.scene.add(speaker.group);
         this.created(speaker.group);
+      }
+      // A track renamed or recoloured after its speaker was built keeps the same speaker.
+      if (speaker.name !== track.name) {
+        speaker.name = track.name;
+        speaker.group.name = `Source ${track.name}`;
+        speaker.label(track.name);
+      }
+      if (speaker.color !== track.color) {
+        speaker.color = track.color;
+        for (const tint of speaker.tints) tint.color.set(track.color);
       }
       this.place(speaker, track.position);
       speaker.ring.visible = selected === track.id;

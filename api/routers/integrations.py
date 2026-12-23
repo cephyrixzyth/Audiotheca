@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from api import security
-from api.deps import require_ctx_permission
+from api.deps import require_live
 from audiotheca import noctiflux, osc_out
 
 router = APIRouter()
@@ -18,14 +18,6 @@ def _bad(exc: Exception) -> HTTPException:
     if isinstance(exc, KeyError):
         return HTTPException(status_code=404, detail="Job not found")
     return HTTPException(status_code=400, detail=str(getattr(exc, "detail", None) or exc))
-
-
-def _live(body: dict, *, dry_run: bool, action: str) -> None:
-    """Every live Noctiflux action: typed confirmation, admin role, writable library and the
-    install's admin gate, the same as the other actions that change library files."""
-    security.require_live_confirmation(body, dry_run=dry_run, action=action)
-    if not dry_run:
-        require_ctx_permission("live_execute")
 
 
 def _air_gap() -> bool:
@@ -143,7 +135,7 @@ def send(body: dict = Body(...)) -> dict[str, object]:
     """Send files. Either ``items`` ([{path, use_case, mode?, worker?}]), ``paths`` with one
     ``use_case``, or ``paths`` with ``routed: true`` to follow the routing rules."""
     dry_run = body.get("dry_run", True) is not False
-    _live(body, dry_run=dry_run, action="Noctiflux send")
+    require_live(body, "Noctiflux send", dry_run=dry_run)
     if body.get("items"):
         raw = body["items"]
         if not isinstance(raw, list) or len(raw) > 5000 or not all(isinstance(i, dict) for i in raw):
@@ -184,7 +176,7 @@ def refresh(body: dict = Body(default_factory=dict)) -> dict[str, object]:
 
 @router.post(f"{PREFIX}/jobs/{{job_id}}/apply")
 def apply(job_id: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    _live(body, dry_run=False, action="Noctiflux apply")
+    require_live(body, "Noctiflux apply", dry_run=False)
     try:
         result = noctiflux.apply(job_id, mode=body.get("mode") or None)
     except (KeyError, ValueError) as exc:
@@ -205,7 +197,7 @@ def discard(job_id: str) -> dict[str, object]:
 
 @router.post(f"{PREFIX}/jobs/{{job_id}}/retry")
 def retry(job_id: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    _live(body, dry_run=False, action="Noctiflux retry")
+    require_live(body, "Noctiflux retry", dry_run=False)
     try:
         return noctiflux.retry(job_id)
     except (KeyError, ValueError, noctiflux.NoctifluxError) as exc:
@@ -239,7 +231,7 @@ def run_automation(body: dict = Body(default_factory=dict)) -> dict[str, object]
     """Run the watch-folder pass now. Dry run by default: shows what would be sent."""
     security.require_admin_role("run Noctiflux automatic sends")
     dry_run = body.get("dry_run", True) is not False
-    _live(body, dry_run=dry_run, action="Noctiflux automatic send")
+    require_live(body, "Noctiflux automatic send", dry_run=dry_run)
     security.rate_limiter.check("noctiflux_auto_run", limit=10, window_s=60.0)
     folders = (noctiflux.load_config().get("automation") or {}).get("folders") or []
     security.assert_library_paths([str(f) for f in folders], must_exist=True, label="watch folder")
