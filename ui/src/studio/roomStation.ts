@@ -5,6 +5,7 @@ import { box, lettering, v } from "./roomDraw";
 import type { Track } from "./session";
 import { waveformPeaks } from "./waveform";
 import { reflective } from "./roomRender";
+import type { RoomFinish } from "./roomFinish";
 
 export type Rail = "start" | "end" | "volume";
 export type StationTarget = { rail: Rail } | { command: Command } | { venue: 1 | -1 };
@@ -70,6 +71,8 @@ export class MixStation {
   private writeVenue: (s: string) => void;
   private wave: THREE.LineSegments;
   private waveId = "";
+  private tokens?: ThemeTokens;
+  private skin?: RoomFinish["console"];
   private waveAudio?: AudioBuffer;
 
   constructor(parent: THREE.Object3D) {
@@ -169,15 +172,28 @@ export class MixStation {
   get keyFinish() { return this.palette.key; }
 
   setTheme(tokens: ThemeTokens) {
-    const accent = new THREE.Color(tokens.accent);
+    this.tokens = tokens;
+    this.paint();
+  }
+
+  /** A console skin lends the station its surface and control colours in place of the theme's. */
+  setSkin(skin: RoomFinish["console"]) {
+    this.skin = skin;
+    this.paint();
+  }
+
+  private paint() {
+    if (!this.tokens) return;
+    const accent = new THREE.Color(this.skin?.accent ?? this.tokens.accent);
     const accentHsl = accent.getHSL({ h: 0, s: 0, l: 0 });
-    // Light themes contribute only their hue: the station's own lightness is capped.
-    const hsl = new THREE.Color(tokens.bgPanel).getHSL({ h: 0, s: 0, l: 0 });
+    // Light themes and skins contribute only their hue: the station's own lightness is capped.
+    const hsl = new THREE.Color(this.skin?.surface ?? this.tokens.bgPanel).getHSL({ h: 0, s: 0, l: 0 });
     const tint = new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(hsl.l, 0.14));
     // Keep the station dark whatever the theme, nudged toward its panel colour.
     const dark = (base: string, amount: number) => new THREE.Color(base).lerp(tint, amount);
-    this.palette.frame.color.copy(dark("#171c20", 0.18));
-    this.palette.face.color.copy(dark("#20272b", 0.28));
+    const strength = this.skin ? 2.4 : 1;
+    this.palette.frame.color.copy(dark("#171c20", 0.18 * strength));
+    this.palette.face.color.copy(dark("#20272b", 0.28 * strength));
     this.palette.key.color.copy(dark("#2f3a3b", 0.22).lerp(accent, 0.08));
     // Dim enough that white labels stay readable on light accents.
     this.palette.hot.color.setHSL(accentHsl.h, accentHsl.s * 0.8, Math.min(accentHsl.l, 0.6) * 0.5);

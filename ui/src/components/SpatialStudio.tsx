@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
@@ -96,6 +96,7 @@ import { applyRoomGearEdit, ROOM_CONSOLE_IDS, roomMixStrips, type RoomGearEdit }
 import type { RoomGearActions } from "../studio/roomGearMesh";
 import { StudioStore } from "../studio/store";
 import { useTheme } from "../contexts/ThemeContext";
+import { findGearSkin, resolveGear } from "../themes/gear";
 import { randomId } from "../utils/randomId";
 import { ExportPanel, bounce, bounceStems, zipFiles } from "./studio/ExportPanel";
 import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
@@ -162,7 +163,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 }) {
   const activeRef = useRef(active);
   activeRef.current = active;
-  const { activeTheme } = useTheme();
+  const { activeTheme, gearOverrides } = useTheme();
+  const gearSkins = useMemo(() => resolveGear(activeTheme.gear, gearOverrides), [activeTheme, gearOverrides]);
   const { search, state, pathname } = useLocation();
   const navigate = useNavigate();
   const handledImport = useRef("");
@@ -2201,6 +2203,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     room.current?.setTheme(activeTheme.id, activeTheme.tokens);
   }, [activeTheme, roomReady]);
   useEffect(() => {
+    room.current?.setGearSkins(gearSkins);
+  }, [gearSkins, roomReady]);
+  useEffect(() => {
     room.current?.setGear({ console: roomConsole, selected: roomStripId, strips: roomMixStrips(session), instrument: roomVoice, recording });
   }, [roomReady, roomConsole, roomStripId, session, roomVoice, recording]);
 
@@ -2854,7 +2859,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             <p>Drag a source speaker to switch its track to 3D panning. Use the console and rack to mix, the playing surface to perform, and the shelf to add audio from the library. In VR, point and use the trigger to select gear or grab a source.</p>
             {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
           </details>
-          {roomStrip && <RoomGearControls consoleId={roomConsole} changeConsole={setRoomConsole} strip={roomStrip} strips={roomStrips}
+          {roomStrip && <RoomGearControls consoleId={roomConsole} changeConsole={setRoomConsole} finish={findGearSkin("console", gearSkins.console)?.name} strip={roomStrip} strips={roomStrips}
             select={setRoomStripId} edit={editRoomGear} instrument={roomInstrument ?? DEFAULT_ROOM_INSTRUMENT} selectInstrument={roomInstrumentTrack}
             instrumentMonitor={() => transport.current} active={active && ready}
             sample={usesSample(roomInstrument) ? roomInstrument?.sample ?? "" : undefined}

@@ -9,9 +9,11 @@ import { EFFECTS } from "../../studio/effects";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
 import "./roomGear.css";
 
-export function RoomGearControls({ consoleId, changeConsole, strip, strips, select, edit, instrument, selectInstrument, instrumentMonitor, active, sample, samples, setSample, note, midi, midiNote, recording, record }: {
+export function RoomGearControls({ consoleId, changeConsole, finish, strip, strips, select, edit, instrument, selectInstrument, instrumentMonitor, active, sample, samples, setSample, note, midi, midiNote, recording, record }: {
   consoleId: RoomConsoleId;
   changeConsole: (id: RoomConsoleId) => void;
+  /** Name of the console skin the room desk is wearing, if any. */
+  finish?: string;
   strip: RoomMixStrip;
   strips: RoomMixStrip[];
   select: (id: string) => void;
@@ -72,6 +74,7 @@ export function RoomGearControls({ consoleId, changeConsole, strip, strips, sele
             <Button size="sm" aria-pressed={strip.solo} onClick={() => edit(strip.id, { kind: "solo" })}>Solo channel</Button>
           </>}
         </div>
+        {finish && <small className="daw-hint">Finish: {finish}. Change it under Theme studio → Gear.</small>}
       </section>
       <section aria-label="Equipment rack" className="studio-rack-controls">
         {ROOM_RACK.map((item) => {

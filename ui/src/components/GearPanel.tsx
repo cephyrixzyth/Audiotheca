@@ -18,6 +18,7 @@ const PREVIEW_PARTS: Record<GearPiece, string[]> = {
   pads: ["i", "i", "i", "i"],
   rack: ["em", "i", "i", "i"],
   meter: Array.from({ length: 6 }, () => "i"),
+  browser: ["em", "b", "i", "i"],
 };
 
 const METER_HEIGHTS = ["40%", "62%", "78%", "90%", "70%", "48%"];
@@ -57,7 +58,7 @@ export function GearPanel() {
       <header>
         <h4 id="gear-panel-title">Gear</h4>
         <p className="count-muted">
-          Skin the console, decks, keys and racks after classic studio and stage gear. Rig themes set all of them;
+          Skin the console, decks, keys, racks and instrument browser after classic studio and stage gear. The 3D rooms use the same skins. Rig themes set all of them;
           pick per piece here to mix and match.
         </p>
       </header>
