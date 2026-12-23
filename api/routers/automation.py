@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
 from api import security
+from api.deps import require_ctx_permission, require_live
 from audiotheca import extensions, import_pipeline, naming_template, notify, release_monitor, scheduler
 
 router = APIRouter()
@@ -197,16 +198,14 @@ def put_import_settings(body: dict = Body(...)) -> dict[str, object]:
     if library_root:
         library_root = str(security.assert_library_path(str(library_root), label="library_root"))
     threshold = body.get("auto_apply_threshold", "unset")
-    if threshold not in ("unset", None):
-        security.require_live_confirmation(body, dry_run=False, action="auto-apply import")
     enabling = threshold not in ("unset", None)
     turning_off = "auto_apply_threshold" in body and threshold is None
     redirecting = (not turning_off and import_pipeline.load_config().get("auto_apply_threshold") is not None
                    and any(body.get(key) is not None for key in ("incoming", "library_root", "default_bin")))
-    if enabling or redirecting:
-        # Turning auto-apply on, or changing where it files items while on, authorizes future live moves.
-        from api.deps import require_ctx_permission
-
+    # Turning auto-apply on, or changing where it files items while on, authorizes future live moves.
+    if enabling:
+        require_live(body, "auto-apply import", dry_run=False)
+    elif redirecting:
         require_ctx_permission("live_execute")
     try:
         result = import_pipeline.save_settings(
@@ -224,15 +223,10 @@ def put_import_settings(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/import/apply")
 def apply_import(body: dict = Body(...)) -> dict[str, object]:
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="import")
+    dry_run = require_live(body, "import")
     decisions = body.get("items")
     if not isinstance(decisions, list) or not decisions:
         raise HTTPException(status_code=400, detail="items must be a list of {path, action, destination?}")
-    if not dry_run:
-        from api.deps import require_ctx_permission
-
-        require_ctx_permission("live_execute")
     root = _import_root(body)
     from audiotheca import transaction_ledger as ledger
 
@@ -254,8 +248,6 @@ def apply_import(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post("/api/import/auto")
 async def run_import_auto() -> dict[str, object]:
-    from api.deps import require_ctx_permission
-
     require_ctx_permission("live_execute")
     root = _import_root()
     result = await asyncio.to_thread(import_pipeline.auto_apply, library_root=root)

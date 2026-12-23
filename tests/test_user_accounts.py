@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api import accounts, login_limits, security
+from api.deps import require_live
 from api.server import app
 
 PROXY = {security.PROXY_SECRET_HEADER: "proxy-secret-for-tests"}
@@ -167,7 +168,7 @@ def test_member_live_action_refused():
     sam.post("/api/auth/login", json={"username": "sam", "password": "sam-password"})
     accounts.current_identity_var.set(accounts.resolve_session(sam.cookies.get(security.SESSION_COOKIE)))
     with pytest.raises(Exception) as info:
-        security.require_live_confirmation({"confirm_live": True}, dry_run=False, action="restructure")
+        require_live({"confirm_live": True}, "restructure", dry_run=False)
     assert getattr(info.value, "status_code", None) == 403
     import ctx_prof
 
@@ -284,3 +285,53 @@ def test_ticket_acts_as_the_user_who_asked():
     anon = TestClient(app)
     got = anon.get(f"/api/me/projects?ticket={ticket}")
     assert got.status_code == 200
+
+
+def _fake_scan_start(monkeypatch):
+    from api.routers import jobs as jobs_router
+
+    started: list[dict] = []
+
+    class Job:
+        job_id = "job-1"
+
+        def snapshot(self):
+            return {"job_id": self.job_id}
+
+    async def start(**kwargs):
+        started.append(kwargs)
+        return Job()
+
+    monkeypatch.setattr(jobs_router.job_manager, "start", start)
+    return started
+
+
+def test_member_cannot_start_a_live_scan(monkeypatch):
+    """A live scan moves library files, so it takes the same checks as every other live action."""
+    started = _fake_scan_start(monkeypatch)
+    admin = web()
+    setup_admin(admin)
+    admin.post("/api/users", json={"username": "sam", "password": "sam-password"})
+    sam = web()
+    sam.post("/api/auth/login", json={"username": "sam", "password": "sam-password"})
+
+    assert sam.post("/api/jobs", json={"dry_run": False, "confirm_live": True}).status_code == 403
+    assert started == []
+    assert sam.post("/api/jobs", json={"dry_run": True}).status_code == 200
+    assert started[-1]["dry_run"] is True
+
+    assert admin.post("/api/jobs", json={"dry_run": False}).status_code == 400
+    assert admin.post("/api/jobs", json={"dry_run": False, "confirm_live": True}).status_code == 200
+    assert started[-1]["dry_run"] is False
+
+
+def test_live_scan_needs_the_admin_gate(monkeypatch):
+    started = _fake_scan_start(monkeypatch)
+    monkeypatch.setenv("AUDIOTHECA_REQUIRE_ADMIN", "1")
+    monkeypatch.setenv("AUDIOTHECA_ADMIN_TOKEN", "gate-token")
+    admin = web()
+    setup_admin(admin)
+    body = {"dry_run": False, "confirm_live": True}
+    assert admin.post("/api/jobs", json=body).status_code == 403
+    assert started == []
+    assert admin.post("/api/jobs", json=body, headers={"X-Audiotheca-Admin": "gate-token"}).status_code == 200

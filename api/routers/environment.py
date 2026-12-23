@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Body, HTTPException
 
 from api import security
-from api.deps import require_ctx_permission as _require_ctx_permission
+from api.deps import require_live
 
 router = APIRouter()
 
@@ -27,10 +27,7 @@ async def environment_repair(body: dict = Body(default_factory=dict)) -> dict[st
     action = str(body.get("action", "")).strip()
     if not action:
         raise HTTPException(status_code=400, detail="action is required")
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action=f"environment repair ({action})")
-    if not dry_run:
-        _require_ctx_permission("repair_live")
+    dry_run = require_live(body, f"environment repair ({action})", gate="repair_live")
     security.audit("environment_repair", action=action, dry_run=dry_run)
     return await asyncio.to_thread(run_repair, action, dry_run=dry_run)
 
@@ -38,10 +35,7 @@ async def environment_repair(body: dict = Body(default_factory=dict)) -> dict[st
 async def environment_repair_all(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from audiotheca.environment import repair_all
 
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="environment repair-all")
-    if not dry_run:
-        _require_ctx_permission("repair_live")
+    dry_run = require_live(body, "environment repair-all", gate="repair_live")
     security.audit("environment_repair_all", dry_run=dry_run)
     return await asyncio.to_thread(repair_all, dry_run=dry_run)
 
@@ -49,10 +43,7 @@ async def environment_repair_all(body: dict = Body(default_factory=dict)) -> dic
 async def environment_install(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from audiotheca.environment import install_dependencies
 
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="environment install")
-    if not dry_run:
-        _require_ctx_permission("install_live")
+    dry_run = require_live(body, "environment install", gate="install_live")
     security.audit("environment_install", dry_run=dry_run)
     return await asyncio.to_thread(install_dependencies, dry_run=dry_run)
 
@@ -90,10 +81,7 @@ def import_environment_manifest(body: dict = Body(...)) -> dict[str, object]:
     manifest = body.get("manifest", body)
     if not isinstance(manifest, dict):
         raise HTTPException(status_code=400, detail="manifest must be a JSON object")
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=False)
-    if not dry_run:
-        security.require_live_confirmation(body, dry_run=False, action="environment manifest import")
-        _require_ctx_permission("live_execute")
+    dry_run = require_live(body, "environment manifest import", default_dry_run=False)
     if dry_run:
         return {"ok": True, "dry_run": True, "would_import": manifest}
     security.audit("environment_manifest_import")

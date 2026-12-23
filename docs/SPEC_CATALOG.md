@@ -2,33 +2,26 @@
 
 Engine **10.0.0** · Web UI / API **1.0.12**
 
-The spec catalog tracks **94 feature codes** across five sections. As of 1.0.12, all codes are **`done`** — each has a module, invoke handler (backend) or UI surface (UI-LOG), and pytest coverage.
+The spec catalog lists **91 feature codes** across five sections, with the module or UI file each one lives in. It is a read-only index: every feature runs through its own route or screen.
 
 ## Sections
 
 | Section | Count | Focus |
 |---------|-------|--------|
 | **SYS-ING** | 16 | Environment isolation, telemetry, path masking, mount watcher, virtual paths, drive cooldown |
-| **AUD-PIP** | 25 | BWF metadata, multitrack collapse, acoustic dedupe, waveform cache, installer harvest, LUFS/BPM/key |
-| **AI-SEC** | 14 | MCP lookup, web spider, tag generation, malware quarantine/shred, execution interceptor |
+| **AUD-PIP** | 23 | BWF metadata, multitrack collapse, acoustic dedupe, waveform cache, installer harvest, LUFS/BPM/key |
+| **AI-SEC** | 13 | MCP lookup, web spider, tag generation, malware quarantine/shred, execution interceptor |
 | **LFC-ORCH** | 18 | Version verify, cloud cache, S3 connector, path relocation, transfer bundle, DAW sidecar blueprint |
 | **UI-LOG** | 21 | Canvas layout, audio preview, tempo sync, log filters, theme studio, layout presets |
 
 ## API
 
 ```bash
-# Summary counts
+# Summary counts and every entry (optionally ?section=SYS-ING)
 curl -s http://127.0.0.1:8787/api/spec/catalog | jq .
-
-# Single code metadata
-curl -s http://127.0.0.1:8787/api/spec/NET-SAFE | jq .
-
-# Invoke handler (backend codes only)
-curl -s -X POST http://127.0.0.1:8787/api/spec/NET-SAFE/invoke \
-  -H "Content-Type: application/json" -d '{}' | jq .
 ```
 
-Registry source: `audiotheca/spec/schema.py` · Handlers: `audiotheca/spec/handlers.py`
+Registry source: `audiotheca/spec/schema.py`
 
 ## UI surfaces
 

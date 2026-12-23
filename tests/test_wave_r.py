@@ -7,7 +7,6 @@ import wave
 from pathlib import Path
 
 from audiotheca.ai_lookup.telemetry import anonymization_status
-from audiotheca.spec import invoke_handler
 from bpm_det import detect_bpm
 from installation_registry import vendor_links
 from k_det import detect_key
@@ -84,23 +83,6 @@ def test_archive_nest_api(client, tmp_path, monkeypatch):
     assert res.status_code == 200
 
 
-def test_mcp_loop_invoke(client):
-    res = client.post(
-        "/api/spec/MCP-LOOP/invoke",
-        json={"item": {"path": r"Z:\lib\UnknownVendor", "original_name": "UnknownVendor"}},
-    )
-    assert res.status_code == 200
-
-
-def test_nfo_parse_invoke(client):
-    res = client.post(
-        "/api/spec/NFO-PARSE/invoke",
-        json={"text": "Product: Synth\nRelease Group: TEAM\n"},
-    )
-    assert res.status_code == 200
-    assert "parsed" in res.json()["result"]
-
-
 def test_mem_scan_unit():
     result = scan_process(0)
     assert "scanned" in result
@@ -143,30 +125,26 @@ def test_ml_sim_unit():
     assert "category" in result
 
 
-def test_spec_invoke_v_matx():
-    result = invoke_handler("V-MATX", {})
-    assert "formats" in result["result"] or isinstance(result["result"], dict)
-
-
 def test_spec_invoke_sig_cap():
-    result = invoke_handler("SIG-CAP", {})
-    assert "devices" in result["result"] or "available" in result["result"]
+    from sig_cap import capture_status
+
+    result = capture_status()
+    assert "devices" in result or "available" in result
 
 
 def test_spec_invoke_strip_data():
-    result = invoke_handler(
-        "STRIP-DATA",
-        {"item": {"path": r"C:\x\a.wav", "original_name": "a.wav"}},
-    )
-    assert result["result"]["ready_for_external"] is True
+    result = anonymization_status({"path": r"C:\x\a.wav", "original_name": "a.wav"})
+    assert result["ready_for_external"] is True
 
 
 def test_spec_invoke_conf_cat():
-    result = invoke_handler("CONF-CAT", {"id_confidence": "CONFIRMED"})
-    assert result["result"]["tier"] == "verified"
+    from audiotheca.verification import confidence_category
+
+    assert confidence_category("CONFIRMED", "")["tier"] == "verified"
 
 
 def test_spec_invoke_daw_side(tmp_path, monkeypatch):
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path))
-    result = invoke_handler("DAW-SIDE", {"home": str(tmp_path)})
-    assert result["code"] == "DAW-SIDE"
+    from daw_side import write_blueprint
+
+    assert write_blueprint(home=str(tmp_path))

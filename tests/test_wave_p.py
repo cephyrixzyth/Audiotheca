@@ -6,7 +6,6 @@ import struct
 import wave
 from pathlib import Path
 
-from audiotheca.spec import invoke_handler
 
 
 def _write_wav(path: Path) -> None:
@@ -70,40 +69,18 @@ def test_prop_inject_and_tag_propagate_api(client, tmp_path, monkeypatch):
 def test_spec_invoke_bwf_ext(tmp_path):
     wav = tmp_path / "sample.wav"
     _write_wav(wav)
-    result = invoke_handler("BWF-EXT", {"path": str(wav)})
-    assert result["code"] == "BWF-EXT"
-    assert "chunks" in result["result"] or "vendor_hints" in result["result"]
+    from bwf_metadata import parse_wav_metadata
+
+    result = parse_wav_metadata(wav)
+    assert "chunks" in result or "vendor_hints" in result
 
 
 def test_spec_invoke_tag_prop(tmp_path):
     wav = tmp_path / "a.wav"
     _write_wav(wav)
-    result = invoke_handler(
-        "TAG-PROP",
-        {"paths": [str(wav)], "tags": {"vendor": "Test"}, "dry_run": True},
-    )
-    assert result["code"] == "TAG-PROP"
+    from tag_prop import propagate_tags
 
-
-def test_spec_invoke_auto_aud_frontend():
-    result = invoke_handler("AUTO-AUD", {})
-    assert result["frontend"] is True
-
-
-def test_spec_invoke_wav_trim_frontend():
-    result = invoke_handler("WAV-TRIM", {})
-    assert result["frontend"] is True
-    assert result["module"].endswith("AudioPreviewStrip.tsx")
-
-
-def test_spec_invoke_tmp_sync_frontend():
-    result = invoke_handler("TMP-SYNC", {})
-    assert result["frontend"] is True
-
-
-def test_spec_invoke_mix_matx_frontend():
-    result = invoke_handler("MIX-MATX", {})
-    assert result["frontend"] is True
+    assert propagate_tags([str(wav)], {"vendor": "Test"}, dry_run=True)["dry_run"] is True
 
 
 def test_anonymize_status_api(client):

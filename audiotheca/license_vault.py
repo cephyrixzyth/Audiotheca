@@ -17,7 +17,6 @@ type, account e-mail, notes) and refuses to store a serial.
 from __future__ import annotations
 
 import base64
-import json
 import os
 import secrets
 from datetime import datetime, timezone
@@ -25,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 VAULT_PATH = report_dir() / "license_vault.json"
 LICENSE_TYPES = ("serial", "ilok", "account", "dongle", "subscription", "free", "other")
@@ -90,14 +89,7 @@ def _open(token: str, product_key: str) -> str:
 
 
 def _load() -> dict[str, Any]:
-    if not VAULT_PATH.is_file():
-        return {"version": 1, "licenses": {}}
-    try:
-        data = json.loads(VAULT_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"version": 1, "licenses": {}}
-    data.setdefault("licenses", {})
-    return data
+    return read_json(VAULT_PATH, {"version": 1, "licenses": {}})
 
 
 def _public(row: dict[str, Any]) -> dict[str, Any]:

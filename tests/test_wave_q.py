@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from audiotheca.environment import probe_environment
-from audiotheca.spec import invoke_handler
 from cln_sweep import scan_orphans
 from cue_log import export_cue
 from net_safe import set_paused, status
@@ -138,24 +137,27 @@ def test_path_rloc_unit():
 
 
 def test_spec_invoke_iso_env():
-    result = invoke_handler("ISO-ENV", {})
-    assert "dependencies" in result["result"] or "python" in result["result"]
+    result = probe_environment()
+    assert "dependencies" in result or "python" in result
 
 
 def test_spec_invoke_dkr_tun():
-    result = invoke_handler("DKR-TUN", {})
-    assert result["result"]["service"] == "gluetun"
+    from dkr_tun import gluetun_config
+
+    assert gluetun_config()["service"] == "gluetun"
 
 
 def test_spec_invoke_drv_cooldown():
-    result = invoke_handler("DRV-COOLDWN", {"status": True})
-    assert "queue" in result["result"] or "pending" in result["result"]
+    from drv_cooldwn import queue_status
+
+    result = queue_status()
+    assert "queue" in result or "pending" in result
 
 
 def test_spec_invoke_xfer_bndl(tmp_path, monkeypatch):
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path))
-    result = invoke_handler(
-        "XFER-BNDL",
-        {"workspace": True, "output": str(tmp_path / "out.zip")},
-    )
-    assert result["code"] == "XFER-BNDL"
+    from xfer_bndl import export_workspace_bundle
+
+    out = tmp_path / "out.zip"
+    export_workspace_bundle(str(out), home=str(tmp_path))
+    assert out.is_file()
