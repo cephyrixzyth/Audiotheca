@@ -6,6 +6,9 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Opening another page in the first moments after the app loads no longer sends you back to the page you came from. The newest scan was being written into the address from the page the app had last drawn, which could be the one you had just left.
+- A Library search or selection made in the first moments after the Library opens is kept. It used to be cleared when the list of scans arrived.
+
 ## v1.8.0
 
 - The Python modules that sat loose in the project root now live in the `audiotheca` package (`audiotheca/vendor_db.py`, `audiotheca/scan_options.py` and so on). `main.py`, `cli.py`, `peek_archives.py`, `gen_archive_delete_candidates.py` and `space_recovery.py` stay where they were, so every command runs as before. Scripts of your own that import one of the moved modules need the `audiotheca.` prefix.
