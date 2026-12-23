@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.8.0
+
 - The Python modules that sat loose in the project root now live in the `audiotheca` package (`audiotheca/vendor_db.py`, `audiotheca/scan_options.py` and so on). `main.py`, `cli.py`, `peek_archives.py`, `gen_archive_delete_candidates.py` and `space_recovery.py` stay where they were, so every command runs as before. Scripts of your own that import one of the moved modules need the `audiotheca.` prefix.
 - Gear skins reach the 3D rooms. The room's mixing desk, effects rack and playable instrument, and the 3D DJ booth's decks, mixer and cue pads, now wear the skins chosen under **Theme studio → Gear** (or set by a rig theme): desk surface, fader caps, keys, meters, rack faceplates, piano keys with cheek blocks, platters and pads. The mix station takes the console skin's tint and control colour. Lettering switches between dark and light so it stays readable on every skin, and skinned parts keep their colours under each venue's lighting. **Plain** keeps the previous look.
 - Instrument browser skins. A new **Instrument browser** piece under Gear dresses the instrument search and preset list as a hardware preset panel, with a display that shows the current preset and its family and a lamp that lights while a preview plays: Backlit LCD, Vacuum Display, Red Segment, Walnut Preset and Osaka Module. Every rig theme sets one, and the room instrument shows its preset name in the same display.
