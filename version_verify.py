@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from api.paths import report_dir
+from audiotheca.local_storage import read_json, write_json
 
 MANIFEST_PATH = report_dir() / "version_manifests.json"
 
@@ -34,21 +35,11 @@ def _normalize_version(text: str | None) -> tuple[int, ...]:
 
 
 def load_manifest() -> dict[str, Any]:
-    if not MANIFEST_PATH.is_file():
-        return {"version": 1, "products": {}}
-    try:
-        data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"version": 1, "products": {}}
-    if not isinstance(data, dict):
-        return {"version": 1, "products": {}}
-    data.setdefault("products", {})
-    return data
+    return read_json(MANIFEST_PATH, {"version": 1, "products": {}})
 
 
 def save_manifest(data: dict[str, Any]) -> dict[str, Any]:
-    MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    write_json(MANIFEST_PATH, data)
     return data
 
 

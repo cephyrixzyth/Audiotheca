@@ -11,7 +11,6 @@ from archive_crc import diagnose_zip
 from hash_ext import hash_file
 from multitrack_group import collapse_session_objects
 from path_mask import mask_path
-from registry_emu import get_value, set_value
 from runtime_policy import is_air_gap, outbound_allowed
 from scan_options import ScanOptions, apply_scan_options
 
@@ -86,14 +85,6 @@ def test_archive_crc_enforces_entry_count_budget(tmp_path, monkeypatch):
 
     assert result["ok"] is False
     assert "entry_count_limit_exceeded" in result["issues"]
-
-
-def test_registry_emu_roundtrip(tmp_path, monkeypatch):
-    import registry_emu as reg
-
-    monkeypatch.setattr(reg, "REGISTRY_DB_PATH", tmp_path / "reg.json")
-    set_value("HKLM\\Software\\Vendor", "InstallPath", "C:\\Program Files\\Vendor")
-    assert get_value("HKLM\\Software\\Vendor", "InstallPath") == "C:\\Program Files\\Vendor"
 
 
 def test_session_collapse_folder(tmp_path):

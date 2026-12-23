@@ -36,7 +36,7 @@ from typing import Any, Callable
 from urllib.request import Request
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 STORE_PATH = report_dir() / "shared_catalog.json"
 KEY_PATH = report_dir() / ".catalog_signing.key"
@@ -257,16 +257,7 @@ def export_bundle(name: str, *, publisher_name: str = "", description: str = "",
 
 
 def _load() -> dict[str, Any]:
-    if not STORE_PATH.is_file():
-        return {"version": 1, "subscriptions": [], "trusted": {}, "applied": []}
-    try:
-        data = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    data.setdefault("subscriptions", [])
-    data.setdefault("trusted", {})
-    data.setdefault("applied", [])
-    return data
+    return read_json(STORE_PATH, {"version": 1, "subscriptions": [], "trusted": {}, "applied": []})
 
 
 def _cache_path(sub_id: str) -> Path:

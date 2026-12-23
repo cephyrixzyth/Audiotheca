@@ -20,7 +20,6 @@ modified in the last two minutes are left alone.
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from datetime import datetime, timezone
@@ -28,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 CONFIG_PATH = report_dir() / "import_pipeline.json"
 PARTIAL_SUFFIXES = (".part", ".crdownload", ".!qb", ".tmp", ".download", ".partial", ".aria2")
@@ -46,13 +45,7 @@ def _default() -> dict[str, Any]:
 
 
 def load_config() -> dict[str, Any]:
-    base = _default()
-    if CONFIG_PATH.is_file():
-        try:
-            base.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
-        except (OSError, json.JSONDecodeError):
-            pass
-    return base
+    return read_json(CONFIG_PATH, _default())
 
 
 def public_config() -> dict[str, Any]:

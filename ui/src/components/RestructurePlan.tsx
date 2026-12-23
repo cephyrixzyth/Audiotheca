@@ -45,15 +45,20 @@ export function RestructurePlan({ stamp }: Props) {
   );
 
   useEffect(() => {
+    // Approvals are saved back per run, so another run's reply must never land here.
+    let current = true;
     fetchRestructureFeedback(stamp)
       .then((state) => {
+        if (!current) return;
         setApprovedSections(state.section_approvals ?? []);
         setDestOverrides(state.path_dest_overrides ?? {});
       })
       .catch(() => {
+        if (!current) return;
         setApprovedSections([]);
         setDestOverrides({});
       });
+    return () => { current = false; };
   }, [stamp]);
 
   useEffect(() => {

@@ -31,7 +31,7 @@ from audiotheca.vendor_overrides import (
 import vendor_gaps as vg
 from api.deps import (
     parse_live_execute as _parse_live_execute,
-    require_ctx_permission as _require_ctx_permission,
+    require_live as _require_live,
     run_items_from_sqlite as _run_items_from_sqlite,
 )
 
@@ -281,7 +281,7 @@ async def bulk_whitelist_all_underscore(stamp: str, request: Request, body: dict
     token = getattr(request.state, "api_token", None) or security.get_api_token()
     try:
         job = await job_manager.start(
-            dry_run=security.parse_dry_run(body.get("dry_run"), default=True),
+            dry_run=_require_live(body, "scan"),
             root=root,
             scan_options=scan_options,
             auth_token=token,
@@ -309,7 +309,7 @@ async def rescan_underscore_paths(stamp: str, request: Request, body: dict = Bod
     token = getattr(request.state, "api_token", None) or security.get_api_token()
     try:
         job = await job_manager.start(
-            dry_run=security.parse_dry_run(body.get("dry_run"), default=True),
+            dry_run=_require_live(body, "scan"),
             root=root,
             scan_options=scan_options,
             auth_token=token,
@@ -462,7 +462,7 @@ async def rescan_skipped_paths(stamp: str, request: Request, body: dict = Body(.
     token = getattr(request.state, "api_token", None) or security.get_api_token()
     try:
         job = await job_manager.start(
-            dry_run=security.parse_dry_run(body.get("dry_run"), default=True),
+            dry_run=_require_live(body, "scan"),
             root=root,
             scan_options=scan_options,
             auth_token=token,
@@ -622,10 +622,7 @@ def scene_flag_missing_part01(stamp: str, body: dict = Body(...)) -> dict[str, o
 
 @router.post("/api/runs/{stamp}/scene-renames/execute")
 async def execute_scene_renames(stamp: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    dry_run = security.parse_dry_run(body.get("dry_run"), default=True)
-    security.require_live_confirmation(body, dry_run=dry_run, action="scene renames")
-    if not dry_run:
-        _require_ctx_permission("live_execute")
+    dry_run = _require_live(body, "scene renames")
     security.audit("execute_scene_renames", stamp=stamp, dry_run=dry_run)
     return await asyncio.to_thread(execute_approved_renames, stamp, dry_run=dry_run)
 

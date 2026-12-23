@@ -13,18 +13,20 @@ export function VendorHintBadges({ path, name }: Props) {
   const [sfx, setSfx] = useState<string[]>([]);
 
   useEffect(() => {
+    setBoutique([]);
+    setSfx([]);
     if (!path) return;
+    let current = true;
     void fetchVendorHints(path)
       .then((res) => {
+        if (!current) return;
         const b = res.boutique as { matches?: string[] } | undefined;
         const s = res.sfx_map as { vendor_hints?: string[] } | undefined;
         setBoutique(b?.matches ?? []);
         setSfx(s?.vendor_hints ?? []);
       })
-      .catch(() => {
-        setBoutique([]);
-        setSfx([]);
-      });
+      .catch(() => undefined);
+    return () => { current = false; };
   }, [path, name]);
 
   if (!boutique.length && !sfx.length) return null;

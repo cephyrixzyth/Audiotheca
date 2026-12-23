@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePolling } from "../hooks/usePolling";
 import { fetchDualSystemMetrics } from "../api/client";
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import { formatGb } from "../utils/format";
@@ -129,20 +130,15 @@ export function TelemetryDualPanel() {
   const [remote, setRemote] = useState<MetricsSlice | null>(null);
   const [dual, setDual] = useState(false);
 
-  useEffect(() => {
-    const load = () => {
-      void fetchDualSystemMetrics(libraryRoot)
-        .then((payload) => {
-          setHost(payload.host ?? null);
-          setRemote(payload.remote ?? null);
-          setDual(Boolean(payload.dual));
-        })
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 12_000);
-    return () => window.clearInterval(timer);
-  }, [libraryRoot]);
+  usePolling(() => {
+    void fetchDualSystemMetrics(libraryRoot)
+      .then((payload) => {
+        setHost(payload.host ?? null);
+        setRemote(payload.remote ?? null);
+        setDual(Boolean(payload.dual));
+      })
+      .catch(() => undefined);
+  }, 12_000, [libraryRoot]);
 
   return (
     <div className={`telemetry-dual${dual ? " has-remote" : ""}`}>

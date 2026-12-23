@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Query
 
 from api import security
-from api.deps import require_ctx_permission as _require_ctx_permission
+from api.deps import require_live
 from shred_erase import MAX_PASSES as MAX_SHRED_PASSES
 
 router = APIRouter()
@@ -87,10 +87,7 @@ def security_lookup(hash: str = Query(..., min_length=64, max_length=64)) -> dic
 async def security_quarantine(body: dict = Body(...)) -> dict[str, object]:
     import malware_scanner as ms
 
-    _require_ctx_permission("quarantine")
-    if not body.get("confirm_live"):
-        raise HTTPException(status_code=400, detail="confirm_live required")
-    security.require_writable_library()
+    require_live(body, "quarantine", gate="quarantine", dry_run=False)
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
@@ -107,10 +104,7 @@ async def security_quarantine(body: dict = Body(...)) -> dict[str, object]:
 async def security_delete(body: dict = Body(...)) -> dict[str, object]:
     import malware_scanner as ms
 
-    _require_ctx_permission("delete")
-    if not body.get("confirm_live"):
-        raise HTTPException(status_code=400, detail="confirm_live required")
-    security.require_writable_library()
+    require_live(body, "delete", gate="delete", dry_run=False)
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")
@@ -123,10 +117,7 @@ async def security_delete(body: dict = Body(...)) -> dict[str, object]:
 async def security_shred(body: dict = Body(...)) -> dict[str, object]:
     from shred_erase import secure_delete
 
-    _require_ctx_permission("shred")
-    if not body.get("confirm_live"):
-        raise HTTPException(status_code=400, detail="confirm_live required")
-    security.require_writable_library()
+    require_live(body, "shred", gate="shred", dry_run=False)
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
         raise HTTPException(status_code=400, detail="paths list required")

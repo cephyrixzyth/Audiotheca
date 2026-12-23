@@ -55,13 +55,22 @@ class ScanMixin:
         return {}
 
     def _save_cache(self) -> None:
+        # Runs in the engine's ``finally`` before the reports are written, so it
+        # must never raise; and it replaces the file in one step, so a run that
+        # is killed here leaves the previous cache instead of half a file.
+        temp = REPORT_DIR / f"scan_cache.json.{os.getpid()}.tmp"
         try:
             REPORT_DIR.mkdir(parents=True, exist_ok=True)
-            with open(REPORT_DIR / "scan_cache.json", "w", encoding="utf-8") as handle:
+            with open(temp, "w", encoding="utf-8") as handle:
                 json.dump({"engine": CACHE_SCHEMA, "options": cache_options(self.scan_options.to_dict()),
-                           "items": self.scan_cache}, handle)
-        except OSError as exc:
+                           "items": self.scan_cache}, handle, default=str)
+            os.replace(temp, REPORT_DIR / "scan_cache.json")
+        except (OSError, TypeError, ValueError) as exc:
             self.logger.warning("Could not save scan cache: %s", exc)
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _get_scan_info(self, path: Path) -> tuple[dict, bool]:
         key = str(path)
