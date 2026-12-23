@@ -1,11 +1,15 @@
 /** Reading and setting mixer controls and automation lanes on a session. */
 import { paramInfo, setPoints } from "./automation";
-import { MASTER, clamp, editTrack, mapTrack } from "./model";
+import { MASTER, clamp, editTrack, isGroupStrip, mapStripAutomation, mapTrack, setGroupControl, stripOf } from "./model";
 import type { AutomationPoint, Session, Track } from "./model";
 import { randomId } from "../utils/randomId";
 
 /** Reads a control's current value from the session. */
 export function controlValue(s: Session, stripId: string, param: string): number {
+  if (isGroupStrip(stripId)) {
+    const group = stripOf(s, stripId);
+    return !group ? 0 : param === "volume" ? group.volume : param === "mute" ? (group.mute ? 1 : 0) : 0;
+  }
   const strip = stripId === MASTER ? { ...s.master, sends: [] as Track["sends"], pan: 0, mute: false } : s.tracks.find((t) => t.id === stripId);
   if (!strip) return 0;
   if (param === "volume") return strip.volume;
@@ -18,6 +22,7 @@ export function controlValue(s: Session, stripId: string, param: string): number
 
 /** Sets a control's static value. */
 export function setControl(s: Session, stripId: string, param: string, value: number): Session {
+  if (isGroupStrip(stripId)) return setGroupControl(s, stripId, param, value);
   if (param.startsWith("fx:")) {
     const [, fxId, key] = param.split(":");
     const patch = (inserts: Track["inserts"]) => inserts.map((f) => (f.id === fxId ? { ...f, params: { ...f.params, [key]: value } } : f));
@@ -34,10 +39,8 @@ export function setControl(s: Session, stripId: string, param: string, value: nu
 }
 
 export function withLane(s: Session, stripId: string, param: string, points: AutomationPoint[]): Session {
-  const strip = stripId === MASTER ? { ...s.master, sends: [] } : s.tracks.find((t) => t.id === stripId);
+  const strip = stripOf(s, stripId);
   const info = strip && paramInfo(strip, param, s, stripId === MASTER);
   if (!info) return s;
-  if (stripId === MASTER)
-    return { ...s, master: { ...s.master, automation: setPoints(s.master.automation, param, points, randomId(), info.min, info.max) } };
-  return mapTrack(s, stripId, (t) => ({ ...t, automation: setPoints(t.automation, param, points, randomId(), info.min, info.max) }));
+  return mapStripAutomation(s, stripId, (t) => ({ ...t, automation: setPoints(t.automation, param, points, randomId(), info.min, info.max) }));
 }

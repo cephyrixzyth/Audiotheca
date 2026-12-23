@@ -126,7 +126,7 @@ import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
 import { OscOutPanel } from "./studio/OscOutPanel";
 import { studioQuarters } from "../studio/syncOut";
-import { sectionAt as tempoSectionAt, tempoSections } from "../studio/model";
+import { faderGroups, groupStripId, sectionAt as tempoSectionAt, stripOf, tempoSections } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import type { StudioView as View } from "../studio/layout";
@@ -419,7 +419,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   function startWritePasses() {
     const player = transport.current!;
-    for (const t of current.current.tracks) {
+    const groups = faderGroups(current.current).map((g) => ({ id: groupStripId(g.id), automationMode: g.automationMode ?? "read", panMode: "none" }));
+    for (const t of [...current.current.tracks, ...groups]) {
       if (t.automationMode !== "write") continue;
       for (const param of t.panMode === "stereo" ? ["volume", "pan"] : ["volume"]) {
         const key = t.id + "\n" + param;
@@ -443,7 +444,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const value = controlValue(current.current, pass.stripId, pass.param);
     const recorded = [...pass.points, { time: Math.max(at, pass.from), value }];
     const s = current.current;
-    const strip = pass.stripId === MASTER ? s.master : s.tracks.find((t) => t.id === pass.stripId);
+    const strip = stripOf(s, pass.stripId);
     if (!strip) return;
     const existing = lane(strip, pass.param)?.points ?? [];
     const step = pass.param === "mute";
@@ -463,7 +464,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function control(stripId: string, param: string, value: number, phase: ControlPhase) {
     const s = current.current;
     const player = transport.current;
-    const strip = stripId === MASTER ? s.master : s.tracks.find((t) => t.id === stripId);
+    const strip = stripOf(s, stripId);
     if (!strip || !player) return;
     const key = stripId + "\n" + param;
     const mode = strip.automationMode;

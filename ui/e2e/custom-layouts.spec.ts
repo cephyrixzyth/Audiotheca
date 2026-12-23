@@ -176,3 +176,60 @@ test("DJ mode gives each pair of decks its own crossfader", async ({ page }) => 
   await expect(page.locator('[data-crossfader="2"]')).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "Crossfader", exact: true })).toBeVisible();
 });
+
+test("a group fader takes automation and MIDI learn", async ({ page }) => {
+  // A stand-in controller so MIDI learn can be driven without hardware.
+  await page.addInitScript(() => {
+    const port = { id: "fake", name: "Test controller", onmidimessage: null as null | ((e: { data: Uint8Array }) => void) };
+    const access = { inputs: new Map([["fake", port]]), onstatechange: null };
+    Object.defineProperty(navigator, "requestMIDIAccess", { value: async () => access, configurable: true });
+    (window as unknown as { midiSend: (b: number[]) => void }).midiSend = (b) => port.onmidimessage?.({ data: new Uint8Array(b) });
+  });
+  await page.goto("/#/studio");
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  await page.getByRole("tab", { name: "Mix" }).click();
+  const mixer = page.getByRole("group", { name: "Mixer", exact: true });
+  const [first, second] = await mixer.locator(".daw-strip header b").allTextContents();
+  await page.getByRole("button", { name: "Arrange strips" }).click();
+  await page.getByRole("button", { name: `Group ${first} with the next block` }).click();
+  await page.getByLabel(`Name of ${first}, ${second}`).fill("Rhythm");
+  await page.getByRole("button", { name: "Group fader: Rhythm" }).click();
+  await page.getByRole("button", { name: "Done arranging" }).click();
+  const fader = page.getByRole("slider", { name: "Group volume Rhythm" });
+  const level = page.getByRole("region", { name: "Group fader Rhythm" }).locator("output");
+  await expect(page.getByLabel("Automation mode for group Rhythm")).toHaveValue("read");
+
+  // The group gets its own row under the tracks, with a lane to draw on.
+  await page.getByRole("tab", { name: "Arrange" }).click();
+  await page.getByRole("button", { name: "Show automation for group Rhythm" }).click();
+  const lane = page.getByRole("img", { name: /^Volume automation for Rhythm, / });
+  await expect(lane).toHaveAccessibleName(/, 0 points$/);
+  await lane.scrollIntoViewIfNeeded();
+  // Scrolling the lane into view can slide it under the sticky track headers.
+  await page.locator(".daw-timeline").evaluate((el) => (el.scrollLeft = 0));
+  const box = (await lane.boundingBox())!;
+  await page.mouse.click(box.x + 60, box.y + box.height * 0.9);
+  await expect(lane).toHaveAccessibleName(/, 1 points$/);
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Add automation point");
+
+  // In Read the fader shows the lane's level, not where it was left.
+  await page.getByRole("tab", { name: "Mix" }).click();
+  await expect(page.getByRole("region", { name: "Group fader Rhythm" })).toHaveClass(/is-automated/);
+  await expect(level).not.toHaveText("0.0 dB");
+  await page.getByLabel("Automation mode for group Rhythm").selectOption("off");
+  await expect(level).toHaveText("0.0 dB");
+
+  // A controller fader learns the group fader and then moves it.
+  await page.getByRole("tab", { name: "Arrange" }).click();
+  await page.getByText("Recording", { exact: true }).click();
+  await page.getByText(/^MIDI controller mappings/).click();
+  await page.getByRole("combobox", { name: "Control strip" }).selectOption({ label: "Group Rhythm" });
+  await page.getByRole("combobox", { name: "Control to map" }).selectOption({ label: "Volume" });
+  await page.getByRole("button", { name: "Learn" }).click();
+  await page.evaluate(() => (window as unknown as { midiSend: (b: number[]) => void }).midiSend([0xb0, 30, 64]));
+  await expect(page.getByRole("list", { name: "MIDI mappings" })).toContainText("CC 30 · ch 1 → Group Rhythm · Volume");
+  await page.evaluate(() => (window as unknown as { midiSend: (b: number[]) => void }).midiSend([0xb0, 30, 0]));
+  await page.getByRole("tab", { name: "Mix" }).click();
+  await expect(fader).toHaveValue("-60");
+  await expect(page.getByRole("slider", { name: `Volume ${first}` })).not.toHaveValue("-60");
+});

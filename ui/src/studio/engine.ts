@@ -12,7 +12,7 @@ import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, groupControls, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
+import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
@@ -28,6 +28,9 @@ type Strip = {
   fx: FxNode[];
   fader: GainNode;
   open: GainNode;
+  /** The level and automated mute of the mixer group the strip is in. */
+  group: GainNode;
+  groupMute: GainNode;
   autoMute: GainNode;
   pan: StereoPannerNode | PannerNode | null;
   out: GainNode;
@@ -102,6 +105,7 @@ export function automationKey(s: Session) {
     s.tracks.map((t) => [t.automationMode, t.automation]),
     s.master.automationMode,
     s.master.automation,
+    faderGroups(s).map((g) => [g.items, g.automationMode, g.automation]),
     s.tempo,
     s.tempoMap,
   ]);
@@ -167,6 +171,8 @@ export class MixGraph {
       phase = ctx.createGain(),
       fader = ctx.createGain(),
       open = ctx.createGain(),
+      group = ctx.createGain(),
+      groupMute = ctx.createGain(),
       autoMute = ctx.createGain(),
       out = ctx.createGain();
     input.connect(phase);
@@ -177,7 +183,8 @@ export class MixGraph {
       tail = node.output;
       return node;
     });
-    tail.connect(fader).connect(open).connect(autoMute);
+    // A group fader and its automated mute scale the strip after its own fader.
+    tail.connect(fader).connect(open).connect(group).connect(groupMute).connect(autoMute);
     let pan: Strip["pan"] = null;
     if (panMode === "stereo") pan = new StereoPannerNode(ctx);
     else if (panMode === "3d")
@@ -197,7 +204,7 @@ export class MixGraph {
         splitter.connect(m, i);
       });
     }
-    return { id, input, phase, fx, fader, open, autoMute, pan, out, sends: new Map(), meters, splitter };
+    return { id, input, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
   }
 
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
@@ -217,8 +224,12 @@ export class MixGraph {
       if (!s) continue;
       const on = audible.has(t.id) && (!feeds || feeds.has(t.id));
       s.phase.gain.value = t.phase ? -1 : 1;
-      // A group fader scales its members here, after their own (possibly automated) faders.
-      set(s.open.gain, on ? groups.get(t.id)?.gain ?? 1 : 0);
+      set(s.open.gain, on ? 1 : 0);
+      // A group fader scales its members after their own (possibly automated) faders.
+      const control = groups.get(t.id);
+      const lanes = control && stripOf(session, groupStripId(control.id));
+      if (!lanes || !this.follows(lanes, "volume", lanes.id)) set(s.group.gain, control?.gain ?? 1);
+      if (!lanes || !this.follows(lanes, "mute", lanes.id)) set(s.groupMute.gain, 1);
       if (s.pan instanceof PannerNode) {
         s.pan.positionX.value = t.position[0];
         s.pan.positionY.value = t.position[1];
@@ -295,14 +306,26 @@ export class MixGraph {
     for (const [s, t] of strips) {
       for (const l of t.automation) {
         if (!this.follows(t, l.param, s.id)) continue;
-        this.rampLane(s, t, l, from, to, when, l.param === "mute");
+        this.rampLane((value) => this.laneTargets(s, t, l.param, value), l, from, to, when, l.param === "mute");
+      }
+    }
+    // A group's lanes play on every member's group stage.
+    const groups = groupControls(this.session);
+    for (const g of faderGroups(this.session)) {
+      const view = stripOf(this.session, groupStripId(g.id));
+      const members = g.items.filter((id) => groups.get(id)?.id === g.id).map((id) => this.strips.get(id)).filter((s) => !!s);
+      for (const l of view?.automation ?? []) {
+        if (!view || !this.follows(view, l.param, view.id)) continue;
+        const mute = l.param === "mute";
+        this.rampLane((value) => members.map((s) => mute
+          ? { param: s.groupMute.gain, value: value >= 0.5 ? 0 : 1 }
+          : { param: s.group.gain, value }), l, from, to, when, mute);
       }
     }
   }
 
   private rampLane(
-    s: Strip,
-    t: Strippable,
+    targets: (value: number) => Target[],
     l: AutomationLane,
     from: number,
     to: number,
@@ -310,19 +333,19 @@ export class MixGraph {
     step: boolean,
   ) {
     const startValue = valueAt(l.points, from, step);
-    for (const target of this.laneTargets(s, t, l.param, startValue))
+    for (const target of targets(startValue))
       target.param.setValueAtTime(target.value, when);
     for (const p of l.points) {
       if (p.time <= from || p.time > to) continue;
       const at = when + (p.time - from);
-      for (const target of this.laneTargets(s, t, l.param, p.value)) {
+      for (const target of targets(p.value)) {
         if (step) target.param.setValueAtTime(target.value, at);
         else target.param.linearRampToValueAtTime(target.value, at);
       }
     }
     // Hold the value at the end of a span so a loop restart does not ramp back.
     const endValue = valueAt(l.points, to, step);
-    for (const target of this.laneTargets(s, t, l.param, endValue))
+    for (const target of targets(endValue))
       if (!step) target.param.linearRampToValueAtTime(target.value, when + (to - from));
   }
 
@@ -330,7 +353,7 @@ export class MixGraph {
   cancelAutomation(when: number) {
     const params: AudioParam[] = [];
     for (const s of [this.master, ...this.strips.values()]) {
-      params.push(s.fader.gain, s.autoMute.gain);
+      params.push(s.fader.gain, s.autoMute.gain, s.group.gain, s.groupMute.gain);
       if (s.pan instanceof StereoPannerNode) params.push(s.pan.pan);
       for (const g of s.sends.values()) params.push(g.gain);
       const inserts = s.id === MASTER ? this.session.master.inserts : this.session.tracks.find((t) => t.id === s.id)?.inserts ?? [];
@@ -537,7 +560,7 @@ export class MixGraph {
   dispose() {
     this.stopSources();
     for (const s of [this.master, ...this.strips.values()]) {
-      for (const n of [s.input, s.phase, s.fader, s.open, s.autoMute, s.out, s.splitter, ...s.meters, ...s.sends.values()])
+      for (const n of [s.input, s.phase, s.fader, s.open, s.group, s.groupMute, s.autoMute, s.out, s.splitter, ...s.meters, ...s.sends.values()])
         n.disconnect();
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());

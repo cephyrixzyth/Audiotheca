@@ -11,7 +11,8 @@
 import type { Point, Project as LegacyProject, Voice } from "./session";
 import { COLORS, DEMO_DURATION, clamp } from "./session";
 import { defaultEffect } from "./effects";
-import type { SurfaceLayout } from "./surfaceLayout";
+import { updateGroup } from "./surfaceLayout";
+import type { LayoutGroup, SurfaceLayout } from "./surfaceLayout";
 import type { Effect } from "./effects";
 import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
@@ -496,7 +497,7 @@ export function audibleTracks(s: Session): Set<string> {
   return open;
 }
 
-export type GroupControl = { gain: number; mute: boolean; solo: boolean };
+export type GroupControl = { id: string; gain: number; mute: boolean; solo: boolean };
 
 /**
  * The group fader, mute and solo each track is under, for tracks in a mixer
@@ -508,7 +509,7 @@ export function groupControls(s: Pick<Session, "mixerLayout">): Map<string, Grou
   for (const row of s.mixerLayout?.rows ?? []) {
     for (const group of row.groups) {
       if (group.gain === undefined) continue;
-      const control = { gain: group.gain, mute: !!group.mute, solo: !!group.solo };
+      const control = { id: group.id, gain: group.gain, mute: !!group.mute, solo: !!group.solo };
       for (const item of group.items) if (item !== MASTER && !out.has(item)) out.set(item, control);
     }
   }
@@ -643,11 +644,58 @@ export const seconds = (n: number) => n.toFixed(2) + " s";
 
 export type StripView = Pick<Track, "id" | "name" | "volume" | "pan" | "mute" | "sends" | "inserts" | "automation" | "automationMode"> & {
   master: boolean;
+  /** A mixer group's fader: it has a level and a mute, and nothing else. */
+  group?: true;
 };
+
+/** A mixer group's fader is addressed as a strip with this id, for controls, automation and MIDI learn. */
+export const groupStripId = (groupId: string) => "group:" + groupId;
+export const isGroupStrip = (stripId: string) => stripId.startsWith("group:");
+
+/** The mixer group a group strip id stands for, when that group has a fader. */
+export function mixerGroup(s: Pick<Session, "mixerLayout">, stripId: string): LayoutGroup | undefined {
+  if (!isGroupStrip(stripId)) return undefined;
+  const id = stripId.slice(6);
+  for (const row of s.mixerLayout?.rows ?? []) {
+    const group = row.groups.find((g) => g.id === id);
+    if (group) return group.gain === undefined ? undefined : group;
+  }
+  return undefined;
+}
+
+/** Every mixer group that has a fader. */
+export const faderGroups = (s: Pick<Session, "mixerLayout">) =>
+  (s.mixerLayout?.rows ?? []).flatMap((row) => row.groups.filter((g) => g.gain !== undefined));
+
+/** A group's name, or its members' names. */
+export function groupName(s: Pick<Session, "tracks">, group: LayoutGroup) {
+  if (group.name) return group.name;
+  return group.items.map((id) => (id === MASTER ? "Master" : s.tracks.find((t) => t.id === id)?.name ?? id)).join(", ");
+}
+
+function mapGroup(s: Session, stripId: string, patch: Partial<LayoutGroup>): Session {
+  const id = stripId.slice(6);
+  return s.mixerLayout ? { ...s, mixerLayout: updateGroup(s.mixerLayout, id, patch) } : s;
+}
+
+/** Sets a group fader's level or the group's mute. */
+export function setGroupControl(s: Session, stripId: string, param: string, value: number): Session {
+  if (!mixerGroup(s, stripId)) return s;
+  if (param === "volume") return mapGroup(s, stripId, { gain: value });
+  if (param === "mute") return mapGroup(s, stripId, { mute: value >= 0.5 });
+  return s;
+}
 
 export function stripOf(s: Session, id: string): StripView | undefined {
   if (id === MASTER)
     return { ...s.master, id: MASTER, name: "Master", pan: 0, mute: false, sends: [], master: true };
+  const group = mixerGroup(s, id);
+  if (group) {
+    return {
+      id, name: groupName(s, group), volume: group.gain ?? 1, pan: 0, mute: !!group.mute, sends: [], inserts: [],
+      automation: group.automation ?? [], automationMode: group.automationMode ?? "read", master: false, group: true,
+    };
+  }
   const t = s.tracks.find((x) => x.id === id);
   return t && { ...t, master: false };
 }
@@ -664,6 +712,11 @@ export function mapStripAutomation(
   if (id === MASTER) {
     const r = fn(s.master);
     return { ...s, master: { ...s.master, automation: r.automation, automationMode: r.automationMode } };
+  }
+  const group = mixerGroup(s, id);
+  if (group) {
+    const r = fn({ automation: group.automation ?? [], automationMode: group.automationMode ?? "read" });
+    return mapGroup(s, id, { automation: r.automation, automationMode: r.automationMode });
   }
   return mapTrack(s, id, (t) => ({ ...t, ...fn(t) }));
 }

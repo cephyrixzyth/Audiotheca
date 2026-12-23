@@ -131,7 +131,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       return "auto";
     }
   })());
-  const { crossfader, master, booth, crossfaders } = levels;
+  const { master, booth, crossfaders } = levels;
   const [sharpCrossfade, setSharpCrossfade] = useState(() => CENTRED.map(() => false));
   const [surface, setSurface] = useState(readSurface);
   const [setup, setSetup] = useState(() => readSetup(readSurface()));
@@ -649,9 +649,11 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         close={() => setNaming(false)}
         save={(name) => { changeSetup(saveDjLayout(liveSetup.current, name)); setNaming(false); }} />}
       {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
-        <DjBoothPanel state={{ surface, crossfader, recording: recording === "recording",
+        <DjBoothPanel state={{ surface, recording: recording === "recording",
           decks: visible.map((id) => ({ id, track: decks[id].track?.name ?? "", playing: reading.frames[id].playing })),
-          left: crossfaderDecks(setup, visible, 0, "left"), right: crossfaderDecks(setup, visible, 0, "right"), librarySelection: boothTrack?.name ?? "" }}
+          crossfaders: crossfaders.slice(0, setup.crossfaders).map((value, xf) => ({ value,
+            left: crossfaderDecks(setup, visible, xf, "left"), right: crossfaderDecks(setup, visible, xf, "right") })),
+          librarySelection: boothTrack?.name ?? "" }}
           actions={{
             dispatch: controls.dispatch, record: toggleRecording,
             libraryStep: (step) => {

@@ -26,6 +26,11 @@ export function automatableParams(
   const list: ParamInfo[] = [
     { param: "volume", label: "Volume", min: 0, max: MAX_VOLUME, format: formatDb },
   ];
+  // A group fader has a level and a mute only.
+  if ((strip as { group?: boolean }).group) {
+    list.push({ param: "mute", label: "Mute", min: 0, max: 1, step: true, format: (v) => (v >= 0.5 ? "Muted" : "On") });
+    return list;
+  }
   if (!master) {
     list.push({ param: "pan", label: "Pan", min: -1, max: 1, format: panText });
     list.push({ param: "mute", label: "Mute", min: 0, max: 1, step: true, format: (v) => (v >= 0.5 ? "Muted" : "On") });
