@@ -8,11 +8,11 @@ import wave
 from pathlib import Path
 
 
-import installation_registry as ir
-import version_verify as vv
-from archive_index import clear_index, index_archive
-from bwf_metadata import parse_wav_metadata
-from multitrack_group import group_multitracks
+from audiotheca import installation_registry as ir
+from audiotheca import version_verify as vv
+from audiotheca.archive_index import clear_index, index_archive
+from audiotheca.bwf_metadata import parse_wav_metadata
+from audiotheca.multitrack_group import group_multitracks
 
 
 def _write_minimal_wav(path: Path, *, axml: str = "") -> None:

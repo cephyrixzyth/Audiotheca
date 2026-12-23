@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from archive_index import index_archive
-from archive_peek import ARCHIVE_EXTS
+from audiotheca.archive_index import index_archive
+from audiotheca.archive_peek import ARCHIVE_EXTS
 
 NESTED_ARCHIVE_SUFFIXES = tuple(ext for ext in ARCHIVE_EXTS if ext not in {".gz", ".001"})
 

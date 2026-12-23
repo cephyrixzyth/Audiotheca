@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 
 from audiotheca.audio_fingerprint import AUDIO_EXTS, raw_fingerprint
-from reference_dedupe_engine import acoustic_fingerprint
+from audiotheca.reference_dedupe_engine import acoustic_fingerprint
 
 DEFAULT_THRESHOLD = 0.72
 MAX_PATHS = 500

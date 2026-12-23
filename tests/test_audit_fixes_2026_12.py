@@ -9,7 +9,7 @@ import tarfile
 import types
 from pathlib import Path
 
-import archive_crc
+from audiotheca import archive_crc
 from audiotheca import incremental_scan
 
 
@@ -67,8 +67,7 @@ def test_7z_without_signature_fails_and_without_7zip_is_not_claimed_ok(tmp_path,
 
     real_header = tmp_path / "pack.7z"
     real_header.write_bytes(archive_crc.SEVEN_ZIP_SIGNATURE + b"\x00" * 32)
-    import archive_peek
-
+    from audiotheca import archive_peek
     monkeypatch.setattr(archive_peek, "find_7z", lambda: None)
     result = archive_crc.diagnose_archive(real_header)
     assert result["ok"] is None
@@ -89,8 +88,7 @@ def test_s3_index_follows_continuation_tokens(monkeypatch):
 
     fake_boto3 = types.SimpleNamespace(client=lambda *a, **k: Client())
     monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
-    import s3_conn
-
+    from audiotheca import s3_conn
     result = s3_conn.connect_bucket(endpoint="http://s3.local", bucket="lib")
     assert result["objects_indexed"] == 1500
     assert result["truncated"] is False

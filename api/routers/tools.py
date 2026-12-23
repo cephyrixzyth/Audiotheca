@@ -7,14 +7,13 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from api import security
-from duplicate_feedback import (
+from audiotheca.duplicate_feedback import (
     GLOBAL_FEEDBACK_PATH,
     export_backend_csv,
     export_engine_hints,
 )
-import investigation_feedback as inv_feedback
-
-import feedback_export
+from audiotheca import investigation_feedback as inv_feedback
+from audiotheca import feedback_export
 from api.deps import (
     require_live as _require_live,
 )
@@ -75,20 +74,18 @@ def create_custom_bucket(body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/installations")
 def list_installations() -> dict[str, object]:
-    import installation_registry as ir
-
+    from audiotheca import installation_registry as ir
     return {"installs": ir.list_installs(), "default_tags": ir.default_tags()}
 
 @router.get("/api/installations/vendor-links")
 def installations_vendor_links(product_key: str = Query(default="")) -> dict[str, object]:
-    from installation_registry import vendor_links
+    from audiotheca.installation_registry import vendor_links
 
     return vendor_links(product_key)
 
 @router.get("/api/installations/{install_id}")
 def get_installation(install_id: str) -> dict[str, object]:
-    import installation_registry as ir
-
+    from audiotheca import installation_registry as ir
     record = ir.get_install(install_id)
     if not record:
         raise HTTPException(status_code=404, detail="Installation not found")
@@ -96,21 +93,18 @@ def get_installation(install_id: str) -> dict[str, object]:
 
 @router.put("/api/installations/{install_id}")
 def upsert_installation(install_id: str, body: dict = Body(...)) -> dict[str, object]:
-    import installation_registry as ir
-
+    from audiotheca import installation_registry as ir
     payload = {**body, "install_id": install_id}
     return ir.upsert_install(payload)
 
 @router.get("/api/installations/presets/list")
 def list_installation_presets() -> dict[str, object]:
-    import installation_registry as ir
-
+    from audiotheca import installation_registry as ir
     return {"presets": ir.list_presets()}
 
 @router.post("/api/installations/presets")
 def save_installation_preset(body: dict = Body(...)) -> dict[str, object]:
-    import installation_registry as ir
-
+    from audiotheca import installation_registry as ir
     name = str(body.get("name", "")).strip()
     snapshot = body.get("snapshot")
     if not name or not isinstance(snapshot, dict):
@@ -119,9 +113,8 @@ def save_installation_preset(body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/installations/{install_id}/version-check")
 def installation_version_check(install_id: str) -> dict[str, object]:
-    import installation_registry as ir
-    import version_verify as vv
-
+    from audiotheca import installation_registry as ir
+    from audiotheca import version_verify as vv
     record = ir.get_install(install_id)
     if not record:
         raise HTTPException(status_code=404, detail="Installation not found")
@@ -146,8 +139,7 @@ def installation_version_check(install_id: str) -> dict[str, object]:
 
 @router.post("/api/installations/manifest/refresh")
 def refresh_version_manifest(body: dict = Body(...)) -> dict[str, object]:
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     product_key = str(body.get("product_key", "")).strip()
     if not product_key:
         raise HTTPException(status_code=400, detail="product_key is required")
@@ -161,7 +153,7 @@ def refresh_version_manifest(body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/scan-extensions/bwf")
 def scan_extension_bwf(path: str = Query(..., description="Absolute path to a WAV file")) -> dict[str, object]:
-    from bwf_metadata import parse_wav_metadata
+    from audiotheca.bwf_metadata import parse_wav_metadata
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not target.is_file():
@@ -170,7 +162,7 @@ def scan_extension_bwf(path: str = Query(..., description="Absolute path to a WA
 
 @router.get("/api/scan-extensions/multitrack")
 def scan_extension_multitrack(path: str = Query(..., description="Folder containing audio stems")) -> dict[str, object]:
-    from multitrack_group import group_multitracks
+    from audiotheca.multitrack_group import group_multitracks
 
     folder = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not folder.is_dir():
@@ -183,7 +175,7 @@ def scan_extension_archive_index(
     path: str = Query(..., description="Path to zip/rar/7z archive"),
     limit: int = Query(default=200, ge=1, le=2000),
 ) -> dict[str, object]:
-    from archive_index import index_archive
+    from audiotheca.archive_index import index_archive
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not target.is_file():
@@ -192,7 +184,7 @@ def scan_extension_archive_index(
 
 @router.get("/api/scan-extensions/session")
 def scan_extension_session(path: str = Query(..., description="DAW session file or folder")) -> dict[str, object]:
-    from session_parse import parse_session, summarize_session_folder
+    from audiotheca.session_parse import parse_session, summarize_session_folder
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if target.is_dir():
@@ -206,7 +198,7 @@ def scan_extension_archive_nest(
     path: str = Query(..., description="Archive file or folder to scan for nested archives"),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, object]:
-    from archive_nest import index_nested_archives, scan_folder_for_archives
+    from audiotheca.archive_nest import index_nested_archives, scan_folder_for_archives
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if target.is_dir():
@@ -217,8 +209,8 @@ def scan_extension_archive_nest(
 
 @router.post("/api/reference-dedupe/engine-scan")
 def reference_dedupe_engine_scan(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from path_mask import mask_payload
-    from reference_dedupe_engine import find_scan_extras_against_references
+    from audiotheca.path_mask import mask_payload
+    from audiotheca.reference_dedupe_engine import find_scan_extras_against_references
 
     reference_roots = body.get("reference_roots") or []
     scan_roots = body.get("scan_roots") or []
@@ -233,8 +225,7 @@ def reference_dedupe_engine_scan(body: dict = Body(default_factory=dict)) -> dic
 
 @router.post("/api/installations/manifest/sync")
 def sync_installation_manifest(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     url = str(body.get("url") or "").strip()
     if "catalog" in body:
         result = vv.merge_catalog(body["catalog"], source="local_file")
@@ -250,7 +241,7 @@ def sync_installation_manifest(body: dict = Body(default_factory=dict)) -> dict[
 def installations_license_reconcile(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     """Reconcile installs against local Native Access / PA / iLok-style manifests."""
     from audiotheca.license_oracle import reconcile_installs
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     scan_paths = body.get("paths") or []
     if not isinstance(scan_paths, list):
@@ -275,13 +266,13 @@ async def rollback_transaction_batch(body: dict = Body(...)) -> dict[str, object
     ids = body.get("entry_ids")
     if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)):
         raise HTTPException(status_code=400, detail="entry_ids must be a list of ledger IDs")
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
     result = await asyncio.to_thread(rollback_batch, batch_id, dry_run=dry_run, entry_ids=set(ids) if ids is not None else None)
     return mask_payload(result)
 
 @router.post("/api/tools/carve/strings")
 def tools_carve_strings(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from carve_str import carve_strings
+    from audiotheca.carve_str import carve_strings
 
     path = body.get("path")
     if not path:
@@ -301,8 +292,8 @@ def tools_carve_strings(body: dict = Body(default_factory=dict)) -> dict[str, ob
 
 @router.get("/api/tools/vendor-hints")
 def tools_vendor_hints(path: str = Query(..., description="Library file path")) -> dict[str, object]:
-    from btq_fpt import match_boutique
-    from bwf_metadata import parse_wav_metadata
+    from audiotheca.btq_fpt import match_boutique
+    from audiotheca.bwf_metadata import parse_wav_metadata
 
     target = security.assert_library_path(path, label="path")
     name = target.name
@@ -322,7 +313,7 @@ def tools_vendor_hints(path: str = Query(..., description="Library file path")) 
 
 @router.post("/api/ai/tag-generate")
 def ai_tag_generate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from tag_gen import generate_tags
+    from audiotheca.tag_gen import generate_tags
 
     text = str(body.get("text", "")).strip()
     path = body.get("path")
@@ -368,7 +359,7 @@ def ai_confidence_tier(body: dict = Body(default_factory=dict)) -> dict[str, obj
 
 @router.post("/api/tools/clean-sweep")
 def tools_clean_sweep(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from cln_sweep import scan_orphans
+    from audiotheca.cln_sweep import scan_orphans
 
     root = body.get("root")
     if not root:
@@ -379,7 +370,7 @@ def tools_clean_sweep(body: dict = Body(default_factory=dict)) -> dict[str, obje
 
 @router.post("/api/storage/tier")
 def storage_tier(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from strg_tier import recommend_tier
+    from audiotheca.strg_tier import recommend_tier
 
     path = body.get("path")
     if path:
@@ -393,7 +384,7 @@ def storage_tier(body: dict = Body(default_factory=dict)) -> dict[str, object]:
 
 @router.post("/api/storage/cloud-cache")
 def storage_cloud_cache(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from cld_cache import cache_entry, read_cache
+    from audiotheca.cld_cache import cache_entry, read_cache
 
     cloud_path = str(body.get("cloud_path", ""))
     provider = str(body.get("provider", "dropbox"))
@@ -409,7 +400,7 @@ def storage_s3_list(
     endpoint: str | None = Query(default=None),
     bucket: str | None = Query(default=None),
 ) -> dict[str, object]:
-    from s3_conn import connect_bucket, s3_status
+    from audiotheca.s3_conn import connect_bucket, s3_status
 
     status = s3_status()
     probe = connect_bucket(endpoint=endpoint, bucket=bucket)
@@ -417,13 +408,13 @@ def storage_s3_list(
 
 @router.get("/api/storage/cloud-cache/status")
 def storage_cloud_cache_status() -> dict[str, object]:
-    from cld_cache import cache_status
+    from audiotheca.cld_cache import cache_status
 
     return cache_status()
 
 @router.post("/api/tools/prop-inject")
 def tools_prop_inject(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from prop_inj import inject_properties, read_properties
+    from audiotheca.prop_inj import inject_properties, read_properties
 
     path = body.get("path")
     if not path:
@@ -441,7 +432,7 @@ def tools_prop_inject(body: dict = Body(default_factory=dict)) -> dict[str, obje
 
 @router.post("/api/tools/tag-propagate")
 def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from tag_prop import propagate_tags
+    from audiotheca.tag_prop import propagate_tags
 
     paths = body.get("paths") or []
     tags = body.get("tags") or {}
@@ -478,7 +469,7 @@ def tools_tag_propagate(body: dict = Body(default_factory=dict)) -> dict[str, ob
 @router.post("/api/tools/tag-restore")
 def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     """Put back the exact sidecar tags a propagation replaced (its Undo)."""
-    from tag_prop import restore_tags
+    from audiotheca.tag_prop import restore_tags
 
     items = body.get("items") or []
     if not isinstance(items, list) or not items:
@@ -494,7 +485,7 @@ def tools_tag_restore(body: dict = Body(default_factory=dict)) -> dict[str, obje
 
 @router.post("/api/tools/installer/inspect")
 def tools_installer_inspect(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from pkg_hrvst import inspect_installer
+    from audiotheca.pkg_hrvst import inspect_installer
 
     path = body.get("path")
     if not path:
@@ -521,7 +512,7 @@ def tools_installer_inspect(body: dict = Body(default_factory=dict)) -> dict[str
 @router.post("/api/tools/fuzzy-hash")
 def tools_fuzzy_hash(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     from audiotheca.fuzzy_file_hash import find_fuzzy_duplicates, fuzzy_hash
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     path = body.get("path")
     paths = body.get("paths")
@@ -536,7 +527,7 @@ def tools_fuzzy_hash(body: dict = Body(default_factory=dict)) -> dict[str, objec
 
 @router.post("/api/tools/plugin/validate")
 def tools_plugin_validate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from daw_val import validate_plugin
+    from audiotheca.daw_val import validate_plugin
 
     path = body.get("path")
     if not path:
@@ -545,7 +536,7 @@ def tools_plugin_validate(body: dict = Body(default_factory=dict)) -> dict[str, 
 
 @router.post("/api/ai/web-spider/plan")
 def ai_web_spider_plan(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from web_spdr import plan_lookup
+    from audiotheca.web_spdr import plan_lookup
 
     query = str(body.get("query", "")).strip()
     if not query:
@@ -554,7 +545,7 @@ def ai_web_spider_plan(body: dict = Body(default_factory=dict)) -> dict[str, obj
 
 @router.post("/api/ai/web-spider/run")
 async def ai_web_spider_run(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from web_spdr import run_lookup
+    from audiotheca.web_spdr import run_lookup
 
     query = str(body.get("query", "")).strip()
     if not query:
@@ -568,13 +559,13 @@ async def ai_web_spider_run(body: dict = Body(default_factory=dict)) -> dict[str
 
 @router.get("/api/orchestration/node-sync")
 def orchestration_node_sync(node_id: str = Query(default="local")) -> dict[str, object]:
-    from node_sync import sync_status
+    from audiotheca.node_sync import sync_status
 
     return sync_status(node_id=node_id)
 
 @router.post("/api/orchestration/node-sync/peers")
 def orchestration_node_sync_peer(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from node_sync import register_peer
+    from audiotheca.node_sync import register_peer
 
     peer_id = str(body.get("peer_id", "")).strip()
     if not peer_id:
@@ -583,7 +574,7 @@ def orchestration_node_sync_peer(body: dict = Body(default_factory=dict)) -> dic
 
 @router.post("/api/orchestration/node-sync/compare")
 def orchestration_node_sync_compare(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from node_sync import compare_peer_manifest
+    from audiotheca.node_sync import compare_peer_manifest
 
     manifest = body.get("manifest")
     if not isinstance(manifest, dict):
@@ -592,7 +583,7 @@ def orchestration_node_sync_compare(body: dict = Body(default_factory=dict)) -> 
 
 @router.post("/api/orchestration/dist-scan")
 def orchestration_dist_scan(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from dist_scan import assign_worker, shard_paths, shard_tree
+    from audiotheca.dist_scan import assign_worker, shard_paths, shard_tree
 
     workers = [str(w) for w in (body.get("workers") or []) if w]
     if body.get("root"):
@@ -606,7 +597,7 @@ def orchestration_dist_scan(body: dict = Body(default_factory=dict)) -> dict[str
 
 @router.post("/api/tools/bundle/export")
 async def tools_bundle_export(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from xfer_bndl import export_workspace_bundle
+    from audiotheca.xfer_bndl import export_workspace_bundle
 
     # Bundles are written to AUDIOTHECA_HOME/exports under a plain file name. A
     # caller-chosen path could overwrite any file the API can write, and a
@@ -629,7 +620,7 @@ async def tools_bundle_export(body: dict = Body(default_factory=dict)) -> dict[s
 
 @router.post("/api/tools/cue/export")
 def tools_cue_export(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from cue_log import export_cue
+    from audiotheca.cue_log import export_cue
 
     markers = body.get("markers") or []
     if not isinstance(markers, list):
@@ -643,7 +634,7 @@ def tools_cue_export(body: dict = Body(default_factory=dict)) -> dict[str, objec
 
 @router.post("/api/tools/path-relocate")
 def tools_path_relocate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from path_rloc import build_map, translate_batch, translate_path
+    from audiotheca.path_rloc import build_map, translate_batch, translate_path
 
     target_os = str(body.get("target_os", "mac"))
     custom_map = build_map(body.get("pairs") or []) if body.get("pairs") else body.get("custom_map")
@@ -657,7 +648,7 @@ def tools_path_relocate(body: dict = Body(default_factory=dict)) -> dict[str, ob
 
 @router.post("/api/tools/ucs-parse")
 def tools_ucs_parse(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from ucs_map import batch_parse, parse_ucs_filename
+    from audiotheca.ucs_map import batch_parse, parse_ucs_filename
 
     names = body.get("filenames")
     if names:
@@ -669,7 +660,7 @@ def tools_ucs_parse(body: dict = Body(default_factory=dict)) -> dict[str, object
 
 @router.post("/api/tools/daw-side/blueprint")
 def tools_daw_side_blueprint(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from daw_side import write_blueprint
+    from audiotheca.daw_side import write_blueprint
 
     # The blueprint always lives in AUDIOTHECA_HOME; a caller-chosen folder would
     # let any API client write the plugin template anywhere on disk.
@@ -678,7 +669,7 @@ def tools_daw_side_blueprint(body: dict = Body(default_factory=dict)) -> dict[st
 
 @router.post("/api/tools/daw-side/install")
 def tools_daw_side_install(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from daw_side import install_daw_sidecar
+    from audiotheca.daw_side import install_daw_sidecar
 
     # The plugin is installed outside the library, so a read-only library does not block it.
     dry_run = _require_live(body, "DAW sidecar install", writable=False)
@@ -713,7 +704,7 @@ def tools_parallel_walk(body: dict = Body(default_factory=dict)) -> dict[str, ob
 
 @router.get("/api/scan-extensions/hash")
 def scan_extension_hash(path: str = Query(..., description="File to hash")) -> dict[str, object]:
-    from hash_ext import hash_file
+    from audiotheca.hash_ext import hash_file
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not target.is_file():
@@ -722,7 +713,7 @@ def scan_extension_hash(path: str = Query(..., description="File to hash")) -> d
 
 @router.get("/api/scan-extensions/archive-crc")
 def scan_extension_archive_crc(path: str = Query(..., description="Archive to diagnose")) -> dict[str, object]:
-    from archive_crc import diagnose_archive
+    from audiotheca.archive_crc import diagnose_archive
 
     target = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not target.is_file():
@@ -731,7 +722,7 @@ def scan_extension_archive_crc(path: str = Query(..., description="Archive to di
 
 @router.get("/api/scan-extensions/session-collapse")
 def scan_extension_session_collapse(path: str = Query(..., description="Folder with stems + sessions")) -> dict[str, object]:
-    from multitrack_group import collapse_session_objects
+    from audiotheca.multitrack_group import collapse_session_objects
 
     folder = Path(str(security.assert_library_path(path, must_exist=True, label="path")))
     if not folder.is_dir():

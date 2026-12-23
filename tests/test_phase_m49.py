@@ -13,9 +13,9 @@ from audiotheca.license_oracle import discover_licensed_products, reconcile_inst
 from audiotheca.pe_capabilities import assess_pe_capabilities
 from audiotheca.rf64 import detect_wav_container, parse_ds64
 from audiotheca.sample_facets import collect_facets, facet_for_path
-from bwf_metadata import parse_wav_metadata
-from searx_client import PRESETS
-from vendor_harvest import HARVEST_SOURCE_PRESETS, _source_label
+from audiotheca.bwf_metadata import parse_wav_metadata
+from audiotheca.searx_client import PRESETS
+from audiotheca.vendor_harvest import HARVEST_SOURCE_PRESETS, _source_label
 
 
 def _write_tone(path: Path, frames: int = 4000) -> None:

@@ -1,4 +1,4 @@
-from scan_options import format_banner_flag
+from audiotheca.scan_options import format_banner_flag
 
 
 def test_format_banner_flag_on_off():

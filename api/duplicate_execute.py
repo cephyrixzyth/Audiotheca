@@ -12,7 +12,7 @@ from api.decisions import approval_identities, decision_lock, load_plan
 from api.path_logic import logical_path_from_parts, logical_path_parts
 from audiotheca.config import IGNORE_BINS, INVESTIGATION_BUCKETS
 from audiotheca.transaction_ledger import committed_discards_by_revision, guarded_move, new_batch_id
-from duplicate_feedback import ExecutedDelete, is_group_rejected, record_executed_deletes
+from audiotheca.duplicate_feedback import ExecutedDelete, is_group_rejected, record_executed_deletes
 
 SECTION_BINS = frozenset("abcdefghijklmnopqrstuvwxyz=")
 # Wrapper dirs under library root — not section bins (e.g. _software, _audio)

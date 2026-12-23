@@ -10,7 +10,7 @@ from api.paths import report_dir
 from api.execute_paths import validate_execute_path
 from audiotheca.file_integrity import content_identity
 from audiotheca.local_storage import write_json, locked
-from duplicate_feedback import (
+from audiotheca.duplicate_feedback import (
     KeeperApproval,
     load_run_feedback,
     save_run_feedback,

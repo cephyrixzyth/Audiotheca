@@ -7,7 +7,7 @@ import shutil
 from collections import defaultdict
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     write_peek_csv,
 )
 

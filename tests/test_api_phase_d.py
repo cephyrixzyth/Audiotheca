@@ -5,8 +5,7 @@ STAMP = "20260611_0208"
 
 
 def test_archive_feedback_roundtrip(client, tmp_path, monkeypatch):
-    import archive_feedback as arch
-
+    from audiotheca import archive_feedback as arch
     monkeypatch.setattr(arch, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(arch, "GLOBAL_PATH", tmp_path / "archive_feedback.json")
     monkeypatch.setattr(arch, "HINTS_PATH", tmp_path / "archive_hints.json")
@@ -28,8 +27,7 @@ def test_archive_feedback_roundtrip(client, tmp_path, monkeypatch):
 
 
 def test_scene_feedback_roundtrip(client, tmp_path, monkeypatch):
-    import scene_feedback as scene
-
+    from audiotheca import scene_feedback as scene
     monkeypatch.setattr(scene, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(scene, "GLOBAL_PATH", tmp_path / "scene_feedback.json")
     monkeypatch.setattr(scene, "HINTS_PATH", tmp_path / "scene_hints.json")
@@ -45,8 +43,7 @@ def test_scene_feedback_roundtrip(client, tmp_path, monkeypatch):
 
 
 def test_restructure_execute_requires_approval(client, tmp_path, monkeypatch):
-    import restructure_feedback as rst
-
+    from audiotheca import restructure_feedback as rst
     monkeypatch.setattr(rst, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(rst, "GLOBAL_PATH", tmp_path / "restructure_feedback.json")
     monkeypatch.setattr(rst, "HINTS_PATH", tmp_path / "restructure_hints.json")

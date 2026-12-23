@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, WebSocket, W
 from api import security
 from api.deps import require_live
 from api.job_runner import job_manager
-from scan_options import SKIPPABLE_PHASES
+from audiotheca.scan_options import SKIPPABLE_PHASES
 
 
 router = APIRouter()
@@ -138,7 +138,7 @@ def scan_options_help() -> dict[str, object]:
 
 @router.post("/api/scan/staging/validate")
 def scan_staging_validate(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from scan_options import validate_staging_root
+    from audiotheca.scan_options import validate_staging_root
 
     path = str(body.get("path") or body.get("staging_root") or "").strip()
     if not path:

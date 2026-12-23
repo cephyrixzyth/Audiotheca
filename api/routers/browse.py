@@ -102,8 +102,8 @@ def audio_waveform(
     bins: int = Query(default=64, ge=8, le=512),
     refresh: bool = Query(default=False),
 ) -> dict[str, object]:
-    from path_mask import mask_payload
-    from wav_cch import waveform_cache_key
+    from audiotheca.path_mask import mask_payload
+    from audiotheca.wav_cch import waveform_cache_key
 
     target = security.assert_library_path(path, label="path")
     if not target.is_file():
@@ -112,24 +112,24 @@ def audio_waveform(
 
 @router.get("/api/audio/analyze")
 def audio_analyze(path: str = Query(..., description="Auditionable audio file to analyze")) -> dict[str, object]:
-    from audio_analyze import analyze_audio_file
-    from path_mask import mask_payload
+    from audiotheca.audio_analyze import analyze_audio_file
+    from audiotheca.path_mask import mask_payload
 
     target = security.assert_library_path(path, must_exist=True, label="path")
     return mask_payload(analyze_audio_file(target))
 
 @router.get("/api/audio/bwf")
 def audio_bwf(path: str = Query(..., description="WAV file for BWF axml/bext extract")) -> dict[str, object]:
-    from bwf_metadata import parse_wav_metadata
-    from path_mask import mask_payload
+    from audiotheca.bwf_metadata import parse_wav_metadata
+    from audiotheca.path_mask import mask_payload
 
     target = security.assert_library_path(path, must_exist=True, label="path")
     return mask_payload(parse_wav_metadata(target))
 
 @router.post("/api/audio/acoustic-dedupe")
 def audio_acoustic_dedupe(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from path_mask import mask_payload
-    from reference_dedupe_engine import find_acoustic_duplicates
+    from audiotheca.path_mask import mask_payload
+    from audiotheca.reference_dedupe_engine import find_acoustic_duplicates
 
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
@@ -143,7 +143,7 @@ def audio_acoustic_dedupe(body: dict = Body(default_factory=dict)) -> dict[str, 
 def audio_near_dupes(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     """Chromaprint near-duplicate groups (Sononym-style cross-format lane)."""
     from audiotheca.acoustic_near_dupe import find_near_duplicates
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:
@@ -162,7 +162,7 @@ def audio_acoustid_lookup(body: dict = Body(default_factory=dict)) -> dict[str, 
     """Optional AcoustID / MusicBrainz lookup for a Chromaprint fingerprint or file path."""
     from audiotheca.acoustid_lookup import lookup_fingerprint
     from audiotheca.audio_fingerprint import fingerprint_file
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     fingerprint = str(body.get("fingerprint") or "").strip()
     duration = body.get("duration")
@@ -181,8 +181,8 @@ def audio_acoustid_lookup(body: dict = Body(default_factory=dict)) -> dict[str, 
 @router.post("/api/explorer/drop")
 def explorer_drop(body: dict = Body(default_factory=dict)) -> dict[str, object]:
     """DRP-ZONE: route dropped paths to inspect, carve, or browse handlers."""
-    from carve_str import carve_strings
-    from pkg_hrvst import inspect_installer
+    from audiotheca.carve_str import carve_strings
+    from audiotheca.pkg_hrvst import inspect_installer
 
     paths_raw = body.get("paths") or []
     if not isinstance(paths_raw, list) or not paths_raw:

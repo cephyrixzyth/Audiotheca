@@ -109,7 +109,7 @@ def preview_cron(body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/notifications")
 def get_notifications() -> dict[str, object]:
-    from runtime_policy import is_air_gap
+    from audiotheca.runtime_policy import is_air_gap
 
     return {**notify.public_config(), "air_gap": is_air_gap(), "history": notify.history(20)}
 
@@ -323,7 +323,7 @@ def delete_release_feed(feed_id: str) -> dict[str, object]:
 
 @router.post("/api/releases/check")
 async def check_release_feeds() -> dict[str, object]:
-    from runtime_policy import is_air_gap
+    from audiotheca.runtime_policy import is_air_gap
 
     if is_air_gap():
         raise HTTPException(status_code=403, detail="Air-gap mode active — release monitoring is disabled")

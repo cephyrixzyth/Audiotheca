@@ -10,7 +10,7 @@ from pathlib import Path
 
 from audiotheca.config import DRY_RUN, MAX_WORKERS, ROOT_DIR
 from audiotheca.engine import DeduplicationEngine
-from job_control import STOP_EXIT_CODE
+from audiotheca.job_control import STOP_EXIT_CODE
 from audiotheca.job_store import import_run_reports, resolve_latest_stamp
 
 

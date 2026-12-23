@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from scan_insights import analyze_run
+from audiotheca.scan_insights import analyze_run
 
 
 def _write_csv(path: Path, headers: list[str], rows: list[list[str]]) -> None:

@@ -148,7 +148,7 @@ def startup_checks() -> dict[str, object]:
 
 def health_payload(*, running_job: dict | None = None) -> dict[str, object]:
     from api import engine_lock
-    from archive_peek import find_7z
+    from audiotheca.archive_peek import find_7z
 
     uptime_s = round(time.time() - service_state.started_at, 1) if service_state.started_at else 0.0
     try:

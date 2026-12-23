@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     find_7z,
 )
 

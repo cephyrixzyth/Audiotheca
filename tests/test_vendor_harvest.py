@@ -7,9 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import vendor_harvest as vh
-
-
+from audiotheca import vendor_harvest as vh
 KVR_HTML = """
 <html><body>
 <a href="viewtopic.php?t=1">FabFilter - Pro-Q 4 released</a>

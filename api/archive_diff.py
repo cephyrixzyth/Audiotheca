@@ -7,7 +7,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from archive_peek import classify_peek
+from audiotheca.archive_peek import classify_peek
 
 from api.browse_api import list_archive_contents
 from api import security

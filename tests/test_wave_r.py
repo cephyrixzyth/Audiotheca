@@ -7,13 +7,13 @@ import wave
 from pathlib import Path
 
 from audiotheca.ai_lookup.telemetry import anonymization_status
-from bpm_det import detect_bpm
-from installation_registry import vendor_links
-from k_det import detect_key
-from lufs_norm import normalize_loudness
-from mem_scan import scan_process
-from ml_sim import classify_spectral
-from ucs_map import parse_ucs_filename
+from audiotheca.bpm_det import detect_bpm
+from audiotheca.installation_registry import vendor_links
+from audiotheca.k_det import detect_key
+from audiotheca.lufs_norm import normalize_loudness
+from audiotheca.mem_scan import scan_process
+from audiotheca.ml_sim import classify_spectral
+from audiotheca.ucs_map import parse_ucs_filename
 
 
 def _write_wav(path: Path) -> None:
@@ -126,7 +126,7 @@ def test_ml_sim_unit():
 
 
 def test_spec_invoke_sig_cap():
-    from sig_cap import capture_status
+    from audiotheca.sig_cap import capture_status
 
     result = capture_status()
     assert "devices" in result or "available" in result
@@ -145,6 +145,6 @@ def test_spec_invoke_conf_cat():
 
 def test_spec_invoke_daw_side(tmp_path, monkeypatch):
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path))
-    from daw_side import write_blueprint
+    from audiotheca.daw_side import write_blueprint
 
     assert write_blueprint(home=str(tmp_path))

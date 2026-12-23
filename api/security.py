@@ -1034,7 +1034,7 @@ def _rotate_audit_log() -> None:
 
 
 def audit(action: str, **details: object) -> None:
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     row = mask_payload({"ts": _now_iso(), "action": action, **details})
     try:
@@ -1047,7 +1047,7 @@ def audit(action: str, **details: object) -> None:
 
 
 def read_audit_log(*, tail: int = 200) -> list[dict[str, object]]:
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     if not AUDIT_LOG_PATH.is_file():
         return []

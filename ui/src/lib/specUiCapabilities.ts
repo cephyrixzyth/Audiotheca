@@ -32,7 +32,7 @@ export const UI_SPEC_CAPABILITIES: UiSpecCapability[] = [
   { code: "DRP-ZONE", title: "Drag-drop targets", status: "done", module: "ui/src/components/DropZoneOverlay.tsx" },
   { code: "BPRNT-SAVE", title: "Layout blueprint", status: "done", module: "ui/src/hooks/useLayoutPresets.ts" },
   { code: "LOG-DEDUP", title: "Log deduplication", status: "done", module: "ui/src/utils/scanDisplay.ts" },
-  { code: "TAG-PROP", title: "Tag propagation", status: "done", module: "tag_prop.py" },
+  { code: "TAG-PROP", title: "Tag propagation", status: "done", module: "audiotheca/tag_prop.py" },
 ];
 
 export function uiSpecByCode(code: string): UiSpecCapability | undefined {

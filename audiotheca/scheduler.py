@@ -145,7 +145,7 @@ def _clean(payload: dict[str, Any], existing: dict[str, Any] | None = None) -> d
     if "notify" in payload or not existing:
         base["notify"] = bool(payload.get("notify", True))
     if "skip_phases" in payload or not existing:
-        from scan_options import SKIPPABLE_PHASES
+        from audiotheca.scan_options import SKIPPABLE_PHASES
 
         phases = [str(p) for p in (payload.get("skip_phases") or []) if str(p) in SKIPPABLE_PHASES]
         # A scheduled scan never runs the live restructure phase.

@@ -303,7 +303,7 @@ class ScanMixin:
             if not full.is_file():
                 continue
             try:
-                from archive_nest import index_nested_archives
+                from audiotheca.archive_nest import index_nested_archives
 
                 nested_indexes.append(index_nested_archives(full, depth=2, limit=80))
             except OSError:
@@ -387,7 +387,7 @@ class ScanMixin:
             }
             ext = path.suffix.lower()
             if ext in {".wav", ".flac", ".aiff", ".aif", ".mp3", ".ogg"}:
-                from ucs_map import parse_ucs_filename
+                from audiotheca.ucs_map import parse_ucs_filename
 
                 ucs = parse_ucs_filename(path.name)
                 if ucs.get("ucs_aligned"):

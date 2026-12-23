@@ -11,23 +11,23 @@ from audiotheca.run_identity import new_stamp, STAMP_RE
 from audiotheca.local_storage import write_json
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     find_7z,
 )
-from duplicate_feedback import export_engine_hints, is_group_rejected, load_feedback_store
-from investigation_feedback import (
+from audiotheca.duplicate_feedback import export_engine_hints, is_group_rejected, load_feedback_store
+from audiotheca.investigation_feedback import (
     export_engine_hints as export_investigation_hints,
     load_store as load_investigation_store,
 )
-from job_control import PhaseStopRequested, phase_checkpoint
-from progress import PhaseProgress
-from progress_events import emit_progress_event
-from restructure_feedback import (
+from audiotheca.job_control import PhaseStopRequested, phase_checkpoint
+from audiotheca.progress import PhaseProgress
+from audiotheca.progress_events import emit_progress_event
+from audiotheca.restructure_feedback import (
     apply_override_to_paths,
     get_section_approvals,
     load_store as load_restructure_store,
 )
-from scan_options import (
+from audiotheca.scan_options import (
     ScanOptions,
     apply_scan_options,
     apply_staging_paths,
@@ -672,8 +672,7 @@ class DeduplicationEngine(
         self._checkpoint("parallel_scan", "Phase 1b - Parallel scan")
 
         if not self.scan_options.skip("malware_scan"):
-            import malware_scanner as ms
-
+            from audiotheca import malware_scanner as ms
             max_malware_files = 25_000
             malware_progress = PhaseProgress(
                 "Phase 1.4 - Malware heuristics", max_malware_files, "file"

@@ -6,13 +6,13 @@ import json
 import zipfile
 
 
-import archive_crc
-from archive_crc import diagnose_zip
-from hash_ext import hash_file
-from multitrack_group import collapse_session_objects
-from path_mask import mask_path
-from runtime_policy import is_air_gap, outbound_allowed
-from scan_options import ScanOptions, apply_scan_options
+from audiotheca import archive_crc
+from audiotheca.archive_crc import diagnose_zip
+from audiotheca.hash_ext import hash_file
+from audiotheca.multitrack_group import collapse_session_objects
+from audiotheca.path_mask import mask_path
+from audiotheca.runtime_policy import is_air_gap, outbound_allowed
+from audiotheca.scan_options import ScanOptions, apply_scan_options
 
 
 def test_path_mask_windows_user():
@@ -119,8 +119,7 @@ def test_runtime_policy_api(client):
 
 
 def test_version_sync_blocked_in_air_gap(client, monkeypatch, tmp_path):
-    import version_verify as vv
-
+    from audiotheca import version_verify as vv
     monkeypatch.setenv("AUDIOTHECA_AIR_GAP", "1")
     monkeypatch.setattr(vv, "MANIFEST_PATH", tmp_path / "manifest.json")
     catalog = tmp_path / "cat.json"

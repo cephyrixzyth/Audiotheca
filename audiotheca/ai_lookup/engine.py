@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from progress_events import emit_progress_event
+from audiotheca.progress_events import emit_progress_event
 
 from audiotheca.ai_lookup.cache import LookupCache
 from audiotheca.ai_lookup.disambiguation import DeveloperLineage, LookupResult, ReleaseOrigin, SoftwareArchetype

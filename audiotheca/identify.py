@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from audiotheca.underscore_whitelist import is_underscore_scannable
-from vendor_db import VENDOR_DATABASE
+from audiotheca.vendor_db import VENDOR_DATABASE
 
 from audiotheca.config import *  # noqa: F403
 from audiotheca.helpers import _squash
@@ -84,7 +84,7 @@ class IdentifyMixin:
         left, right = name.rsplit("-", 1)
         token = right.strip()
         try:
-            from release_groups import is_known_release_group
+            from audiotheca.release_groups import is_known_release_group
 
             if is_known_release_group(token):
                 return left.strip()

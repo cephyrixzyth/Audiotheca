@@ -29,8 +29,7 @@ from api.server import app
 @pytest.fixture(autouse=True)
 def _not_elevated(monkeypatch):
     """Run every test as an unprivileged process, even in root containers/CI."""
-    import ctx_prof
-
+    from audiotheca import ctx_prof
     monkeypatch.setattr(ctx_prof, "_process_elevated", lambda: False)
     monkeypatch.delenv("AUDIOTHECA_ADMIN_TOKEN", raising=False)
 

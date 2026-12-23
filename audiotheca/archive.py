@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     normalize_inferred_product,
     peek_scene_folders,
     peek_sibling_groups,
     scene_rename_blocked,
     sibling_groups_from_coexistence,
 )
-import scene_feedback as scene_fb
-from progress import PhaseProgress
+from audiotheca import scene_feedback as scene_fb
+from audiotheca.progress import PhaseProgress
 
 from audiotheca.config import *  # noqa: F403
 

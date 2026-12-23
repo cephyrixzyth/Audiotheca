@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from installation_registry import list_installs
+from audiotheca.installation_registry import list_installs
 
 # Well-known local entitlement / catalog locations (read-only; no cloud APIs).
 _MANIFEST_GLOBS: list[tuple[str, str, list[str]]] = [
