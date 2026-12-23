@@ -169,3 +169,27 @@ test("picks a venue from the picture strip and keeps the Venue list in step", as
   await expect(room.locator('.studio-venue-gallery button[data-venue="theater"]')).toHaveClass(/is-on/);
   await expect(room.locator('.studio-venue-gallery button[data-venue="outdoor"]')).not.toHaveClass(/is-on/);
 });
+
+test("the room desk and instrument browser wear the chosen gear skins", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("audiotheca.firstRunComplete", "1");
+    localStorage.setItem("audiotheca.gear.v1", JSON.stringify({ console: "oxford-e", keys: "stage-red", browser: "vacuum-display" }));
+  });
+  await page.goto("/#/studio");
+  await expect(page.locator("html")).toHaveAttribute("data-gear-browser", "vacuum-display");
+  await page.getByRole("tab", { name: "Room", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Room console" })).toContainText("Finish: Oxford E");
+  const browser = page.locator(".studio-room-gear .studio-instrument-browser");
+  await expect(browser).toHaveCSS("background-image", /linear-gradient/);
+  const readout = browser.locator(".studio-instrument-readout");
+  await expect(readout).toBeVisible();
+  await page.getByLabel("Virtual instrument").selectOption("Trumpet");
+  await expect(readout).toHaveAttribute("data-name", "Trumpet");
+  await expect(readout).toHaveAttribute("data-family", "Brass");
+  // Changing the layout rebuilds the skinned desk.
+  await page.getByLabel("Console design").selectOption("live");
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(errors).toEqual([]);
+});

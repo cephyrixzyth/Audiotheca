@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Gear skins reach the 3D rooms. The room's mixing desk, effects rack and playable instrument, and the 3D DJ booth's decks, mixer and cue pads, now wear the skins chosen under **Theme studio → Gear** (or set by a rig theme): desk surface, fader caps, keys, meters, rack faceplates, piano keys with cheek blocks, platters and pads. The mix station takes the console skin's tint and control colour. Lettering switches between dark and light so it stays readable on every skin, and skinned parts keep their colours under each venue's lighting. **Plain** keeps the previous look.
+- Instrument browser skins. A new **Instrument browser** piece under Gear dresses the instrument search and preset list as a hardware preset panel, with a display that shows the current preset and its family and a lamp that lights while a preview plays: Backlit LCD, Vacuum Display, Red Segment, Walnut Preset and Osaka Module. Every rig theme sets one, and the room instrument shows its preset name in the same display.
 - Studio mixer groups can have a group fader with group mute and solo. The fader scales every strip in the group after its own fader, so the balance, automation and post-fader sends are kept. Switch it on with **Fader** in **Arrange strips**.
 - Mixer and DJ groups can be given a colour and a set width (drag the bar on a group's right edge, or use the arrow keys on it).
 - DJ mode: a crossfader for each pair of decks, up to four, each with its own curve. Choose **Crossfaders** with four or more decks; **XF** under a channel picks its crossfader. MIDI learn and the CC mirror cover the extra crossfaders.

@@ -139,7 +139,7 @@ Most tabs support **drag-to-reorder sections** (Dashboard, Scan, and others); pr
 
 **Themes:** use the ◐ selector in the top bar, or **Environment → Theme studio** for custom palettes. Buttons and accents follow the active theme (no hardcoded green).
 
-**Gear skins:** rig themes (Oxford Room, Melbourn Room, Kadoma Booth, Kalamazoo Burst and others) dress the Studio mixer, DJ decks and mixer, piano roll keys, hot cue pads, effect faceplates and meters like classic hardware. Under **Theme studio → Gear** pick a skin per piece, **Follow theme**, or **Plain** for the standard look; the choice is saved in this browser and follows your account.
+**Gear skins:** rig themes (Oxford Room, Melbourn Room, Kadoma Booth, Kalamazoo Burst and others) dress the Studio mixer, DJ decks and mixer, piano roll keys, hot cue pads, effect faceplates, meters and the instrument browser like classic hardware. The 3D room's desk, rack and instrument and the 3D DJ booth wear the same skins. Under **Theme studio → Gear** pick a skin per piece, **Follow theme**, or **Plain** for the standard look; the choice is saved in this browser and follows your account.
 
 **Spec catalog:** browse 91-code status under **Environment → Architecture spec catalog**; API at `GET /api/spec/catalog` — see [Spec catalog](SPEC_CATALOG.md).
 
