@@ -23,7 +23,34 @@ export type LayoutGroup = {
   gain?: number;
   mute?: boolean;
   solo?: boolean;
+  /** Automation of the group fader ("volume") and group mute ("mute"), and how it is followed. */
+  automation?: GroupLane[];
+  automationMode?: GroupAutomationMode;
 };
+/** The same shapes as a track's automation lanes and modes. */
+export type GroupLane = { id: string; param: string; points: { time: number; value: number }[]; show: boolean };
+export type GroupAutomationMode = "off" | "read" | "touch" | "latch" | "write";
+const GROUP_MODES: readonly GroupAutomationMode[] = ["off", "read", "touch", "latch", "write"];
+/** What a group can automate. */
+export const GROUP_PARAMS = ["volume", "mute"] as const;
+
+function groupLanes(raw: unknown): GroupLane[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: GroupLane[] = [];
+  for (const lane of raw) {
+    if (!lane || typeof lane !== "object" || !GROUP_PARAMS.includes(lane.param) || seen.has(lane.param)) continue;
+    seen.add(lane.param);
+    const top = lane.param === "mute" ? 1 : MAX_GROUP_GAIN;
+    const points = (Array.isArray(lane.points) ? lane.points : [])
+      .filter((p: unknown): p is { time: number; value: number } => !!p && typeof p === "object"
+        && Number.isFinite((p as { time: number }).time) && Number.isFinite((p as { value: number }).value))
+      .map((p: { time: number; value: number }) => ({ time: Math.max(0, p.time), value: Math.max(0, Math.min(top, p.value)) }))
+      .sort((a: { time: number }, b: { time: number }) => a.time - b.time);
+    out.push({ id: typeof lane.id === "string" && lane.id ? lane.id.slice(0, 80) : "lane-" + lane.param, param: lane.param, points, show: lane.show === true });
+  }
+  return out;
+}
 export type LayoutRow = { id: string; groups: LayoutGroup[] };
 export type SurfaceLayout = { rows: LayoutRow[] };
 
@@ -62,7 +89,12 @@ function groupProps(raw: Record<string, unknown>, typing = false): GroupProps {
   if (props.gain === undefined) {
     delete props.mute;
     delete props.solo;
+    return props;
   }
+  // Automation belongs to the group fader, so it goes when the fader does.
+  const lanes = groupLanes(raw.automation);
+  if (lanes.length) props.automation = lanes;
+  if (GROUP_MODES.includes(raw.automationMode as GroupAutomationMode) && raw.automationMode !== "read") props.automationMode = raw.automationMode as GroupAutomationMode;
   return props;
 }
 
@@ -315,6 +347,8 @@ export function mergeWithNext(layout: SurfaceLayout, groupId: string, step: -1 |
     target.gain = source.gain;
     if (source.mute) target.mute = true;
     if (source.solo) target.solo = true;
+    if (source.automation) target.automation = source.automation;
+    if (source.automationMode) target.automationMode = source.automationMode;
   }
   groups.splice(from.group, 1);
   return tidy(next);

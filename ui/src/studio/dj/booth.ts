@@ -9,10 +9,8 @@ export type BoothState = {
   surface: BoothSurface;
   /** The decks shown, in order. The desk grows to hold them. */
   decks: readonly { id: DeckId; track: string; playing: boolean }[];
-  /** The first crossfader, and the decks on each of its sides (e.g. "A C"). */
-  crossfader: number;
-  left: string;
-  right: string;
+  /** Every crossfader in use, with the decks on each of its sides (e.g. "A C"). */
+  crossfaders: readonly { value: number; left: string; right: string }[];
   recording: boolean;
   librarySelection: string;
 };
@@ -28,7 +26,7 @@ export class DjBooth {
   private readonly desk = new THREE.Group();
   private labels = new Map<string, (text: string) => void>();
   private displayed = new Map<string, string>();
-  private fader?: THREE.Mesh;
+  private faders: THREE.Mesh[] = [];
   private finish: RoomFinish = { id: "" };
   private state?: BoothState;
 
@@ -52,7 +50,7 @@ export class DjBooth {
 
   setState(state: BoothState): boolean {
     this.state = state;
-    const key = [state.surface, state.decks.map((deck) => deck.id).join(""), state.left, state.right].join("|");
+    const key = [state.surface, state.decks.map((deck) => deck.id).join(""), ...state.crossfaders.map((fader) => fader.left + ">" + fader.right)].join("|");
     const rebuilt = this.built !== key;
     if (rebuilt) {
       this.built = key;
@@ -73,9 +71,10 @@ export class DjBooth {
       this.labels.get(key)?.(content);
       changed = true;
     }
-    const x = state.crossfader * 0.24;
-    if (this.fader && this.fader.position.x !== x) {
-      this.fader.position.x = x;
+    for (const [index, cap] of this.faders.entries()) {
+      const x = (state.crossfaders[index]?.value ?? 0) * 0.24;
+      if (cap.position.x === x) continue;
+      cap.position.x = x;
       changed = true;
     }
     return changed;
@@ -92,13 +91,13 @@ export class DjBooth {
     const pad = surface === "performance-pads" ? "#70463b" : "#39565f";
     const names = { "dual-decks": "Dual decks", "club-mixer": "Club mixer", "performance-pads": "Performance pads" };
     const { deck, mixer, pads } = this.finish;
-    const button = (x: number, y: number, width: number, title: string, action: () => void, color = pad, text?: string) => {
-      const key = this.draw.box(this.desk, [width, 0.089, 0.03], [x, y, 0.072], color, 0.009);
+    const button = (x: number, y: number, width: number, title: string, action: () => void, color = pad, text?: string, height = 0.089) => {
+      const key = this.draw.box(this.desk, [width, height, 0.03], [x, y, 0.072], color, Math.min(0.009, height / 4));
       this.targets.set(key, action);
-      return this.draw.lettering(key, width * 0.92, 0.044, [0, 0, 0.016], title, text);
+      return this.draw.lettering(key, width * 0.92, Math.min(0.044, height * 0.72), [0, 0, 0.016], title, text);
     };
-    const mixerKey = (x: number, y: number, width: number, title: string, action: () => void) =>
-      button(x, y, width, title, action, mixer?.key, mixer?.keyText);
+    const mixerKey = (x: number, y: number, width: number, title: string, action: () => void, height?: number) =>
+      button(x, y, width, title, action, mixer?.key, mixer?.keyText, height);
     const command = (value: Parameters<DjControlDispatch>[0]) => () => { void this.actions.dispatch(value); };
     const slots = boothSlots(state.decks.map((deck) => deck.id));
     const tiers = Math.max(1, ...slots.map((slot) => slot.tier + 1));
@@ -112,8 +111,6 @@ export class DjBooth {
     // A mixer skin shows its trim down both sides of the centre section.
     if (mixer) for (const sign of [-1, 1]) this.draw.box(this.desk, [0.012, 0.95, 0.008], [sign * 0.345, 0, 0.052], mixer.trim);
     this.draw.lettering(this.desk, 0.58, 0.067, [0, 0.415, 0.055], names[surface], mixer?.text ?? "#f0c486");
-    this.draw.box(this.desk, [0.57, 0.02, 0.012], [0, -0.174, 0.065], mixer?.slot ?? "#080d17");
-    this.fader = this.draw.box(this.desk, [0.10, 0.058, 0.03], [0, -0.174, 0.085], mixer?.cap ?? "#d9e0d5", 0.009);
     this.labels.set("library", this.draw.lettering(this.desk, 0.59, 0.052, [0, 0.315, 0.055], "", mixer?.text));
     mixerKey(-0.15, 0.225, 0.275, "Previous", () => this.actions.libraryStep(-1));
     mixerKey(0.15, 0.225, 0.275, "Next", () => this.actions.libraryStep(1));
@@ -127,9 +124,18 @@ export class DjBooth {
       const ids = side.split(" ").filter(Boolean);
       return ids.length ? ids[0] + (ids.length > 1 ? "+" : "") : fallback;
     };
-    const a = short(state.left, "Left"), b = short(state.right, "Right");
-    for (const [index, value] of [-1, -0.5, 0, 0.5, 1].entries()) {
-      mixerKey((index - 2) * 0.122, -0.265, 0.109, [a, "¾ " + a, "Center", "¾ " + b, b][index], command({ type: "crossfader", value }));
+    // Each crossfader is a slot with its cap over a row of position keys; several share the room of one.
+    this.faders = [];
+    const rows = crossfaderRows(Math.max(1, state.crossfaders.length));
+    for (const [fader, row] of rows.entries()) {
+      const sides = state.crossfaders[fader] ?? { value: 0, left: "", right: "" };
+      this.draw.box(this.desk, [0.57, Math.min(0.02, row.cap / 2), 0.012], [0, row.slot, 0.065], mixer?.slot ?? "#080d17");
+      this.faders.push(this.draw.box(this.desk, [0.10, row.cap, 0.03], [sides.value * 0.24, row.slot, 0.085], mixer?.cap ?? "#d9e0d5", Math.min(0.009, row.cap / 4)));
+      const a = short(sides.left, "Left"), b = short(sides.right, "Right");
+      for (const [index, value] of [-1, -0.5, 0, 0.5, 1].entries()) {
+        mixerKey((index - 2) * 0.122, row.keys, 0.109, [a, "¾ " + a, "Center", "¾ " + b, b][index],
+          command({ type: "crossfader", value, index: fader }), row.key);
+      }
     }
     this.labels.set("record", button(0, -0.391, 0.61, "Record mix", this.actions.record, "#6d413b"));
     for (const { id, x, tier } of slots) {
@@ -160,6 +166,21 @@ export class DjBooth {
       }
     }
   }
+}
+
+/**
+ * Where each crossfader sits in the mixer's centre section: the height of its
+ * slot, its cap, and its row of position keys. One crossfader keeps full-size
+ * keys; more share the same room, each a little smaller.
+ */
+export function crossfaderRows(count: number) {
+  if (count <= 1) return [{ slot: -0.174, cap: 0.058, keys: -0.265, key: 0.089 }];
+  const top = -0.048, pitch = 0.288 / count;
+  const cap = Math.min(0.058, pitch * 0.3), key = pitch - cap - 0.014;
+  return Array.from({ length: count }, (_, index) => {
+    const y = top - index * pitch;
+    return { slot: y - cap / 2, cap, keys: y - cap - 0.007 - key / 2, key };
+  });
 }
 
 /** How far up the tilted desk each further tier of four decks sits. */
