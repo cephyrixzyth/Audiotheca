@@ -26,7 +26,7 @@ See the [main README](../README.md) for current tab list and [Feature Guide](FEA
 ### Why keep Python for the engine (for now)
 
 - Vendor matching, reconciliation, and investigation buckets are already tuned for your library
-- Regex and `vendor_db.py` change frequently — Python iteration speed matters more than scan microseconds
+- Regex and `audiotheca/vendor_db.py` change frequently — Python iteration speed matters more than scan microseconds
 - On SMB shares, **network latency dominates**; rewriting walkers in Rust often saves less than 20–30%
 - A UI needs **stable JSON/SQLite contracts**, not a new language
 
@@ -85,7 +85,7 @@ audiotheca/
 │   ├── execute.py
 │   ├── reports.py
 │   └── models.py          # dataclasses or Pydantic
-├── vendor_db.py
+├── audiotheca/vendor_db.py
 ├── cli.py                 # audiotheca scan | report | execute
 └── api/
     ├── server.py          # FastAPI app factory + middleware

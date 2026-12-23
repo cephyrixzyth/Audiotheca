@@ -11,7 +11,7 @@ from audiotheca.local_storage import serialized_store, write_json
 from pathlib import Path
 
 from audiotheca.config import KEYWORD_BLOCKLIST
-from vendor_db import VENDOR_DATABASE
+from audiotheca.vendor_db import VENDOR_DATABASE
 
 FEEDBACK_DIR = report_dir() / "feedback"
 OVERRIDES_PATH = FEEDBACK_DIR / "vendor_overrides.json"
@@ -48,8 +48,7 @@ def load_user_vendors() -> list[UserVendor]:
 
 def _vendors_from_investigation_store() -> list[UserVendor]:
     try:
-        import investigation_feedback as inv
-
+        from audiotheca import investigation_feedback as inv
         store = inv.load_store()
         return [
             UserVendor(

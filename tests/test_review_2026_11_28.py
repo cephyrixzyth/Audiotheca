@@ -95,8 +95,7 @@ def test_delete_removes_single_file(client, lib):
 
 
 def test_quarantine_never_overwrites_previous_copy(tmp_path):
-    import malware_scanner as ms
-
+    from audiotheca import malware_scanner as ms
     root = tmp_path / "lib"
     root.mkdir()
     qdir = tmp_path / "q"
@@ -115,7 +114,7 @@ def test_quarantine_never_overwrites_previous_copy(tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "link"), reason="hardlinks unavailable")
 def test_shred_refuses_hardlinked_file(tmp_path):
-    from shred_erase import secure_delete
+    from audiotheca.shred_erase import secure_delete
 
     keeper = tmp_path / "keeper.wav"
     keeper.write_bytes(b"keeper-bytes")
@@ -129,8 +128,7 @@ def test_shred_refuses_hardlinked_file(tmp_path):
 
 
 def test_shred_chunks_large_file(tmp_path, monkeypatch):
-    import shred_erase
-
+    from audiotheca import shred_erase
     monkeypatch.setattr(shred_erase, "CHUNK_BYTES", 1024)
     calls: list[int] = []
     real = os.urandom
@@ -161,8 +159,7 @@ def test_shred_refuses_library_root(client, lib):
 
 
 def test_root_process_alone_does_not_satisfy_admin_token_gate(monkeypatch):
-    import ctx_prof
-
+    from audiotheca import ctx_prof
     monkeypatch.setattr(ctx_prof, "_process_elevated", lambda: True)
     monkeypatch.setenv("AUDIOTHECA_REQUIRE_ADMIN", "1")
     monkeypatch.setenv("AUDIOTHECA_ADMIN_TOKEN", "s3cret")

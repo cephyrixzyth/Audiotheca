@@ -13,7 +13,7 @@ def require_ctx_permission(action: str) -> None:
     """The admin role and the install's admin gate (AUDIOTHECA_REQUIRE_ADMIN), without a confirmation.
 
     Only for the few live steps that have nothing to confirm. Everything else uses require_live."""
-    from ctx_prof import require_permission
+    from audiotheca.ctx_prof import require_permission
 
     try:
         require_permission(action)

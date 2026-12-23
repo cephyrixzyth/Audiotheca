@@ -55,7 +55,7 @@ def system_session_log(log_id: str, tail: int = Query(default=2000, ge=50, le=10
 
 @router.get("/api/system/metrics")
 def system_metrics(root: str | None = Query(default=None)) -> dict[str, object]:
-    from system_metrics import collect_metrics, record_metrics_sample
+    from audiotheca.system_metrics import collect_metrics, record_metrics_sample
 
     path = security.assert_library_path(root, label="root") if root else None
     payload = collect_metrics(path=path)
@@ -64,33 +64,33 @@ def system_metrics(root: str | None = Query(default=None)) -> dict[str, object]:
 
 @router.get("/api/system/metrics/history")
 def system_metrics_history(limit: int = Query(default=60, ge=1, le=120)) -> dict[str, object]:
-    from system_metrics import get_metrics_history
+    from audiotheca.system_metrics import get_metrics_history
 
     return get_metrics_history(limit=limit)
 
 @router.get("/api/system/runtime-policy")
 def get_runtime_policy() -> dict[str, object]:
-    from runtime_policy import runtime_flags
+    from audiotheca.runtime_policy import runtime_flags
 
     return runtime_flags()
 
 @router.get("/api/system/audit-log")
 def get_audit_log(tail: int = Query(default=200, ge=1, le=2000)) -> dict[str, object]:
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     return mask_payload({"entries": security.read_audit_log(tail=tail)})
 
 @router.get("/api/system/transaction-ledger")
 def get_transaction_ledger(limit: int = Query(default=200, ge=1, le=2000)) -> dict[str, object]:
     from audiotheca.transaction_ledger import list_entries
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     return mask_payload({"entries": list_entries(limit=limit)})
 
 @router.get("/api/system/mount-events")
 def get_mount_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
     from audiotheca.watcher import HAS_WATCHDOG, list_mount_events, watcher_enabled
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     from api import deps as _deps
     roots: list[str] = []
@@ -111,7 +111,7 @@ def get_mount_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str,
 
 @router.get("/api/system/net-safe")
 def get_net_safe(root: str | None = Query(default=None)) -> dict[str, object]:
-    from net_safe import evaluate_job_network, status
+    from audiotheca.net_safe import evaluate_job_network, status
 
     if root:
         return evaluate_job_network(root)
@@ -119,7 +119,7 @@ def get_net_safe(root: str | None = Query(default=None)) -> dict[str, object]:
 
 @router.post("/api/system/net-safe")
 def set_net_safe(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from net_safe import set_paused
+    from audiotheca.net_safe import set_paused
 
     if "paused" not in body:
         raise HTTPException(status_code=400, detail="Missing paused boolean")
@@ -127,19 +127,19 @@ def set_net_safe(body: dict = Body(default_factory=dict)) -> dict[str, object]:
 
 @router.get("/api/system/ctx-profile")
 def get_ctx_profile(action: str = Query(default="scan")) -> dict[str, object]:
-    from ctx_prof import check_admin_permissions
+    from audiotheca.ctx_prof import check_admin_permissions
 
     return check_admin_permissions(action=action)
 
 @router.get("/api/system/virtual-paths")
 def get_virtual_paths() -> dict[str, object]:
-    from sym_agg import list_unified_entries
+    from audiotheca.sym_agg import list_unified_entries
 
     return list_unified_entries()
 
 @router.post("/api/system/virtual-paths")
 def post_virtual_paths(body: dict = Body(default_factory=dict)) -> dict[str, object]:
-    from sym_agg import build_virtual_tree, resolve_virtual_path, save_mappings
+    from audiotheca.sym_agg import build_virtual_tree, resolve_virtual_path, save_mappings
 
     mappings = body.get("mappings")
     if isinstance(mappings, dict):
@@ -155,8 +155,8 @@ def post_virtual_paths(body: dict = Body(default_factory=dict)) -> dict[str, obj
 
 @router.get("/api/system/path-normalize")
 def get_path_normalize(path: str = Query(...)) -> dict[str, object]:
-    from path_mask import mask_payload
-    from pth_nrm import path_info
+    from audiotheca.path_mask import mask_payload
+    from audiotheca.pth_nrm import path_info
 
     return mask_payload(path_info(path))
 
@@ -166,33 +166,33 @@ def get_tree_preview(
     limit: int = Query(default=200, ge=1, le=2000),
     max_depth: int = Query(default=3, ge=1, le=8),
 ) -> dict[str, object]:
-    from mmap_eng import list_tree_preview
-    from path_mask import mask_payload
+    from audiotheca.mmap_eng import list_tree_preview
+    from audiotheca.path_mask import mask_payload
 
     target = security.assert_library_path(root, must_exist=True, label="root")
     return mask_payload(list_tree_preview(target, limit=limit, max_depth=max_depth))
 
 @router.get("/api/system/drive-cooldown")
 def get_drive_cooldown() -> dict[str, object]:
-    from drv_cooldwn import queue_status
+    from audiotheca.drv_cooldwn import queue_status
 
     return queue_status()
 
 @router.get("/api/system/signal-capture")
 def get_signal_capture() -> dict[str, object]:
-    from sig_cap import capture_status
+    from audiotheca.sig_cap import capture_status
 
     return capture_status()
 
 @router.get("/api/system/vpn-sidecar")
 def get_vpn_sidecar() -> dict[str, object]:
-    from dkr_tun import gluetun_config, parse_compose_services
+    from audiotheca.dkr_tun import gluetun_config, parse_compose_services
 
     return {"config": gluetun_config(), "compose": parse_compose_services()}
 
 @router.get("/api/system/metrics/dual")
 def system_metrics_dual(root: str | None = Query(default=None)) -> dict[str, object]:
-    from system_metrics import collect_dual_metrics
+    from audiotheca.system_metrics import collect_dual_metrics
 
     path = security.assert_library_path(root, label="root") if root else None
     return collect_dual_metrics(scan_root=path)

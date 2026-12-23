@@ -224,7 +224,7 @@ def _private_catalog_allowed() -> bool:
 
 def sync_catalog_from_url(url: str, *, timeout_s: float = 8.0) -> dict[str, Any]:
     """Merge a remote JSON catalog into the local manifest (offline-first, optional sync)."""
-    from runtime_policy import require_outbound
+    from audiotheca.runtime_policy import require_outbound
 
     if not url.strip():
         return {"ok": False, "error": "url required", "merged": 0}

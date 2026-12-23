@@ -29,7 +29,7 @@ Candidate sources below are filtered for that threat model.
 | Source | What we borrowed | Where |
 |--------|------------------|-------|
 | [dedupe.io](https://docs.dedupe.io/) | Blocking predicates, pairwise review, active learning labels | `dedupe_blocking.py`, Duplicate Review, Architecture |
-| [Soundminer](https://store.soundminer.com/) | Metadata field subset; UCS-adjacent sidecar | `sm_metadata.py`, FAQ, Phase I6 |
+| [Soundminer](https://store.soundminer.com/) | Metadata field subset; UCS-adjacent sidecar | `audiotheca/sm_metadata.py`, FAQ, Phase I6 |
 | [dupeGuru](https://dupeguru.voltaicideas.net/) | Reference-directory dedupe (Mode B) | Phased roadmap Phase 3 / G |
 | [soundaudit](https://pypi.org/project/soundaudit/) | Scan vs analyze passes; hash tiers | Architecture |
 | [MusicDeduplicator](https://github.com/JameZUK/MusicDeduplicator) | Metadata block → fingerprint confirm | Architecture |
@@ -41,10 +41,10 @@ Candidate sources below are filtered for that threat model.
 
 | Source | Role | Where |
 |--------|------|-------|
-| **BWF** (`bext` / `axml`) + **iXML** | WAV metadata extract | `bwf_metadata.py`, AUD-PIP |
-| **EBU Tech 3285** | Fixed-width `bext` | `bwf_metadata.py` |
-| **UCS** ([universalcategorysystem.com](https://universalcategorysystem.com/)) | Filename / category hints | `ucs_map.py`, Phase I5 |
-| LUFS / BPM / key badges | Specs LUFS-NORM, BPM-DET, K-DET; BS.1770 via pyloudnorm when installed | SPEC_CATALOG, preview UI, `audio_wave.py` |
+| **BWF** (`bext` / `axml`) + **iXML** | WAV metadata extract | `audiotheca/bwf_metadata.py`, AUD-PIP |
+| **EBU Tech 3285** | Fixed-width `bext` | `audiotheca/bwf_metadata.py` |
+| **UCS** ([universalcategorysystem.com](https://universalcategorysystem.com/)) | Filename / category hints | `audiotheca/ucs_map.py`, Phase I5 |
+| LUFS / BPM / key badges | Specs LUFS-NORM, BPM-DET, K-DET; BS.1770 via pyloudnorm when installed | SPEC_CATALOG, preview UI, `audiotheca/audio_wave.py` |
 | **RF64 / MBWF** | WAV/BWF > 4 GB | `rf64.py`, BWF metadata |
 | **AcoustID / MusicBrainz** | Optional fingerprint → catalog lookup | `acoustid_lookup.py` (`ACOUSTID_CLIENT_KEY`) |
 | **[Sononym](https://www.sononym.net/)** | Acoustic near-dupe / cross-format similarity lane | `acoustic_near_dupe.py`, Duplicates UI |
@@ -134,7 +134,7 @@ Phase **M1–M9 complete**. Optional deepeners:
 | Topic | Resolution |
 |-------|------------|
 | AcoustID / Chromaprint | FAQ documents Chromaprint near-dupes + optional AcoustID lookup |
-| Soundminer | FAQ: no plugin; SM-style sidecar subset ships (`sm_metadata.py`) |
+| Soundminer | FAQ: no plugin; SM-style sidecar subset ships (`audiotheca/sm_metadata.py`) |
 | LUFS | FAQ: pyloudnorm BS.1770 preferred; RMS proxy named when fallback |
 
 ---

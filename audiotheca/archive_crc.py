@@ -159,7 +159,7 @@ def diagnose_7z(path: Path, seven_zip: Path | None = None) -> dict[str, Any]:
         return {"path": str(path), "format": "7z", "ok": False, "issues": ["missing_7z_signature"]}
     if seven_zip is None:
         try:
-            from archive_peek import find_7z
+            from audiotheca.archive_peek import find_7z
 
             seven_zip = find_7z()
         except Exception:  # noqa: BLE001 - 7-Zip lookup is best effort

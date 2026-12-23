@@ -39,8 +39,7 @@ def harness(tmp_path, monkeypatch):
         entered.set()
         assert gate.wait(10), "cooldown never released"
 
-    import drv_cooldwn
-
+    from audiotheca import drv_cooldwn
     monkeypatch.setattr(drv_cooldwn, "apply_cooldown_before_scan", cooldown)
     launches: list[list[str]] = []
     pids = iter(range(70001, 70100))

@@ -151,7 +151,7 @@ def classify_entry(title: str, owned: list[dict[str, Any]], vendor: str) -> dict
 
 
 def _fetch(url: str) -> bytes:
-    from runtime_policy import require_outbound
+    from audiotheca.runtime_policy import require_outbound
 
     require_outbound("vendor release monitoring")
     from api.security import open_outbound_url

@@ -6,8 +6,8 @@ from pathlib import Path
 import subprocess
 import zipfile
 
-import archive_feedback as arch_fb
-from archive_peek import multipart_key
+from audiotheca import archive_feedback as arch_fb
+from audiotheca.archive_peek import multipart_key
 from api.duplicate_execute import infer_library_root
 from api.execute_paths import validate_execute_path
 from audiotheca.transaction_ledger import guarded_move, new_batch_id

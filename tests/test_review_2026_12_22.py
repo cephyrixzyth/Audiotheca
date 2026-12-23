@@ -14,8 +14,8 @@ from audiotheca import engine as engine_module
 from audiotheca import incremental_scan
 from audiotheca import scan as scan_module
 from audiotheca.engine import DeduplicationEngine
-from job_control import PhaseStopRequested
-from scan_options import ScanOptions
+from audiotheca.job_control import PhaseStopRequested
+from audiotheca.scan_options import ScanOptions
 
 
 @pytest.fixture

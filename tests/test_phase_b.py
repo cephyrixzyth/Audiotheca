@@ -22,10 +22,9 @@ def test_add_user_vendor_roundtrip(tmp_path, monkeypatch):
 
 
 def test_unified_export(tmp_path, monkeypatch):
-    import duplicate_feedback as df
-    import feedback_export as fe
-    import investigation_feedback as inv
-
+    from audiotheca import duplicate_feedback as df
+    from audiotheca import feedback_export as fe
+    from audiotheca import investigation_feedback as inv
     fb = tmp_path / "feedback"
     fb.mkdir()
     monkeypatch.setattr(fe, "FEEDBACK_DIR", fb)

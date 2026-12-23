@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from runtime_policy import outbound_allowed, require_outbound
-from searx_client import PRESETS, compact_results, ping, search
+from audiotheca.runtime_policy import outbound_allowed, require_outbound
+from audiotheca.searx_client import PRESETS, compact_results, ping, search
 
 
 def plan_lookup(query: str, *, sources: list[str] | None = None, preset: str | None = None) -> dict[str, Any]:

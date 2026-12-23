@@ -63,7 +63,7 @@ From `docs/BACKEND_ENHANCEMENT_ROADMAP.md`.
 | --- | --- |
 | Vendor add/tester | ✅ existing |
 | Custom investigation buckets | ✅ `POST /api/feedback/custom-buckets` |
-| Unified export of all feedback JSON/CSV | ✅ `feedback_export.py`, `/api/feedback/export` |
+| Unified export of all feedback JSON/CSV | ✅ `audiotheca/feedback_export.py`, `/api/feedback/export` |
 | Dashboard feedback summary | ✅ `/api/feedback/summary` |
 | Dashboard “apply feedback” estimate | ✅ `/api/feedback/estimate`, Dashboard widget |
 | Duplicate stage-delete path bug | ✅ prior fix |

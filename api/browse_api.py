@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from api import security
 from api.path_logic import is_logical_path_under, normalize_logical_path
 from api.report_loader import _load_audit_map
-from archive_peek import ARCHIVE_EXTS, find_7z, peek_archive
+from audiotheca.archive_peek import ARCHIVE_EXTS, find_7z, peek_archive
 
 IGNORE_DIR_NAMES = {
     ".git",

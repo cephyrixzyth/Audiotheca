@@ -22,7 +22,7 @@ def _bad(exc: Exception) -> HTTPException:
 
 def _air_gap() -> bool:
     try:
-        from runtime_policy import is_air_gap
+        from audiotheca.runtime_policy import is_air_gap
     except ImportError:
         return False
     return bool(is_air_gap())

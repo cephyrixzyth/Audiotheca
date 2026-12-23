@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from api.paths import report_dir
-from archive_peek import find_7z, multipart_key
+from audiotheca.archive_peek import find_7z, multipart_key
 from audiotheca.file_integrity import content_identity
 
 

@@ -170,8 +170,7 @@ def test_member_live_action_refused():
     with pytest.raises(Exception) as info:
         require_live({"confirm_live": True}, "restructure", dry_run=False)
     assert getattr(info.value, "status_code", None) == 403
-    import ctx_prof
-
+    from audiotheca import ctx_prof
     with pytest.raises(PermissionError):
         ctx_prof.require_permission("delete")
     accounts.current_identity_var.set(None)

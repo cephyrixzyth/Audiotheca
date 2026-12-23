@@ -9,12 +9,12 @@ import zipfile
 from pathlib import Path
 
 
-import version_verify as vv
-from archive_nest import index_nested_archives, scan_folder_for_archives
-from bwf_metadata import parse_wav_metadata
-from reference_dedupe_engine import find_scan_extras_against_references
-from session_parse import parse_protools_session, summarize_session_folder
-from system_metrics import collect_dual_metrics
+from audiotheca import version_verify as vv
+from audiotheca.archive_nest import index_nested_archives, scan_folder_for_archives
+from audiotheca.bwf_metadata import parse_wav_metadata
+from audiotheca.reference_dedupe_engine import find_scan_extras_against_references
+from audiotheca.session_parse import parse_protools_session, summarize_session_folder
+from audiotheca.system_metrics import collect_dual_metrics
 
 
 def _write_bext_wav(path: Path, description: str) -> None:

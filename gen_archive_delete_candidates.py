@@ -21,10 +21,9 @@ from audiotheca.local_storage import write_json
 from audiotheca.archive_approval import expand_multipart_set
 from pathlib import Path
 
-from archive_peek import multipart_key
+from audiotheca.archive_peek import multipart_key
 
-import archive_feedback as arch_fb
-
+from audiotheca import archive_feedback as arch_fb
 ROOT_DIR = Path(r"Z:\_software\_audio")
 DELETE_CANDIDATES_DIR = ROOT_DIR / "_delete-canidates"
 REPORT_DIR = report_dir()

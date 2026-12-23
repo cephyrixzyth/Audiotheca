@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     archives_to_peek,
     classify_peek,
     diagnose_multipart_folder,

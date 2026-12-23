@@ -402,7 +402,7 @@ def trust(fingerprint_text: str, name: str = "", *, trusted: bool = True) -> dic
 
 
 def _fetch(url: str) -> bytes:
-    from runtime_policy import require_outbound
+    from audiotheca.runtime_policy import require_outbound
 
     require_outbound("shared catalog")
     from api.security import open_outbound_url

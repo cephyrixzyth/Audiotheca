@@ -118,7 +118,7 @@ $env:AUDIOTHECA_HOME = "$env:LOCALAPPDATA\Audiotheca"
 
 The sidecar reads/writes `AUDIOTHECA_HOME\dedupe_reports\` and `decisions\`.
 
-Copy `vendor_db.py` is embedded in engine sidecar — no separate files required for scanning.
+Copy `audiotheca/vendor_db.py` is embedded in engine sidecar — no separate files required for scanning.
 
 ## How spawning works
 

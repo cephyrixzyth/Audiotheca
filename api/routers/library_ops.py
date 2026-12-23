@@ -55,7 +55,7 @@ def get_recovery() -> dict[str, object]:
     if busy:
         # Rows are legitimately pending while a job runs.
         return {"count": 0, "items": [], "busy": busy}
-    from path_mask import mask_payload
+    from audiotheca.path_mask import mask_payload
 
     return mask_payload(ledger_recovery.scan())
 

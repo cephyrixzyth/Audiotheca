@@ -92,7 +92,7 @@ def save_settings(*, incoming: str | None = None, library_root: str | None = Non
 
 def _vendor_keywords() -> list[tuple[str, str]]:
     from audiotheca.vendor_overrides import load_user_vendors
-    from vendor_db import VENDOR_DATABASE
+    from audiotheca.vendor_db import VENDOR_DATABASE
 
     pairs: list[tuple[str, str]] = []
     for group in VENDOR_DATABASE.values():

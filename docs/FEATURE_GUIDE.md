@@ -268,7 +268,7 @@ Other tunables (`MAX_WORKERS`, `PROBE_DEPTH`, `SCENE_AUTO_RENAME`, `ACTION_MODE`
 
 ```
 Dry run → Review in UI or Run_Summary + Archive_Peek + Scene_Archive_Peek
-       → Fix vendor_db.py; re-dry-run if needed
+       → Fix audiotheca/vendor_db.py; re-dry-run if needed
        → Stage 1 live: restructure (section approval)
        → Stage 2: scene renames (item approval)
        → Stage 3: move_redundant_archives_*.ps1

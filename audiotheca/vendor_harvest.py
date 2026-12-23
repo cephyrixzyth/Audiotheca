@@ -23,7 +23,7 @@ from urllib.request import Request
 
 from audiotheca.config import KEYWORD_BLOCKLIST
 from audiotheca.vendor_overrides import add_user_vendor, load_user_vendors
-from vendor_db import VENDOR_DATABASE
+from audiotheca.vendor_db import VENDOR_DATABASE
 
 FEEDBACK_DIR = report_dir() / "feedback"
 CANDIDATES_PATH = FEEDBACK_DIR / "vendor_harvest_candidates.json"
@@ -329,7 +329,7 @@ def _known_vendor_set() -> set[str]:
 
 
 def fetch_page(url: str, *, timeout: float = 30.0) -> tuple[str, int]:
-    from runtime_policy import require_outbound
+    from audiotheca.runtime_policy import require_outbound
 
     require_outbound("vendor harvest")
     started = time.monotonic()

@@ -10,9 +10,7 @@ from api.execute_paths import validate_execute_path
 from api.paths import report_dir
 from audiotheca.local_storage import locked
 from audiotheca.transaction_ledger import guarded_move, new_batch_id
-import restructure_feedback as rst_fb
-
-
+from audiotheca import restructure_feedback as rst_fb
 def execute_approved_sections(
     stamp: str,
     *,
