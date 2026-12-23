@@ -12,7 +12,7 @@ import type { FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
+import { MASTER, audibleTracks, groupControls, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
@@ -204,6 +204,7 @@ export class MixGraph {
   update(session: Session) {
     this.session = session;
     const audible = audibleTracks(session);
+    const groups = groupControls(session);
     const only = this.options.only;
     const feeds = only ? stemOpen(session, only) : null;
     const now = this.ctx.currentTime;
@@ -216,7 +217,8 @@ export class MixGraph {
       if (!s) continue;
       const on = audible.has(t.id) && (!feeds || feeds.has(t.id));
       s.phase.gain.value = t.phase ? -1 : 1;
-      set(s.open.gain, on ? 1 : 0);
+      // A group fader scales its members here, after their own (possibly automated) faders.
+      set(s.open.gain, on ? groups.get(t.id)?.gain ?? 1 : 0);
       if (s.pan instanceof PannerNode) {
         s.pan.positionX.value = t.position[0];
         s.pan.positionY.value = t.position[1];

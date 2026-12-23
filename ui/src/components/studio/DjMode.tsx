@@ -5,8 +5,8 @@ import { autoTrim } from "../../studio/dj/level";
 import { carriedSettings, createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
 import { recallTrack, rememberTrack } from "../../studio/dj/trackMemory";
 import { DjEngine, type DeckId } from "../../studio/dj/engine";
-import { DECK_SLOTS, decksFor, MAX_DECKS, perDeck, phasePair, syncPartner, type CrossfaderSide } from "../../studio/dj/decks";
-import { arrangement, DJ_ARRANGEMENTS, DJ_SETUP_KEY, djItems, readDjSetup, saveDjLayout, withDeckCount, type DjSetup } from "../../studio/dj/djLayout";
+import { crossfaderIndex, DECK_SLOTS, decksFor, MAX_CROSSFADERS, MAX_DECKS, maxCrossfaders, perDeck, phasePair, syncPartner, type CrossfaderSide } from "../../studio/dj/decks";
+import { arrangement, crossfaderDecks, DJ_ARRANGEMENTS, DJ_SETUP_KEY, djItems, readDjSetup, saveDjLayout, withCrossfaders, withDeckCount, type DjSetup } from "../../studio/dj/djLayout";
 import { normalizeLayout } from "../../studio/surfaceLayout";
 import { ArrangeSurface } from "./ArrangeSurface";
 import { NameDialog } from "./NameDialog";
@@ -88,8 +88,11 @@ function readSetup(surface: string): DjSetup {
   }
 }
 const itemName = (item: string) => item === "master" ? "Master" : item === "crossfader" ? "Crossfader"
+  : crossfaderIndex(item) > 0 ? `Crossfader ${crossfaderIndex(item) + 1}`
   : item.startsWith("deck:") ? `Deck ${item.slice(5)}` : `Channel ${item.slice(6)}`;
-const itemClass = (item: string) => "dj-item-" + (item.startsWith("deck:") ? "deck" : item.startsWith("strip:") ? "strip" : item);
+const itemClass = (item: string) => "dj-item-" + (item.startsWith("deck:") ? "deck" : item.startsWith("strip:") ? "strip"
+  : crossfaderIndex(item) >= 0 ? "crossfader" : item);
+const CENTRED = Array.from({ length: MAX_CROSSFADERS }, () => 0);
 
 function readSurface(): Surface {
   try {
@@ -116,7 +119,9 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const updateStems = (id: DeckId, patch: Partial<DeckStems>) => setStems((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
   const liveDecks = useRef(decks);
   const [reading, setReading] = useState(INITIAL);
-  const [levels, setLevels] = useState({ crossfader: 0, master: 1 });
+  /** `crossfader` is the first crossfader; `crossfaders` holds every one. */
+  const [levels, setLevels] = useState({ crossfader: 0, master: 1, booth: 1, crossfaders: CENTRED });
+  const [boothOn, setBoothOn] = useState(false);
   const liveLevels = useRef(levels);
   const syncFollow = useRef<"auto" | DeckId>((() => {
     try {
@@ -126,8 +131,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       return "auto";
     }
   })());
-  const { crossfader, master } = levels;
-  const [sharpCrossfade, setSharpCrossfade] = useState(false);
+  const { crossfader, master, booth, crossfaders } = levels;
+  const [sharpCrossfade, setSharpCrossfade] = useState(() => CENTRED.map(() => false));
   const [surface, setSurface] = useState(readSurface);
   const [setup, setSetup] = useState(() => readSetup(readSurface()));
   const liveSetup = useRef(setup);
@@ -154,8 +159,11 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     engine: () => engine.current,
     deck: (id) => liveDecks.current[id],
     updateDeck,
-    updateMixer: (kind, value) => {
-      liveLevels.current = { ...liveLevels.current, [kind]: value };
+    updateMixer: (kind, value, index = 0) => {
+      if (kind === "crossfader") {
+        const all = liveLevels.current.crossfaders.map((position, n) => n === index ? value : position);
+        liveLevels.current = { ...liveLevels.current, crossfaders: all, crossfader: all[0] };
+      } else liveLevels.current = { ...liveLevels.current, [kind]: value };
       setLevels(liveLevels.current);
     },
     refresh,
@@ -180,19 +188,31 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     } else if (engine.current) {
       for (const id of decksFor(next.decks)) engine.current.deck(id);
     }
+    if (next.faders !== previous.faders) for (const id of DECK_SLOTS) engine.current?.setSide(id, next.sides[id], next.faders[id]);
   }
   function setSide(id: DeckId, side: CrossfaderSide) {
     engine.current?.setSide(id, side);
     changeSetup({ ...liveSetup.current, sides: { ...liveSetup.current.sides, [id]: side } });
   }
+  function setFader(id: DeckId, fader: number) {
+    engine.current?.setSide(id, liveSetup.current.sides[id], fader);
+    changeSetup({ ...liveSetup.current, faders: { ...liveSetup.current.faders, [id]: fader } });
+  }
+  /** Changes the crossfader count; the decks pair up again on the new set. */
+  function setCrossfaderCount(count: number) {
+    const next = withCrossfaders(liveSetup.current, count);
+    for (const id of DECK_SLOTS) engine.current?.setSide(id, next.sides[id], next.faders[id]);
+    changeSetup(next);
+  }
 
   function currentEngine() {
     if (!engine.current) {
       const player = new DjEngine();
-      for (const id of DECK_SLOTS) player.setSide(id, liveSetup.current.sides[id]);
+      for (const id of DECK_SLOTS) player.setSide(id, liveSetup.current.sides[id], liveSetup.current.faders[id]);
       for (const id of decksFor(liveSetup.current.decks)) player.deck(id);
-      player.setCrossfader(liveLevels.current.crossfader, true, sharpCrossfade);
+      liveLevels.current.crossfaders.forEach((position, index) => player.setCrossfader(position, true, sharpCrossfade[index], index));
       player.setMaster(liveLevels.current.master);
+      player.setBooth(liveLevels.current.booth);
       engine.current = player;
       void player.keyLockReady.then((ready) => {
         if (mounted.current && engine.current === player) setKeyLockAvailable(ready);
@@ -436,11 +456,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     };
     const shown = decksFor(liveSetup.current.decks);
     const decks = Object.fromEntries(shown.map((id) => [id, clock(id)])) as Partial<Record<DeckId, ReturnType<typeof clock>>>;
-    return deckReading(clock(followedDeck(decks, syncFollow.current, liveLevels.current.crossfader, liveSetup.current.sides)));
+    return deckReading(clock(followedDeck(decks, syncFollow.current,
+      (id) => liveLevels.current.crossfaders[liveSetup.current.faders[id]] ?? 0, liveSetup.current.sides)));
   };
   const readDjControls = () => {
     const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id]?.playing });
-    return djControls({ ...liveLevels.current, decks: Object.fromEntries(decksFor(liveSetup.current.decks).map((id) => [id, deck(id)])) });
+    return djControls({ ...liveLevels.current, crossfaders: liveLevels.current.crossfaders.slice(0, liveSetup.current.crossfaders), decks: Object.fromEntries(decksFor(liveSetup.current.decks).map((id) => [id, deck(id)])) });
   };
   const recorderControls = (
     <div className="dj-recording">
@@ -473,38 +494,41 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     </div>
   );
   const stripIds = (layout: DjSetup["layout"]) => layout.rows.map((row) => row.groups.map((group) => [group.name ?? "", group.items]));
-  const pair = phasePair(visible, setup.sides);
-  const sideLabel = (side: CrossfaderSide) => visible.filter((id) => setup.sides[id] === side).join(" ");
-  const layoutChoice = DJ_ARRANGEMENTS.find((preset) => JSON.stringify(stripIds(preset.build(visible, setup.sides))) === JSON.stringify(stripIds(setup.layout)))?.id
-    ?? setup.saved.find((saved) => saved.decks === setup.decks && JSON.stringify(stripIds(saved.layout)) === JSON.stringify(stripIds(setup.layout)))?.name
+  const pair = phasePair(visible, setup.sides, setup.faders);
+  const layoutChoice = DJ_ARRANGEMENTS.find((preset) => JSON.stringify(stripIds(preset.build(visible, setup.sides, setup.crossfaders))) === JSON.stringify(stripIds(setup.layout)))?.id
+    ?? setup.saved.find((saved) => saved.decks === setup.decks && saved.crossfaders === setup.crossfaders
+      && JSON.stringify(stripIds(saved.layout)) === JSON.stringify(stripIds(setup.layout)))?.name
     ?? "";
   function chooseLayout(value: string) {
     const preset = DJ_ARRANGEMENTS.find((entry) => entry.id === value);
-    if (preset) return changeSetup({ ...liveSetup.current, layout: preset.build(visible, liveSetup.current.sides) });
+    if (preset) return changeSetup({ ...liveSetup.current, layout: preset.build(visible, liveSetup.current.sides, liveSetup.current.crossfaders) });
     const saved = setup.saved.find((entry) => entry.name === value);
     if (!saved) return;
-    const resized = withDeckCount(liveSetup.current, saved.decks);
-    changeSetup({ ...resized, layout: normalizeLayout(saved.layout, djItems(decksFor(saved.decks))) });
+    const resized = withCrossfaders(withDeckCount(liveSetup.current, saved.decks), saved.crossfaders);
+    changeSetup({ ...resized, layout: normalizeLayout(saved.layout, djItems(decksFor(saved.decks), resized.crossfaders)) });
   }
   function renderItem(item: string) {
     if (item === "master") {
-      return <DjMasterSection peak={reading.peak} master={master} dispatch={controls.dispatch} recorder={recorderControls} pair={pair}
+      return <DjMasterSection peak={reading.peak} master={master} booth={booth} boothOn={boothOn} dispatch={controls.dispatch} recorder={recorderControls} pair={pair}
         phase={pair ? phaseOffset(
           { position: reading.frames[pair[0]].position, bpm: decks[pair[0]].bpm, origin: decks[pair[0]].beatOrigin },
           { position: reading.frames[pair[1]].position, bpm: decks[pair[1]].bpm, origin: decks[pair[1]].beatOrigin }) : null} />;
     }
-    if (item === "crossfader") {
-      return <DjCrossfader crossfader={crossfader} sharpCrossfade={sharpCrossfade} dispatch={controls.dispatch}
-        left={sideLabel("left")} right={sideLabel("right")}
+    const xf = crossfaderIndex(item);
+    if (xf >= 0) {
+      return <DjCrossfader crossfader={crossfaders[xf]} sharpCrossfade={sharpCrossfade[xf]} dispatch={controls.dispatch}
+        index={xf} count={setup.crossfaders}
+        left={crossfaderDecks(setup, visible, xf, "left")} right={crossfaderDecks(setup, visible, xf, "right")}
         onCurve={(sharp) => {
-          setSharpCrossfade(sharp);
-          engine.current?.setCrossfader(liveLevels.current.crossfader, false, sharp);
+          setSharpCrossfade((all) => all.map((value, n) => n === xf ? sharp : value));
+          engine.current?.setCrossfader(liveLevels.current.crossfaders[xf], false, sharp, xf);
         }} />;
     }
     const id = item.slice(item.indexOf(":") + 1) as DeckId;
     if (item.startsWith("strip:")) {
       return <DjChannelStrip id={id} state={decks[id]} level={reading.frames[id].level} dispatch={controls.dispatch} headphones={headphones}
-        side={setup.sides[id]} onSide={visible.length > 1 || setup.sides[id] !== "left" ? (side) => setSide(id, side) : undefined} />;
+        side={setup.sides[id]} onSide={visible.length > 1 || setup.sides[id] !== "left" ? (side) => setSide(id, side) : undefined}
+        fader={setup.faders[id]} crossfaders={setup.crossfaders} onFader={(fader) => setFader(id, fader)} />;
     }
     const partner = syncPartner(id, visible, decks, (other) => reading.frames[other].playing, setup.sides);
     const other = partner ? decks[partner] : null;
@@ -527,7 +551,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             if (!next) return;
             setSurface(next);
             try { localStorage.setItem(SURFACE_KEY, next); } catch { /* Optional preference. */ }
-            changeSetup({ ...liveSetup.current, layout: arrangement(next).build(visible, liveSetup.current.sides) });
+            changeSetup({ ...liveSetup.current, layout: arrangement(next).build(visible, liveSetup.current.sides, liveSetup.current.crossfaders) });
           }}>
             {SURFACES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
@@ -538,6 +562,14 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             {Array.from({ length: MAX_DECKS }, (_, n) => n + 1).map((count) => <option key={count} value={count}>{count}</option>)}
           </select>
         </label>
+        {maxCrossfaders(setup.decks) > 1 && (
+          <label className="dj-field" title="A crossfader for each pair of decks: A and B on the first, C and D on the second">
+            <span>Crossfaders</span>
+            <select aria-label="Number of crossfaders" value={setup.crossfaders} onChange={(event) => setCrossfaderCount(Number(event.target.value))}>
+              {Array.from({ length: maxCrossfaders(setup.decks) }, (_, n) => n + 1).map((count) => <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>
+        )}
         <label className="dj-field">
           <span>Layout</span>
           <select aria-label="DJ layout" value={layoutChoice} onChange={(event) => chooseLayout(event.target.value)}>
@@ -583,12 +615,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
             </tbody>
           </table>
         </details>
-        <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} decks={visible} />
+        <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} decks={visible} crossfaders={setup.crossfaders} />
         <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
           {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
         </Button>
       </div>
-      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} decks={visible} />
+      <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} onBooth={setBoothOn} decks={visible} />
       <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={djTapOptions(visible)}
         getContext={() => currentEngine().context}
         attach={(source, input) => {
@@ -618,8 +650,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         save={(name) => { changeSetup(saveDjLayout(liveSetup.current, name)); setNaming(false); }} />}
       {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
         <DjBoothPanel state={{ surface, crossfader, recording: recording === "recording",
-          tracks: { A: decks.A.track?.name ?? "", B: decks.B.track?.name ?? "" },
-          playing: { A: reading.frames.A.playing, B: reading.frames.B.playing }, librarySelection: boothTrack?.name ?? "" }}
+          decks: visible.map((id) => ({ id, track: decks[id].track?.name ?? "", playing: reading.frames[id].playing })),
+          left: crossfaderDecks(setup, visible, 0, "left"), right: crossfaderDecks(setup, visible, 0, "right"), librarySelection: boothTrack?.name ?? "" }}
           actions={{
             dispatch: controls.dispatch, record: toggleRecording,
             libraryStep: (step) => {

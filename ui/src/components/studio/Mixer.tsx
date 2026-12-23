@@ -29,7 +29,8 @@ import {
 import type { AutomationMode, MasterStrip, Session, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
 import { isPlainMixer, mixerLayoutOf } from "../../studio/mixerLayout";
-import type { SurfaceLayout } from "../../studio/surfaceLayout";
+import { updateGroup, MAX_GROUP_GAIN } from "../../studio/surfaceLayout";
+import type { LayoutGroup, SurfaceLayout } from "../../studio/surfaceLayout";
 import { ArrangeSurface } from "./ArrangeSurface";
 
 export type ControlPhase = "start" | "move" | "end";
@@ -41,6 +42,9 @@ export type MixerApi = {
   track: string;
   select: (trackId: string) => void;
   change: (next: Session, label: string) => void;
+  /** Shows a change while a control is held; `commit` files the whole gesture as one undo step. */
+  preview?: (next: Session, label: string) => void;
+  commit?: () => void;
   /** A continuous control gesture; the controller decides between plain edits and automation writes. */
   control: (stripId: string, param: string, value: number, phase: ControlPhase) => void;
   level: (id: string) => [number, number];
@@ -522,6 +526,41 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
   );
 }
 
+/** The fader of a mixer group: scales every member after its own fader, so their balance stays. */
+function GroupFader({ group, name, set }: { group: LayoutGroup; name: string; set: (gain: number, phase: ControlPhase) => void }) {
+  const gain = group.gain ?? 1;
+  return (
+    <section className="daw-strip is-compact is-group" aria-label={"Group fader " + name}
+      style={group.color ? ({ "--clip-color": group.color } as CSSProperties) : undefined}>
+      <header>
+        <b title={name}>{name}</b>
+        <small>Group</small>
+      </header>
+      <div className="daw-fader-row">
+        <FaderScale />
+        <input
+          className="daw-fader"
+          type="range"
+          aria-label={"Group volume " + name}
+          aria-valuetext={formatDb(gain)}
+          min={FADER_MIN}
+          max={FADER_MAX}
+          step={0.1}
+          value={Math.max(FADER_MIN, toDb(gain))}
+          onDoubleClick={() => set(1, "end")}
+          onPointerUp={(e) => set(fromDb(Number(e.currentTarget.value)), "end")}
+          onKeyUp={(e) => set(fromDb(Number(e.currentTarget.value)), "end")}
+          onChange={(e) => {
+            const db = e.currentTarget.valueAsNumber;
+            set(db <= FADER_MIN ? 0 : fromDb(db), "move");
+          }}
+        />
+      </div>
+      <output className="daw-db">{formatDb(gain)}</output>
+    </section>
+  );
+}
+
 export function Mixer({ api }: { api: MixerApi }) {
   const s = api.session;
   const [open, setOpen] = useState("");
@@ -542,6 +581,18 @@ export function Mixer({ api }: { api: MixerApi }) {
     const rest = { ...s };
     delete rest.mixerLayout;
     api.change(isPlainMixer(next, s) ? rest : { ...s, mixerLayout: next }, label + " (mixer layout)");
+  };
+  const groupLabel = (group: LayoutGroup) => group.name || group.items.map((id) => byId.get(id)?.name ?? id).join(", ");
+  const setGroupGain = (group: LayoutGroup, value: number, phase: ControlPhase) => {
+    const gain = Math.min(MAX_GROUP_GAIN, value);
+    const moved = Math.abs((group.gain ?? 1) - gain) > 1e-9;
+    const next = { ...s, mixerLayout: updateGroup(layout, group.id, { gain }) };
+    if (!api.preview || !api.commit) {
+      if (moved) api.change(next, "Group fader");
+    } else {
+      if (moved) api.preview(next, "Group fader");
+      if (phase === "end") api.commit();
+    }
   };
   return (
     <div className="daw-mixer-wrap">
@@ -571,6 +622,18 @@ export function Mixer({ api }: { api: MixerApi }) {
         style={height ? (layout.rows.length > 1 ? { minHeight: height } : { height }) : undefined}>
         <ArrangeSurface layout={layout} editing={arranging} label="Strip layout" onChange={setLayout}
           itemLabel={(id) => byId.get(id)?.name ?? id} allowCompact="Compact strips: fader, meter, mute and solo only"
+          allowFader="Group fader: one fader, mute and solo for every strip in the group"
+          groupHead={(group) => group.gain === undefined ? null : <>
+            <button type="button" className={"daw-mini" + (group.mute ? " is-on is-mute" : "")} aria-pressed={!!group.mute}
+              aria-label={"Mute group " + groupLabel(group)} title="Mute every strip in the group"
+              onClick={() => setLayout(updateGroup(layout, group.id, { mute: !group.mute }), group.mute ? "Unmute group" : "Mute group")}>M</button>
+            <button type="button" className={"daw-mini" + (group.solo ? " is-on is-solo" : "")} aria-pressed={!!group.solo}
+              aria-label={"Solo group " + groupLabel(group)} title="Solo every strip in the group"
+              onClick={() => setLayout(updateGroup(layout, group.id, { solo: !group.solo }), group.solo ? "Unsolo group" : "Solo group")}>S</button>
+            {group.collapsed && <output className="daw-group-db" aria-label={"Group level " + groupLabel(group)}>{formatDb(group.gain)}</output>}
+          </>}
+          groupExtra={(group) => group.gain === undefined ? null
+            : <div className="arr-item daw-item-group"><GroupFader group={group} name={groupLabel(group)} set={(gain, phase) => setGroupGain(group, gain, phase)} /></div>}
           itemClass={(id) => (id === MASTER ? "daw-item-master" : undefined)}
           renderItem={(id, group) => {
             const st = byId.get(id);

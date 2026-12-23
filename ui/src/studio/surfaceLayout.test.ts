@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findGroup, insertRow, layoutFrom, layoutItems, mergeWithNext, moveGroup, moveItemToGroup, moveItemToSpot,
-  normalizeLayout, nudgeGroup, nudgeItem, shiftGroupRow, simpleLayout, ungroup, updateGroup, MAX_LAYOUT_ROWS,
+  normalizeLayout, nudgeGroup, nudgeItem, shiftGroupRow, simpleLayout, ungroup, updateGroup, isBareGroup, setGroupFader, MAX_LAYOUT_ROWS,
   type SurfaceLayout,
 } from "./surfaceLayout";
 
@@ -82,5 +82,33 @@ describe("surface layout", () => {
     let layout = simpleLayout(["a"]);
     for (let n = 0; n < 20; n++) layout = insertRow(layout, 0).layout;
     expect(layout.rows.length).toBe(MAX_LAYOUT_ROWS);
+  });
+
+  it("keeps a group's colour, width and group fader within range", () => {
+    const layout = layoutFrom([[["a", "b"], ["c"]]]);
+    const ab = layout.rows[0].groups[0].id;
+    const styled = updateGroup(layout, ab, { color: "#D9534F", width: 3, gain: 9, mute: true });
+    expect(styled.rows[0].groups[0]).toMatchObject({ color: "#d9534f", width: 8, gain: 2, mute: true });
+    expect(updateGroup(styled, ab, { color: "red", width: 250 }).rows[0].groups[0]).toMatchObject({ width: 100 });
+    expect(updateGroup(styled, ab, { color: "red" }).rows[0].groups[0].color).toBeUndefined();
+    // Mute and solo belong to the group fader, so they go when it does.
+    const off = setGroupFader(styled, ab, false);
+    expect(off.rows[0].groups[0].gain).toBeUndefined();
+    expect(off.rows[0].groups[0].mute).toBeUndefined();
+    expect(updateGroup(layout, ab, { solo: true }).rows[0].groups[0].solo).toBeUndefined();
+    expect(setGroupFader(layout, ab, true).rows[0].groups[0].gain).toBe(1);
+    // A saved layout reads back the same; a split keeps the colour but ends the group fader and width.
+    expect(normalizeLayout(JSON.parse(JSON.stringify(styled)), ["a", "b", "c"])).toEqual(styled);
+    const parts = ungroup(styled, ab).rows[0].groups;
+    expect(parts.slice(0, 2).map((g) => [g.color, g.gain, g.width])).toEqual([["#d9534f", undefined, undefined], ["#d9534f", undefined, undefined]]);
+    expect(isBareGroup(layout.rows[0].groups[1])).toBe(true);
+    expect(isBareGroup(styled.rows[0].groups[0])).toBe(false);
+  });
+
+  it("lets a name keep a space while it is typed", () => {
+    const layout = layoutFrom([[["a", "b"]]]);
+    const id = layout.rows[0].groups[0].id;
+    expect(updateGroup(layout, id, { name: "Drum " }).rows[0].groups[0].name).toBe("Drum ");
+    expect(normalizeLayout(updateGroup(layout, id, { name: "Drum " }), ["a", "b"]).rows[0].groups[0].name).toBe("Drum");
   });
 });

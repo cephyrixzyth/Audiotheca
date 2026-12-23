@@ -12,6 +12,17 @@ export type LayoutGroup = {
   collapsed?: boolean;
   /** Smaller controls (the Studio mixer shows fader, meter, mute and solo only). */
   compact?: boolean;
+  /** Tint of the group's frame and header, as `#rrggbb`. */
+  color?: string;
+  /** Width as a percentage of the row. Without it the group takes the room its controls need. */
+  width?: number;
+  /**
+   * Group fader, as linear gain on top of each member's own fader. Present
+   * when the group has a group fader; mute and solo only count then.
+   */
+  gain?: number;
+  mute?: boolean;
+  solo?: boolean;
 };
 export type LayoutRow = { id: string; groups: LayoutGroup[] };
 export type SurfaceLayout = { rows: LayoutRow[] };
@@ -21,6 +32,39 @@ export type RowSpot = { row: number; index: number };
 
 export const MAX_LAYOUT_ROWS = 8;
 const MAX_NAME = 40;
+export const MIN_GROUP_WIDTH = 8;
+export const MAX_GROUP_GAIN = 2;
+/** Colours a group can be tinted with. */
+export const GROUP_COLORS: readonly { id: string; name: string }[] = [
+  { id: "#d9534f", name: "Red" },
+  { id: "#e08a3c", name: "Orange" },
+  { id: "#d4b93c", name: "Yellow" },
+  { id: "#5cb85c", name: "Green" },
+  { id: "#3cb4b4", name: "Teal" },
+  { id: "#4a90d9", name: "Blue" },
+  { id: "#9b6bd6", name: "Purple" },
+  { id: "#d667a8", name: "Pink" },
+];
+
+type GroupProps = Omit<LayoutGroup, "id" | "items">;
+const FLAGS = ["collapsed", "compact", "mute", "solo"] as const;
+
+/** The optional settings of a group read from untrusted data, each within its range. */
+function groupProps(raw: Record<string, unknown>, typing = false): GroupProps {
+  const props: GroupProps = {};
+  // While a name is typed its trailing space stays, so the next word can follow.
+  const name = typeof raw.name === "string" ? (typing ? raw.name.trimStart() : raw.name.trim()).slice(0, MAX_NAME) : "";
+  if (name) props.name = name;
+  if (typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color)) props.color = raw.color.toLowerCase();
+  if (typeof raw.width === "number" && Number.isFinite(raw.width)) props.width = Math.round(Math.max(MIN_GROUP_WIDTH, Math.min(100, raw.width)) * 10) / 10;
+  if (typeof raw.gain === "number" && Number.isFinite(raw.gain)) props.gain = Math.max(0, Math.min(MAX_GROUP_GAIN, raw.gain));
+  for (const key of FLAGS) if (raw[key] === true) props[key] = true;
+  if (props.gain === undefined) {
+    delete props.mute;
+    delete props.solo;
+  }
+  return props;
+}
 
 let counter = 0;
 /** A short id, unique within a layout. */
@@ -98,12 +142,7 @@ export function normalizeLayout(value: unknown, items: readonly string[]): Surfa
       if (!kept.length) continue;
       const id = typeof raw.id === "string" && raw.id && !taken.has(raw.id) ? raw.id : layoutId("g", taken);
       taken.add(id);
-      const group: LayoutGroup = { id, items: kept };
-      const name = typeof raw.name === "string" ? raw.name.trim().slice(0, MAX_NAME) : "";
-      if (name) group.name = name;
-      if (raw.collapsed === true) group.collapsed = true;
-      if (raw.compact === true) group.compact = true;
-      groups.push(group);
+      groups.push({ id, items: kept, ...groupProps(raw as Record<string, unknown>) });
     }
     if (!groups.length) continue;
     const id = typeof rawRow.id === "string" && rawRow.id && !taken.has(rawRow.id) ? rawRow.id : layoutId("r", taken);
@@ -198,6 +237,7 @@ export function moveItemToSpot(layout: SurfaceLayout, item: string, to: RowSpot)
   source.items.splice(from.index, 1);
   const placed: LayoutGroup = { id: layoutId("g", ids(next)), items: [item] };
   if (source.compact) placed.compact = true;
+  if (source.color) placed.color = source.color;
   // The emptied source group stays in place until tidy, so positions need no adjustment.
   const row = ensureRow(next, to.row);
   const groups = next.rows[row].groups;
@@ -270,6 +310,12 @@ export function mergeWithNext(layout: SurfaceLayout, groupId: string, step: -1 |
   const target = groups[from.group + step];
   target.items = step > 0 ? [...source.items, ...target.items] : [...target.items, ...source.items];
   if (!target.name && source.name) target.name = source.name;
+  if (!target.color && source.color) target.color = source.color;
+  if (target.gain === undefined && source.gain !== undefined) {
+    target.gain = source.gain;
+    if (source.mute) target.mute = true;
+    if (source.solo) target.solo = true;
+  }
   groups.splice(from.group, 1);
   return tidy(next);
 }
@@ -285,30 +331,30 @@ export function ungroup(layout: SurfaceLayout, groupId: string): SurfaceLayout {
   const parts = group.items.map((item, n) => {
     const id = n === 0 ? group.id : layoutId("g", taken);
     taken.add(id);
-    return { id, items: [item], ...(group.compact ? { compact: true } : {}) };
+    // The group fader, mute, solo and width belong to the group, so they end with it.
+    return { id, items: [item], ...(group.compact ? { compact: true } : {}), ...(group.color ? { color: group.color } : {}) };
   });
   groups.splice(from.group, 0, ...parts);
   return next;
 }
 
-export function updateGroup(layout: SurfaceLayout, groupId: string, patch: Partial<Pick<LayoutGroup, "name" | "collapsed" | "compact">>): SurfaceLayout {
+/** Changes a group's settings. A key set to `undefined`, `false` or an empty name clears it. */
+export function updateGroup(layout: SurfaceLayout, groupId: string, patch: Partial<GroupProps>): SurfaceLayout {
   const from = findGroup(layout, groupId);
   if (!from) return layout;
   const next = clone(layout);
-  const group = next.rows[from.row].groups[from.group];
-  if ("name" in patch) {
-    const name = (patch.name ?? "").trim().slice(0, MAX_NAME);
-    if (name) group.name = name;
-    else delete group.name;
-  }
-  for (const key of ["collapsed", "compact"] as const) {
-    if (key in patch) {
-      if (patch[key]) group[key] = true;
-      else delete group[key];
-    }
-  }
+  const row = next.rows[from.row].groups;
+  const { id, items, ...current } = row[from.group];
+  row[from.group] = { id, items, ...groupProps({ ...current, ...patch }, true) };
   return next;
 }
+
+/** Turns a group's fader on (at unity) or off, which also clears its mute and solo. */
+export const setGroupFader = (layout: SurfaceLayout, groupId: string, on: boolean) =>
+  updateGroup(layout, groupId, on ? { gain: 1 } : { gain: undefined, mute: false, solo: false });
+
+/** True when a group carries nothing but its items. */
+export const isBareGroup = (group: LayoutGroup) => Object.keys(group).every((key) => key === "id" || key === "items");
 
 /** Items in reading order: row by row, left to right. */
 export const layoutItems = (layout: SurfaceLayout) => layout.rows.flatMap((row) => row.groups.flatMap((group) => group.items));

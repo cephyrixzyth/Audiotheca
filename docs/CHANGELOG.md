@@ -6,6 +6,12 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio mixer groups can have a group fader with group mute and solo. The fader scales every strip in the group after its own fader, so the balance, automation and post-fader sends are kept. Switch it on with **Fader** in **Arrange strips**.
+- Mixer and DJ groups can be given a colour and a set width (drag the bar on a group's right edge, or use the arrow keys on it).
+- DJ mode: a crossfader for each pair of decks, up to four, each with its own curve. Choose **Crossfaders** with four or more decks; **XF** under a channel picks its crossfader. MIDI learn and the CC mirror cover the extra crossfaders.
+- DJ mode: a booth output plays the mix on a second device at its own level, set with the **Booth** knob beside the master. Turn it on under **DJ audio devices**.
+- The 3D DJ booth shows every deck, not only A and B.
+- Group names in arrange mode can contain spaces.
 - The web UI asks for the scan list once and shares the answer between the top banner, the dashboards and the app shell, instead of each polling on its own. Status polling pauses while the tab is in the background and catches up when you return.
 - Settings and index files that are damaged or hold the wrong kind of data now load as empty instead of raising an error, and the install registry, update manifest, virtual paths and node sync files are written atomically like the other stores.
 - Starting a live scan now takes the same checks as every other action that changes files: `confirm_live: true` in the request, an admin account, the admin gate (`AUDIOTHECA_REQUIRE_ADMIN`) and a library that is not read-only. Before, a member account could start one. Scripts that start live scans through `POST /api/jobs` need to add `confirm_live: true`.
