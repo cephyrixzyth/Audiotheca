@@ -69,7 +69,7 @@ def test_prop_inject_and_tag_propagate_api(client, tmp_path, monkeypatch):
 def test_spec_invoke_bwf_ext(tmp_path):
     wav = tmp_path / "sample.wav"
     _write_wav(wav)
-    from bwf_metadata import parse_wav_metadata
+    from audiotheca.bwf_metadata import parse_wav_metadata
 
     result = parse_wav_metadata(wav)
     assert "chunks" in result or "vendor_hints" in result
@@ -78,7 +78,7 @@ def test_spec_invoke_bwf_ext(tmp_path):
 def test_spec_invoke_tag_prop(tmp_path):
     wav = tmp_path / "a.wav"
     _write_wav(wav)
-    from tag_prop import propagate_tags
+    from audiotheca.tag_prop import propagate_tags
 
     assert propagate_tags([str(wav)], {"vendor": "Test"}, dry_run=True)["dry_run"] is True
 

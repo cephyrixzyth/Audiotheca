@@ -180,7 +180,7 @@ Requires Windows and a valid local/mapped path. Network UNC paths may need to be
 
 **Cause:** Running from wrong directory.
 
-**Fix:** Run from project root where `vendor_db.py` sits beside `main.py`.
+**Fix:** Run from the project root, where `main.py` sits beside the `audiotheca/` folder.
 
 ---
 
@@ -245,7 +245,7 @@ Get-Item ".\dedupe_reports\scan_cache.json" -ErrorAction SilentlyContinue
 | `_scene_release_id` | Flatten/rename wrappers; inner product may identify cleanly |
 | `_library_internal` | Fix target discovery — don't scan subfolders as top-level items |
 | `_likely_component` | Merge into parent product identified in Reason column |
-| `_unknown_vendor` | Add keywords to `vendor_db.py` |
+| `_unknown_vendor` | Add keywords to `audiotheca/vendor_db.py` |
 | `_unverified_vendor` | Add vendor to database or confirm NFO scrape is wrong |
 
 **Temporary relief:** Set `ROUTE_UNKNOWN_TENTATIVE_TO_INVESTIGATION = False` only if you accept random vendor folder names from bad NFO scrapes.

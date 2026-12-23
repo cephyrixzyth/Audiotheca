@@ -11,7 +11,7 @@ from datetime import datetime
 from api.paths import report_dir
 from pathlib import Path
 
-from archive_peek import (
+from audiotheca.archive_peek import (
     find_7z,
     peek_scene_folders,
     peek_sibling_groups,

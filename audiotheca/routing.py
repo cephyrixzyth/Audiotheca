@@ -7,13 +7,13 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from investigation_feedback import (
+from audiotheca.investigation_feedback import (
     apply_hints_to_item,
     get_bucket_override,
     merged_bucket_map,
 )
-from sm_metadata import build_sm_fields
-from ucs_map import parse_ucs_filename
+from audiotheca.sm_metadata import build_sm_fields
+from audiotheca.ucs_map import parse_ucs_filename
 
 from audiotheca.config import *  # noqa: F403
 from audiotheca.helpers import _squash

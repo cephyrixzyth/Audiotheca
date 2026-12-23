@@ -66,7 +66,7 @@ def auto_import_pass() -> dict:
     if config.get("auto_apply_threshold") is None or not config.get("incoming"):
         return {"skipped": "auto-apply is off"}
     try:
-        from ctx_prof import require_permission
+        from audiotheca.ctx_prof import require_permission
 
         require_permission("live_execute")
     except PermissionError as exc:
@@ -164,7 +164,7 @@ def noctiflux_auto_pass() -> dict:
     from audiotheca import noctiflux
 
     try:
-        from ctx_prof import require_permission
+        from audiotheca.ctx_prof import require_permission
 
         require_permission("live_execute")
     except PermissionError as exc:

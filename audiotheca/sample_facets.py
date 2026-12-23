@@ -7,11 +7,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-from audio_analyze import analyze_audio_file
+from audiotheca.audio_analyze import analyze_audio_file
 from audiotheca.audio_formats import AUDIO_LIBRARY_EXTS
 from audiotheca.audio_tags import read_audio_tags
-from bpm_det import detect_bpm
-from k_det import detect_key
+from audiotheca.bpm_det import detect_bpm
+from audiotheca.k_det import detect_key
 
 AUDIO_EXTS = AUDIO_LIBRARY_EXTS
 

@@ -231,8 +231,7 @@ def test_restructure_reports_a_partial_run(tmp_path, monkeypatch):
 
 
 def test_scene_names_cannot_carry_a_folder(tmp_path, monkeypatch):
-    import scene_feedback
-
+    from audiotheca import scene_feedback
     for good in ("Artist-Album-2026-GRP", "a.b"):
         assert scene_feedback.is_plain_name(good)
     for bad in ("", ".", "..", "a/b", "a\\b", "..\\x", "x\0y"):

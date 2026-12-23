@@ -3,7 +3,7 @@
 
 import pytest
 
-import vendor_gaps as vg
+from audiotheca import vendor_gaps as vg
 from audiotheca.vendor_overrides import load_user_vendors
 
 

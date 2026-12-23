@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import archive_feedback as arch_fb
-import scene_feedback as scene_fb
-
-
+from audiotheca import archive_feedback as arch_fb
+from audiotheca import scene_feedback as scene_fb
 def test_archive_reject_and_confirm(tmp_path, monkeypatch):
     monkeypatch.setattr(arch_fb, "FEEDBACK_DIR", tmp_path)
     monkeypatch.setattr(arch_fb, "GLOBAL_PATH", tmp_path / "archive_feedback.json")
@@ -85,8 +83,7 @@ def test_scene_approve_and_override(tmp_path, monkeypatch):
 
 
 def test_unified_export_includes_archive_scene(tmp_path, monkeypatch):
-    import feedback_export as fe
-
+    from audiotheca import feedback_export as fe
     fb = tmp_path / "feedback"
     fb.mkdir()
     monkeypatch.setattr(fe, "FEEDBACK_DIR", fb)

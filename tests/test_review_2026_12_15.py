@@ -161,8 +161,7 @@ def _watch(manager, job, proc, reports):
 
 def test_watcher_failure_stops_the_engine(watch_env, monkeypatch):
     manager, reports = watch_env
-    import net_safe
-
+    from audiotheca import net_safe
     def broken(_root):
         raise OSError("network probe exploded")
 
@@ -177,8 +176,7 @@ def test_watcher_failure_stops_the_engine(watch_env, monkeypatch):
 
 def test_engine_output_is_forwarded_once_and_incrementally(watch_env, monkeypatch):
     manager, reports = watch_env
-    import net_safe
-
+    from audiotheca import net_safe
     monkeypatch.setattr(net_safe, "evaluate_job_network", lambda _root: {"should_pause": False})
     job = job_runner.JobState(job_id="job2", status="running", dry_run=True, root=str(reports), started_at=time.time())
     proc = _Engine()
@@ -279,8 +277,7 @@ def test_api_token_file_is_created_owner_only(monkeypatch, tmp_path):
 
 
 def test_sidecar_vst3_folder_matches_the_platform(monkeypatch):
-    import daw_side
-
+    from audiotheca import daw_side
     if os.name == "nt":
         pytest.skip("POSIX folders")
     monkeypatch.setattr(daw_side.sys, "platform", "linux")
@@ -290,8 +287,7 @@ def test_sidecar_vst3_folder_matches_the_platform(monkeypatch):
 
 
 def test_semver_scan_runs(monkeypatch, tmp_path):
-    import version_verify
-
+    from audiotheca import version_verify
     monkeypatch.setattr(version_verify, "load_manifest", lambda: {"products": {}})
     install = tmp_path / "Acme Synth"
     install.mkdir()

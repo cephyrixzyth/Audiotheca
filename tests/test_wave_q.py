@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from audiotheca.environment import probe_environment
-from cln_sweep import scan_orphans
-from cue_log import export_cue
-from net_safe import set_paused, status
-from path_rloc import translate_path
-from sym_agg import build_virtual_tree
+from audiotheca.cln_sweep import scan_orphans
+from audiotheca.cue_log import export_cue
+from audiotheca.net_safe import set_paused, status
+from audiotheca.path_rloc import translate_path
+from audiotheca.sym_agg import build_virtual_tree
 
 
 def test_net_safe_api(client):
@@ -142,13 +142,13 @@ def test_spec_invoke_iso_env():
 
 
 def test_spec_invoke_dkr_tun():
-    from dkr_tun import gluetun_config
+    from audiotheca.dkr_tun import gluetun_config
 
     assert gluetun_config()["service"] == "gluetun"
 
 
 def test_spec_invoke_drv_cooldown():
-    from drv_cooldwn import queue_status
+    from audiotheca.drv_cooldwn import queue_status
 
     result = queue_status()
     assert "queue" in result or "pending" in result
@@ -156,7 +156,7 @@ def test_spec_invoke_drv_cooldown():
 
 def test_spec_invoke_xfer_bndl(tmp_path, monkeypatch):
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path))
-    from xfer_bndl import export_workspace_bundle
+    from audiotheca.xfer_bndl import export_workspace_bundle
 
     out = tmp_path / "out.zip"
     export_workspace_bundle(str(out), home=str(tmp_path))

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from audio_wave import compute_peaks, read_wav_info
+from audiotheca.audio_wave import compute_peaks, read_wav_info
 
 
 def _cache_dir() -> Path:

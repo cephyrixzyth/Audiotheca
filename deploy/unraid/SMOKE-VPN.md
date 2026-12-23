@@ -72,5 +72,5 @@ docker compose up -d
 ## Related
 
 - [Unraid README](README.md) — profiles table
-- [dkr_tun.py](../../dkr_tun.py) — live compose probe for Environment / spec catalog
+- [audiotheca/dkr_tun.py](../../audiotheca/dkr_tun.py) — live compose probe for Environment / spec catalog
 - Spec code **DKR-TUN** in [SPEC_CATALOG.md](../../docs/SPEC_CATALOG.md)

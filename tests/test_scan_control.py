@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-import job_control as jc
-from scan_options import ScanOptions, apply_staging_paths
+from audiotheca import job_control as jc
+from audiotheca.scan_options import ScanOptions, apply_staging_paths
 
 
 def test_phase_checkpoint_pauses_and_continues(tmp_path, monkeypatch):
@@ -178,7 +178,7 @@ def test_live_scan_stops_at_approval_before_file_actions(tmp_path, monkeypatch):
     monkeypatch.setattr(engine_module, "phase_checkpoint", checkpoint)
     monkeypatch.setattr(engine, "_stage_duplicate_candidates", lambda *_: pytest.fail("Staging started before approval"))
     monkeypatch.setattr(engine, "_execute_restructure", lambda *_: pytest.fail("Moves started before approval"))
-    monkeypatch.setattr("malware_scanner.scan_tree", lambda *_args, **_kwargs: pytest.fail("Skipped malware scanner ran"))
+    monkeypatch.setattr("audiotheca.malware_scanner.scan_tree", lambda *_args, **_kwargs: pytest.fail("Skipped malware scanner ran"))
     with pytest.raises(jc.PhaseStopRequested):
         engine._run_phases(csv.writer(io.StringIO()), None)
     assert reached == [True]

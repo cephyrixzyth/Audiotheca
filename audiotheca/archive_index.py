@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from archive_peek import ARCHIVE_EXTS, find_7z, peek_archive
+from audiotheca.archive_peek import ARCHIVE_EXTS, find_7z, peek_archive
 
 _INDEX: dict[str, dict[str, Any]] = {}
 

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from audiotheca.environment import export_blueprint_yaml
-from node_sync import compare_peer_manifest, register_peer
-from qrnt_rpr import analyze_quarantine
-from scan_options import validate_staging_root
+from audiotheca.node_sync import compare_peer_manifest, register_peer
+from audiotheca.qrnt_rpr import analyze_quarantine
+from audiotheca.scan_options import validate_staging_root
 
 
 def test_quarantine_analyze_api(client, tmp_path, monkeypatch):

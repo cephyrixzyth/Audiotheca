@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 
 from api.archive_execute import stage_confirmed_archives
-import archive_feedback as feedback
+from audiotheca import archive_feedback as feedback
 from audiotheca import transaction_ledger as ledger
 
 
@@ -142,8 +142,7 @@ def test_hardlink_export_binds_approved_digest_and_quotes_paths(tmp_path):
 def test_partial_duplicate_batch_resumes_from_verified_receipt(tmp_path, monkeypatch):
     import api.decisions as decisions
     import api.duplicate_execute as execute
-    import duplicate_feedback as duplicates
-
+    from audiotheca import duplicate_feedback as duplicates
     library = tmp_path / "library"
     library.mkdir()
     paths = [library / name for name in ("keeper.wav", "one.wav", "two.wav")]
@@ -392,7 +391,7 @@ def test_moves_and_undo_work_where_renames_change_file_ids(tmp_path, monkeypatch
 
 def test_legacy_archive_confirmation_and_wrong_case_cannot_stage(tmp_path, monkeypatch):
     import json
-    from archive_feedback import confirmed_paths_for_stamp
+    from audiotheca.archive_feedback import confirmed_paths_for_stamp
 
     store = tmp_path / "archive_feedback.json"
     monkeypatch.setattr(feedback, "GLOBAL_PATH", store)

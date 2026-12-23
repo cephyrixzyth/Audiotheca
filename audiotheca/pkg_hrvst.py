@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from carve_str import carve_strings
+from audiotheca.carve_str import carve_strings
 
 _INSTALLER_SUFFIXES = {".msi", ".pkg", ".exe", ".dmg", ".zip"}
 

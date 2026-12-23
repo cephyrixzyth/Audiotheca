@@ -72,7 +72,7 @@ This document defines **what to build in each UI module** so your manual review 
 | `_library_internal` | Link to parent product folder |
 | `_likely_component` | Merge into parent; mark as non-target |
 | `_vendor_conflict` | Pick winning vendor; add blocklist pair |
-| `_unverified_vendor` | Add vendor to `vendor_db.py` |
+| `_unverified_vendor` | Add vendor to `audiotheca/vendor_db.py` |
 | `_generic_name` | Add strong keyword; or rename folder |
 | `_preset_or_snippet` | Link to parent library; or new bucket |
 
@@ -82,7 +82,7 @@ This document defines **what to build in each UI module** so your manual review 
 |---------|------------|----------------|
 | **Reassign bucket** | Dropdown on row | Override `classify_investigation()` for this path |
 | **Set vendor** | Vendor picker + keywords | Writes `vendor_overrides.json`; engine uses before ID tiers |
-| **Add vendor to DB** | Form: company name + keywords + category | Appends to `vendor_db.py` or `vendor_overrides.json` |
+| **Add vendor to DB** | Form: company name + keywords + category | Appends to `audiotheca/vendor_db.py` or `vendor_overrides.json` |
 | **Link to parent** | Pick existing product path | `_likely_component` → route under parent; skip as standalone target |
 | **Mark resolved** | "Not investigation" | Path blocklist — never route to `_requiresinvestigation` again |
 | **Create custom bucket** | Name + description + rule hint | `bucket_overrides.json`; optional new folder under investigation |
@@ -115,7 +115,7 @@ This document defines **what to build in each UI module** so your manual review 
 
 ## Module 2 — Vendor database (cross-cutting)
 
-**Current state (1.0.12):** `vendor_db.py` plus **Vendors** UI (`VendorTools`) for add/test/harvest/gaps. Overrides land in feedback JSON and are applied on the next scan.
+**Current state (1.0.12):** `audiotheca/vendor_db.py` plus **Vendors** UI (`VendorTools`) for add/test/harvest/gaps. Overrides land in feedback JSON and are applied on the next scan.
 
 ### Features
 
@@ -130,7 +130,7 @@ This document defines **what to build in each UI module** so your manual review 
 
 ### Export for backend
 
-`Vendor_DB_Patch_{stamp}.json` — review, then merge into `vendor_db.py` or auto-apply if overrides file exists.
+`Vendor_DB_Patch_{stamp}.json` — review, then merge into `audiotheca/vendor_db.py` or auto-apply if overrides file exists.
 
 ---
 
@@ -243,7 +243,7 @@ Engine: `classify_investigation()` checks `path_assignments` first, then custom 
 
 ### Phase A — Investigation MVP ✓ shipped
 
-1. ~~`investigation_feedback.py`~~ ✓
+1. ~~`audiotheca/investigation_feedback.py`~~ ✓
 2. ~~API: `POST /runs/{stamp}/investigation/correct`~~ ✓
 3. ~~UI: InvestigationInbox row actions~~ ✓
 4. ~~Export: `Investigation_Feedback_Export_{stamp}.csv`~~ ✓
@@ -291,7 +291,7 @@ Engine: `classify_investigation()` checks `path_assignments` first, then custom 
 
 | Task | How |
 |------|-----|
-| Add vendors | Edit `vendor_db.py` → dry run |
+| Add vendors | Edit `audiotheca/vendor_db.py` → dry run |
 | Change buckets | Edit `INVESTIGATION_BUCKETS` in `main.py` |
 | Duplicate corrections | Duplicates tab → Export feedback CSV |
 | Archive cleanup | `gen_archive_delete_candidates.py` → PowerShell |

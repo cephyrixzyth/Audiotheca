@@ -46,8 +46,7 @@ def _write_scene_plan(report_dir: Path, stamp: str, rows: list[dict[str, str]]) 
 
 
 def test_restructure_execute_api_returns_result_rows(client, tmp_path, monkeypatch):
-    import restructure_feedback as rst
-
+    from audiotheca import restructure_feedback as rst
     library = tmp_path / "library"
     src = library / "a" / "OldVendor" / "Product"
     dest = library / "a" / "NewVendor" / "Product"
@@ -102,8 +101,7 @@ def test_restructure_execute_api_returns_result_rows(client, tmp_path, monkeypat
 
 
 def test_scene_execute_live_removes_plan_row(client, tmp_path, monkeypatch):
-    import scene_feedback as scene
-
+    from audiotheca import scene_feedback as scene
     library = tmp_path / "library"
     src = library / "a" / "294336"
     src.mkdir(parents=True)
@@ -154,8 +152,7 @@ def test_scene_execute_live_removes_plan_row(client, tmp_path, monkeypatch):
 
 
 def test_scene_execute_api_returns_result_rows(client, tmp_path, monkeypatch):
-    import scene_feedback as scene
-
+    from audiotheca import scene_feedback as scene
     library = tmp_path / "library"
     src = library / "a" / "294335"
     src.mkdir(parents=True)

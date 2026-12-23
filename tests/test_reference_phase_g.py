@@ -8,7 +8,7 @@ import pytest
 
 from api.reference_config import load_reference_config, save_reference_config
 from main import DeduplicationEngine
-from scan_options import ScanOptions
+from audiotheca.scan_options import ScanOptions
 
 
 def _item(

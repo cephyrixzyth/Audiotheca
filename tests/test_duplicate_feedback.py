@@ -4,9 +4,7 @@ import json
 
 import pytest
 
-import duplicate_feedback as df
-
-
+from audiotheca import duplicate_feedback as df
 @pytest.fixture
 def feedback_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(df, "FEEDBACK_DIR", tmp_path)

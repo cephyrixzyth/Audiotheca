@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from audiotheca import incremental_scan, scan as scan_module
 from audiotheca.vendor_overrides import UserVendor
 from main import DeduplicationEngine
-from scan_options import ScanOptions
+from audiotheca.scan_options import ScanOptions
 
 
 def _routes(*keywords: str):

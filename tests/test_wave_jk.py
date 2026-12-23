@@ -5,15 +5,15 @@ from __future__ import annotations
 import sys
 
 
-from ctx_prof import check_admin_permissions
-from dkr_tun import gluetun_config, parse_compose_services
-from drv_cooldwn import apply_cooldown_before_scan, queue_scan_request, queue_status
-from mmap_eng import list_tree_preview, stat_summary
-from pth_nrm import normalize_long_path, path_info
-from shred_erase import secure_delete
-from sig_cap import capture_status, list_input_devices
-from sym_agg import build_virtual_tree, resolve_virtual_path, save_mappings
-from version_verify import architecture_warning
+from audiotheca.ctx_prof import check_admin_permissions
+from audiotheca.dkr_tun import gluetun_config, parse_compose_services
+from audiotheca.drv_cooldwn import apply_cooldown_before_scan, queue_scan_request, queue_status
+from audiotheca.mmap_eng import list_tree_preview, stat_summary
+from audiotheca.pth_nrm import normalize_long_path, path_info
+from audiotheca.shred_erase import secure_delete
+from audiotheca.sig_cap import capture_status, list_input_devices
+from audiotheca.sym_agg import build_virtual_tree, resolve_virtual_path, save_mappings
+from audiotheca.version_verify import architecture_warning
 
 
 def test_ctx_prof_default_allowed():

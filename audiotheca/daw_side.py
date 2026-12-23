@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 PLUGIN_VERSION = "0.2.0"
-REPO_TEMPLATE = Path(__file__).resolve().parent / "plugins" / "daw_side" / "template"
+REPO_TEMPLATE = Path(__file__).resolve().parents[1] / "plugins" / "daw_side" / "template"
 
 
 def plugin_manifest(

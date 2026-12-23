@@ -441,8 +441,8 @@ def load_restructure(
 
 
 def load_scene_renames(stamp: str) -> list[SceneRenameItem]:
-    import scene_feedback as scene_fb
-    from archive_peek import diagnosis_label
+    from audiotheca import scene_feedback as scene_fb
+    from audiotheca.archive_peek import diagnosis_label
 
     executed = scene_fb.get_executed_paths(stamp)
     rows = _read_csv(stamp, "Scene_Rename_Plan")
@@ -467,8 +467,7 @@ def load_scene_renames(stamp: str) -> list[SceneRenameItem]:
 
 def remove_scene_rename_rows(stamp: str, source_paths: set[str]) -> int:
     """Remove completed rename rows from the on-disk Scene_Rename_Plan CSV."""
-    import scene_feedback as scene_fb
-
+    from audiotheca import scene_feedback as scene_fb
     if not source_paths:
         return 0
     path = _report_path(stamp, "Scene_Rename_Plan")
@@ -1147,7 +1146,7 @@ def load_investigation_groups(
     limit: int = 100,
 ) -> tuple[list[dict], int]:
     """Group investigation rows by vendor prefix or fingerprint for bulk actions."""
-    from vendor_gaps import _extract_prefix
+    from audiotheca.vendor_gaps import _extract_prefix
 
     items, _total = load_investigation(
         stamp, bucket=bucket, query=query, limit=100000, offset=0

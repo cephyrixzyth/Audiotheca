@@ -13,7 +13,7 @@ from audiotheca.verification import (
     run_verification,
 )
 from main import DeduplicationEngine
-from scan_options import SKIPPABLE_PHASES, ScanOptions
+from audiotheca.scan_options import SKIPPABLE_PHASES, ScanOptions
 
 
 @pytest.fixture

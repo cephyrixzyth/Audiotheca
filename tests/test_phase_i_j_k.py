@@ -10,8 +10,8 @@ from audiotheca.content_hash import full_hash, sparse_hash
 from audiotheca.dedupe_blocking import find_size_blocked_pairs, group_by_size_bucket, size_bucket
 from audiotheca.incremental_scan import section_unchanged, update_section_cache
 from audiotheca.sidecar_tools import parallel_walk, rolling_hash_file
-from daw_side import write_blueprint
-from sm_metadata import build_sm_fields
+from audiotheca.daw_side import write_blueprint
+from audiotheca.sm_metadata import build_sm_fields
 
 
 def test_size_bucket_blocking():
@@ -174,8 +174,7 @@ def test_daw_side_embedded_template_matches_repo():
 
 
 def test_daw_side_blueprint_without_repo_template(tmp_path, monkeypatch):
-    import daw_side
-
+    from audiotheca import daw_side
     monkeypatch.setattr(daw_side, "REPO_TEMPLATE", tmp_path / "missing")
     result = daw_side.write_blueprint(home=tmp_path)
     plugin = Path(result["plugin_dir"])

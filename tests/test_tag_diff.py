@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 from api import security
-from prop_inj import inject_properties
-from tag_prop import diff_tags, propagate_tags
+from audiotheca.prop_inj import inject_properties
+from audiotheca.tag_prop import diff_tags, propagate_tags
 
 
 def _clip(tmp_path: Path, name: str = "clip.wav", tags: dict[str, str] | None = None) -> Path:

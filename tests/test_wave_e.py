@@ -8,14 +8,14 @@ import zipfile
 from pathlib import Path
 
 
-from audio_wave import analyze_silence_bounds, compute_peaks, read_wav_info
-from bpm_det import detect_bpm
-from cue_log import export_cue
-from net_safe import evaluate_job_network, is_network_path, set_paused
-from path_rloc import translate_batch, translate_path
-from tag_gen import generate_tags
-from ucs_map import parse_ucs_filename
-from xfer_bndl import export_workspace_bundle
+from audiotheca.audio_wave import analyze_silence_bounds, compute_peaks, read_wav_info
+from audiotheca.bpm_det import detect_bpm
+from audiotheca.cue_log import export_cue
+from audiotheca.net_safe import evaluate_job_network, is_network_path, set_paused
+from audiotheca.path_rloc import translate_batch, translate_path
+from audiotheca.tag_gen import generate_tags
+from audiotheca.ucs_map import parse_ucs_filename
+from audiotheca.xfer_bndl import export_workspace_bundle
 
 
 def _write_silent_wav(path: Path, *, frames: int = 8000, rate: int = 8000) -> None:
@@ -61,8 +61,7 @@ def test_analyze_silence_bounds(tmp_path):
 
 
 def test_wav_cch_cache(tmp_path, monkeypatch):
-    import wav_cch as wc
-
+    from audiotheca import wav_cch as wc
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path / "home"))
     wav = tmp_path / "sample.wav"
     _write_tone_wav(wav)

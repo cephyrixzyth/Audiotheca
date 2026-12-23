@@ -5,9 +5,9 @@ from __future__ import annotations
 import struct
 import wave
 
-from cld_cache import cache_entry, cache_status
-from s3_conn import s3_status
-from tag_gen import generate_tags
+from audiotheca.cld_cache import cache_entry, cache_status
+from audiotheca.s3_conn import s3_status
+from audiotheca.tag_gen import generate_tags
 
 
 def test_web_spider_plan_api(client):

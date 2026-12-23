@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from progress import PhaseProgress
+from audiotheca.progress import PhaseProgress
 
 
 def test_phase_progress_pulse_emits_heartbeat(monkeypatch):
@@ -9,7 +9,7 @@ def test_phase_progress_pulse_emits_heartbeat(monkeypatch):
     def capture(payload: dict) -> None:
         events.append(payload)
 
-    monkeypatch.setattr("progress._emit_progress_event", capture)
+    monkeypatch.setattr("audiotheca.progress._emit_progress_event", capture)
     monkeypatch.delenv("AUDIOTHECA_PROGRESS_FILE", raising=False)
 
     progress = PhaseProgress("Phase test", 10, "section")
