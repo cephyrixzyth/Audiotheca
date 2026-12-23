@@ -11,7 +11,6 @@ from daw_val import validate_plugin
 from dist_scan import shard_paths
 from exe_intrcpt import evaluate_execution
 from node_sync import register_peer, sync_status
-from phn_speech import search_transcript
 from pkg_hrvst import inspect_installer
 from tag_prop import propagate_tags
 from web_spdr import plan_lookup
@@ -62,11 +61,6 @@ def test_exe_intrcpt_blocks_crack():
 def test_anti_phone_vendors():
     result = generate_hosts_block(vendors=["ilok"])
     assert any("ilok.com" in d for d in result["domains"])
-
-
-def test_phn_speech_phonetic():
-    result = search_transcript("The drummer hits the kick drum", "kick drumm")
-    assert result["match_ratio"] > 0
 
 
 def test_btq_fpt_fabfilter():

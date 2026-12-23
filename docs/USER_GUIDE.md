@@ -128,7 +128,7 @@ Primary nav: **Dashboard** · **Scan** · **Review** ▾ · **Library** · **Sys
 | --- | --- |
 | **Space recovery** | Coexistence summary, **underscore vendor whitelist**, disk reclaim links |
 | **Security** | Malware heuristics, PE capability hints, quarantine/shred, SHA-256 hash lookup, MEM-SCAN |
-| **Environment** | Dependency health, repairs, **theme studio**, install registry + **License reconcile**, mount watcher, **cloud/S3 telemetry**, **orchestration tools** (including SIG-CAP, DRV-COOLDWN, TAG-PROP dry-run, STRG-TIER), **94-code spec catalog**, virtual paths, preview session |
+| **Environment** | Dependency health, repairs, **theme studio**, install registry + **License reconcile**, mount watcher, **cloud/S3 telemetry**, **orchestration tools** (including SIG-CAP, DRV-COOLDWN, TAG-PROP dry-run, STRG-TIER), **91-code spec catalog**, virtual paths, preview session |
 | **Vendors** | Vendor gaps, bulk add keywords, KVR / vi-control harvest + research pipeline, unified export |
 
 Most tabs support **drag-to-reorder sections** (Dashboard, Scan, and others); preferences persist in browser localStorage.
@@ -141,7 +141,7 @@ Most tabs support **drag-to-reorder sections** (Dashboard, Scan, and others); pr
 
 **Gear skins:** rig themes (Oxford Room, Melbourn Room, Kadoma Booth, Kalamazoo Burst and others) dress the Studio mixer, DJ decks and mixer, piano roll keys, hot cue pads, effect faceplates and meters like classic hardware. Under **Theme studio → Gear** pick a skin per piece, **Follow theme**, or **Plain** for the standard look; the choice is saved in this browser and follows your account.
 
-**Spec catalog:** browse 94-code status under **Environment → Architecture spec catalog**; API at `GET /api/spec/catalog` — see [Spec catalog](SPEC_CATALOG.md).
+**Spec catalog:** browse 91-code status under **Environment → Architecture spec catalog**; API at `GET /api/spec/catalog` — see [Spec catalog](SPEC_CATALOG.md).
 
 Decisions save to `dedupe_reports/decisions/approved_{stamp}.json` and `dedupe_reports/feedback/`.
 

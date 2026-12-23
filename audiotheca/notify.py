@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 CONFIG_PATH = report_dir() / "notifications.json"
 NOTIFY_ON = ("scheduled", "all", "never")
@@ -46,15 +46,7 @@ def _default_config() -> dict[str, Any]:
 
 
 def load_config() -> dict[str, Any]:
-    if not CONFIG_PATH.is_file():
-        return _default_config()
-    try:
-        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return _default_config()
-    base = _default_config()
-    base.update({k: v for k, v in data.items() if k in base})
-    return base
+    return read_json(CONFIG_PATH, _default_config(), known_only=True)
 
 
 def _save(config: dict[str, Any]) -> None:

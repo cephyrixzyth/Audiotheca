@@ -30,10 +30,11 @@ def test_live_action_refused_with_clear_message(client, tmp_path, monkeypatch):
 
 
 def test_dry_runs_still_allowed(tmp_path, monkeypatch):
-    import api.security as sec
 
     _read_only(monkeypatch, tmp_path)
-    sec.require_live_confirmation({}, dry_run=True, action="restructure")
+    from api.deps import require_live
+
+    assert require_live({}, "restructure") is True
 
 
 def test_quarantine_refused_on_read_only_library(client, tmp_path, monkeypatch):

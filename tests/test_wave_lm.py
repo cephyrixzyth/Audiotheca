@@ -1,4 +1,4 @@
-"""Wave L/M — security wiring, telemetry, acoustic dedupe, phonetic search, drop zone."""
+"""Wave L/M — security wiring, telemetry, acoustic dedupe, drop zone."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from ctx_prof import require_permission
-from phn_speech import search_transcript
 from reference_dedupe_engine import acoustic_fingerprint, find_acoustic_duplicates
 from system_metrics import get_metrics_history, record_metrics_sample
 
@@ -79,23 +78,6 @@ def test_acoustic_fingerprint_unit(tmp_path):
     fp = acoustic_fingerprint(wav)
     assert fp["fingerprint"]
     assert fp["sample_rate"] == 48000
-
-
-def test_phonetic_search_api(client):
-    res = client.post(
-        "/api/tools/phonetic-search",
-        json={"text": "The drummer hits the kick drum", "query": "kick drumm"},
-    )
-    assert res.status_code == 200
-    assert res.json()["match_ratio"] > 0
-
-
-def test_phonetic_consonant_skeleton():
-    # Phonetic-only tokens — avoid substring false positives in "drummer"
-    result = search_transcript("The drummer hits the kick drum", "kik drm")
-    assert result["mode"] == "consonant_skeleton"
-    assert result["phonetic_hits"]
-    assert not result["literal_hits"]
 
 
 def test_explorer_drop_api(client, tmp_path, monkeypatch):

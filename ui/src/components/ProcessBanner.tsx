@@ -1,69 +1,40 @@
 import { useEffect, useState } from "react";
-import { fetchJobEvents, fetchJobProgress, fetchJobs, fetchNetSafe } from "../api/client";
-import type { JobSnapshot, ProgressEvent } from "../types";
+import { fetchJobEvents, fetchJobProgress, fetchNetSafe } from "../api/client";
+import { isActiveJob } from "../hooks/jobsStore";
+import { useActiveJob } from "../hooks/useJobs";
+import { usePolling } from "../hooks/usePolling";
+import type { ProgressEvent } from "../types";
 import { formatPhaseLabel, isProgressStalled, latestProgressTimestamp } from "../utils/scanDisplay";
 import { Badge } from "../ui";
 import { PhaseProgressBar, latestPhaseProgress, phasesFromEvents } from "./PhaseProgressBar";
 
-const ACTIVE = new Set(["running", "paused", "pause_pending", "stop_pending"]);
-
 export function ProcessBanner() {
-  const [job, setJob] = useState<JobSnapshot | null>(null);
+  const job = useActiveJob();
+  const jobId = job?.job_id ?? null;
   const [events, setEvents] = useState<ProgressEvent[]>([]);
   const [stalled, setStalled] = useState(false);
   const [netPaused, setNetPaused] = useState(false);
 
-  useEffect(() => {
-    const pollNet = () => {
-      void fetchNetSafe()
-        .then((s) => setNetPaused(Boolean(s.paused)))
-        .catch(() => undefined);
-    };
-    pollNet();
-    const timer = window.setInterval(pollNet, 8000);
-    return () => window.clearInterval(timer);
-  }, []);
+  usePolling(() => {
+    void fetchNetSafe()
+      .then((s) => setNetPaused(Boolean(s.paused)))
+      .catch(() => undefined);
+  }, 8000);
 
   useEffect(() => {
-    const poll = () => {
-      fetchJobs()
-        .then((jobs) => setJob(jobs.find((j) => ACTIVE.has(j.status)) ?? null))
-        .catch(() => undefined);
-    };
-    poll();
-    const timer = window.setInterval(poll, 2500);
-    return () => window.clearInterval(timer);
-  }, []);
+    setEvents([]);
+    setStalled(false);
+  }, [jobId]);
 
-  useEffect(() => {
-    if (!job?.job_id) {
-      setEvents([]);
-      return;
-    }
-    const load = () => {
-      fetchJobEvents(job.job_id)
-        .then((res) => setEvents(res.events))
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 3000);
-    return () => window.clearInterval(timer);
-  }, [job?.job_id]);
-
-  useEffect(() => {
-    if (!job?.job_id) {
-      setStalled(false);
-      return;
-    }
-    const load = () => {
-      fetchJobProgress(job.job_id)
-        .then((res) => setStalled(Boolean(res.stalled)))
-        .catch(() => undefined);
-    };
-    load();
-    const timer = window.setInterval(load, 5000);
-    return () => window.clearInterval(timer);
-  }, [job?.job_id]);
+  usePolling((isCurrent) => {
+    if (!jobId) return;
+    void fetchJobEvents(jobId)
+      .then((res) => { if (isCurrent()) setEvents(res.events); })
+      .catch(() => undefined);
+    void fetchJobProgress(jobId)
+      .then((res) => { if (isCurrent()) setStalled(Boolean(res.stalled)); })
+      .catch(() => undefined);
+  }, jobId ? 4000 : null, [jobId]);
 
   if (!job) return null;
 
@@ -97,7 +68,7 @@ export function ProcessBanner() {
       <PhaseProgressBar
         activePhase={phaseState.active}
         completedPhases={phaseState.completed}
-        isActive={ACTIVE.has(job.status)}
+        isActive={isActiveJob(job)}
         progress={progress}
         events={events}
       />

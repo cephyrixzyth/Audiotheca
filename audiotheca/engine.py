@@ -41,6 +41,10 @@ from audiotheca.session_log import log_step
 from audiotheca.deep_identify import needs_deep_identify, run_deep_identify
 from audiotheca.helpers import _limit_walk, _squash
 from audiotheca.incremental_scan import (
+    SECTION_COEXISTENCE_KEY,
+    SECTION_TRUNCATIONS_KEY,
+    SECTION_WRAPPERS_KEY,
+    cached_section_extra,
     cached_section_items,
     invalidate_sections,
     rules_signature,
@@ -559,7 +563,9 @@ class DeduplicationEngine(
         bin_progress = PhaseProgress("Phase 1a - Resolve targets per category", len(category_bins), "section")
         self._bin_progress = bin_progress
         payloads: list[tuple[Path, str]] = []
-        bin_targets: dict[str, list[Path]] = {}
+        # Keyed by the section's path, not its name: an extra scan root can hold
+        # a section with the same name as one in the library.
+        bin_targets: dict[Path, list[Path]] = {}
         incremental_results: list[dict] = []
 
         if self.scan_options.target_paths:
@@ -574,8 +580,8 @@ class DeduplicationEngine(
                     expanded = [target]
                 for item in expanded:
                     payloads.append((item, section))
-                    bin_targets.setdefault(section, []).append(item)
             bin_progress.finish(f"{len(payloads):,} ad-hoc targets")
+            self._bin_progress = None
         else:
             section_signatures = {}
             section_cache = self.scan_cache.get("sections") or {}
@@ -594,13 +600,19 @@ class DeduplicationEngine(
                             item["path"] = Path(item["path"])
                             item["from_cache"] = True
                             item["section_incremental"] = True
+                            # Findings the scan worker recorded beside the item.
+                            self.coexistence_pairs.extend(item.pop(SECTION_COEXISTENCE_KEY, None) or [])
+                            self.probe_truncations.extend(item.pop(SECTION_TRUNCATIONS_KEY, None) or [])
                             incremental_results.append(item)
+                        self.nested_issues.extend(
+                            cached_section_extra(category_bin, section_cache, SECTION_WRAPPERS_KEY)
+                        )
                         incremental_hits += len(cached)
-                        bin_targets[category_bin.name] = [item["path"] for item in cached]
+                        bin_targets[category_bin] = [item["path"] for item in cached]
                         bin_progress.update(1, detail=f"{category_bin.name}: {len(cached)} cached (unchanged)")
                         continue
                 targets = self.get_software_targets(category_bin)
-                bin_targets[category_bin.name] = targets
+                bin_targets[category_bin] = targets
                 payloads.extend((target, category_bin.name) for target in targets)
                 bin_progress.update(1, detail=f"{category_bin.name}: {len(targets)} targets")
             if incremental_hits:
@@ -613,7 +625,7 @@ class DeduplicationEngine(
                 "Phase 1a.5 - Coverage gap scan", len(category_bins), "section"
             )
             for category_bin in category_bins:
-                gaps = discover_coverage_gaps(category_bin, bin_targets.get(category_bin.name, []))
+                gaps = discover_coverage_gaps(category_bin, bin_targets.get(category_bin, []))
                 self.coverage_gaps.extend(gaps)
                 gap_progress.update(1, detail=f"{len(gaps)} gaps in {category_bin.name}")
             gap_progress.finish(f"{len(self.coverage_gaps):,} coverage gaps")
@@ -676,8 +688,10 @@ class DeduplicationEngine(
                 use_clamav=False,
                 progress_cb=_malware_progress,
             )
+            # Written even when clean, so the Security tab stops showing the
+            # findings of an older scan.
+            report_path = ms.write_scan_report(self.root_dir, findings)
             if findings:
-                report_path = ms.write_scan_report(self.root_dir, findings)
                 self.logger.warning(
                     "Malware scan: %d suspicious files — report %s",
                     len(findings),
@@ -694,16 +708,41 @@ class DeduplicationEngine(
 
         # Persist section snapshots for incremental scan on next run.
         if self.scan_options.incremental_scan and not self.scan_options.target_paths:
-            section_items: dict[str, list[dict]] = defaultdict(list)
+            # Group by the section folder each item sits in. Grouping by section
+            # name merged same-named sections from different scan roots, and each
+            # then cached (and next run returned) the other's items as well.
+            known_bins = set(category_bins)
+            section_items: dict[Path, list[dict]] = defaultdict(list)
+            coexistence_by_item: dict[str, list[dict]] = defaultdict(list)
+            for row in self.coexistence_pairs:
+                coexistence_by_item[row["item_path"]].append(row)
+            truncations_by_item: dict[str, list[dict]] = defaultdict(list)
+            for row in self.probe_truncations:
+                truncations_by_item[row["item_path"]].append(row)
             for item in results:
-                section_items[item["source_bin"]].append(item)
+                owner = next((parent for parent in Path(item["path"]).parents if parent in known_bins), None)
+                if owner is None:
+                    continue
+                snapshot = dict(item)
+                path_key = str(item["path"])
+                if coexistence_by_item.get(path_key):
+                    snapshot[SECTION_COEXISTENCE_KEY] = coexistence_by_item[path_key]
+                if truncations_by_item.get(path_key):
+                    snapshot[SECTION_TRUNCATIONS_KEY] = truncations_by_item[path_key]
+                section_items[owner].append(snapshot)
             if "sections" not in self.scan_cache:
                 self.scan_cache["sections"] = {}
             for category_bin in category_bins:
-                items = section_items.get(category_bin.name, [])
+                items = section_items.get(category_bin, [])
                 if items and section_signatures.get(category_bin):
+                    wrappers = [
+                        row for row in self.nested_issues
+                        if row.get("issue_type") == "SCENE_WRAPPER"
+                        and Path(str(row.get("nested_path", ""))).parent == category_bin
+                    ]
                     update_section_cache(self.scan_cache, category_bin, items,
-                                         before_scan=section_signatures[category_bin], rules=self._rules_signature)
+                                         before_scan=section_signatures[category_bin], rules=self._rules_signature,
+                                         extra={SECTION_WRAPPERS_KEY: wrappers})
             # Forget sections that were renamed or removed so the cache does not
             # grow forever. A section whose parent is unreachable (an offline
             # share) is kept, so reconnecting it does not force a cold scan.

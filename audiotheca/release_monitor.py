@@ -15,7 +15,6 @@ HTTPS from public hosts, and air-gap mode disables checks entirely.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import uuid
 import xml.etree.ElementTree as ET
@@ -24,7 +23,7 @@ from typing import Any
 from urllib.request import Request
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 STORE_PATH = report_dir() / "release_monitor.json"
 _MAX_FEED_BYTES = 2 * 1024 * 1024
@@ -42,16 +41,7 @@ def _now_iso() -> str:
 
 
 def _load() -> dict[str, Any]:
-    if not STORE_PATH.is_file():
-        return {"version": 1, "feeds": [], "entries": {}, "checked_at": None}
-    try:
-        data = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    data.setdefault("feeds", [])
-    data.setdefault("entries", {})
-    data.setdefault("checked_at", None)
-    return data
+    return read_json(STORE_PATH, {"version": 1, "feeds": [], "entries": {}, "checked_at": None})
 
 
 def list_feeds() -> list[dict[str, Any]]:

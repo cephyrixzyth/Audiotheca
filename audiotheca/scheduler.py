@@ -13,14 +13,13 @@ Times are in the server's local time zone.
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 STORE_PATH = report_dir() / "scan_schedules.json"
 _MAX_LOOKAHEAD_MIN = 366 * 24 * 60
@@ -114,14 +113,7 @@ def next_run(expr: str, after: datetime) -> datetime | None:
 
 
 def _load() -> dict[str, Any]:
-    if not STORE_PATH.is_file():
-        return {"version": 1, "schedules": []}
-    try:
-        data = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"version": 1, "schedules": []}
-    data.setdefault("schedules", [])
-    return data
+    return read_json(STORE_PATH, {"version": 1, "schedules": []})
 
 
 def _with_next(schedule: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:

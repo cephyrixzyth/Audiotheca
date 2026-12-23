@@ -23,7 +23,6 @@ when ``soundfile`` is installed; otherwise they are listed as skipped.
 
 from __future__ import annotations
 
-import json
 import os
 import struct
 from datetime import datetime, timezone
@@ -31,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from api.paths import report_dir
-from audiotheca.local_storage import locked, write_json
+from audiotheca.local_storage import locked, read_json, write_json
 
 INDEX_PATH = report_dir() / "sample_similarity_index.json"
 NATIVE_EXTS = {".wav", ".wave", ".aif", ".aiff", ".aifc"}
@@ -313,18 +312,12 @@ def _embedders() -> list[tuple[str, Callable[[str], Any]]]:
 
 
 def _load() -> dict[str, Any]:
-    if not INDEX_PATH.is_file():
-        return {"version": FEATURE_VERSION, "roots": [], "entries": {}, "skipped": {}, "indexed_at": None,
+    defaults = {"version": FEATURE_VERSION, "roots": [], "entries": {}, "skipped": {}, "indexed_at": None,
                 "embedder": None}
-    try:
-        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    if data.get("version") != FEATURE_VERSION:
-        data = {"version": FEATURE_VERSION, "roots": data.get("roots", [])}
-    for key, default in (("roots", []), ("entries", {}), ("skipped", {}), ("indexed_at", None),
-                         ("embedder", None)):
-        data.setdefault(key, default)
+    data = read_json(INDEX_PATH, defaults)
+    if data["version"] != FEATURE_VERSION:
+        # Features from another version cannot be compared; keep only the folders to index.
+        data = defaults | {"roots": data["roots"]}
     return data
 
 

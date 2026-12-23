@@ -10,7 +10,6 @@ before sending: plain OSC addresses, at most a few numbers or short strings.
 from __future__ import annotations
 
 import ipaddress
-import json
 import os
 import re
 import socket
@@ -19,7 +18,7 @@ import time
 from typing import Any
 
 from api.paths import report_dir
-from audiotheca.local_storage import write_json
+from audiotheca.local_storage import read_json, write_json
 
 CONFIG_NAME = "osc_out.json"
 MAX_MESSAGES = 64
@@ -43,16 +42,7 @@ def _default() -> dict[str, Any]:
 
 def _stored_config() -> dict[str, Any]:
     """The file as saved, without environment overrides (so they are never written back)."""
-    config = _default()
-    path = config_path()
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        if isinstance(data, dict):
-            config.update({k: v for k, v in data.items() if k in config})
-    return config
+    return read_json(config_path(), _default(), known_only=True)
 
 
 def load_config() -> dict[str, Any]:
