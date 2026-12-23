@@ -147,15 +147,19 @@ function DashboardRun({
   const [findings, setFindings] = useState<VerificationFinding[]>([]);
 
   useEffect(() => {
+    let current = true;
     fetchVerification(summary.stamp, { limit: 50 })
       .then((res) => {
+        if (!current) return;
         setScorecard(res.scorecard && Object.keys(res.scorecard).length ? res.scorecard : null);
         setFindings(res.items);
       })
       .catch(() => {
+        if (!current) return;
         setScorecard(null);
         setFindings([]);
       });
+    return () => { current = false; };
   }, [summary.stamp]);
 
   useEffect(() => {
@@ -163,21 +167,25 @@ function DashboardRun({
       setCompareResult(null);
       return;
     }
+    let current = true;
     compareRuns(compareStamp, summary.stamp)
-      .then((res) => setCompareResult(res as unknown as Record<string, unknown>))
-      .catch(() => setCompareResult(null));
+      .then((res) => { if (current) setCompareResult(res as unknown as Record<string, unknown>); })
+      .catch(() => { if (current) setCompareResult(null); });
+    return () => { current = false; };
   }, [compareStamp, summary.stamp]);
 
-  usePolling(() => {
-      void fetchSystemMetrics(libraryRoot).then(setMetrics).catch(() => undefined);
-      void fetchFeedbackSummary(summary.stamp).then(setFeedback).catch(() => undefined);
-      void fetchFeedbackEstimate(summary.stamp).then(setFeedbackEstimate).catch(() => undefined);
-      void fetchFeedbackExecuteHistory(summary.stamp, 6)
-        .then(setExecuteHistory)
-        .catch(() => undefined);
-      void fetchHarvestCandidates(false)
-        .then((r) => setHarvestPending(r.total_pending))
-        .catch(() => undefined);
+  usePolling((isCurrent) => {
+    // A reply for the run that was open before a switch must not land on this one.
+    const keep = <T,>(set: (value: T) => void) => (value: T) => { if (isCurrent()) set(value); };
+    void fetchSystemMetrics(libraryRoot).then(keep(setMetrics)).catch(() => undefined);
+    void fetchFeedbackSummary(summary.stamp).then(keep(setFeedback)).catch(() => undefined);
+    void fetchFeedbackEstimate(summary.stamp).then(keep(setFeedbackEstimate)).catch(() => undefined);
+    void fetchFeedbackExecuteHistory(summary.stamp, 6)
+      .then(keep(setExecuteHistory))
+      .catch(() => undefined);
+    void fetchHarvestCandidates(false)
+      .then((r) => { if (isCurrent()) setHarvestPending(r.total_pending); })
+      .catch(() => undefined);
   }, 12_000, [summary.stamp, libraryRoot]);
 
   const routeReadyPct =
