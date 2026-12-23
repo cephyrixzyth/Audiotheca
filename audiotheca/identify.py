@@ -14,6 +14,11 @@ from audiotheca.helpers import _squash
 from audiotheca.optional_deps import HAS_FUZZ, HAS_PEFILE, fuzz, pefile
 
 
+PLATFORM_TAG_PATTERN = re.compile(
+    r"(?:[xX](?:64|86)|(?<![A-Za-z0-9])(?:WiN|MAC|MacOSX?|macOS))(?![A-Za-z0-9])"
+)
+
+
 class IdentifyMixin:
     def _compile_routes(self) -> list[tuple[str, re.Pattern[str], bool]]:
         """
@@ -542,8 +547,9 @@ class IdentifyMixin:
     def get_version_and_base(self, name: str, company: str | None = None) -> tuple[str, str, str]:
         clean = re.sub(r"\.(zip|rar|7z|iso|tar|gz|001)$", "", name, flags=re.IGNORECASE)
         clean = COPY_MARKER_PATTERN.sub("", clean)  # "Product (1)" copy markers
-        clean = re.sub(r"(?i)x64|x86", "", clean)
-        clean = clean.replace("WiN", "").replace("MAC", "").replace("MacOS", "")
+        # Whole words only: as plain substrings these turned "MACHINE Drums"
+        # into "HINE Drums" and left "Product.MacOSX" keyed as "productx".
+        clean = PLATFORM_TAG_PATTERN.sub("", clean)
         clean = METADATA_TAG_PATTERN.sub("", clean)
 
         ver_str = ""

@@ -26,13 +26,13 @@ export function ProcessBanner() {
     setStalled(false);
   }, [jobId]);
 
-  usePolling(() => {
+  usePolling((isCurrent) => {
     if (!jobId) return;
     void fetchJobEvents(jobId)
-      .then((res) => setEvents(res.events))
+      .then((res) => { if (isCurrent()) setEvents(res.events); })
       .catch(() => undefined);
     void fetchJobProgress(jobId)
-      .then((res) => setStalled(Boolean(res.stalled)))
+      .then((res) => { if (isCurrent()) setStalled(Boolean(res.stalled)); })
       .catch(() => undefined);
   }, jobId ? 4000 : null, [jobId]);
 
