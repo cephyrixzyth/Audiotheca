@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatClock } from "../../studio/model";
 import type { DeckId } from "../../studio/dj/engine";
 import {
@@ -83,9 +83,24 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
       void dispatch({ type: "track-bpm", deck: id, bpm: tempo });
     }
   }
+  const bending = useRef(false);
+  const releaseBend = () => {
+    if (!bending.current) return;
+    bending.current = false;
+    void dispatch({ type: "nudge", deck: id, direction: 0 });
+  };
+  const releaseBendNow = useRef(releaseBend);
+  releaseBendNow.current = releaseBend;
+  // The bend buttons turn off when the deck stops, and a disabled button may never report its release.
+  useEffect(() => {
+    if (!frame.playing) releaseBendNow.current();
+  }, [frame.playing]);
   const bendButton = (direction: -1 | 1) => {
-    const bend = () => void dispatch({ type: "nudge", deck: id, direction });
-    const release = () => void dispatch({ type: "nudge", deck: id, direction: 0 });
+    const bend = () => {
+      bending.current = true;
+      void dispatch({ type: "nudge", deck: id, direction });
+    };
+    const release = releaseBend;
     return <button type="button" key={direction} className="dj-btn dj-btn-small" disabled={!frame.playing}
       aria-label={direction < 0 ? "Pitch bend −" : "Pitch bend +"} title={direction < 0 ? "Hold to slow down briefly" : "Hold to speed up briefly"}
       onPointerDown={(event) => {
