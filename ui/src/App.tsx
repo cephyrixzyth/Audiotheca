@@ -8,6 +8,9 @@ import { useActiveJob } from "./hooks/useJobs";
 import { ContextSidebar, ContextSidebarProvider } from "./components/ContextSidebar";
 import { TabEmptyState } from "./components/TabEmptyState";
 import { FirstRunWizard, shouldShowFirstRunWizard } from "./components/FirstRunWizard";
+import { Walkthrough } from "./components/walkthrough/Walkthrough";
+import { OPEN_WALKTHROUGH_EVENT, shouldOfferWalkthrough, walkthroughSteps } from "./components/walkthrough/steps";
+import { useAccount } from "./account/AccountContext";
 import { CloseConfirmDialog } from "./components/CloseConfirmDialog";
 import { ProcessBanner } from "./components/ProcessBanner";
 import { ReadOnlyLibraryBanner } from "./components/ReadOnlyLibraryBanner";
@@ -91,6 +94,11 @@ export default function App() {
   const [engineVersion, setEngineVersion] = useState<string | null>(null);
   const [uiVersion, setUiVersion] = useState<string | null>(null);
   const [showFirstRun, setShowFirstRun] = useState(false);
+  // False until the setup check answers, so the tour never opens underneath the setup wizard.
+  const [setupChecked, setSetupChecked] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+  const [tourOffered, setTourOffered] = useState(false);
+  const account = useAccount();
   const libraryRoot = useLibraryRoot();
   const explorerSubtree = SUBTREE_TABS.includes(tab) ? libraryRoot : null;
   const desktopClose = useDesktopCloseHandler();
@@ -119,7 +127,21 @@ export default function App() {
           setShowFirstRun(true);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setSetupChecked(true));
+  }, []);
+
+  // First load: offer the walkthrough once setup is out of the way. It can be skipped and replayed from Help.
+  useEffect(() => {
+    if (!setupChecked || showFirstRun || tourOffered) return;
+    setTourOffered(true);
+    if (shouldOfferWalkthrough()) setShowTour(true);
+  }, [setupChecked, showFirstRun, tourOffered]);
+
+  useEffect(() => {
+    const open = () => { setShowFirstRun(false); setShowTour(true); };
+    window.addEventListener(OPEN_WALKTHROUGH_EVENT, open);
+    return () => window.removeEventListener(OPEN_WALKTHROUGH_EVENT, open);
   }, []);
 
   const reloadRuns = useCallback(() => {
@@ -344,6 +366,18 @@ export default function App() {
         <Suspense fallback={null}><RecoveryDialog /></Suspense>
         {showFirstRun && (
           <FirstRunWizard onNavigate={setTab} onComplete={() => setShowFirstRun(false)} />
+        )}
+        {showTour && (
+          <Walkthrough
+            steps={walkthroughSteps({
+              role: account.state.user?.role === "member" ? "member" : "admin",
+              accounts: account.web && account.state.accounts_enabled && account.state.user?.kind === "user",
+              canSetUpSignIn: account.web && !account.state.accounts_enabled && account.state.setup_allowed,
+              desktop: isTauri(),
+            })}
+            onNavigate={setTab}
+            onClose={() => setShowTour(false)}
+          />
         )}
         {isTauri() && (
           <CloseConfirmDialog

@@ -100,6 +100,8 @@ Always review `Run_Summary_*.txt` before any live run.
 
 ## Web UI tabs
 
+The first time you open the web UI or desktop app, Audiotheca offers a two-minute tour of these tabs. Admins get extra stops for library folders, live changes, the System tools and sign-in. Skip it if you like; it is always available under **Help → Take the app tour** or from the command palette (**Ctrl+K**).
+
 Primary nav: **Dashboard** · **Scan** · **Review** ▾ · **Library** · **System** ▾ · **Help** (last).
 
 | Section | What you do |
