@@ -58,6 +58,23 @@ export type MixerApi = {
 };
 
 /**
+ * The value a slider gesture ends on: the last one it sent while moving, or the
+ * control's own value when it never moved. A slider's position is rounded to
+ * its step, so reading it back on a plain click or on tabbing past would nudge
+ * the control (and leave an undo step) without anyone touching it.
+ */
+let moved: { key: string; value: number } | null = null;
+function sliderMove(api: MixerApi, strip: string, param: string, value: number) {
+  moved = { key: strip + "\n" + param, value };
+  api.control(strip, param, value, "move");
+}
+function sliderEnd(api: MixerApi, strip: string, param: string, current: number) {
+  const value = moved?.key === strip + "\n" + param ? moved.value : current;
+  moved = null;
+  api.control(strip, param, value, "end");
+}
+
+/**
  * Whether a control shows its lane's value at the playhead. While a live pass
  * writes the control it shows the hand instead, so the fader does not pull away.
  */
@@ -226,10 +243,10 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
                 step={spec.log ? 0.001 : spec.step}
                 value={toSlider(spec, value)}
                 onPointerDown={() => api.control(stripId, `fx:${effect.id}:${spec.key}`, value, "start")}
-                onPointerUp={(e) => api.control(stripId, `fx:${effect.id}:${spec.key}`, fromSlider(spec, Number(e.currentTarget.value)), "end")}
-                onKeyUp={(e) => api.control(stripId, `fx:${effect.id}:${spec.key}`, fromSlider(spec, Number(e.currentTarget.value)), "end")}
+                onPointerUp={() => sliderEnd(api, stripId, `fx:${effect.id}:${spec.key}`, value)}
+                onKeyUp={() => sliderEnd(api, stripId, `fx:${effect.id}:${spec.key}`, value)}
                 onChange={(e) =>
-                  api.control(stripId, `fx:${effect.id}:${spec.key}`, clampParam(effect.type, spec.key, fromSlider(spec, e.currentTarget.valueAsNumber)), "move")
+                  sliderMove(api, stripId, `fx:${effect.id}:${spec.key}`, clampParam(effect.type, spec.key, fromSlider(spec, e.currentTarget.valueAsNumber)))
                 }
               />
               <output>{formatParam(spec, value)}</output>
@@ -350,9 +367,12 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
               step={0.1}
               value={Math.max(FADER_MIN, toDb(level))}
               onPointerDown={() => api.control(track.id, "send:" + send.id, level, "start")}
-              onPointerUp={(e) => api.control(track.id, "send:" + send.id, fromDb(Number(e.currentTarget.value)), "end")}
-              onKeyUp={(e) => api.control(track.id, "send:" + send.id, fromDb(Number(e.currentTarget.value)), "end")}
-              onChange={(e) => api.control(track.id, "send:" + send.id, fromDb(e.currentTarget.valueAsNumber), "move")}
+              onPointerUp={() => sliderEnd(api, track.id, "send:" + send.id, level)}
+              onKeyUp={() => sliderEnd(api, track.id, "send:" + send.id, level)}
+              onChange={(e) => {
+                const db = e.currentTarget.valueAsNumber;
+                sliderMove(api, track.id, "send:" + send.id, db <= FADER_MIN ? 0 : fromDb(db));
+              }}
               title={formatDb(level)}
             />
             <button
@@ -466,9 +486,9 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
                 value={pan}
                 onDoubleClick={() => set({ pan: 0 }, "Center pan")}
                 onPointerDown={() => api.control(t.id, "pan", pan, "start")}
-                onPointerUp={(e) => api.control(t.id, "pan", Number(e.currentTarget.value), "end")}
-                onKeyUp={(e) => api.control(t.id, "pan", Number(e.currentTarget.value), "end")}
-                onChange={(e) => api.control(t.id, "pan", e.currentTarget.valueAsNumber, "move")}
+                onPointerUp={() => sliderEnd(api, t.id, "pan", pan)}
+                onKeyUp={() => sliderEnd(api, t.id, "pan", pan)}
+                onChange={(e) => sliderMove(api, t.id, "pan", e.currentTarget.valueAsNumber)}
               />
               <small>{Math.abs(pan) < 0.005 ? "C" : (pan < 0 ? "L" : "R") + Math.round(Math.abs(pan) * 100)}</small>
             </>
@@ -487,11 +507,11 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
           value={Math.max(FADER_MIN, toDb(volume))}
           onDoubleClick={() => api.control(strip.id, "volume", 1, "end")}
           onPointerDown={() => api.control(strip.id, "volume", volume, "start")}
-          onPointerUp={(e) => api.control(strip.id, "volume", fromDb(Number(e.currentTarget.value)), "end")}
-          onKeyUp={(e) => api.control(strip.id, "volume", fromDb(Number(e.currentTarget.value)), "end")}
+          onPointerUp={() => sliderEnd(api, strip.id, "volume", volume)}
+          onKeyUp={() => sliderEnd(api, strip.id, "volume", volume)}
           onChange={(e) => {
             const db = e.currentTarget.valueAsNumber;
-            api.control(strip.id, "volume", db <= FADER_MIN ? 0 : fromDb(db), "move");
+            sliderMove(api, strip.id, "volume", db <= FADER_MIN ? 0 : fromDb(db));
           }}
         />
         <Meter id={strip.id} level={api.level} />
@@ -567,11 +587,11 @@ function GroupFader({ api, group, name }: { api: MixerApi; group: LayoutGroup; n
           value={Math.max(FADER_MIN, toDb(gain))}
           onDoubleClick={() => api.control(id, "volume", 1, "end")}
           onPointerDown={() => api.control(id, "volume", gain, "start")}
-          onPointerUp={(e) => api.control(id, "volume", fromDb(Number(e.currentTarget.value)), "end")}
-          onKeyUp={(e) => api.control(id, "volume", fromDb(Number(e.currentTarget.value)), "end")}
+          onPointerUp={() => sliderEnd(api, id, "volume", gain)}
+          onKeyUp={() => sliderEnd(api, id, "volume", gain)}
           onChange={(e) => {
             const db = e.currentTarget.valueAsNumber;
-            api.control(id, "volume", db <= FADER_MIN ? 0 : fromDb(db), "move");
+            sliderMove(api, id, "volume", db <= FADER_MIN ? 0 : fromDb(db));
           }}
         />
       </div>

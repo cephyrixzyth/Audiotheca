@@ -35,11 +35,13 @@ export function VideoPanel({
     if (!el || !v) return;
     if (!inside) {
       if (!el.paused) el.pause();
-      if (el.readyState > 0) el.currentTime = local < 0 ? 0 : Math.max(0, el.duration - 0.05);
+      const rest = local < 0 ? 0 : Math.max(0, el.duration - 0.05);
+      if (el.readyState > 0 && !el.seeking && Math.abs(el.currentTime - rest) > 0.01) el.currentTime = rest;
       return;
     }
     if (playing) {
-      if (Math.abs(el.currentTime - local) > DRIFT) el.currentTime = local;
+      // While a seek is still landing, asking again would restart it on every tick.
+      if (!el.seeking && Math.abs(el.currentTime - local) > DRIFT) el.currentTime = local;
       if (el.paused) void el.play().catch(() => undefined);
     } else {
       if (!el.paused) el.pause();

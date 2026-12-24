@@ -162,7 +162,10 @@ export function createDjControls(host: DjControlHost) {
     const seek = (seconds: number) => {
       if (!Number.isFinite(seconds)) return;
       deck.seek(seconds);
-      if (state.loop && (deck.position < state.loop.start || deck.position >= state.loop.end)) {
+      // The deck's own rule, on where the seek was sent: the heard position lags it by the
+      // key-lock delay, which would drop a loop here that the deck goes on playing.
+      const target = Math.min(Math.max(seconds, 0), duration);
+      if (state.loop && (target < state.loop.start || target >= state.loop.end)) {
         host.updateDeck(id, { loop: null });
       }
     };

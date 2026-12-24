@@ -200,6 +200,7 @@ export function EnvironmentPanel() {
   }
 
   async function handleExecPolicyCheck() {
+    setError(null);
     try {
       const res = await evaluateExecutionPolicy({ path: execPath });
       setExecPolicy(res);
@@ -209,6 +210,7 @@ export function EnvironmentPanel() {
   }
 
   async function handleAntiPhonePreview() {
+    setError(null);
     try {
       const res = await fetchAntiPhoneBlock({ vendors: ["ilok", "waves"] });
       setHostsPreview(res.hosts_text);
@@ -220,11 +222,17 @@ export function EnvironmentPanel() {
 
   async function handleCopyHosts() {
     if (!hostsPreview) return;
-    await navigator.clipboard.writeText(hostsPreview);
-    setMsg("Hosts block copied to clipboard");
+    try {
+      await navigator.clipboard.writeText(hostsPreview);
+      setMsg("Hosts block copied to clipboard");
+    } catch {
+      // No clipboard on plain http (a LAN address).
+      setError("Could not reach the clipboard here. Select the hosts block and copy it by hand.");
+    }
   }
 
   async function handleExportYaml() {
+    setError(null);
     try {
       const res = await fetchEnvironmentBlueprintYaml();
       const blob = new Blob([res.yaml], { type: "text/yaml" });
@@ -241,6 +249,7 @@ export function EnvironmentPanel() {
   }
 
   async function handlePeerCompare() {
+    setError(null);
     try {
       const manifest = JSON.parse(peerCompareJson) as Record<string, unknown>;
       const res = await compareNodeSyncManifest(manifest);
@@ -252,6 +261,7 @@ export function EnvironmentPanel() {
 
   async function handleStagingValidate() {
     if (!stagingPath.trim()) return;
+    setError(null);
     try {
       const res = await validateStagingRoot(stagingPath.trim());
       setStagingStatus(res as unknown as Record<string, unknown>);
@@ -304,7 +314,9 @@ export function EnvironmentPanel() {
             <Button
               variant="ghost"
               onClick={() =>
-                void registerNodeSyncPeer({ peer_id: `peer-${Date.now()}`, host: "127.0.0.1" }).then(setNodeSync)
+                void registerNodeSyncPeer({ peer_id: `peer-${Date.now()}`, host: "127.0.0.1" })
+                  .then(setNodeSync)
+                  .catch((err) => setError(err instanceof Error ? err.message : "Could not register the peer"))
               }
             >
               Register local peer
