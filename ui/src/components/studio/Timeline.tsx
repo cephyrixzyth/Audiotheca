@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
@@ -279,6 +279,10 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
         if (drag.current?.mode === "loop") api.commit();
         drag.current = null;
       }}
+      onPointerCancel={() => {
+        if (drag.current?.mode === "loop") api.commit();
+        drag.current = null;
+      }}
       onContextMenu={(e) => {
         if (!api.menu) return;
         e.preventDefault();
@@ -377,7 +381,7 @@ function rowShift(now: Session, origin: Session, anchor: Clip, x: number, y: num
 }
 
 type Drag =
-  | { kind: "move"; origin: Session; x: number; y: number; ids: string[]; anchor: Clip }
+  | { kind: "move"; origin: Session; x: number; y: number; ids: string[]; anchor: Clip; moved?: boolean }
   | { kind: "trimStart" | "trimEnd" | "fadeIn" | "fadeOut" | "gain"; origin: Session; x: number; y: number; clip: Clip };
 
 function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; clip: Clip; drag: React.MutableRefObject<Drag | null> }) {
@@ -410,7 +414,9 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       let delta = dt;
       if (step && !e.altKey) delta = api.snapTime(d.anchor.start + dt) - d.anchor.start;
       const rows = rowShift(api.session, d.origin, d.anchor, e.clientX, e.clientY);
-      if (Math.abs(e.clientX - d.x) < 3 && !rows) return;
+      // A small wobble on a click moves nothing; once a drag is under way it follows all the way back.
+      if (Math.abs(e.clientX - d.x) < 3 && !rows && !d.moved) return;
+      d.moved = true;
       api.preview(moveClips(d.origin, d.ids, delta, rows), "Move clips");
       return;
     }
@@ -484,8 +490,8 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       </span>
       {width > 14 && (
         <>
-          <i className="daw-handle daw-trim-l" title="Trim start" onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} />
-          <i className="daw-handle daw-trim-r" title="Trim end" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} />
+          <i className="daw-handle daw-trim-l" title="Trim start" onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+          <i className="daw-handle daw-trim-r" title="Trim end" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
           {!midi && (
           <>
           <i
@@ -495,6 +501,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
             onPointerDown={(e) => begin(e, "fadeIn")}
             onPointerMove={move}
             onPointerUp={end}
+            onPointerCancel={end}
           />
           <i
             className="daw-handle daw-fade-r"
@@ -503,10 +510,11 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
             onPointerDown={(e) => begin(e, "fadeOut")}
             onPointerMove={move}
             onPointerUp={end}
+            onPointerCancel={end}
           />
           </>
           )}
-          <i className="daw-handle daw-gain" title="Drag up or down for clip gain" onPointerDown={(e) => begin(e, "gain")} onPointerMove={move} onPointerUp={end} />
+          <i className="daw-handle daw-gain" title="Drag up or down for clip gain" onPointerDown={(e) => begin(e, "gain")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
         </>
       )}
     </div>
@@ -641,6 +649,10 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
               write(d.origin, base.map((q, j) => (j === d.index ? { time: t, value } : q)), "Move automation point", true);
             }}
             onPointerUp={() => {
+              if (drag.current) api.commit();
+              drag.current = null;
+            }}
+            onPointerCancel={() => {
               if (drag.current) api.commit();
               drag.current = null;
             }}
@@ -937,6 +949,10 @@ function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
             if (drag.current) api.commit();
             drag.current = null;
           }}
+          onPointerCancel={() => {
+            if (drag.current) api.commit();
+            drag.current = null;
+          }}
         >
           <span>🎞 {src.name}</span>
         </div>
@@ -1094,6 +1110,7 @@ export function fittedRowHeight(s: Session, height: number) {
     (s.video ? VIDEO_ROW : 0) +
     MASTER_ROW +
     (s.master.automation.some((l) => l.show) ? LANE_ROW : 0) +
+    faderGroups(s).reduce((sum, g) => sum + MASTER_ROW + (stripOf(s, groupStripId(g.id))?.automation.some((l) => l.show) ? LANE_ROW : 0), 0) +
     s.tracks.reduce((sum, t) => sum + (t.showTakes ? (t.takes?.length ?? 0) * TAKE_ROW : 0) + (t.automation.some((l) => l.show) ? LANE_ROW : 0), 0) +
     sized.reduce((sum, t) => sum + (t.height ?? 0), 0) +
     s.tracks.length +
@@ -1120,6 +1137,14 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
   }, []);
   const length = Math.max(sessionLength(s), s.loop.enabled ? s.loop.end : 0, api.cursor, ...s.markers.map((m) => m.time));
   const width = Math.max(view, (length + 8) * pps);
+  const zoomAnchor = useRef<{ time: number; x: number; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current,
+      a = zoomAnchor.current;
+    zoomAnchor.current = null;
+    // An anchor left by a wheel turn that could not zoom any further is not used by a later zoom.
+    if (el && a && performance.now() - a.at < 500) el.scrollLeft = Math.max(0, a.time * pps - a.x);
+  }, [pps]);
   // Keep the playhead in view while playing.
   useEffect(() => {
     const el = scroller.current;
@@ -1134,8 +1159,10 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      const anchor = (el.scrollLeft + e.clientX - r.left - HEADER) / pps;
-      api.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, anchor);
+      const x = e.clientX - r.left - HEADER;
+      // Keep the time under the pointer where it is while the zoom changes.
+      zoomAnchor.current = { time: Math.max(0, (el.scrollLeft + x) / pps), x, at: performance.now() };
+      api.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, zoomAnchor.current.time);
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);

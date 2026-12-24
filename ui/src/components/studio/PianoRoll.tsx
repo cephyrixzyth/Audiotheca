@@ -17,6 +17,8 @@ export type PianoRollApi = {
   preview: (next: Session, label: string) => void;
   commit: () => void;
   change: (next: Session, label: string) => void;
+  /** The grid step at a timeline time, in seconds; 0 when snapping is off. */
+  gridStep?: (time: number) => number;
   audition: (pitch: number, velocity: number, on: boolean) => void;
   exportMidi: () => void;
 };
@@ -93,7 +95,8 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
   function down(e: ReactPointerEvent<SVGElement>, note?: Note) {
     if (e.button !== 0) return;
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    // Captured on the grid, not the note: a moved note is drawn as a new element, which would drop the capture.
+    (e.currentTarget.ownerSVGElement ?? e.currentTarget).setPointerCapture(e.pointerId);
     scroller.current?.focus({ preventScroll: true });
     const at = local(e);
     if (note) {
@@ -116,8 +119,14 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
       return;
     }
     // Empty grid: draw a new note and drag out its length.
-    const cell = e.altKey ? at.time : Math.floor((origin + at.time) / step + 1e-9) * step - origin;
-    const fresh = cleanNote({ pitch: at.pitch, velocity: 0.8, time: Math.max(0, cell), length: step });
+    // The grid cell under the pointer, on the session's grid at that time (it changes with the tempo).
+    const cellStep = (api.snapStep && api.gridStep?.(origin + at.time)) || step;
+    let cell = at.time;
+    if (!e.altKey) {
+      cell = api.snapStep ? snapT(at.time) : Math.floor((origin + at.time) / step + 1e-9) * step - origin;
+      if (cell > at.time + 1e-9) cell -= cellStep;
+    }
+    const fresh = cleanNote({ pitch: at.pitch, velocity: 0.8, time: Math.max(0, cell), length: cellStep });
     const next = [...notes, fresh];
     const picked = new Set([key(fresh)]);
     setSelected(picked);
@@ -129,6 +138,8 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
   function move(e: ReactPointerEvent) {
     const d = drag.current;
     if (!d) return;
+    // The button came up somewhere that did not tell us: end the drag instead of following a bare pointer.
+    if (e.buttons === 0) return up();
     const dx = e.clientX - d.x,
       dy = e.clientY - d.y;
     if (!d.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
@@ -172,6 +183,10 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
     if (d) api.commit();
   }
 
+  /** Note starts go to the grid lines the roll draws, which follow the clip's place and the tempo map. */
+  const toGrid = (list: Note[]) =>
+    api.snapStep ? sortNotes(list.map((n) => cleanNote({ ...n, time: Math.max(0, api.snapTime(origin + n.time) - origin) }))) : quantize(list, step);
+
   function keys(e: ReactKeyboardEvent) {
     const mod = e.ctrlKey || e.metaKey;
     let handled = true;
@@ -181,7 +196,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
     } else if (mod && e.key.toLowerCase() === "a") setSelected(new Set(notes.map(key)));
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") replaceTargets((list) => transpose(list, (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1)), "Transpose");
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") replaceTargets((list) => list.map((n) => ({ ...n, time: Math.max(0, n.time + (e.key === "ArrowLeft" ? -step : step)) })), "Nudge notes");
-    else if (e.key === "q" || e.key === "Q") replaceTargets((list) => quantize(list, step), "Quantize");
+    else if (e.key === "q" || e.key === "Q") replaceTargets(toGrid, "Quantize");
     else if (e.key === "Escape") setSelected(new Set());
     else handled = false;
     if (handled) {
@@ -210,7 +225,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
           {selected.size ? ` · ${selected.size} selected` : ""}
         </small>
         <span className="daw-edit-buttons">
-          <button type="button" className="daw-button" onClick={() => replaceTargets((list) => quantize(list, step), "Quantize")} title="Snap note starts to the grid (Q)">
+          <button type="button" className="daw-button" onClick={() => replaceTargets(toGrid, "Quantize")} title="Snap note starts to the grid (Q)">
             Quantize
           </button>
           {[-12, -1, 1, 12].map((n) => (
@@ -268,13 +283,14 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
                 aria-label={(drums && DRUM_NAMES[p]) || noteName(p)}
                 onPointerDown={() => api.audition(p, 0.8, true)}
                 onPointerUp={() => api.audition(p, 0, false)}
+                onPointerCancel={() => api.audition(p, 0, false)}
                 onPointerLeave={(e) => e.buttons && api.audition(p, 0, false)}
               >
                 {drums ? DRUM_NAMES[p] ?? "" : p % 12 === 0 ? noteName(p) : ""}
               </button>
             ))}
           </div>
-          <svg className="daw-roll-grid" width={width} height={height} style={{ left: KEYS }} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <svg className="daw-roll-grid" width={width} height={height} style={{ left: KEYS }} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
             {Array.from({ length: 128 }, (_, i) => 127 - i)
               .filter(isBlackKey)
               .map((p) => (
@@ -324,6 +340,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
               }}
               onPointerMove={move}
               onPointerUp={up}
+              onPointerCancel={up}
             />
           ))}
         </svg>

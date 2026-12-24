@@ -17,6 +17,15 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
   - A MIDI controller now records in Touch and Latch. In Touch the pass ends when the controller has rested for half a second.
   - With the loop on, a pass carries on round the loop instead of losing what it wrote.
   - Moving the playhead during playback keeps strips in Write recording, and a double-click reset during a Touch or Latch pass is no longer ignored.
+- Fixes from a close read of the Studio, the 3D room, DJ mode and the panel layout:
+  - Automation: a fader stopped in the middle of a Touch, Latch or Write pass shows the level that was written, not the level from before the pass. Stopping right after the loop jumps back keeps what was written up to the loop's end.
+  - Mixer: clicking a fader, pan, send or effect slider without moving it, or tabbing past one, no longer nudges its value to the slider's nearest step, adds an automation point or leaves an empty undo step. Undoing a recorded automation pass keeps other edits made while it ran, and a pass still open when a recording stops is filed.
+  - Timeline: Ctrl+wheel zooms around the pointer. Fit to window leaves room for group fader rows. A clip dragged back to where it started lands there. Drags on the ruler, clip handles, automation points and the video strip end cleanly when the browser cancels them.
+  - Piano roll: a note dragged outside the grid no longer sticks to the pointer with its sound held. Click-to-add and Quantize follow the grid the roll draws, also after a tempo change and in clips that start off the grid.
+  - Clip envelope points moved with the arrow keys stay inside the clip. The video panel no longer restarts its seek on every tick. A time signature that came from an imported project shows in the Meter list.
+  - 3D room: clicking a speaker only selects it (it used to switch the track to 3D panning and add an undo step). The picture no longer goes black when the room changes its resolution, the desktop view is restored after leaving VR, and **Next bank** on the desk pages through whole banks.
+  - DJ mode: a seek to the start of a loop keeps the loop button and waveform in step with the deck. A failed load leaves the playing stems with their controls. After the deck count changes, Cue buttons, the MIDI control picker and Eidolarium sends match the decks shown.
+  - Panel layout: panels that come and go (the running job, scan progress) keep their place. Moving a panel no longer resets the panels after it. A group dropped on a space moves whole, a touch scroll no longer leaves a drag armed, and a hand-edited layout import cannot break the page. Copy buttons say when the clipboard is unavailable over plain http, and Environment errors clear on the next try.
 
 ## v1.8.0
 

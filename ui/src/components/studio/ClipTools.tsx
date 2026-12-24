@@ -116,8 +116,9 @@ export function EnvelopeEditor({ api, clip, buffer, color }: { api: EditApi; cli
     if (e.key === "ArrowUp") next = { ...p, value: Math.min(MAX_ENV, p.value + step) };
     else if (e.key === "ArrowDown") next = { ...p, value: Math.max(0, p.value - step) };
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      const lo = index > 0 ? points[index - 1].time + 0.001 : 0;
-      const hi = index < points.length - 1 ? points[index + 1].time - 0.001 : Infinity;
+      // The first and last points stay inside the clip's window, where they can still be seen and picked.
+      const lo = index > 0 ? points[index - 1].time + 0.001 : a;
+      const hi = index < points.length - 1 ? points[index + 1].time - 0.001 : b;
       const dt = ((b - a) / 100) * (e.key === "ArrowLeft" ? -1 : 1);
       next = { ...p, time: Math.min(hi, Math.max(lo, p.time + dt)) };
     } else if (e.key === "Delete" || e.key === "Backspace") {

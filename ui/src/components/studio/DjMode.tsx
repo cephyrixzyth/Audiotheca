@@ -310,7 +310,6 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const request = new AbortController();
     requests.current[id] = request;
     updateDeck(id, { loading: true });
-    updateStems(id, NO_STEMS);
     setError("");
     try {
       const player = currentEngine();
@@ -334,6 +333,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const trim = autoLevelNow.current ? autoTrim(channels) : 0;
       if (!decksFor(liveSetup.current.decks).includes(id)) return;
       player.deck(id).load(audio);
+      // Only now are the old track's stems gone; a load that fails leaves them playing, with their controls.
+      updateStems(id, NO_STEMS);
       player.deck(id).setTrim(fromDb(trim));
       updateDeck(id, {
         ...newDeckState(),
@@ -641,10 +642,12 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       </div>
       <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} onBooth={setBoothOn} decks={visible} />
       <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={djTapOptions(visible)}
-        getContext={() => currentEngine().context}
+        getContext={() => currentEngine().context} rewire={visible.join("")}
         attach={(source, input) => {
           const tap = djTapSource(source);
-          return tap ? currentEngine().tap(tap, input) : () => undefined;
+          // A send left pointing at a deck that is no longer shown must not bring the deck back.
+          if (!tap || (typeof tap === "object" && !decksFor(liveSetup.current.decks).includes(tap.deck))) return () => undefined;
+          return currentEngine().tap(tap, input);
         }} />
       <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.dj.sync-out.v1"
         read={readDjClock} controls={readDjControls}>
