@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barBeat, beatPhase, phaseOffset, shortcutFor } from "./phase";
+import { barBeat, beatPhase, clampKeyPair, keyPairDecks, keyPairs, phaseOffset, shortcutFor } from "./phase";
 
 const key = (k: string, extra: Partial<KeyboardEvent> = {}) =>
   ({ key: k, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, ...extra }) as KeyboardEvent;
@@ -34,5 +34,39 @@ describe("shortcutFor", () => {
   it("leaves text fields alone", () => {
     const field = { closest: () => ({}) } as unknown as EventTarget;
     expect(shortcutFor(key("q", { target: field }))).toBeNull();
+  });
+  it("keeps decks A and B on the same keys however many decks there are", () => {
+    for (const decks of [1, 2, 5, 8]) {
+      expect(shortcutFor(key("q"), 0, decks)).toEqual({ type: "toggle-play", deck: "A" });
+      expect(shortcutFor(key("3"), 0, decks)).toEqual({ type: "hot-cue", deck: "A", slot: 3 });
+    }
+    expect(shortcutFor(key("o"), 0, 8)).toEqual({ type: "transport-cue", deck: "B" });
+    expect(shortcutFor(key("p"), 0, 1)).toBeNull();
+  });
+  it("plays the chosen pair of decks", () => {
+    expect(shortcutFor(key("q"), 1, 4)).toEqual({ type: "toggle-play", deck: "C" });
+    expect(shortcutFor(key("i"), 1, 4)).toEqual({ type: "toggle-loop", deck: "D" });
+    expect(shortcutFor(key("w"), 2, 6)).toEqual({ type: "transport-cue", deck: "E" });
+    expect(shortcutFor(key("0"), 3, 8)).toEqual({ type: "hot-cue", deck: "H", slot: 4 });
+    expect(shortcutFor(key("2"), 3, 8)).toEqual({ type: "hot-cue", deck: "G", slot: 2 });
+  });
+  it("has no right-hand deck in the last pair of an odd deck count", () => {
+    expect(shortcutFor(key("q"), 1, 3)).toEqual({ type: "toggle-play", deck: "C" });
+    expect(shortcutFor(key("p"), 1, 3)).toBeNull();
+    expect(keyPairDecks(2, 5)).toEqual(["E"]);
+  });
+  it("chooses a pair with Z, X, C and V when there are decks past B", () => {
+    expect(shortcutFor(key("x"), 0, 4)).toEqual({ type: "key-pair", pair: 1 });
+    expect(shortcutFor(key("Z"), 1, 4)).toEqual({ type: "key-pair", pair: 0 });
+    expect(shortcutFor(key("v"), 0, 7)).toEqual({ type: "key-pair", pair: 3 });
+    expect(shortcutFor(key("c"), 0, 4)).toBeNull();
+    expect(shortcutFor(key("x"), 0, 2)).toBeNull();
+    expect(shortcutFor(key("x", { ctrlKey: true }), 0, 4)).toBeNull();
+  });
+  it("falls back to the last pair when the deck count shrinks", () => {
+    expect(keyPairs(1)).toBe(1);
+    expect(keyPairs(5)).toBe(3);
+    expect(clampKeyPair(3, 4)).toBe(1);
+    expect(shortcutFor(key("q"), 3, 4)).toEqual({ type: "toggle-play", deck: "C" });
   });
 });

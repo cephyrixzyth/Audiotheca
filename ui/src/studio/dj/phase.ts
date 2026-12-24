@@ -1,4 +1,5 @@
 import type { DjControlCommand } from "./controls";
+import { DECK_SLOTS, type DeckId } from "./decks";
 
 /** Fraction of the way through the current beat, 0 up to 1. */
 export function beatPhase(position: number, bpm: number, origin: number) {
@@ -24,29 +25,53 @@ export function phaseOffset(a: { position: number; bpm: number | null; origin: n
   return offset - Math.round(offset);
 }
 
-/** Single-key deck shortcuts: Deck A on the left of the keyboard, Deck B on the right. */
-export const DJ_KEYS: Record<string, DjControlCommand> = {
-  q: { type: "toggle-play", deck: "A" },
-  w: { type: "transport-cue", deck: "A" },
-  e: { type: "toggle-loop", deck: "A" },
-  "1": { type: "hot-cue", deck: "A", slot: 1 },
-  "2": { type: "hot-cue", deck: "A", slot: 2 },
-  "3": { type: "hot-cue", deck: "A", slot: 3 },
-  "4": { type: "hot-cue", deck: "A", slot: 4 },
-  p: { type: "toggle-play", deck: "B" },
-  o: { type: "transport-cue", deck: "B" },
-  i: { type: "toggle-loop", deck: "B" },
-  "7": { type: "hot-cue", deck: "B", slot: 1 },
-  "8": { type: "hot-cue", deck: "B", slot: 2 },
-  "9": { type: "hot-cue", deck: "B", slot: 3 },
-  "0": { type: "hot-cue", deck: "B", slot: 4 },
+/** What a deck key does to the deck on its side of the keyboard. */
+type DeckKey = { side: 0 | 1; type: "toggle-play" | "transport-cue" | "toggle-loop" } | { side: 0 | 1; type: "hot-cue"; slot: 1 | 2 | 3 | 4 };
+
+/** Single-key deck shortcuts: the left deck of the pair on the left of the keyboard, the right deck on the right. */
+export const DJ_KEYS: Record<string, DeckKey> = {
+  q: { side: 0, type: "toggle-play" },
+  w: { side: 0, type: "transport-cue" },
+  e: { side: 0, type: "toggle-loop" },
+  "1": { side: 0, type: "hot-cue", slot: 1 },
+  "2": { side: 0, type: "hot-cue", slot: 2 },
+  "3": { side: 0, type: "hot-cue", slot: 3 },
+  "4": { side: 0, type: "hot-cue", slot: 4 },
+  p: { side: 1, type: "toggle-play" },
+  o: { side: 1, type: "transport-cue" },
+  i: { side: 1, type: "toggle-loop" },
+  "7": { side: 1, type: "hot-cue", slot: 1 },
+  "8": { side: 1, type: "hot-cue", slot: 2 },
+  "9": { side: 1, type: "hot-cue", slot: 3 },
+  "0": { side: 1, type: "hot-cue", slot: 4 },
 };
 
-/** The command for a key press, or null when it belongs to a text field or carries a modifier. */
-export function shortcutFor(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "repeat" | "target">) {
+/** The keys that point the deck keys at a pair of decks: Z for A and B, X for C and D, and on. */
+export const DJ_PAIR_KEYS = ["z", "x", "c", "v"] as const;
+/** How many pairs a deck count has; a last deck without a partner still gets one. */
+export const keyPairs = (decks: number) => Math.max(1, Math.min(DJ_PAIR_KEYS.length, Math.ceil(decks / 2)));
+/** The pair the deck keys play: the chosen one, or the last when the deck count has shrunk below it. */
+export const clampKeyPair = (pair: number, decks: number) => Math.max(0, Math.min(keyPairs(decks) - 1, pair));
+/** The decks of a pair, left then right; the right one is missing when the deck count is odd. */
+export const keyPairDecks = (pair: number, decks: number): DeckId[] => DECK_SLOTS.slice(pair * 2, Math.min(pair * 2 + 2, decks));
+
+export type DjShortcut = DjControlCommand | { type: "key-pair"; pair: number };
+
+/**
+ * The command for a key press, or null when it belongs to a text field or carries a modifier.
+ * Deck keys play the given pair of decks; with more than two decks, the pair keys choose the pair.
+ */
+export function shortcutFor(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "repeat" | "target">,
+  pair = 0, decks = 2): DjShortcut | null {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return null;
   const target = event.target as HTMLElement | null;
   if (target && typeof target.closest === "function"
     && target.closest("input:not([type=range]):not([type=checkbox]):not([type=file]), textarea, select, [contenteditable=''], [contenteditable=true]")) return null;
-  return DJ_KEYS[event.key.toLowerCase()] ?? null;
+  const key = event.key.toLowerCase();
+  const chosen = DJ_PAIR_KEYS.indexOf(key as typeof DJ_PAIR_KEYS[number]);
+  if (chosen >= 0) return decks > 2 && chosen < keyPairs(decks) ? { type: "key-pair", pair: chosen } : null;
+  const bound = DJ_KEYS[key];
+  const deck = bound && keyPairDecks(clampKeyPair(pair, decks), decks)[bound.side];
+  if (!deck) return null;
+  return bound.type === "hot-cue" ? { type: "hot-cue", deck, slot: bound.slot } : { type: bound.type, deck };
 }
