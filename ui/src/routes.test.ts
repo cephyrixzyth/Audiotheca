@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_TAB_PATHS,
+  addressLocation,
   workspaceLocation,
   DEFAULT_TAB,
   TAB_TO_PATH,
@@ -87,5 +88,13 @@ describe("workspaceLocation", () => {
   it("keeps a saved Library search only on the Library", () => {
     expect(workspaceLocation("/library", "search=abc&run=1").search).toBe("search=abc&run=1");
     expect(workspaceLocation("/dashboard", "search=abc&run=1").search).toBe("run=1");
+  });
+});
+
+describe("addressLocation", () => {
+  it("splits the address into the page and its settings", () => {
+    expect(addressLocation("#/review/restructure?run=abc")).toEqual({ pathname: "/review/restructure", search: "?run=abc" });
+    expect(addressLocation("#/library")).toEqual({ pathname: "/library", search: "" });
+    expect(addressLocation("")).toEqual({ pathname: "/", search: "" });
   });
 });
