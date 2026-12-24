@@ -105,7 +105,7 @@ import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
 import { Timeline, TRACK_HEIGHTS, setTrackHeights } from "./studio/Timeline";
 import type { TimelineMenuTarget } from "./studio/Timeline";
-import { ContextMenu, menuPoint } from "./studio/ContextMenu";
+import { ContextMenu, liveMenu, menuPoint } from "./studio/ContextMenu";
 import type { MenuState } from "./studio/ContextMenu";
 import { NameDialog } from "./studio/NameDialog";
 import { SwapSimilarDialog } from "./studio/SwapSimilarDialog";
@@ -751,18 +751,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       newId,
     };
   }
-  function openMenu(e: ReactMouseEvent, built: { label: string; items: MenuState["items"] }) {
-    if (!built.items.length) return;
+  function openMenu(e: ReactMouseEvent, build: () => { label: string; items: MenuState["items"] }) {
+    const { label } = build();
+    const items = liveMenu(() => build().items);
+    if (!items.length) return;
     const { x, y } = menuPoint(e);
     const focus = document.activeElement;
-    setMenu({ x, y, ...built, returnFocus: focus instanceof HTMLElement && focus !== document.body ? focus : null });
+    setMenu({ x, y, label, items, returnFocus: focus instanceof HTMLElement && focus !== document.body ? focus : null });
   }
   function timelineContextMenu(e: ReactMouseEvent, target: TimelineMenuTarget) {
-    openMenu(e, timelineMenu(menuActions(), target));
+    openMenu(e, () => timelineMenu(menuActions(), target));
   }
   function mixerContextMenu(e: ReactMouseEvent, strip: string, openEffect: (id: string) => void) {
     if (strip !== MASTER) select(strip, []);
-    openMenu(e, stripMenu({ ...menuActions(), openEffect: (_, id) => openEffect(id) }, strip));
+    openMenu(e, () => stripMenu({ ...menuActions(), openEffect: (_, id) => openEffect(id) }, strip));
   }
   const namingTrack = naming?.kind === "track" ? session.tracks.find((t) => t.id === naming.id) : undefined;
   const namingClip = naming?.kind === "clip" ? session.tracks.flatMap((t) => t.clips).find((c) => c.id === naming.id) : undefined;
@@ -2820,6 +2822,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   preview,
                   commit,
                   change,
+                  renameClip: (id, name) => {
+                    const now = findClip(current.current, id);
+                    if (mounted.current && now && now.clip.name !== name) change(editClip(current.current, id, { name }), "Rename clip");
+                  },
                   command: (name) => editCommand(name),
                   stretch: stretchClip,
                   warp: warpClip,

@@ -50,6 +50,41 @@ export function tidy(items: (MenuItem | false | null | undefined)[]): MenuItem[]
   return out;
 }
 
+/** The item at the same place in a rebuilt menu: the same label, and the same one of any that share it. */
+function sameItem(items: MenuItem[], label: string, nth: number) {
+  return items.filter((x) => x.kind !== "separator" && x.kind !== "label" && x.label === label)[nth];
+}
+
+/**
+ * A menu whose items act on the project as it is when they are picked. A menu can stay open
+ * while a take, a render or an automation pass changes the project, and an item built from the
+ * older project would undo that. Picking one builds the menu again and runs the matching item;
+ * it does nothing when that item is gone, turned off, or already switched the other way.
+ */
+export function liveMenu(build: () => MenuItem[]): MenuItem[] {
+  const wrap = (items: MenuItem[], fresh: () => MenuItem[]): MenuItem[] => {
+    const seen = new Map<string, number>();
+    return items.map((item) => {
+      if (item.kind === "separator" || item.kind === "label") return item;
+      const nth = seen.get(item.label) ?? 0;
+      seen.set(item.label, nth + 1);
+      const now = () => {
+        const found = sameItem(fresh(), item.label, nth);
+        return found && found.kind !== "separator" && found.kind !== "label" ? found : undefined;
+      };
+      if (item.items) return { ...item, items: wrap(item.items, () => now()?.items ?? []) };
+      return {
+        ...item,
+        onSelect: () => {
+          const found = now();
+          if (found && !found.disabled && found.checked === item.checked) found.onSelect?.();
+        },
+      };
+    });
+  };
+  return wrap(build(), build);
+}
+
 function Entries({ items }: { items: MenuItem[] }) {
   return (
     <>

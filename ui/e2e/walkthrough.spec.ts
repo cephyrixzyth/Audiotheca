@@ -79,3 +79,17 @@ test("the tour opens from the command palette and Escape closes it", async ({ pa
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 });
+
+test("a tour step opens its page once and leaves the browser history alone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.goto("/#/help");
+  await page.getByRole("button", { name: /Take the app tour/ }).click();
+  const card = page.locator(".walkthrough-card");
+  await card.getByRole("button", { name: "Show me around" }).click();
+  await card.getByRole("button", { name: "Next" }).click();
+  await expect(card.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/dashboard/);
+  const before = await page.evaluate(() => history.length);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});

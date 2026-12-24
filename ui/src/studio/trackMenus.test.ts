@@ -6,7 +6,7 @@ import { parseSession } from "./validate";
 import { FIT_ROW_MAX, fittedRowHeight, rowHeightOf, setTrackHeights } from "../components/studio/Timeline";
 import { stripMenu, timelineMenu } from "../components/studio/studioMenus";
 import type { MenuActions } from "../components/studio/studioMenus";
-import { tidy } from "../components/studio/ContextMenu";
+import { liveMenu, tidy } from "../components/studio/ContextMenu";
 import type { MenuItem } from "../components/studio/ContextMenu";
 
 let n = 0;
@@ -192,5 +192,45 @@ describe("Studio right-click menus", () => {
   it("tidies away stray separators", () => {
     const sep: MenuItem = { kind: "separator" };
     expect(tidy([sep, false, { label: "A" }, sep, sep, null, { label: "B" }, sep])).toEqual([{ label: "A" }, sep, { label: "B" }]);
+  });
+});
+
+describe("menus left open while the project changes", () => {
+  const pick = (items: MenuItem[], ...path: string[]): Extract<MenuItem, { label: string; onSelect?: () => void }> => {
+    const found = items.find((x) => x.kind !== "separator" && x.kind !== "label" && x.label === path[0]) as never as { items?: MenuItem[] };
+    return (path.length > 1 ? pick(found.items!, ...path.slice(1)) : found) as never;
+  };
+
+  it("runs an item against the project as it is when picked", () => {
+    let project = "old";
+    const ran: string[] = [];
+    const build = (): MenuItem[] => {
+      const seen = project;
+      return [{ label: "Color", items: [{ label: "Mint", onSelect: () => ran.push(seen) }] }];
+    };
+    const items = liveMenu(build);
+    project = "new";
+    pick(items, "Color", "Mint").onSelect?.();
+    expect(ran).toEqual(["new"]);
+  });
+
+  it("does nothing when the item is gone, off, or already switched", () => {
+    const run = vi.fn();
+    let now: MenuItem[] = [{ label: "Mute", checked: false, onSelect: run }];
+    const items = liveMenu(() => now);
+    now = [];
+    pick(items, "Mute").onSelect?.();
+    now = [{ label: "Mute", checked: true, onSelect: run }];
+    pick(items, "Mute").onSelect?.();
+    now = [{ label: "Mute", checked: false, disabled: true, onSelect: run }];
+    pick(items, "Mute").onSelect?.();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("tells items that share a label apart", () => {
+    const ran: number[] = [];
+    const items = liveMenu(() => [0, 1].map((n) => ({ label: "Bus", onSelect: () => ran.push(n) })));
+    (items[1] as { onSelect: () => void }).onSelect();
+    expect(ran).toEqual([1]);
   });
 });

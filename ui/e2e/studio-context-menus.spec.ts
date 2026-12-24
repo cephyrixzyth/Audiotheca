@@ -104,3 +104,12 @@ test("ruler and mixer strips have their own menus", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Compressor" }).click();
   await expect(page.getByRole("region", { name: "Compressor settings" })).toBeVisible();
 });
+
+test("a clip name still being typed is kept when another clip is picked", async ({ page }) => {
+  await page.getByRole("button", { name: /^Clip Low tide/ }).click();
+  await page.getByRole("textbox", { name: "Clip name" }).fill("Deep tide");
+  await page.getByRole("button", { name: /^Clip Glass keys/ }).click();
+  await expect(page.getByRole("button", { name: /^Clip Deep tide/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Clip name" })).toHaveValue("Glass keys");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveAttribute("title", "Undo Rename clip");
+});
