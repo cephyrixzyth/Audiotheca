@@ -22,7 +22,7 @@ import { scanLabel } from "./utils/scanDisplay";
 import { primaryNavId } from "./utils/navTabs";
 import { CommandPalette } from "./components/CommandPalette";
 import { Button, LabeledSelect } from "./ui";
-import { pathForTab, readRunParam, setRunParam, tabForPath, workspaceLocation } from "./routes";
+import { addressLocation, pathForTab, readRunParam, setRunParam, tabForPath, workspaceLocation } from "./routes";
 import { FileExplorerProvider } from "./contexts/FileExplorerContext";
 import { useTheme } from "./contexts/ThemeContext";
 import { themeArtwork } from "./themes/presets";
@@ -167,11 +167,18 @@ export default function App() {
   }, [reloadRuns]);
 
   // Default the deep-linked run to the latest available when none is selected.
+  // The run list can land while a navigation is still on its way to the screen,
+  // so this starts from the address itself: starting from the route this render
+  // holds would send the person back to the page they just left.
   useEffect(() => {
-    if (!stamp && runs.length > 0) {
-      setStamp(runs[0].stamp);
-    }
-  }, [stamp, runs, setStamp]);
+    if (stamp || runs.length === 0) return;
+    const current = addressLocation();
+    if (readRunParam(current.search)) return;
+    navigate(
+      { pathname: current.pathname, search: setRunParam(current.search, runs[0].stamp) },
+      { replace: true },
+    );
+  }, [stamp, runs, navigate]);
 
   useEffect(() => {
     if (!stamp) {
