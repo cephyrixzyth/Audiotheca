@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | **Engine** | 11.0.0 |
-| **Web UI / API** | 1.8.0 |
+| **Web UI / API** | 1.9.0 |
 | **Platforms** | Windows, macOS and Linux desktop (Tauri), Docker / Unraid (HTTPS web UI), CLI |
 
 ---
@@ -526,24 +526,24 @@ python scripts/library_probe.py                      # Lightweight library stats
 
 ## Docker (Unraid / Linux / Docker Desktop)
 
-Engine **11.0.0** · Web UI / API **1.8.0**
+Engine **11.0.0** · Web UI / API **1.9.0**
 
 ### Pull from GitHub Container Registry
 
-Release tags (`v*`) publish three images to GHCR (replace `1.8.0` with your release version):
+Release tags (`v*`) publish three images to GHCR (replace `1.9.0` with your release version):
 
 | Image | Use |
 | --- | --- |
-| `ghcr.io/cephyrixzyth/audiotheca:1.8.0` | All-in-one — API + nginx UI (Unraid Add Container) |
-| `ghcr.io/cephyrixzyth/audiotheca-api:1.8.0` | API / engine only (Docker Compose `api` service) |
-| `ghcr.io/cephyrixzyth/audiotheca-ui:1.8.0` | Static UI only (Docker Compose `ui` service) |
+| `ghcr.io/cephyrixzyth/audiotheca:1.9.0` | All-in-one — API + nginx UI (Unraid Add Container) |
+| `ghcr.io/cephyrixzyth/audiotheca-api:1.9.0` | API / engine only (Docker Compose `api` service) |
+| `ghcr.io/cephyrixzyth/audiotheca-ui:1.9.0` | Static UI only (Docker Compose `ui` service) |
 
 Each release tag also publishes `:latest` on the all-in-one, API, and UI images.
 
 The all-in-one image is public, so no login is needed:
 
 ```bash
-docker pull ghcr.io/cephyrixzyth/audiotheca:1.8.0
+docker pull ghcr.io/cephyrixzyth/audiotheca:1.9.0
 ```
 
 **All-in-one** — API + nginx UI in a single container (Unraid Add Container template):
@@ -556,7 +556,7 @@ docker run -d --name audiotheca \
   -p 4211:443 -p 4210:80 \
   -v /path/to/appdata:/data \
   -v /path/to/library:/library:ro \
-  ghcr.io/cephyrixzyth/audiotheca:1.8.0
+  ghcr.io/cephyrixzyth/audiotheca:1.9.0
 ```
 
 Open `https://localhost:4211` (self-signed certificate, created in `/data/tls` on first start; accept it once) or
@@ -571,7 +571,7 @@ set the owner of files Audiotheca writes or moves (Unraid default `nobody:users`
 ```bash
 cd deploy/unraid
 cp .env.example .env   # set LIBRARY_HOST_PATH to your library on the host
-# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.8.0 in compose overrides
+# Optional: set image: ghcr.io/cephyrixzyth/audiotheca-api:1.9.0 in compose overrides
 docker compose up -d --build
 ```
 

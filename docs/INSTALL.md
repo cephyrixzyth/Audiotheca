@@ -1,6 +1,6 @@
 # Audiotheca — Install Guide
 
-Engine version: **11.0.0** · Web UI **1.8.0**
+Engine version: **11.0.0** · Web UI **1.9.0**
 
 For overview and first-run walkthrough, see the [main README](../README.md).
 
@@ -18,10 +18,10 @@ End users do **not** need Python, Node, or Rust when using release installers �
 
 | Platform | Command |
 | --- | --- |
-| Windows | `.\scripts\package-local-release.ps1 -Tag v1.8.0` |
+| Windows | `.\scripts\package-local-release.ps1 -Tag v1.9.0` |
 | Linux (Docker on Windows) | `.\scripts\build-linux-docker.ps1` |
 | macOS (M4 / Intel Mac) | `./scripts/build-release-mac.sh --both` |
-| Stage all | `.\scripts\stage-local-release.ps1 -Tag v1.8.0 -Merge` |
+| Stage all | `.\scripts\stage-local-release.ps1 -Tag v1.9.0 -Merge` |
 
 Artifacts land in `dist/releases/<tag>/` (see `dist/releases/README.md`).
 
