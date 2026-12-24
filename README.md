@@ -478,7 +478,7 @@ For an offline, read-only project landing page with roadmap, quality, and docs s
 | **[Changelog](docs/CHANGELOG.md)** | Version history |
 | **[Tauri build](docs/TAURI_BUILD.md)** | Desktop app packaging |
 | **[Architecture roadmap](docs/ARCHITECTURE_AND_UI_ROADMAP.md)** | How the stack fits together |
-| **[Noctiflux](docs/NOCTIFLUX.md)** | Send files to an Noctiflux server for lossless compression, archive repacking, loudness, tags and more, with routing rules and result checks |
+| **[Noctiflux](docs/NOCTIFLUX.md)** | Send files to a Noctiflux server for lossless compression, archive repacking, loudness, tags and more, with routing rules and result checks |
 | **[Spec catalog (91 codes)](docs/SPEC_CATALOG.md)** | Feature catalog (read-only list) |
 | **[Doc media assets](docs/assets/README.md)** | Screenshot/video capture guide |
 | **[Unraid deploy](deploy/unraid/README.md)** | Docker compose for NAS |

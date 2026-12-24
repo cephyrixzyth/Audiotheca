@@ -1,4 +1,4 @@
-"""Noctiflux bridge: hand library files to an Noctiflux server for processing.
+"""Noctiflux bridge: hand library files to a Noctiflux server for processing.
 
 Audiotheca decides *what* to process and *whether* the result is safe to keep;
 Noctiflux does the processing (lossless conversion, archive repacking,
@@ -537,7 +537,7 @@ def to_remote(path: str, mappings: list[dict[str, str]]) -> str:
 
 
 def to_local(path: str, mappings: list[dict[str, str]]) -> str:
-    """Translate an Noctiflux path back to the path Audiotheca sees."""
+    """Translate a Noctiflux path back to the path Audiotheca sees."""
     for item in sorted(mappings, key=lambda m: len(m["remote"]), reverse=True):
         swapped = _swap_prefix(path, item["remote"], item["local"])
         if swapped is not None:
@@ -1215,7 +1215,7 @@ def _archive_files(path: Path) -> set[str] | None:
 
 
 def verify(job: dict[str, Any]) -> dict[str, Any]:
-    """Audiotheca's own checks on an Noctiflux result, independent of what Noctiflux reported."""
+    """Audiotheca's own checks on a Noctiflux result, independent of what Noctiflux reported."""
     spec = USE_CASES[job["use_case"]]
     checks: list[dict[str, Any]] = []
     outputs = [Path(o) for o in job.get("outputs") or []]
