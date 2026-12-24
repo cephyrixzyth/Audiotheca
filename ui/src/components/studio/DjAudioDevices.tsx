@@ -157,6 +157,15 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
   onBoothNow.current = onBooth;
   const cueDecksNow = useRef(cueDecks);
   cueDecksNow.current = cueDecks;
+  // A deck that was taken away comes back uncued, so its Cue button must not stay lit.
+  const shownDecks = decks.join("");
+  useEffect(() => {
+    const now = cueDecksNow.current;
+    const gone = (Object.keys(now) as DeckId[]).filter((id) => now[id] && !shownDecks.includes(id));
+    if (!gone.length) return;
+    cueDecksNow.current = { ...now, ...Object.fromEntries(gone.map((id) => [id, false])) };
+    setCueDecks(cueDecksNow.current);
+  }, [shownDecks]);
   const toggleNow = useRef(toggleCue);
   toggleNow.current = toggleCue;
   useEffect(() => {

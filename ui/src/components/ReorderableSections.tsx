@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { isSpacerId, useSectionOrder } from "../hooks/useSectionOrder";
 import { useSectionSpan } from "../hooks/useSectionSpan";
 import { useLayoutPresets } from "../hooks/useLayoutPresets";
@@ -147,7 +147,12 @@ function buildBlocks(orderedIds: string[], byId: Map<string, SectionDescriptor>)
         const nextId = orderedIds[j];
         if (isSpacerId(nextId)) break;
         const next = byId.get(nextId);
-        if (!next || next.group !== section.group) break;
+        // A hidden panel keeps its place in the order; it does not split the group around it.
+        if (!next) {
+          j += 1;
+          continue;
+        }
+        if (next.group !== section.group) break;
         groupSections.push(next);
         j += 1;
       }
@@ -643,7 +648,9 @@ export function ReorderableSections({
   canvasGrid = false,
 }: Props) {
   const visible = useMemo(() => sections.filter((s) => !s.hidden), [sections]);
-  const defaultOrder = useMemo(() => visible.map((s) => s.id), [visible]);
+  // Every panel, shown or not: one that is hidden for now (no job running, say) keeps its
+  // place, instead of landing at the end each time it comes back.
+  const defaultOrder = useMemo(() => sections.map((s) => s.id), [sections]);
   const {
     orderedIds,
     reorder,
@@ -681,7 +688,8 @@ export function ReorderableSections({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     try {
       const raw = localStorage.getItem(`audiotheca.collapsed.${layoutId}`);
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      const saved: unknown = raw ? JSON.parse(raw) : null;
+      return saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, boolean>) : {};
     } catch {
       return {};
     }
@@ -699,17 +707,24 @@ export function ReorderableSections({
 
   // Each block owns a contiguous run of ids; moves swap whole blocks so
   // grouped widgets travel together instead of splitting apart.
-  const blockIdRuns = useMemo(
-    () =>
-      blocks.map((block) =>
-        block.kind === "gap"
-          ? [block.id]
-          : block.kind === "group"
-            ? block.sections.map((s) => s.id)
-            : [block.section.id],
-      ),
-    [blocks],
-  );
+  const blockIdRuns = useMemo(() => {
+    const owner = new Map<string, number>();
+    blocks.forEach((block, i) => {
+      const ids = block.kind === "gap" ? [block.id] : block.kind === "group" ? block.sections.map((s) => s.id) : [block.section.id];
+      for (const id of ids) owner.set(id, i);
+    });
+    // Hidden panels travel with the block before them, so a move never loses their place.
+    const runs: string[][] = blocks.map(() => []);
+    const lead: string[] = [];
+    let at = -1;
+    for (const id of orderedIds) {
+      at = owner.get(id) ?? at;
+      if (at < 0) lead.push(id);
+      else runs[at].push(id);
+    }
+    if (runs.length) runs[0].unshift(...lead);
+    return runs;
+  }, [blocks, orderedIds]);
 
   function blockIndexOf(id: string): number {
     return blockIdRuns.findIndex((run) => run.includes(id));
@@ -741,13 +756,11 @@ export function ReorderableSections({
       return;
     }
     if (isSpacerId(targetId) && source !== targetId) {
-      const next = [...orderedIds];
-      const sourceIdx = next.indexOf(source);
-      const targetIdx = next.indexOf(targetId);
-      if (sourceIdx >= 0 && targetIdx >= 0) {
-        next.splice(sourceIdx, 1);
-        const gapIdx = next.indexOf(targetId);
-        next[gapIdx] = source;
+      // The whole block moves into the gap (a group keeps all its panels), as in a drop on a panel.
+      const run = blockIdRuns[blockIndexOf(source)] ?? [source];
+      if (orderedIds.includes(source) && orderedIds.includes(targetId) && !run.includes(targetId)) {
+        const next = orderedIds.filter((id) => !run.includes(id));
+        next.splice(next.indexOf(targetId), 1, ...run);
         applyOrder(next);
       }
       clearDragState();
@@ -786,6 +799,7 @@ export function ReorderableSections({
   handleDropRef.current = (targetId: string, fromId?: string) => handleDrop(targetId, fromId);
   handleDropAtEndRef.current = (fromId?: string) => handleDropAtEnd(fromId);
 
+  const endPointerDrag = useRef<(() => void) | null>(null);
   const beginPointerDrag = useCallback(
     (sectionId: string) => {
       pointerDragRef.current = true;
@@ -807,8 +821,19 @@ export function ReorderableSections({
         }
       };
 
-      const onUp = (e: PointerEvent) => {
+      const stop = () => {
         window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        endPointerDrag.current = null;
+      };
+      // The browser took the gesture (a touch scroll): nothing moves, and no later tap finishes the drag.
+      const onCancel = () => {
+        stop();
+        clearDragState();
+      };
+      const onUp = (e: PointerEvent) => {
+        stop();
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const endSlot = el?.closest("[data-drop-end]");
         if (endSlot) {
@@ -824,11 +849,15 @@ export function ReorderableSections({
         }
       };
 
+      endPointerDrag.current?.();
       window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp, { once: true });
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+      endPointerDrag.current = stop;
     },
     [clearDragState],
   );
+  useEffect(() => () => endPointerDrag.current?.(), []);
 
   function toggleCollapsed(id: string) {
     setCollapsed((prev) => {
@@ -936,10 +965,12 @@ export function ReorderableSections({
   function handleLoadPreset(name: string) {
     const snap = loadPreset(name);
     if (!snap) return;
-    applyOrder(snap.order);
-    setCollapsed(snap.collapsed);
+    // An imported layout can be hand-written: missing parts fall back to what is on screen.
+    const folded = snap.collapsed && typeof snap.collapsed === "object" && !Array.isArray(snap.collapsed) ? snap.collapsed : {};
+    applyOrder(Array.isArray(snap.order) ? snap.order.filter((id) => typeof id === "string") : orderedIds);
+    setCollapsed(folded);
     try {
-      localStorage.setItem(`audiotheca.collapsed.${layoutId}`, JSON.stringify(snap.collapsed));
+      localStorage.setItem(`audiotheca.collapsed.${layoutId}`, JSON.stringify(folded));
     } catch {
       /* ignore */
     }
@@ -1010,8 +1041,15 @@ export function ReorderableSections({
                 title="Export all layout presets as JSON"
                 onClick={() => {
                   const text = exportBlueprint();
-                  void navigator.clipboard.writeText(text);
-                  setPresetMsg("Layout blueprint copied to clipboard");
+                  // No clipboard on plain http (a LAN address): say so instead of doing nothing.
+                  void (async () => {
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setPresetMsg("Layout blueprint copied to clipboard");
+                    } catch {
+                      setPresetMsg("Could not reach the clipboard here. Open the app over HTTPS or on localhost to export.");
+                    }
+                  })();
                 }}
               >
                 Export
@@ -1080,7 +1118,7 @@ export function ReorderableSections({
           e.dataTransfer.dropEffect = "move";
         }}
       >
-        {blocks.map((block, blockIndex) => {
+        {blocks.map((block) => {
           const anchorId =
             block.kind === "gap"
               ? block.id
@@ -1095,7 +1133,7 @@ export function ReorderableSections({
               : null;
           return (
             <div
-              key={`wrap-${anchorId}-${blockIndex}`}
+              key={`wrap-${anchorId}`}
               className={`${wrapClass(block)}${overId === anchorId ? " is-drag-over" : ""}`}
               data-drop-anchor={anchorId}
               style={canvasSlot ? canvasStyle(canvasSlot) : undefined}

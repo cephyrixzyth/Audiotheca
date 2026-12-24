@@ -51,7 +51,7 @@ let nextKey = 1;
  * connection with its own source and level; the source can be changed while
  * a row is sending, without pairing again.
  */
-export function EidolariumSends({ heading, options, storageKey, getContext, attach }: {
+export function EidolariumSends({ heading, options, storageKey, getContext, attach, rewire }: {
   heading: string;
   options: TapOption[];
   storageKey: string;
@@ -59,6 +59,8 @@ export function EidolariumSends({ heading, options, storageKey, getContext, atta
   getContext: () => AudioContext;
   /** Connects a source to `input`; returns a function that disconnects it. */
   attach: (source: string, input: AudioNode) => () => void;
+  /** Changes when the sources were rebuilt (decks taken away and added back): live sends connect again. */
+  rewire?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -84,6 +86,18 @@ export function EidolariumSends({ heading, options, storageKey, getContext, atta
       live.clear();
     };
   }, []);
+
+  const wired = useRef(rewire);
+  const attachNow = useRef(attach);
+  attachNow.current = attach;
+  useEffect(() => {
+    if (wired.current === rewire) return;
+    wired.current = rewire;
+    for (const live of sends.current.values()) {
+      live.detach();
+      live.detach = attachNow.current(live.source, live.send.input);
+    }
+  }, [rewire]);
 
   function patch(key: number, change: Partial<Row>) {
     setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)));
