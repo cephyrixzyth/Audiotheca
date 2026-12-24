@@ -1,4 +1,5 @@
 import type { TabId } from "./types";
+import { tabForPrimaryNav } from "./utils/navTabs";
 
 /**
  * Single source of truth mapping the app's logical tabs to URL paths.
@@ -57,6 +58,7 @@ export function workspaceLocation(pathname: string, search: string) {
 export function tabForPath(pathname: string): TabId {
   const normalized =
     pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  if (normalized === "/review" || normalized === "/system") return tabForPrimaryNav(normalized.slice(1) as "review" | "system", DEFAULT_TAB);
   return PATH_TO_TAB[normalized] ?? DEFAULT_TAB;
 }
 

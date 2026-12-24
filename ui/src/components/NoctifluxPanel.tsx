@@ -91,7 +91,7 @@ export function NoctifluxView() {
     <section>
       <WorkScope
         title="Noctiflux"
-        detail="Send files to an Noctiflux server to compress samples losslessly, repack archives, level loudness, tidy tags and more. Noctiflux writes results to an output folder; Audiotheca checks each result and then follows the output mode you chose for that kind of job."
+        detail="Send files to a Noctiflux server to compress samples losslessly, repack archives, level loudness, tidy tags and more. Noctiflux writes results to an output folder; Audiotheca checks each result and then follows the output mode you chose for that kind of job."
       />
       {config?.air_gap && <div className="banner dry">Air-gap mode is on, so Audiotheca does not contact Noctiflux.</div>}
       {error && <WorkIssue message={error} retry={reload} />}
