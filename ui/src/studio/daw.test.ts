@@ -189,6 +189,25 @@ describe("automation", () => {
     expect(valueAt(out, 2.5)).toBeCloseTo(0.9, 5);
     expect(valueAt(out, 6)).toBeCloseTo(0.2, 2);
   });
+  it("goes back to the old level after a Touch release past the lane's last point", () => {
+    const lane = [{ time: 0, value: 0.2 }, { time: 1, value: 0.2 }];
+    const recorded = [{ time: 2, value: 0.9 }, { time: 4, value: 0.9 }];
+    // A pass that ran to the stop keeps its last level; a Touch release returns.
+    expect(valueAt(writePass(lane, 2, 4, recorded), 6)).toBeCloseTo(0.9, 5);
+    const touched = writePass(lane, 2, 4, recorded, false, true);
+    expect(valueAt(touched, 3)).toBeCloseTo(0.9, 5);
+    expect(valueAt(touched, 6)).toBeCloseTo(0.2, 5);
+  });
+  it("does not pile up edge points when passes repeat over the same range", () => {
+    let lane = [{ time: 0, value: 0.2 }, { time: 10, value: 0.2 }];
+    const recorded = [{ time: 2, value: 0.9 }, { time: 4, value: 0.9 }];
+    lane = writePass(lane, 2, 4, recorded);
+    const once = lane.length;
+    for (let i = 0; i < 5; i++) lane = writePass(lane, 2, 4, recorded);
+    expect(lane).toHaveLength(once);
+    expect(valueAt(lane, 1)).toBeCloseTo(0.2, 2);
+    expect(valueAt(lane, 6)).toBeCloseTo(0.2, 2);
+  });
   it("thins collinear points and shifts lanes", () => {
     expect(thin([0, 1, 2, 3].map((t) => ({ time: t, value: t / 3 })))).toHaveLength(2);
     expect(shiftAutomation([{ id: "x", param: "pan", show: false, points: pts }], 2, 5)[0].points.map((p) => p.time)).toEqual([1, 8]);
