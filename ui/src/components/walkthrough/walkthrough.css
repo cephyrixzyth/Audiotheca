@@ -1,0 +1,29 @@
+.walkthrough-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.walkthrough-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.58); }
+/* The ring's huge shadow darkens everything around the highlighted element. */
+.walkthrough-ring {
+  position: fixed; border-radius: 10px; border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58), 0 0 0 5px var(--accent-glow);
+  transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease;
+}
+/* Clicks on the app wait until the tour is closed. */
+.walkthrough-blocker { position: fixed; inset: 0; pointer-events: auto; }
+.walkthrough-card {
+  position: fixed; pointer-events: auto; box-sizing: border-box; padding: 16px 18px 14px;
+  background: var(--bg-panel); color: var(--text); border: 1px solid var(--border-bright); border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); transition: top .22s ease, left .22s ease;
+}
+.walkthrough-card.is-offer { border-color: var(--accent-dim); }
+.walkthrough-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.walkthrough-count { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.walkthrough-close { border: 0; background: none; color: var(--text-muted); font-size: 20px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.walkthrough-close:hover, .walkthrough-close:focus-visible { color: var(--text); background: var(--bg-hover); }
+.walkthrough-card h2 { margin: 2px 0 6px; font-size: 17px; outline: none; }
+.walkthrough-card p { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.walkthrough-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.walkthrough-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-bright); }
+.walkthrough-dots i[data-on] { background: var(--accent); width: 16px; border-radius: 3px; }
+.walkthrough-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.walkthrough-actions .walkthrough-skip { margin-right: auto; }
+.walkthrough-card .walkthrough-note { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
+@media (prefers-reduced-motion: reduce) { .walkthrough-ring, .walkthrough-card { transition: none; } }

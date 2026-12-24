@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import "./HelpPanel.css";
+import { openWalkthrough } from "./walkthrough/steps";
 
 const sourceRepository = "https://github.com/cephyrixzyth/Audiotheca";
 const sourceRevision: string | undefined = import.meta.env.VITE_AUDIOTHECA_SOURCE_REVISION;
@@ -493,6 +494,10 @@ export function HelpPanel() {
     <section className="manual" aria-label="Audiotheca help">
       <div className="manual-layout">
         <nav className="manual-index" aria-label="Help topics">
+          <button type="button" className="manual-tour" onClick={openWalkthrough}>
+            <strong>Take the app tour</strong>
+            <span>A two-minute walk through every section</span>
+          </button>
           <label htmlFor="manual-search">Find a guide</label>
           <input
             id="manual-search"
