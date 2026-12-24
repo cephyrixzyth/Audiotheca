@@ -24,7 +24,6 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
   - 3D room: clicking a speaker only selects it (it used to switch the track to 3D panning and add an undo step). The picture no longer goes black when the room changes its resolution, the desktop view is restored after leaving VR, and **Next bank** on the desk pages through whole banks.
   - DJ mode: a seek to the start of a loop keeps the loop button and waveform in step with the deck. A failed load leaves the playing stems with their controls. After the deck count changes, Cue buttons, the MIDI control picker and Eidolarium sends match the decks shown.
   - Panel layout: panels that come and go (the running job, scan progress) keep their place. Moving a panel no longer resets the panels after it. A group dropped on a space moves whole, a touch scroll no longer leaves a drag armed, and a hand-edited layout import cannot break the page. Copy buttons say when the clipboard is unavailable over plain http, and Environment errors clear on the next try.
-- DJ mode: the keyboard reaches decks C to H. With more than two decks, **Z**, **X**, **C** and **V** point the deck keys (Q W E, P O I and the hot cue numbers) at decks A and B, C and D, E and F or G and H. Decks A and B keep their keys, and **Keyboard** above the decks names the pair being played.
 
 ## v1.8.0
 
