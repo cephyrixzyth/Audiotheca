@@ -152,6 +152,8 @@ const DEFAULT_ROOM_VOICE = "Concert grand";
 const DEFAULT_ROOM_INSTRUMENT = instrumentFromPreset(DEFAULT_ROOM_VOICE);
 
 type Selection = { track: string; clips: string[] };
+/** How long a MIDI controller must rest before its automation pass lets go. */
+const CONTROL_REST_MS = 500;
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
 export type StudioMixImport = { file: File; settled: () => void };
@@ -277,6 +279,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [learning, setLearning] = useState<{ strip: string; param: string } | null>(null);
   const learnRef = useRef<{ strip: string; param: string } | null>(null);
   const controlCommit = useRef<number | undefined>(undefined);
+  /** The control whose gesture ended last, and when. */
+  const released = useRef({ key: "", at: 0 });
+  /** Timers that release a controller-driven automation pass once the controller rests. */
+  const controlRest = useRef(new Map<string, number>());
   const track = session.tracks.find((t) => t.id === selection.track);
   const roomInstrument = (session.tracks.find((t) => t.kind === "midi" && t.id === roomTrackId) ??
     (track?.kind === "midi" ? track : undefined))?.instrument;
@@ -412,6 +418,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (!player) return;
     if (player.playing && passes.current.size) finishPasses(player.cursor);
     player.seek(Math.max(0, where), current.current);
+    // Strips in Write keep writing from the new position.
+    if (player.playing) startWritePasses();
     setCursor(player.cursor);
   }
 
@@ -446,9 +454,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const s = current.current;
     const strip = stripOf(s, pass.stripId);
     if (!strip) return;
-    const existing = lane(strip, pass.param)?.points ?? [];
+    const drawn = lane(strip, pass.param)?.points ?? [];
+    // A Touch pass on an empty lane still goes back to where the control stood once the hand lets go.
+    const existing = drawn.length || pass.latched ? drawn : [{ time: 0, value: controlValue(pass.before, pass.stripId, pass.param) }];
     const step = pass.param === "mute";
-    const points = writePass(existing, pass.from, Math.max(at, pass.from + 0.001), recorded, step);
+    const points = writePass(existing, pass.from, Math.max(at, pass.from + 0.001), recorded, step, !pass.latched);
     // Keep the static control where it was before the pass; the lane now holds the move.
     const next = withLane(setControl(s, pass.stripId, pass.param, controlValue(pass.before, pass.stripId, pass.param)), pass.stripId, pass.param, points);
     history.record(pass.before, "Write automation");
@@ -458,7 +468,27 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
   function finishPasses(at: number) {
     for (const key of [...passes.current.keys()]) finishPass(key, at);
+    for (const timer of controlRest.current.values()) window.clearTimeout(timer);
+    controlRest.current.clear();
   }
+  /**
+   * The loop jumped back: files what each pass wrote up to the loop's end and
+   * carries the pass on from the loop's start, with the control where the hand left it.
+   */
+  function wrapPasses() {
+    const loop = current.current.loop;
+    for (const [key, pass] of [...passes.current]) {
+      const value = controlValue(current.current, pass.stripId, pass.param);
+      finishPass(key, Math.max(loop.end, pass.from));
+      const s = current.current;
+      if (!stripOf(s, pass.stripId)) continue;
+      passes.current.set(key, { ...pass, from: loop.start, points: [{ time: loop.start, value }], before: s });
+      transport.current?.touch(pass.stripId, pass.param, true);
+      apply(setControl(s, pass.stripId, pass.param, value));
+    }
+  }
+  /** Whether a live pass is writing this control, so its fader shows the hand and not the old lane. */
+  const writing = (stripId: string, param: string) => passes.current.has(stripId + "\n" + param);
 
   /** Fader, knob and effect gestures from the mixer. */
   function control(stripId: string, param: string, value: number, phase: ControlPhase) {
@@ -471,16 +501,23 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const writing = player.playing && (mode === "touch" || mode === "latch" || mode === "write");
     if (writing) {
       let pass = passes.current.get(key);
+      // Letting go of a fader with the mouse can send one more move after the release;
+      // it must not open a second Touch pass that nothing would end.
+      const now = performance.now();
+      if (!pass && phase === "move" && released.current.key === key && now - released.current.at < 60) return;
+      if (phase === "end") released.current = { key, at: now };
       if (!pass && phase !== "end") {
         pass = { stripId, param, from: player.cursor, points: [], before: s, latched: mode !== "touch" };
         passes.current.set(key, pass);
         player.touch(stripId, param, true);
       }
-      if (!pass) return;
-      pass.points.push({ time: player.cursor, value });
-      apply(setControl(s, stripId, param, value));
-      if (phase === "end" && mode === "touch") finishPass(key, player.cursor);
-      return;
+      if (pass) {
+        pass.points.push({ time: player.cursor, value });
+        apply(setControl(s, stripId, param, value));
+        if (phase === "end" && mode === "touch") finishPass(key, player.cursor);
+        return;
+      }
+      // A one-shot change with nothing held (a double-click reset) edits like Read does.
     }
     const l = lane(strip, param);
     if (laneActive(mode, l) && l) {
@@ -924,15 +961,32 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       return;
     }
     let next = s;
+    const live: [string, string, number][] = [];
+    const rolling = !!transport.current?.playing;
     for (const m of mappingsFor(s, e.channel, e.cc)) {
       const v = ccToValue(next, m, e.value);
-      if (v !== null) next = setControl(next, m.strip, m.param, v);
+      if (v === null) continue;
+      const mode = stripOf(s, m.strip)?.automationMode;
+      // During playback a strip in Touch, Latch or Write records the controller like a held fader.
+      if (rolling && (mode === "touch" || mode === "latch" || mode === "write")) live.push([m.strip, m.param, v]);
+      else next = setControl(next, m.strip, m.param, v);
     }
-    if (next === s) return;
-    // A run of knob moves is one undo step, filed once the knob rests.
-    preview(next, "MIDI control");
-    window.clearTimeout(controlCommit.current);
-    controlCommit.current = window.setTimeout(() => commit(), 400);
+    if (next !== s) {
+      // A run of knob moves is one undo step, filed once the knob rests.
+      preview(next, "MIDI control");
+      window.clearTimeout(controlCommit.current);
+      controlCommit.current = window.setTimeout(() => commit(), 400);
+    }
+    for (const [strip, param, v] of live) {
+      control(strip, param, v, "move");
+      // A controller has no release; the pass lets go once it has rested (Touch only ends there).
+      const key = strip + "\n" + param;
+      window.clearTimeout(controlRest.current.get(key));
+      controlRest.current.set(key, window.setTimeout(() => {
+        controlRest.current.delete(key);
+        if (passes.current.has(key)) control(strip, param, v, "end");
+      }, CONTROL_REST_MS));
+    }
   }
 
   /* ---------------- Time and pitch ---------------- */
@@ -2124,9 +2178,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       }
     };
     void open();
+    const rests = controlRest.current;
     return () => {
       cancelled = true;
       mounted.current = false;
+      for (const timer of rests.values()) window.clearTimeout(timer);
       recorder.current?.close();
       recorder.current = null;
       midiIn.current?.close();
@@ -2213,11 +2269,14 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   // Playback clock: cursor display, loop scheduling, write passes, input meter.
   useEffect(() => {
     if (!playing) return;
+    let last = transport.current?.cursor ?? 0;
     const timer = setInterval(() => {
       const player = transport.current;
       if (!player) return;
       const ended = player.tick();
       const at = player.cursor;
+      if (at < last - 0.02 && passes.current.size && player.playing) wrapPasses();
+      last = at;
       for (const pass of passes.current.values()) {
         if (!pass.latched) continue;
         const value = controlValue(current.current, pass.stripId, pass.param);
@@ -2826,6 +2885,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             preview,
             commit,
             control,
+            writing,
             level,
             menu: mixerContextMenu,
           }}
