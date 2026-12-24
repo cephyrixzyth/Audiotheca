@@ -186,7 +186,9 @@ export class RoomGearMesh {
     this.desk.add(new THREE.LineSegments(scale, new THREE.LineBasicMaterial({ color: skin?.text ?? "#9fa7a6" })));
     deskKey(0, -0.492, 0.47, "Next bank", () => {
       if (!this.state) return;
-      this.stripOffset = (this.stripOffset + console.strips) % Math.max(1, this.state.strips.length);
+      // Whole banks: past the last strip it goes back to the first bank.
+      const next = this.stripOffset + console.strips;
+      this.stripOffset = next >= this.state.strips.length ? 0 : next;
       this.update(this.state);
     });
   }

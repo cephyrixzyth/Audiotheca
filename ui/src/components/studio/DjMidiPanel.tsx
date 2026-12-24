@@ -21,7 +21,10 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
   activeNow.current = active;
   const [bindings] = useState(() => new DjMidiBindings(loadDjMidiBindings()));
   const [mappings, setMappings] = useState(bindings.mappings);
-  const [target, setTarget] = useState("crossfader");
+  const [chosen, setTarget] = useState("crossfader");
+  // A control of a deck or crossfader that is no longer shown is not in the list; fall back to what the list shows.
+  const shown = djMidiTargetsFor(decks, crossfaders);
+  const target = shown.some((option) => option.id === chosen) ? chosen : shown[0]?.id ?? "crossfader";
   const learning = useRef<string | null>(null);
   const [learningTarget, setLearningTarget] = useState<string | null>(null);
   const [lastMapped, setLastMapped] = useState<string | null>(null);
@@ -131,7 +134,7 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
               setTarget(event.target.value);
               learn(null);
             }}>
-              {djMidiTargetsFor(decks, crossfaders).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {shown.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </label>
           <Button size="sm" disabled={connection !== "on" || !ports.length}

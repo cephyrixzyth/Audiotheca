@@ -33,7 +33,7 @@ function writeStore(map: OrderMap) {
 }
 
 export function mergeSectionOrder(saved: string[], defaults: string[]): string[] {
-  const result = saved.filter((id) => defaults.includes(id) || isSpacerId(id));
+  const result = saved.filter((id, i) => (defaults.includes(id) || isSpacerId(id)) && saved.indexOf(id) === i);
   for (const id of defaults) {
     if (!result.includes(id)) result.push(id);
   }

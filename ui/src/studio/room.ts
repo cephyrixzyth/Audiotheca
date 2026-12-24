@@ -459,7 +459,8 @@ export class StudioRoom {
             this.camera.getWorldDirection(new THREE.Vector3()),
             hit.point,
           ),
-          last: { position: speaker.group.position.toArray() },
+          // Nothing to report until the speaker moves: a click only selects it.
+          last: {},
         };
       }
     }
@@ -673,12 +674,14 @@ export class StudioRoom {
       if (!this.dirty) return;
     }
     const started = performance.now();
+    // Cleared before the render: a resolution step below resizes the canvas, which
+    // empties it, and has to leave the room marked for another draw.
+    this.dirty = false;
     this.renderer.render(this.scene, this.camera);
     if (!this.renderer.xr.isPresenting) {
       this.adaptResolution(performance.now() - started);
       this.renderedAt = now;
     }
-    this.dirty = false;
   };
   async enter() {
     if (!navigator.xr)
@@ -722,9 +725,11 @@ export class StudioRoom {
           if (this.walking) this.resetWalk();
           else this.overview();
         }
-        queueMicrotask(() => {
+        // After the renderer's own end handler, which runs later than this one and is
+        // what stops presenting: resize() does nothing while the headset still presents.
+        setTimeout(() => {
           if (!this.ended) this.resize();
-        });
+        }, 0);
         if (this.walking) this.publishDesktopPose();
         else this.events.listener();
         this.events.immersive(false);

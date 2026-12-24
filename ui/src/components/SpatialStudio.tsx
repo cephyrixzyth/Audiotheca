@@ -7,7 +7,7 @@ import { Button } from "../ui";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import type { Command } from "../studio/commands";
 import { listeningPosition, poseListener, synthesize } from "../studio/audio";
-import { lane, laneActive, writePass } from "../studio/automation";
+import { lane, laneActive, valueAt, writePass } from "../studio/automation";
 import { controlValue, setControl, withLane } from "../studio/controls";
 import type { AutomationPoint } from "../studio/model";
 import {
@@ -450,8 +450,12 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const step = pass.param === "mute";
     const points = writePass(existing, pass.from, Math.max(at, pass.from + 0.001), recorded, step);
     // Keep the static control where it was before the pass; the lane now holds the move.
-    const next = withLane(setControl(s, pass.stripId, pass.param, controlValue(pass.before, pass.stripId, pass.param)), pass.stripId, pass.param, points);
-    history.record(pass.before, "Write automation");
+    // Undo goes back to this session without the pass, not to the session the pass started on:
+    // other edits (and other passes) made while it ran stay.
+    const before = setControl(s, pass.stripId, pass.param, controlValue(pass.before, pass.stripId, pass.param));
+    const next = withLane(before, pass.stripId, pass.param, points);
+    if (history.inGesture) history.commit(s);
+    history.record(before, "Write automation");
     apply(next);
     persist(next);
     updateHistory((n) => n + 1);
@@ -486,6 +490,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (laneActive(mode, l) && l) {
       // With automation in Read, a control edit reshapes the lane at the playhead.
       const at = player.cursor;
+      // Pressing or releasing a control without moving it (a click, tabbing past it) adds no point.
+      if (phase === "start") return;
+      if (phase === "end" && !history.inGesture && Math.abs(valueAt(l.points, at, param === "mute") - value) < 1e-9) return;
       const near = l.points.findIndex((p) => Math.abs(p.time - at) < 0.01);
       const points = near >= 0 ? l.points.map((p, i) => (i === near ? { ...p, value } : p)) : [...l.points, { time: at, value }];
       if (phase === "end") {
@@ -496,6 +503,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       } else preview(withLane(s, stripId, param, points), "Edit automation");
       return;
     }
+    if (phase === "start") return;
     if (phase === "end") {
       if (Math.abs(controlValue(s, stripId, param) - value) > 1e-9) preview(setControl(s, stripId, param, value), "Mix change");
       commit();
@@ -1427,7 +1435,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         : undefined;
     navigate({ pathname, search }, { replace: true, state: null });
     addLibrary(suppliedPath, trim);
-  }, [ready, suppliedPath, state, pathname, search, navigate]);
+  }, [ready, busy, suppliedPath, state, pathname, search, navigate]);
   useEffect(() => {
     if (!mixImport) {
       handledMix.current = undefined;
@@ -1549,6 +1557,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const buffer = info.trackId && rec ? rec.stop() : null;
     const stopAt = player.cursor;
     player.pause();
+    // Fader moves written while the take ran are filed now, not left open for the next playback.
+    finishPasses(stopAt);
     setPlaying(false);
     setRecording(false);
     take.current = null;
@@ -2312,6 +2322,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             onBlur={(e) => {
               const v = clamp(Number(e.target.value) || 120, 20, 300);
               if (v !== current.current.tempo) change({ ...current.current, tempo: v }, "Tempo");
+              else e.target.value = String(v);
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
@@ -2326,7 +2337,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               change({ ...current.current, meter: [a, b] }, "Time signature");
             }}
           >
-            {["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8"].map((m) => (
+            {[...new Set(["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8", session.meter.join("/")])].map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
@@ -2657,7 +2668,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     preview,
                     commit,
                     change,
-                    zoomBy: (f) => zoomBy(f),
+                    zoomBy,
                     openClip,
                     menu: timelineContextMenu,
                   }}
@@ -2717,6 +2728,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               clip: midiClip,
               snapStep,
               snapTime,
+              gridStep: (time) => (editMode === "grid" ? gridSeconds(current.current, grid, time) : 0),
               cursor,
               preview,
               commit,
