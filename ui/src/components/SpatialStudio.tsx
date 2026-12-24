@@ -407,9 +407,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function stop() {
     const player = transport.current;
     if (!player) return;
-    const at = player.cursor;
     player.pause();
-    finishPasses(at);
+    // Read after the pause: the parked position is where the fader will be shown,
+    // and the lane goes back to its old shape a millisecond past the pass.
+    finishPasses(player.cursor);
     setPlaying(false);
     setCursor(player.cursor);
   }
@@ -418,6 +419,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (!player) return;
     if (player.playing && passes.current.size) finishPasses(player.cursor);
     player.seek(Math.max(0, where), current.current);
+    lastTick.current = player.cursor;
     // Strips in Write keep writing from the new position.
     if (player.playing) startWritePasses();
     setCursor(player.cursor);
@@ -425,6 +427,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   /* ---------------- Automation writing ---------------- */
 
+  /** Where the playback clock last saw the playhead, to tell a loop jump from a stop. */
+  const lastTick = useRef(0);
   function startWritePasses() {
     const player = transport.current!;
     const groups = faderGroups(current.current).map((g) => ({ id: groupStripId(g.id), automationMode: g.automationMode ?? "read", panMode: "none" }));
@@ -471,6 +475,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     updateHistory((n) => n + 1);
   }
   function finishPasses(at: number) {
+    // Stopped after the loop jumped back but before the clock saw it: file the wrap first.
+    if (at < lastTick.current - 0.02 && passes.current.size && current.current.loop.enabled) wrapPasses();
     for (const key of [...passes.current.keys()]) finishPass(key, at);
     for (const timer of controlRest.current.values()) window.clearTimeout(timer);
     controlRest.current.clear();
@@ -1612,7 +1618,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const stopAt = player.cursor;
     player.pause();
     // Fader moves written while the take ran are filed now, not left open for the next playback.
-    finishPasses(stopAt);
+    finishPasses(player.cursor);
     setPlaying(false);
     setRecording(false);
     take.current = null;
@@ -2279,14 +2285,14 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   // Playback clock: cursor display, loop scheduling, write passes, input meter.
   useEffect(() => {
     if (!playing) return;
-    let last = transport.current?.cursor ?? 0;
+    lastTick.current = transport.current?.cursor ?? 0;
     const timer = setInterval(() => {
       const player = transport.current;
       if (!player) return;
       const ended = player.tick();
       const at = player.cursor;
-      if (at < last - 0.02 && passes.current.size && player.playing) wrapPasses();
-      last = at;
+      if (at < lastTick.current - 0.02 && passes.current.size && player.playing) wrapPasses();
+      lastTick.current = at;
       for (const pass of passes.current.values()) {
         if (!pass.latched) continue;
         const value = controlValue(current.current, pass.stripId, pass.param);

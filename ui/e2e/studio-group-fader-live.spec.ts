@@ -154,14 +154,17 @@ test("a Latch pass carries on round the loop", async ({ page }) => {
   const { fader, level } = await groupFader(page, "latch");
   await page.getByRole("button", { name: "Loop", exact: true }).click();
   const playhead = page.getByRole("slider", { name: "Playhead" });
-  expect(Number(await playhead.getAttribute("max"))).toBeGreaterThanOrEqual(8);
-  await playhead.fill("7.4");
+  // The demo loop runs from 0 to 6 s. Start inside it, far enough from its end
+  // that a slow machine still touches the fader before the wrap.
+  await playhead.fill("4.4");
   await play(page);
   await fader.focus();
-  for (let i = 0; i < 30; i++) await fader.press("ArrowDown");
+  await fader.press("ArrowDown");
+  expect(Number(await playhead.inputValue())).toBeGreaterThanOrEqual(4.4);
+  for (let i = 1; i < 30; i++) await fader.press("ArrowDown");
   await expect(level).toHaveText("-3.0 dB");
   // Round the loop's end and a little way into the next pass.
-  await expect.poll(async () => Number(await playhead.inputValue()), { timeout: 5000 }).toBeLessThan(2);
+  await expect.poll(async () => Number(await playhead.inputValue()), { timeout: 8000 }).toBeLessThan(4);
   await page.waitForTimeout(300);
   await expect(level).toHaveText("-3.0 dB");
   await pause(page);
