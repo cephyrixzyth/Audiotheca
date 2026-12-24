@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.9.0
+
 - A guided tour of the app on first load. It walks through every section on the real pages, and admins also see library folders, live changes, the System tools and sign-in. **Skip the tour** (or Escape) turns it down for good; take it again any time from **Help** or with **Ctrl+K → Take the app tour**. Each account is offered it once.
 - Opening another page in the first moments after the app loads no longer sends you back to the page you came from. The newest scan was being written into the address from the page the app had last drawn, which could be the one you had just left.
 - A Library search or selection made in the first moments after the Library opens is kept. It used to be cleared when the list of scans arrived.
@@ -26,6 +28,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
   - 3D room: clicking a speaker only selects it (it used to switch the track to 3D panning and add an undo step). The picture no longer goes black when the room changes its resolution, the desktop view is restored after leaving VR, and **Next bank** on the desk pages through whole banks.
   - DJ mode: a seek to the start of a loop keeps the loop button and waveform in step with the deck. A failed load leaves the playing stems with their controls. After the deck count changes, Cue buttons, the MIDI control picker and Eidolarium sends match the decks shown.
   - Panel layout: panels that come and go (the running job, scan progress) keep their place. Moving a panel no longer resets the panels after it. A group dropped on a space moves whole, a touch scroll no longer leaves a drag armed, and a hand-edited layout import cannot break the page. Copy buttons say when the clipboard is unavailable over plain http, and Environment errors clear on the next try.
+- Skinned gear in the 3D room and the 3D DJ booth shows its material instead of one flat colour: brushed metal, hammered enamel, wood, tweed, textured vinyl and gloss, with grooved platters, strobe dots and record labels. Lettering stays readable across every gradient.
+- The Security page no longer offers members Quarantine, Delete and Shred, which only an admin can do. The bare **Review** and **System** addresses open their first section instead of the Dashboard.
+- Fixes from a last check before this release:
+  - The app tour opened the same page over and over while a step was showing, which filled the browser history and broke the Back button. Each step now opens its page once.
+  - Studio right-click menus act on the project as it is when you pick an item. A menu left open while a take, a render or an automation pass changed the project could undo that change.
+  - A clip name still being typed is kept when you pick another clip.
+  - Settings from a plugin window, and errors from a plugin render or clip script, no longer land on another clip picked in the meantime.
+  - DJ mode: a deck that stops while a pitch bend button is held goes back to its normal speed.
 
 ## v1.8.0
 
