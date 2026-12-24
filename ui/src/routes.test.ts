@@ -51,6 +51,11 @@ describe("routes", () => {
     expect(tabForPath("/review/duplicates/")).toBe("duplicates");
   });
 
+  it("opens the first section of Review and System for their bare paths", () => {
+    expect(tabForPath("/review")).toBe("investigation");
+    expect(tabForPath("/system/")).toBe("space-recovery");
+  });
+
   it("falls back to the default tab for unknown paths", () => {
     expect(tabForPath("/")).toBe(DEFAULT_TAB);
     expect(tabForPath("/nope")).toBe(DEFAULT_TAB);

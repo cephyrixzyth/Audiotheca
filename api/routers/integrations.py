@@ -86,7 +86,7 @@ def install_blueprints(body: dict = Body(default_factory=dict)) -> dict[str, obj
 
 @router.put(f"{PREFIX}/blueprints/{{use_case}}")
 def choose_blueprint(use_case: str, body: dict = Body(...)) -> dict[str, object]:
-    security.require_admin_role("choose an Noctiflux blueprint")
+    security.require_admin_role("choose a Noctiflux blueprint")
     try:
         return noctiflux.set_blueprint(use_case, body.get("id") or None)
     except ValueError as exc:

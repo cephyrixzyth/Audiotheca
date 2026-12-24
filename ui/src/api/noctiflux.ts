@@ -1,4 +1,4 @@
-/** Noctiflux bridge: send library files to an Noctiflux server and review what comes back. */
+/** Noctiflux bridge: send library files to a Noctiflux server and review what comes back. */
 import { getJson, postJson, putJson } from "./client";
 
 export type OutputMode = "review" | "beside" | "replace";
