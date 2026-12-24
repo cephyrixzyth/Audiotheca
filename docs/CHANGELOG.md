@@ -6,6 +6,9 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Opening another page in the first moments after the app loads no longer sends you back to the page you came from. The newest scan was being written into the address from the page the app had last drawn, which could be the one you had just left.
+- A Library search or selection made in the first moments after the Library opens is kept. It used to be cleared when the list of scans arrived.
+- DJ mode: the keyboard reaches decks C to H. With more than two decks, **Z**, **X**, **C** and **V** point the deck keys (Q W E, P O I and the hot cue numbers) at decks A and B, C and D, E and F or G and H. Decks A and B keep their keys, and **Keyboard** above the decks names the pair being played.
 - Recording fader moves during playback (Touch, Latch, Write) is fixed for track, master and group faders, pans, sends and effect controls:
   - While a pass writes over a lane that already has points, the control shows your hand. Before, it followed the old lane, so the fader pulled away from the mouse and the level read wrong.
   - Letting go of a fader in Touch no longer starts a second pass that flattened the rest of the lane until playback stopped.

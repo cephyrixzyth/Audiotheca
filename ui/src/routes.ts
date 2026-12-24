@@ -68,6 +68,17 @@ export function readRunParam(search: string): string {
 }
 
 /**
+ * The route in the address bar right now. A render can still hold the route
+ * from before a navigation that has already changed the address, so anything
+ * that rewrites the address on its own (not from a click) starts from this.
+ */
+export function addressLocation(hash: string = window.location.hash): { pathname: string; search: string } {
+  const route = hash.replace(/^#/, "") || "/";
+  const query = route.indexOf("?");
+  return query < 0 ? { pathname: route, search: "" } : { pathname: route.slice(0, query), search: route.slice(query) };
+}
+
+/**
  * Return an updated search string with the `run` param set (or removed when
  * empty), preserving any other params. Includes the leading "?" when non-empty.
  */
