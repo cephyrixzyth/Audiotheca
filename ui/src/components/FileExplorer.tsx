@@ -578,7 +578,7 @@ function ExplorerPane({
   );
 
   const loadDir = useCallback(
-    async (path: string, cursor = "", selectFile = false, selectPath = "") => {
+    async (path: string, cursor = "", selectFile = false, selectPath = "", refresh = false) => {
       if (subtreeRoot && path && !isUnderSubtree(path, subtreeRoot)) {
         setError(`Path is outside the tab subtree (${subtreeRoot})`);
         return;
@@ -586,7 +586,8 @@ function ExplorerPane({
       const seq = ++loadSeq.current;
       setLoading(true);
       setError(null);
-      if (!cursor) {
+      // A refresh re-reads the same folder, so the search, selection and filters stay.
+      if (!cursor && !refresh) {
         setMarkView(null);
         setChecked([]);
         requestedPath.current = path;
@@ -618,6 +619,7 @@ function ExplorerPane({
         setEntries((prior) =>
           cursor ? [...prior, ...data.entries] : data.entries,
         );
+        folderShown.current = true;
         if (selectFile || selectPath) {
           const want = selectPath || path;
           const selected = data.entries.find(
@@ -635,10 +637,17 @@ function ExplorerPane({
     [stamp, subtreeRoot, onPathChange],
   );
 
+  // Once a folder is on screen, a new selected run (it arrives a moment after the
+  // Library opens) only re-reads that folder. Starting over would throw away a
+  // search or a selection made in the meantime.
+  const folderShown = useRef(false);
   useEffect(() => {
-    const path = previousInitialPath.current === initialPath ? requestedPath.current : initialPath;
+    if (previousInitialPath.current === initialPath) {
+      void loadDir(requestedPath.current, "", !folderShown.current, "", folderShown.current);
+      return;
+    }
     previousInitialPath.current = initialPath;
-    void loadDir(path, "", true);
+    void loadDir(initialPath, "", true);
   }, [initialPath, loadDir]);
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GEAR_CATALOG, GEAR_PIECES, type GearSkins } from "../themes/gear";
 import { RIG_THEMES } from "../themes/presets";
-import { contrast, keyFace, mix, readableOn, roomFinish, solid } from "./roomFinish";
+import { contrast, keyFace, legible, mix, readableOn, roomFinish, solid, solids, type SurfacePart } from "./roomFinish";
 
 describe("room finish", () => {
   it("reads solid colours out of CSS values", () => {
@@ -23,9 +23,9 @@ describe("room finish", () => {
   });
 
   it("leaves out pieces without a skin", () => {
-    expect(roomFinish({})).toEqual({ id: "" });
+    expect(roomFinish({})).toEqual({ id: "", surfaces: {} });
     const finish = roomFinish({ console: "oxford-e", meter: "moving-coil" });
-    expect(Object.keys(finish).sort()).toEqual(["console", "id", "meter"]);
+    expect(Object.keys(finish).sort()).toEqual(["console", "id", "meter", "surfaces"]);
     expect(finish.console).toMatchObject({ name: "Oxford E", surface: "#4a4f57", cap: "#d9d9d2", });
     expect(finish.meter).toEqual({ low: "#26221b", well: "#efe4c4" });
     expect(roomFinish({ console: "oxford-g" }).id).not.toBe(finish.id);
@@ -51,6 +51,44 @@ describe("room finish", () => {
         for (const [text, surface] of pairs({ [piece]: skin.id })) {
           expect(contrast(text, surface), `${skin.id}: ${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
+      }
+    }
+  });
+
+  it("gives the larger parts the skin's gradient and material", () => {
+    expect(solids("linear-gradient(160deg, #cdd0d2, #aeb2b6 45%, #c8cbce)")).toEqual(["#cdd0d2", "#aeb2b6", "#c8cbce"]);
+    const { surfaces } = roomFinish({ console: "oxford-e", deck: "kadoma-silver", rack: "kalamazoo-burst", mixer: "rotary-club", keys: "trumansburg-walnut" });
+    expect(surfaces.console).toEqual({ stops: ["#4a4f57", "#3b4048"], shape: "down", grain: "speckle" });
+    expect(surfaces.consoleCap).toEqual({ stops: ["#f4f4ef", "#d9d9d2", "#bdbdb5"], shape: "cap", line: "#111111" });
+    expect(surfaces.deck).toMatchObject({ grain: "brushed" });
+    expect(surfaces.platter).toMatchObject({ shape: "disc", grain: "grooves" });
+    expect(surfaces.rim).toMatchObject({ shape: "disc", grain: "strobe" });
+    expect(surfaces.rack).toMatchObject({ shape: "burst", grain: "wood" });
+    expect(surfaces.mixerTrim).toMatchObject({ grain: "wood" });
+    expect(surfaces.cheek).toMatchObject({ grain: "wood" });
+    // A flat colour is shaded a little; a covered cabinet only where the skin asks for one.
+    expect(roomFinish({ rack: "fullerton-blackpanel" }).surfaces).toMatchObject({ rack: { stops: ["#151515", "#121212"] }, rackBody: { grain: "pebble" } });
+    expect(roomFinish({ rack: "sunset-limiter" }).surfaces.rackBody).toBeUndefined();
+  });
+
+  it("keeps lettering readable from one end of a gradient to the other", () => {
+    const [stops, text] = legible(["#101010", "#909090"], "#f0f0f0");
+    expect(text).toBe("#f0f0f0");
+    expect(stops[0]).toBe("#101010");
+    expect(contrast(text, stops[1])).toBeGreaterThanOrEqual(4.5);
+    const lettered: [SurfacePart, (f: ReturnType<typeof roomFinish>) => string | undefined][] = [
+      ["console", (f) => f.console?.text], ["rack", (f) => f.rack?.text], ["deck", (f) => f.deck?.text], ["mixer", (f) => f.mixer?.text],
+    ];
+    for (const piece of GEAR_PIECES) {
+      for (const skin of GEAR_CATALOG[piece]) {
+        const finish = roomFinish({ [piece]: skin.id });
+        for (const [part, text] of lettered) {
+          for (const stop of finish.surfaces[part]?.stops ?? []) {
+            expect(contrast(text(finish)!, stop), `${skin.id}: ${part} at ${stop}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+        // Every material a skin names is one the catalog's own vars colour.
+        for (const key of Object.keys(skin.grain ?? {})) expect(skin.vars[key], `${skin.id}: ${key}`).toBeDefined();
       }
     }
   });

@@ -193,3 +193,21 @@ test("the room desk and instrument browser wear the chosen gear skins", async ({
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(errors).toEqual([]);
 });
+
+test("the 3D booth paints textured deck and mixer skins", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("audiotheca.firstRunComplete", "1");
+    localStorage.setItem("audiotheca.gear.v1", JSON.stringify({ deck: "kadoma-silver", mixer: "rotary-club", pads: "osaka-rhythm" }));
+  });
+  await page.goto("/#/studio");
+  await page.getByRole("link", { name: "DJ mode", exact: true }).click();
+  await page.getByRole("button", { name: "Open 3D DJ booth" }).click();
+  const booth = page.getByRole("region", { name: "DJ booth", exact: true });
+  await expect(booth.getByLabel(/^3D DJ booth/)).toBeVisible();
+  // Changing the surface rebuilds the skinned booth with the same textures.
+  await page.getByLabel("DJ surface").selectOption("club-mixer");
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(errors).toEqual([]);
+});
