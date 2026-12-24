@@ -10,9 +10,9 @@ import { VenueFx } from "./venueAtmosphere";
 import { roomNavigation, roomPreferences, saveRoomPreferences, type DesktopEyeHeight } from "./roomNavigation";
 import type { GearSkins } from "../themes/gear";
 import { finishColors, roomFinish } from "./roomFinish";
-import { GEAR_KEY, RoomGearMesh, type RoomGearActions, type RoomGearState } from "./roomGearMesh";
+import { GEAR_KEY, RoomGearMesh, type RoomGearActions, type RoomGearState, type RoomMeshBuilder } from "./roomGearMesh";
 import { DjBooth, type BoothActions, type BoothState } from "./dj/booth";
-import { box, disposeTree, finished, lettering, v } from "./roomDraw";
+import { box, disposeTree, finished, lettering, surfaceTextures, v } from "./roomDraw";
 import { applyReflections, configureRenderer, studioEnvironment } from "./roomRender";
 import { bakeStatic } from "./roomBake";
 import { SpeakerField } from "./roomSpeakers";
@@ -69,6 +69,7 @@ export class StudioRoom {
   private track?: Track;
   private gear?: RoomGearMesh;
   private skinned = new Set<string>();
+  private textures = surfaceTextures();
   private booth?: DjBooth;
   private releases = new Map<number, () => void>();
   private orbit?: { x: number; y: number };
@@ -157,15 +158,17 @@ export class StudioRoom {
       (group) => applyReflections(group, this.environment, this.venue.lighting.reflections * 2));
     // Gear keys share the station's themed key finish so the whole mix position reads as one set,
     // and parts wearing a gear skin get its paint.
-    const gearBox: typeof box = (parent, size, at, color, radius) =>
+    const gearBox: RoomMeshBuilder["box"] = (parent, size, at, color, radius, surface) =>
       box(parent, size, at, color === GEAR_KEY ? this.station.keyFinish
-        : typeof color === "string" && this.skinned.has(color) ? finished(color) : color, radius);
+        : surface ? finished(color, this.textures.get(surface))
+        : this.skinned.has(color) ? finished(color) : color, radius);
+    const builder: RoomMeshBuilder = { box: gearBox, lettering, dispose: disposeTree, texture: (surface) => this.textures.get(surface) };
     if (this.events.gear) {
-      this.gear = new RoomGearMesh(this.scene, { box: gearBox, lettering, dispose: disposeTree }, this.events.gear);
+      this.gear = new RoomGearMesh(this.scene, builder, this.events.gear);
     }
     if (this.events.dj) {
       this.station.root.visible = this.speakers.floor.visible = false;
-      this.booth = new DjBooth(this.scene, { box: gearBox, lettering, dispose: disposeTree }, this.events.dj);
+      this.booth = new DjBooth(this.scene, builder, this.events.dj);
       canvas.setAttribute("aria-label", "3D DJ booth. Select decks, cues, loops, and crossfade positions.");
     }
     for (let i = 0; i < 2; i++) {
@@ -391,9 +394,13 @@ export class StudioRoom {
   setGearSkins(gear: GearSkins) {
     const finish = roomFinish(gear);
     this.skinned = finishColors(finish);
+    // The last skins' pictures are dropped once nothing wears them.
+    const previous = this.textures;
+    this.textures = surfaceTextures();
     this.station.setSkin(finish.console);
     this.gear?.setFinish(finish);
     this.booth?.setFinish(finish);
+    previous.clear();
     this.dirty = true;
   }
   setBooth(state: BoothState) {
@@ -758,6 +765,7 @@ export class StudioRoom {
     this.observer.disconnect();
     this.renderer.setAnimationLoop(null);
     disposeTree(this.scene);
+    this.textures.clear();
     this.environment.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

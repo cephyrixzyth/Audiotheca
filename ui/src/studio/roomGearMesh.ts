@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { EFFECTS } from "./effects";
 import { isBlackKey, noteName } from "./instrument";
 import { clamp, toDb } from "./model";
-import type { RoomFinish } from "./roomFinish";
+import type { RoomFinish, Surface } from "./roomFinish";
 import { ROOM_CONSOLES, ROOM_RACK, roomInstrumentSurface, roomRackSetting,
   type RoomConsoleId, type RoomGearEdit, type RoomMixStrip } from "./roomGear";
 
@@ -10,7 +10,9 @@ type Point = [number, number, number];
 type Write = (text: string) => void;
 type Press = () => void | (() => void);
 export type RoomMeshBuilder = {
-  box: (parent: THREE.Object3D, size: Point, where: Point, color: string, radius?: number) => THREE.Mesh;
+  /** A surface, when the part has one, is painted over its colour. */
+  box: (parent: THREE.Object3D, size: Point, where: Point, color: string, radius?: number, surface?: Surface) => THREE.Mesh;
+  texture: (surface: Surface) => THREE.Texture;
   lettering: (parent: THREE.Object3D, width: number, height: number, where: Point, content: string, color?: string) => Write;
   dispose: (group: THREE.Object3D) => void;
 };
@@ -47,7 +49,7 @@ export class RoomGearMesh {
   private writeInstrument?: Write;
   private writeRecord?: Write;
   private pressedNotes = new Map<number, number>();
-  private finish: RoomFinish = { id: "" };
+  private finish: RoomFinish = { id: "", surfaces: {} };
 
   constructor(parent: THREE.Object3D, private draw: RoomMeshBuilder, private actions: RoomGearActions) {
     this.desk.position.set(-0.95, 0.96, -3.04);
@@ -143,8 +145,10 @@ export class RoomGearMesh {
     const console = ROOM_CONSOLES[id];
     const skin = this.finish.console;
     const meters = this.finish.meter;
+    const { surfaces } = this.finish;
     const span = Math.max(1.65, console.strips * 0.25 + 0.28);
-    const base = this.draw.box(this.desk, [span, 0.99, 0.09], [0, -0.03, 0], skin?.surface ?? console.surface, 0.025);
+    const base = this.draw.box(this.desk, [span, 0.99, 0.09], [0, -0.03, 0], skin?.surface ?? console.surface, 0.025,
+      skin && surfaces.console);
     for (const sign of [-1, 1]) {
       this.draw.box(this.desk, [0.08, 0.99, 0.11], [sign * span / 2, -0.03, -0.014], skin?.edge ?? console.edge);
     }
@@ -167,7 +171,7 @@ export class RoomGearMesh {
       this.draw.box(this.desk, [0.017, 0.42, 0.008], [x, -0.043, 0.048], skin?.slot ?? "#151719");
       this.draw.box(this.desk, [0.025, 0.36, 0.006], [x + 0.067, -0.06, 0.047], meters?.well ?? "#182123");
       const meter = this.draw.box(this.desk, [0.014, 0.36, 0.010], [x + 0.067, -0.06, 0.054], meters?.low ?? "#6de39a");
-      const cap = this.draw.box(this.desk, [0.07, 0.057, 0.040], [x, -0.10, 0.072], skin?.cap ?? console.fader, 0.009);
+      const cap = this.draw.box(this.desk, [0.07, 0.057, 0.040], [x, -0.10, 0.072], skin?.cap ?? console.fader, 0.009, skin && surfaces.consoleCap);
       const edit = (action: RoomGearEdit) => {
         const strip = this.strip(i);
         if (strip) this.actions.edit(strip.id, action);
@@ -196,10 +200,12 @@ export class RoomGearMesh {
   private buildRack() {
     this.clear(this.rack);
     const skin = this.finish.rack;
-    this.draw.box(this.rack, [1.12, 0.82, 0.18], [0, 0, -0.04], skin?.body ?? "#302720", 0.01);
+    const { surfaces } = this.finish;
+    this.draw.box(this.rack, [1.12, 0.82, 0.18], [0, 0, -0.04], skin?.body ?? "#302720", 0.01, skin && surfaces.rackBody);
     this.rackDisplays = ROOM_RACK.map((item, index) => {
       const y = 0.24 - index * 0.245;
-      const panel = this.draw.box(this.rack, [1.01, 0.223, 0.06], [0, y, 0.054], skin?.face ?? ["#404951", "#484249", "#384a45"][index], 0.01);
+      const panel = this.draw.box(this.rack, [1.01, 0.223, 0.06], [0, y, 0.054], skin?.face ?? ["#404951", "#484249", "#384a45"][index], 0.01,
+        skin && surfaces.rack);
       this.draw.lettering(panel, 0.45, 0.06, [-0.24, 0.067, 0.036], EFFECTS[item.type].label, skin?.text);
       const display = this.draw.box(panel, [0.45, 0.067, 0.016], [-0.24, -0.01, 0.039], skin?.well ?? "#10191b", 0.009);
       const write = this.draw.lettering(display, 0.427, 0.052, [0, 0, 0.009], "", skin?.wellText ?? "#c5f4d9");
@@ -232,7 +238,8 @@ export class RoomGearMesh {
     const browser = this.finish.browser;
     const keys = surface.kind === "keys" ? this.finish.keys : undefined;
     const material = surface.kind === "strings" ? "#684636" : surface.kind === "fingers" ? "#374650" : "#20282d";
-    this.draw.box(this.keyboard, [1.64, 0.70, 0.085], [0, -0.065, 0], browser?.body ?? material, 0.019);
+    this.draw.box(this.keyboard, [1.64, 0.70, 0.085], [0, -0.065, 0], browser?.body ?? material, 0.019,
+      browser && this.finish.surfaces.browser);
     // The preset name sits in the instrument browser's display.
     if (browser) this.draw.box(this.keyboard, [1.06, 0.088, 0.008], [0, 0.21, 0.044], browser.screen, 0.004);
     this.writeInstrument = this.draw.lettering(this.keyboard, 1.02, 0.072, [0, 0.21, 0.051], preset, browser?.screenText);
@@ -240,7 +247,8 @@ export class RoomGearMesh {
     this.key(this.keyboard, 0.67, 0.123, 0.24, "Next", () => this.actions.instrument(1), browser?.key, browser?.keyText);
     if (keys) {
       // Cheek blocks at each end and a felt strip behind the keys.
-      for (const sign of [-1, 1]) this.draw.box(this.keyboard, [0.05, 0.34, 0.1], [sign * 0.775, -0.165, 0.02], keys.cheek, 0.008);
+      for (const sign of [-1, 1]) this.draw.box(this.keyboard, [0.05, 0.34, 0.1], [sign * 0.775, -0.165, 0.02], keys.cheek, 0.008,
+        this.finish.surfaces.cheek);
       this.draw.box(this.keyboard, [1.5, 0.016, 0.01], [0, 0.003, 0.046], keys.cheek);
     }
     this.writeRecord = this.key(this.keyboard, 0, 0.111, 0.51, "Record notes", () => this.actions.record(), "#714641");
