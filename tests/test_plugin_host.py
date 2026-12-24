@@ -71,12 +71,15 @@ def _plugin_dirs() -> list[str]:
 
 
 def _write(path: Path, data: np.ndarray, rate: int) -> None:
+    """16-bit stereo WAV; a one-dimensional signal goes to both sides."""
     pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
+    if pcm.ndim == 1:
+        pcm = np.repeat(pcm[:, None], 2, axis=1)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(np.repeat(pcm[:, None], 2, axis=1).tobytes())
+        w.writeframes(pcm.tobytes())
 
 
 def _read_float_wav(path: Path) -> tuple[np.ndarray, int]:
@@ -197,3 +200,117 @@ def test_editor_window_returns_the_plugin_state(host, plugins, tmp_path, fmt):
     assert rendered["ok"], rendered
     data, _ = _read_float_wav(out)
     assert 0.38 < np.abs(data).max() < 0.42  # the saved default gain of 0.5
+
+
+# ---- CLAP port layouts: mono, sidechain and extra outputs (Tests/ClapPortPlugins.cpp) ----
+# Each of these plugins fails the block, which renders as silence, when the host passes buffers
+# that do not match the ports it declared. Main output = main input x 0.5.
+
+PORT_LAYOUTS = {
+    "Host Test Mono": (1, 1),
+    "Host Test Mono To Stereo": (1, 2),
+    "Host Test Sidechain": (2, 2),
+    "Host Test Multi Out": (2, 2),
+    "Host Test Mono Synth": (0, 1),
+}
+
+
+def _two_tones(rate: int, seconds: float = 0.5) -> np.ndarray:
+    """Left 440 Hz at 0.8, right 660 Hz at 0.4: the sides differ in level and pitch."""
+    t = np.arange(int(rate * seconds)) / rate
+    return np.stack([0.8 * np.sin(2 * np.pi * 440 * t), 0.4 * np.sin(2 * np.pi * 660 * t)], axis=1)
+
+
+def _render_ports(host, plugins, tmp_path, names: list[str], source_data: np.ndarray, rate: int = 48_000) -> np.ndarray:
+    source = tmp_path / "ports-in.wav"
+    _write(source, source_data, rate)
+    out = tmp_path / "ports-out.wav"
+    chain = [{"id": plugins[key]["id"]} for key in ((n, "CLAP") if isinstance(n, str) else n for n in names)]
+    result = host.call("render", chain=chain, input=str(source), output=str(out), tail=0)
+    assert result["ok"], result
+    data, out_rate = _read_float_wav(out)
+    assert out_rate == rate and data.shape == (len(source_data), 2)
+    return data
+
+
+def test_scan_reports_the_main_port_of_each_clap_layout(plugins):
+    for name, (inputs, outputs) in PORT_LAYOUTS.items():
+        found = plugins[(name, "CLAP")]
+        assert (found["inputs"], found["outputs"]) == (inputs, outputs), found
+        assert found["instrument"] is (name == "Host Test Mono Synth")
+    # All five come from one file.
+    assert len({plugins[(name, "CLAP")]["path"] for name in PORT_LAYOUTS}) == 1
+
+
+def test_clap_mono_effect_hears_both_sides_and_fills_both(host, plugins, tmp_path):
+    source = _two_tones(48_000)
+    data = _render_ports(host, plugins, tmp_path, ["Host Test Mono"], source)
+    expected = 0.5 * source.mean(axis=1)
+    assert np.abs(data[:, 0] - expected).max() < 1e-3
+    assert np.abs(data[:, 1] - expected).max() < 1e-3
+
+
+def test_clap_mono_to_stereo_keeps_its_two_outputs_apart(host, plugins, tmp_path):
+    source = _two_tones(48_000)
+    data = _render_ports(host, plugins, tmp_path, ["Host Test Mono To Stereo"], source)
+    expected = 0.5 * source.mean(axis=1)
+    assert np.abs(data[:, 0] - expected).max() < 1e-3
+    assert np.abs(data[:, 1] + expected).max() < 1e-3  # the plugin inverts its right output
+
+
+def test_clap_sidechain_input_is_silent(host, plugins, tmp_path):
+    source = _two_tones(48_000)
+    data = _render_ports(host, plugins, tmp_path, ["Host Test Sidechain"], source)
+    # The plugin adds its sidechain at full level; only the halved main input may come out.
+    assert np.abs(data - 0.5 * source).max() < 1e-3
+
+
+def test_clap_extra_outputs_stay_out_of_the_render(host, plugins, tmp_path):
+    source = _two_tones(48_000)
+    data = _render_ports(host, plugins, tmp_path, ["Host Test Multi Out"], source)
+    # The extra outputs carry a constant 1.0, so any leak is far outside the tolerance.
+    assert np.abs(data - 0.5 * source).max() < 1e-3
+
+
+def test_clap_layouts_chain_with_each_other_and_other_formats(host, plugins, tmp_path):
+    source = _two_tones(48_000)
+    names = ["Host Test Multi Out", "Host Test Sidechain", ("Host Test Gain", "VST3"), "Host Test Mono", "Host Test Mono To Stereo"]
+    data = _render_ports(host, plugins, tmp_path, names, source)
+    # Three stereo stages at 0.5 each, then the mono stage halves the mix of both sides,
+    # and the last stage halves again and inverts the right side.
+    expected = 0.5**5 * source.mean(axis=1)
+    assert np.abs(data[:, 0] - expected).max() < 1e-3
+    assert np.abs(data[:, 1] + expected).max() < 1e-3
+
+
+def test_clap_layouts_render_an_odd_length_in_several_blocks(host, plugins, tmp_path):
+    # 1000 samples is one full 512 block and a short one; every layout handles both.
+    source = _two_tones(48_000)[:1000]
+    for name in ("Host Test Sidechain", "Host Test Multi Out"):
+        data = _render_ports(host, plugins, tmp_path, [name], source)
+        assert np.abs(data - 0.5 * source).max() < 1e-3, name
+
+
+def test_clap_mono_instrument_plays_on_both_sides(host, plugins, tmp_path):
+    synth = plugins[("Host Test Mono Synth", "CLAP")]
+    out = tmp_path / "mono-synth.wav"
+    notes = [{"pitch": 69, "velocity": 1.0, "time": 0.25, "length": 0.5}]
+    result = host.call("render", chain=[{"id": synth["id"]}, {"id": plugins[("Host Test Multi Out", "CLAP")]["id"]}],
+                       input=None, output=str(out), sampleRate=48_000, length=1.0, tail=0, notes=notes)
+    assert result["ok"], result
+    data, rate = _read_float_wav(out)
+    assert np.array_equal(data[:, 0], data[:, 1])
+    left = data[:, 0]
+    assert np.abs(left[: int(0.2 * rate)]).max() < 1e-4
+    held = left[int(0.3 * rate) : int(0.7 * rate)]
+    assert 0.24 < np.abs(held).max() < 0.26  # the synth's 0.5 x velocity, halved by the effect after it
+    assert abs(np.argmax(np.abs(np.fft.rfft(held))) * rate / len(held) - 440) < 5
+    assert np.abs(left[int(0.8 * rate) :]).max() < 1e-4
+
+
+def test_clap_layout_opens_and_closes_an_editor(host, plugins):
+    ref = {"id": plugins[("Host Test Sidechain", "CLAP")]["id"], "name": "Host Test Sidechain"}
+    edit = host.send("edit", plugin=ref, title="Sidechain")
+    closed = host.call("close-editor", edit=str(edit))
+    assert closed["ok"], closed
+    assert host.wait(edit)["ok"]

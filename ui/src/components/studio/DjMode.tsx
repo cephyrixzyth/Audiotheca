@@ -25,7 +25,7 @@ import { SyncOutPanel } from "./SyncOutPanel";
 import { OscOutPanel } from "./OscOutPanel";
 import { deckReading, djControls, followedDeck } from "../../studio/syncOut";
 import { djTapOptions, djTapSource } from "../../studio/eidolariumTaps";
-import { phaseOffset, shortcutFor } from "../../studio/dj/phase";
+import { clampKeyPair, DJ_PAIR_KEYS, keyPairDecks, keyPairs, phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjChannelStrip, DjCrossfader, DjMasterSection } from "./DjMixer";
 import "./dj.css";
 
@@ -138,6 +138,10 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const liveSetup = useRef(setup);
   liveSetup.current = setup;
   const visible = useMemo(() => decksFor(setup.decks), [setup.decks]);
+  const [keyPair, setKeyPair] = useState(0);
+  const liveKeyPair = useRef(0);
+  const shownKeyPair = clampKeyPair(keyPair, visible.length);
+  const keyDecks = keyPairDecks(shownKeyPair, visible.length);
   const [arranging, setArranging] = useState(false);
   const [naming, setNaming] = useState(false);
   const [showBooth, setShowBooth] = useState(false);
@@ -278,8 +282,15 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   useEffect(() => {
     if (!active) return;
     const press = (event: KeyboardEvent) => {
-      const command = shortcutFor(event);
-      if (!command || !liveDecks.current[(command as { deck: DeckId }).deck]?.track) return;
+      const command = shortcutFor(event, liveKeyPair.current, liveSetup.current.decks);
+      if (!command) return;
+      if (command.type === "key-pair") {
+        event.preventDefault();
+        liveKeyPair.current = command.pair;
+        setKeyPair(command.pair);
+        return;
+      }
+      if (!liveDecks.current[(command as { deck: DeckId }).deck]?.track) return;
       event.preventDefault();
       void controls.dispatch(command);
     };
@@ -604,15 +615,23 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           <span>Auto-level tracks</span>
         </label>
         <details className="dj-keys">
-          <summary>Keyboard</summary>
+          <summary>
+            Keyboard
+            {visible.length > 2 && <span className="dj-keys-pair" aria-live="polite"> · {keyDecks.length > 1 ? "Decks" : "Deck"} {keyDecks.join(" and ")}</span>}
+          </summary>
           <table>
-            <thead><tr><th scope="col">Action</th><th scope="col">Deck A</th><th scope="col">Deck B</th></tr></thead>
+            <thead><tr><th scope="col">Action</th>{keyDecks.map((id) => <th key={id} scope="col">Deck {id}</th>)}</tr></thead>
             <tbody>
-              {visible.length > 2 && <tr><td colSpan={3}>Decks C and on use the on-screen controls or MIDI.</td></tr>}
-              <tr><th scope="row">Play or pause</th><td><kbd>Q</kbd></td><td><kbd>P</kbd></td></tr>
-              <tr><th scope="row">Cue</th><td><kbd>W</kbd></td><td><kbd>O</kbd></td></tr>
-              <tr><th scope="row">Loop</th><td><kbd>E</kbd></td><td><kbd>I</kbd></td></tr>
-              <tr><th scope="row">Hot cues 1–4</th><td><kbd>1</kbd>–<kbd>4</kbd></td><td><kbd>7</kbd>–<kbd>0</kbd></td></tr>
+              <tr><th scope="row">Play or pause</th><td><kbd>Q</kbd></td>{keyDecks.length > 1 && <td><kbd>P</kbd></td>}</tr>
+              <tr><th scope="row">Cue</th><td><kbd>W</kbd></td>{keyDecks.length > 1 && <td><kbd>O</kbd></td>}</tr>
+              <tr><th scope="row">Loop</th><td><kbd>E</kbd></td>{keyDecks.length > 1 && <td><kbd>I</kbd></td>}</tr>
+              <tr><th scope="row">Hot cues 1–4</th><td><kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
+              {visible.length > 2 && Array.from({ length: keyPairs(visible.length) }, (_, pair) => (
+                <tr key={pair} data-current={pair === shownKeyPair || undefined}>
+                  <th scope="row">Keys play {keyPairDecks(pair, visible.length).join(" and ")}</th>
+                  <td colSpan={2}><kbd>{DJ_PAIR_KEYS[pair].toUpperCase()}</kbd>{pair === shownKeyPair && " (now)"}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </details>

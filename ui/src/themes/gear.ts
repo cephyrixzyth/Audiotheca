@@ -17,12 +17,17 @@ export type GearSkins = Partial<Record<GearPiece, string>>;
 export type GearChoice = "theme" | "plain" | string;
 export type GearOverrides = Partial<Record<GearPiece, GearChoice>>;
 
+/** What a part is made of, for the 3D rooms: the texture painted over its colour. */
+export type GearGrain = "speckle" | "brushed" | "hammered" | "wood" | "tweed" | "pebble" | "gloss" | "grooves" | "strobe";
+
 export interface GearSkin {
   id: string;
   name: string;
   /** One line on the look, shown in the picker. */
   description: string;
   vars: Record<string, string>;
+  /** The material of a part in the 3D rooms, by the var that colours it. Unlisted parts are painted. */
+  grain?: Record<string, GearGrain>;
 }
 
 export const GEAR_PIECE_LABELS: Record<GearPiece, { label: string; hint: string }> = {
@@ -94,6 +99,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#2a2d31", "button-text": "#f1f3f4", cap: capV("#3a3d41", "#1b1d20", "#f4f4f4", "#0c0d0e"),
         slot: "#2a2d31", knob: "#1f8fbf",
       },
+      grain: { panel: "brushed" },
     },
     {
       id: "shinagawa-broadcast", name: "Shinagawa Broadcast",
@@ -115,6 +121,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#e6e8ea", platter: "#26282b", rim: "#dfe2e5", label: "#d8d2c4", "label-text": "#111",
         play: "#a32720", cue: "#8a5600", cap: capV("#f0f0f0", "#bfc2c5", "#1b1b1b", "#9da1a5"), led: "#2fbf5a",
       },
+      grain: { plate: "brushed", platter: "grooves", rim: "strobe" },
     },
     {
       id: "kadoma-black", name: "Kadoma Black",
@@ -124,6 +131,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#33363a", platter: "#121314", rim: "#c3c7cb", label: "#c8c2b4", "label-text": "#111",
         play: "#ff8279", cue: "#f0b04a", cap: capV("#55585c", "#2d2f32", "#f2f2f2", "#1a1b1d"), led: "#4ee27a",
       },
+      grain: { platter: "grooves", rim: "strobe" },
     },
     {
       id: "club-jog", name: "Club Jog",
@@ -133,6 +141,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#25282d", platter: "#1c1f23", rim: "#8fd3ff", label: "#0d1a24", "label-text": "#8fd3ff",
         play: "#55e07f", cue: "#ffa640", cap: capV("#3a3d41", "#1b1d20", "#f4f4f4", "#0c0d0e"), led: "#8fd3ff",
       },
+      grain: { plate: "gloss", platter: "grooves" },
     },
     {
       id: "broadcast-idler", name: "Broadcast Idler",
@@ -142,6 +151,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#efe8d6", platter: "#5d5a55", rim: "#ece5d2", label: "#9a2f24", "label-text": "#f4ecd8",
         play: "#24692f", cue: "#8a520c", cap: capV("#fafafa", "#c9c9c9", "#7a1e17", "#a5a5a5"), led: "#d8402f",
       },
+      grain: { plate: "hammered", platter: "grooves", rim: "strobe" },
     },
   ],
   mixer: [
@@ -162,6 +172,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         button: "#e4e6e8", knob: knobCap("#ffffff", "#9a9da1"), pointer: "#111111", ring: "#8c9095",
         cap: capV("#fafafa", "#c9c9c9", "#1b1b1b", "#a5a5a5"), "cross-cap": capH("#fafafa", "#c9c9c9", "#1b1b1b", "#a5a5a5"),
       },
+      grain: { plate: "brushed", trim: "wood" },
     },
     {
       id: "battle-cut", name: "Battle Cut",
@@ -202,6 +213,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
       id: "trumansburg-walnut", name: "Trumansburg Walnut",
       description: "Modular-era synth with walnut cheeks.",
       vars: { white: "#f3eee2", "white-text": "#2a251c", black: "#1c1a17", "black-text": "#e2dccf", cheek: "#6b4026" },
+      grain: { cheek: "wood" },
     },
     {
       id: "combo-organ", name: "Combo Organ",
@@ -256,6 +268,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         face: "#151515", edge: "#3b3b3b", text: "#f5f2ea", muted: "#d0cbbf", well: "#0b0b0b", knob: "#d9d9d9",
         pilot: "#e0241f", trim: "repeating-linear-gradient(90deg, #c4c4c4 0 2px, #8a8a8a 2px 4px)",
       },
+      grain: { edge: "pebble" },
     },
     {
       id: "fullerton-silverpanel", name: "Fullerton Silverpanel",
@@ -264,6 +277,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         face: "repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px), linear-gradient(180deg, #d7d9db, #bfc2c5)", edge: "#8e9296", text: "#0f2f66", muted: "#24324a", well: "#eceef0", knob: "#1d1d1d",
         pilot: "#3f73d8", trim: "repeating-linear-gradient(90deg, #3c3c3c 0 2px, #1f1f1f 2px 4px)",
       },
+      grain: { face: "brushed" },
     },
     {
       id: "fullerton-tweed", name: "Fullerton Tweed",
@@ -272,6 +286,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         face: "linear-gradient(180deg, #5a3b26, #4a311f)", edge: "#c6a46a", text: "#f6ead0", muted: "#e4d3ae", well: "#3a2718", knob: "#e8d9b5",
         pilot: "#e0482f", trim: "repeating-linear-gradient(45deg, #d9bf86 0 3px, #a8854e 3px 5px, #e6d3a3 5px 7px)",
       },
+      grain: { edge: "tweed" },
     },
     {
       id: "kalamazoo-burst", name: "Kalamazoo Burst",
@@ -280,6 +295,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         face: "radial-gradient(ellipse at 50% 10%, #a8561f 0%, #7d2114 50%, #33100a 100%)", edge: "#efe3c2", text: "#fff6e3", muted: "#fff0d8",
         well: "#2a0c07", knob: "#d9b45a", pilot: "#f2c45a", trim: "#efe3c2",
       },
+      grain: { face: "wood" },
     },
     {
       id: "kalamazoo-goldtop", name: "Kalamazoo Goldtop",
@@ -304,6 +320,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         face: "linear-gradient(180deg, #08090b, #121418)", edge: "#2c3a4a", text: "#d6eaff", muted: "#9cc3ee", well: "#05070a", knob: "#3aa0ff",
         pilot: "#3aa0ff", trim: "linear-gradient(90deg, #0b2a4a, #2f7fd6, #0b2a4a)",
       },
+      grain: { face: "gloss" },
     },
   ],
   meter: [
@@ -344,6 +361,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         body: "linear-gradient(180deg, #14171a, #0c0e10)", edge: "#2c3236", text: "#dfe7e8", muted: "#a4b4b7",
         screen: "#04100f", "screen-text": "#5ff2d6", button: "#23282b", "button-text": "#e6eeee", lamp: "#5ff2d6",
       },
+      grain: { body: "gloss" },
     },
     {
       id: "red-segment", name: "Red Segment",
@@ -360,6 +378,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
         body: "linear-gradient(180deg, #6b4026, #55311c)", edge: "#3a2112", text: "#f6ead0", muted: "#e6d6b2",
         screen: "#efe4c4", "screen-text": "#2a1d0e", button: "#f1e9d2", "button-text": "#2a1d0e", lamp: "#f0a530",
       },
+      grain: { body: "wood" },
     },
     {
       id: "osaka-module", name: "Osaka Module",
