@@ -32,6 +32,30 @@
   padding: 1rem;
   scrollbar-gutter: stable;
 }
+.manual-index .manual-tour {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-dim);
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+.manual-index .manual-tour:hover,
+.manual-index .manual-tour:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.manual-tour span {
+  font-weight: 400;
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
 .manual-index > label {
   display: block;
   font-weight: 650;

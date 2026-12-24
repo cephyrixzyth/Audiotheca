@@ -11,6 +11,7 @@ import { ALL_TABS } from "./NavTabs";
 import { requestNavMode } from "../utils/navMode";
 import { viewName, viewRoute } from "../utils/pinnedViews";
 import { useToast } from "../ui";
+import { openWalkthrough } from "./walkthrough/steps";
 import styles from "./CommandPalette.module.css";
 
 /** Event other components (e.g. a topbar button) dispatch to open the palette. */
@@ -106,6 +107,13 @@ export function CommandPalette() {
       environmentTab.keywords =
         "environment installs license reconcile native access ilok plugin alliance themes orchestration net-safe sig-cap cooldown tag-prop storage tier";
     }
+    list.push({
+      id: "act-walkthrough",
+      label: "Take the app tour",
+      hint: "Help",
+      keywords: "tour walkthrough tutorial onboarding introduction guide first run getting started",
+      run: () => window.setTimeout(openWalkthrough, 0),
+    });
     list.push({
       id: "act-library",
       label: "Library explorer",
