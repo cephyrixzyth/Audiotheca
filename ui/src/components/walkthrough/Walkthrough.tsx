@@ -98,9 +98,11 @@ export function Walkthrough({ steps, onNavigate, onClose }: Props) {
     };
     track();
     return () => window.clearTimeout(frame);
-    // onNavigate changes identity with the URL; the step alone decides when to navigate.
+    // onNavigate changes identity with the URL, and the step list is rebuilt on every render of
+    // the app, so only the step's own fields decide when to navigate: depending on the object
+    // would open the page again after each navigation and fill the browser history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [step.id, step.tab, step.target]);
 
   useLayoutEffect(() => {
     const el = card.current;

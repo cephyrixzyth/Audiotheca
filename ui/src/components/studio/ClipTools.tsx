@@ -411,6 +411,9 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
     }
     setProblem("");
   }
+  // The clip shown now, so an error that arrives after another clip was picked is not shown on that one.
+  const keyNow = useRef(key);
+  keyNow.current = key;
   // Catch mistakes while typing, before anything runs.
   const check = (text: string) => {
     try {
@@ -424,7 +427,7 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
   const run = async () => {
     setProblem("");
     const err = await api.script(name.trim() || "Script", code);
-    setProblem(err);
+    if (keyNow.current === key) setProblem(err);
   };
   return (
     <details className="daw-script" open={!!applied || undefined}>

@@ -1,5 +1,5 @@
 /** Third-party plugin chains (VST3, AU, LV2) for a clip, in the desktop app. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isMidi, sourceOf } from "../../studio/model";
 import type { Clip, Session, Track } from "../../studio/model";
 import { MAX_CHAIN, editPlugin, knownPlugins, pluginSupport, scanPlugins, slotFor } from "../../studio/plugins";
@@ -53,6 +53,9 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
     setChain(applied ?? []);
     setProblem("");
   }
+  // What the editor shows now, so a reply that arrives after another clip was picked is not put on that one.
+  const subjectNow = useRef(subject);
+  subjectNow.current = subject;
 
   useEffect(() => {
     let live = true;
@@ -100,10 +103,10 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
     setStatus("Close the " + slot.name + " window to keep its settings.");
     try {
       const state = await editPlugin(slot, slot.name + " — " + windowTitle);
-      setChain((c) => c.map((x, i) => (i === index ? { ...x, ...(state ? { state } : {}) } : x)));
+      if (subjectNow.current === subject) setChain((c) => c.map((x, i) => (i === index ? { ...x, ...(state ? { state } : {}) } : x)));
       setStatus("");
     } catch (e) {
-      setProblem(message(e));
+      if (subjectNow.current === subject) setProblem(message(e));
       setStatus("");
     } finally {
       setWorking(false);
@@ -126,7 +129,8 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
 
   async function render() {
     setProblem("");
-    setProblem(await run(chain));
+    const said = await run(chain);
+    if (subjectNow.current === subject) setProblem(said);
   }
 
   if (support !== null) {

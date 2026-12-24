@@ -29,6 +29,8 @@ export type InspectorApi = {
   preview: (next: Session, label: string) => void;
   commit: () => void;
   change: (next: Session, label: string) => void;
+  /** Names a clip in the project as it is now, whichever clip is selected. */
+  renameClip: (clip: string, name: string) => void;
   command: (name: "split" | "duplicate" | "duplicateLinked" | "unlink" | "reverse" | "delete" | "removeTrack" | "bounceTrack" | "sampleClip") => void;
   /** Renders a time-stretched or pitch-shifted copy of the clip's audio. */
   stretch: (speed: number, semitones: number) => void;
@@ -44,6 +46,35 @@ export type InspectorApi = {
   bounceThrough: (chain: PluginSlot[]) => Promise<string>;
   busy: boolean;
 };
+
+/** The clip's name. What was typed is kept when another clip is picked before the field loses focus. */
+function ClipName({ clip, rename }: { clip: Clip; rename: InspectorApi["renameClip"] }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const typed = useRef<string | null>(null);
+  const save = useRef(() => {});
+  save.current = () => {
+    const name = typed.current?.trim();
+    typed.current = null;
+    if (name && name !== clip.name) rename(clip.id, name);
+  };
+  useEffect(() => () => save.current(), []);
+  return (
+    <input
+      value={draft ?? clip.name}
+      maxLength={120}
+      aria-label="Clip name"
+      onChange={(e) => {
+        typed.current = e.target.value;
+        setDraft(e.target.value);
+      }}
+      onBlur={() => {
+        save.current();
+        setDraft(null);
+      }}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
 
 /** Built-in instrument for a MIDI track. */
 function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
@@ -359,17 +390,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           </div>
           <label className="daw-field">
             <span>Clip name</span>
-            <input
-              key={c.id + c.name}
-              defaultValue={c.name}
-              maxLength={120}
-              aria-label="Clip name"
-              onBlur={(e) => {
-                const name = e.target.value.trim();
-                if (name && name !== c.name) api.change(editClip(s, c.id, { name }), "Rename clip");
-              }}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
+            <ClipName key={c.id} clip={c} rename={api.renameClip} />
           </label>
           {!isMidi(c) && <SourceWave clip={c} buffer={api.bank.get(c.sourceId)} color={t.color} />}
           <p className="daw-hint">
