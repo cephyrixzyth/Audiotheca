@@ -50,7 +50,7 @@ type SurfaceLayout = { rows: LayoutRow[] };
 Decisions:
 
 - The deck count and arrangement are a DJ preference kept in the browser, like the DJ surface style. They are not part of a Studio project.
-- Keyboard shortcuts stay on decks A and B. Other decks use the on-screen controls or MIDI.
+- The deck keys play one pair of decks at a time. Z, X, C and V choose the pair (A and B, C and D, E and F, G and H), starting on A and B.
 - The phase meter compares the two decks on the crossfader's sides (the first left deck and the first right deck).
 - Crossfaders: one by default, up to one per pair of decks (four). Decks pair up in order, and changing the count pairs them again. Each crossfader has its own position and curve. Two decks on one crossfader's opposite sides is the usual case, but any deck can go on any crossfader.
 - The booth output takes the mix before the master level and has its own level and limiter, so it is a second master rather than a copy of the first. It plays through a media element on its own device; the master stays on the audio context's device.
@@ -80,7 +80,7 @@ Decisions:
 
 Group fader automation and MIDI learn: a group with a fader is addressed as the strip `group:<group id>` (`groupStripId`, `stripOf`), so controls, automation lanes, write passes and MIDI mappings use the same paths as a track. Its lanes (volume and mute) and automation mode are saved on the group in the layout and end with the fader. In the engine each member strip has a group gain and a group mute gain after its own fader; a followed lane ramps those, otherwise they hold the fader's value.
 
-Not built: keyboard shortcuts for decks C and on.
+Keyboard shortcuts for decks C to H: the deck keys are bound to a side of a pair, not to a deck (`DJ_KEYS` in `dj/phase.ts`), and `shortcutFor` resolves them against the pair chosen with Z, X, C or V. The chosen pair is not saved; it starts on A and B each time.
 
 ## Testing
 

@@ -302,7 +302,7 @@ cmake --build build/plugin-host --config Release --target AudiothecaPluginHost
 
 Put the binary from `build/plugin-host/AudiothecaPluginHost_artefacts/Release/` beside the Audiotheca executable (on macOS, `audiotheca-plugin-host.app` into `Audiotheca.app/Contents/Resources/plugin-host/`), or point `AUDIOTHECA_PLUGIN_HOST` at it.
 
-Tests: configure with `-DPLUGIN_HOST_TESTS=ON` to also build a gain plugin and a synth in VST3, LV2 and CLAP, then run `AUDIOTHECA_PLUGIN_HOST_BUILD=build/plugin-host python -m pytest tests/test_plugin_host.py` (on a Linux server without a display, install `xvfb`; the tests use `xvfb-run`). The host keeps its plugin list and scan state in the app's data folder under `plugin-host/cache/` and writes plugin messages to `plugin-host/host.log`.
+Tests: configure with `-DPLUGIN_HOST_TESTS=ON` to also build a gain plugin and a synth in VST3, LV2 and CLAP, plus a set of CLAP plugins with mono, sidechain and multi-output ports, then run `AUDIOTHECA_PLUGIN_HOST_BUILD=build/plugin-host python -m pytest tests/test_plugin_host.py` (on a Linux server without a display, install `xvfb`; the tests use `xvfb-run`). The host keeps its plugin list and scan state in the app's data folder under `plugin-host/cache/` and writes plugin messages to `plugin-host/host.log`.
 
 ---
 
