@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import type { Surface } from "./roomFinish";
 import { fitRoomLabel } from "./roomLabels";
+import { paintSurface, SURFACE_SIZE } from "./roomTexture";
 import type { Point } from "./session";
 
 /** Small mesh and label builders shared by the room's panels, speakers and gear. */
@@ -11,12 +13,44 @@ export const matte = (color: THREE.ColorRepresentation) =>
  * colour, which would turn a dark desk tan and wash out its lettering, so a skinned part is
  * mostly self-coloured and takes only its shading from the room.
  */
-export const finished = (color: THREE.ColorRepresentation) => {
-  const base = new THREE.Color(color);
+export const finished = (color: THREE.ColorRepresentation, texture?: THREE.Texture) => {
+  // A textured part takes all its colour from the texture.
+  const base = new THREE.Color(texture ? "#ffffff" : color);
   return new THREE.MeshStandardMaterial({
     color: base.clone().multiplyScalar(0.1), emissive: base, emissiveIntensity: 0.7, roughness: 1, metalness: 0,
+    map: texture ?? null, emissiveMap: texture ?? null,
   });
 };
+
+/**
+ * Canvas textures for skinned gear, one canvas per surface however many parts wear it. Each part
+ * gets its own handle on the shared picture, so disposing a rebuilt part leaves the others alone.
+ */
+export function surfaceTextures() {
+  const made = new Map<string, THREE.CanvasTexture>();
+  return {
+    get(surface: Surface): THREE.Texture {
+      const key = JSON.stringify(surface);
+      let master = made.get(key);
+      if (!master) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = SURFACE_SIZE;
+        paintSurface(canvas.getContext("2d")!, surface);
+        master = new THREE.CanvasTexture(canvas);
+        master.colorSpace = THREE.SRGBColorSpace;
+        master.anisotropy = 4;
+        made.set(key, master);
+      }
+      const copy = master.clone();
+      copy.needsUpdate = true;
+      return copy;
+    },
+    clear() {
+      for (const master of made.values()) master.dispose();
+      made.clear();
+    },
+  };
+}
 export const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export function box(
