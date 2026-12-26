@@ -130,3 +130,40 @@ test("a blocked window leaves the panel in place and says so", async ({ page }) 
   await expect(panel.getByRole("alert")).toContainText("blocked a new window");
   await expect(panel.locator(".dash-panel-body")).toBeVisible();
 });
+
+test("a hidden dashboard panel comes back with Undo, and Arrange panels undoes a move", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const heading = page.getByRole("heading", { name: "Library throughput" });
+  await page.locator('[data-panel-controls="Library throughput"]').getByRole("button", { name: "Hide Library throughput" }).click();
+  await expect(heading).toHaveCount(0);
+  await page.getByLabel("Notifications").getByRole("button", { name: "Undo" }).click();
+  await expect(heading).toBeVisible();
+
+  const titles = () => page.locator("section.ui-panel h3").allTextContents();
+  const before = await titles();
+  await page.getByRole("button", { name: "Arrange panels" }).click();
+  const undo = page.getByRole("button", { name: "Undo layout change" });
+  await page.locator('[data-panel-controls="Library throughput"]').getByRole("button", { name: "Move Library throughput down" }).click();
+  await expect.poll(titles).not.toEqual(before);
+  await undo.click();
+  await expect.poll(titles).toEqual(before);
+});
+
+test("Studio undoes the last layout change from Layouts and from the hide notice", async ({ page }) => {
+  await page.goto("/#/studio");
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  const inspector = page.locator('[data-studio-panel="inspector"]');
+  await inspector.getByRole("button", { name: "Hide Inspector" }).click();
+  await expect(inspector).toHaveCount(0);
+  await page.getByLabel("Notifications").getByRole("button", { name: "Undo" }).click();
+  await expect(inspector).toBeVisible();
+
+  await page.getByText("Layouts", { exact: true }).click();
+  const undo = page.getByRole("button", { name: "Undo layout change" });
+  await page.locator(".daw-panel-visibility").getByLabel("Inspector").uncheck();
+  await expect(inspector).toHaveCount(0);
+  await undo.click();
+  await expect(inspector).toBeVisible();
+  await expect(page.getByText("Last layout change undone.")).toBeVisible();
+});
