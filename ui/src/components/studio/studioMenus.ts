@@ -3,6 +3,7 @@
  * clips, track headers, empty lane space, the ruler, markers, the master row
  * and mixer strips. The Studio screen supplies the actions.
  */
+import { muteShown } from "../../studio/automation";
 import { EFFECTS, EFFECT_TYPES, defaultEffect } from "../../studio/effects";
 import type { EffectType } from "../../studio/effects";
 import { COLORS } from "../../studio/session";
@@ -201,6 +202,12 @@ function clipItems(a: MenuActions, track: Track, clip: Clip, time: number): Menu
   ]);
 }
 
+/** Mute goes through the mixer controls, so it plays into its lane and records in Touch, Latch and Write. */
+function muteItem(a: MenuActions, t: Track): MenuItem {
+  const on = muteShown(t, a.cursor);
+  return { label: "Mute", checked: on, onSelect: () => a.control(t.id, "mute", on ? 0 : 1) };
+}
+
 function trackItems(a: MenuActions, t: Track, height: number, rename: () => void): MenuItem[] {
   const s = a.session;
   const i = s.tracks.indexOf(t);
@@ -211,7 +218,7 @@ function trackItems(a: MenuActions, t: Track, height: number, rename: () => void
     colorMenu(a, t),
     heightMenu(a, t, height),
     SEPARATOR,
-    { label: "Mute", checked: t.mute, onSelect: () => set({ mute: !t.mute }, "Mute") },
+    muteItem(a, t),
     { label: "Solo", checked: t.solo, onSelect: () => set({ solo: !t.solo }, "Solo") },
     t.kind !== "bus" && { label: "Record arm", checked: t.armed, onSelect: () => set({ armed: !t.armed }, "Record arm") },
     { label: "Show automation", checked: t.automation.some((l) => l.show), onSelect: () => a.change(automationToggle(s, t.id, a.newId), "Show automation") },
@@ -387,7 +394,7 @@ export function stripMenu(a: MenuActions, id: string): { label: string; items: M
       { label: "Rename…", onSelect: () => a.renameTrack(t.id) },
       colorMenu(a, t),
       SEPARATOR,
-      { label: "Mute", checked: t.mute, onSelect: () => set({ mute: !t.mute }, "Mute") },
+      muteItem(a, t),
       { label: "Solo", checked: t.solo, onSelect: () => set({ solo: !t.solo }, "Solo") },
       { label: "Invert phase", checked: t.phase, onSelect: () => set({ phase: !t.phase }, "Phase invert") },
       t.kind !== "bus" && { label: "Record arm", checked: t.armed, onSelect: () => set({ armed: !t.armed }, "Record arm") },
