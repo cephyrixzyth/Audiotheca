@@ -235,3 +235,17 @@
 .pinned-mini:hover:not(:disabled) { color: var(--text); }
 .pinned-mini:disabled { opacity: .35; cursor: default; }
 .pinned-empty { margin: 12px 0 0; }
+
+/* Label choice (Settings > Workspace setup > Labels). Hidden text stays in the accessibility tree. */
+:root[data-labels="hidden"] :is(.section-header-text p, .workspace-search > span, .theme-switcher-label),
+:root[data-labels="hover"] .ui-panel:not(:hover, :focus-within) .section-header-text p,
+:root[data-labels="hover"] .workspace-search:not(:hover, :focus-visible) > span,
+:root[data-labels="hover"] .theme-switcher-trigger:not(:hover, :focus-visible) .theme-switcher-label {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; white-space: nowrap;
+}
+.label-mode-panel { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.label-mode-panel legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.label-mode-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--workspace-line, var(--border)); border-radius: var(--ui-radius-md); cursor: pointer; }
+.label-mode-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.label-mode-option span { display: grid; gap: 2px; }
+.label-mode-option small { color: var(--text-muted); font-size: var(--ui-fs-xs); }
