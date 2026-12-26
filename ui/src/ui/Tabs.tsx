@@ -19,7 +19,7 @@ export interface TabsProps {
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   "aria-label"?: string;
-  /** Replaces the default list chrome (app nav uses the existing top-tab row). */
+  /** Replaces the default list chrome (the app rail draws its own). */
   listClassName?: string;
   /** Replaces the default trigger chrome. */
   triggerClassName?: string;
