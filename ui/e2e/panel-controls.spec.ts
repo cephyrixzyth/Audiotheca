@@ -17,7 +17,7 @@ test("dashboard panels share the panel controls, hide, and come back from the Pa
     buttons.filter((b) => (b as HTMLElement).offsetParent).map((b) => b.getAttribute("aria-label")));
   expect(labels).toEqual([
     "Move Library throughput up", "Move Library throughput down", "Change width of Library throughput",
-    "Collapse Library throughput", "Hide Library throughput",
+    "Collapse Library throughput", "Open Library throughput in its own window", "Hide Library throughput",
   ]);
   const titleFirst = await panel.locator("header").evaluate((header) =>
     header.querySelector("h3")!.compareDocumentPosition(header.querySelector("[data-panel-controls]")!) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -83,4 +83,50 @@ test("the label choice hides panel descriptions and button text, or shows them o
   await page.getByRole("combobox", { name: "Command search" }).fill("Labels: Shown");
   await page.getByRole("option", { name: /Labels: Shown/ }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-labels", /.+/);
+});
+
+test("a panel opens in its own window, follows the theme, and returns when that window closes", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const panel = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Library throughput" }) });
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    panel.getByRole("button", { name: "Open Library throughput in its own window" }).click(),
+  ]);
+  await expect(popup.getByRole("heading", { name: "Library throughput" })).toBeVisible();
+  await expect(panel.getByRole("status")).toContainText("open in its own window");
+  const before = await popup.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  await page.getByRole("button", { name: "Select UI theme" }).click();
+  await page.getByRole("menuitem", { name: "Paper Archive", exact: true }).click();
+  await expect.poll(() => popup.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(before);
+
+  await popup.close();
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  await expect(panel.getByText("Library throughput", { exact: true })).toBeVisible();
+});
+
+test("a Studio panel stays live in its own window", async ({ page }) => {
+  await page.goto("/#/studio");
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  const inspector = page.locator('[data-studio-panel="inspector"]');
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    inspector.getByRole("button", { name: "Open Inspector in its own window" }).click(),
+  ]);
+  await expect(popup.getByRole("heading", { name: "Inspector" })).toBeVisible();
+  await page.getByRole("button", { name: /^Glass keys/ }).first().click();
+  await expect(popup.getByText("Glass keys").first()).toBeVisible();
+  await inspector.getByRole("button", { name: "Bring it back" }).click();
+  await expect(inspector.getByRole("button", { name: "Open Inspector in its own window" })).toBeVisible();
+});
+
+test("a blocked window leaves the panel in place and says so", async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const panel = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Library throughput" }) });
+  await panel.getByRole("button", { name: "Open Library throughput in its own window" }).click();
+  await expect(panel.getByRole("alert")).toContainText("blocked a new window");
+  await expect(panel.locator(".dash-panel-body")).toBeVisible();
 });
