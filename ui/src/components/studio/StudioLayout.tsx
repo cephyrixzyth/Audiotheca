@@ -6,6 +6,7 @@ import {
 } from "../../studio/layout";
 import "./layout.css";
 import { download } from "./studioPrefs";
+import { PanelControls } from "../../ui/PanelControls";
 
 export function useStudioLayout(view: StudioView, setView: (view: StudioView) => void) {
   const [state, setState] = useState(readStudioLayouts);
@@ -212,13 +213,17 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
           event.dataTransfer.setData("application/x-audiotheca-dock", id);
           drag(id);
         }} onDragEnd={() => drag(null)}>{title}</span>
-        <select aria-label={`Dock ${title}`} value={dock} onChange={(event) => moveFocus(id, event.target.value as Dock)}>
-          {studioDocks.map((item) => <option key={item} value={item}>{STUDIO_DOCKS[item]}</option>)}
-        </select>
-        <button type="button" className="daw-mini" aria-label={`Move ${title} up`} disabled={!earlier} onClick={earlier}>↑</button>
-        <button type="button" className="daw-mini" aria-label={`Move ${title} down`} disabled={!later} onClick={later}>↓</button>
-        <button type="button" className="daw-mini" aria-label={`${folded ? "Unfold" : "Fold"} ${title}`} aria-expanded={!folded}
-          aria-controls={`studio-panel-${id}`} onClick={() => layout.update(id, { folded: !folded })}>{folded ? "+" : "−"}</button>
+        <PanelControls title={title} collapse="never" className="daw-panel-controls"
+          lead={<select aria-label={`Dock ${title}`} value={dock} onChange={(event) => moveFocus(id, event.target.value as Dock)}>
+            {studioDocks.map((item) => <option key={item} value={item}>{STUDIO_DOCKS[item]}</option>)}
+          </select>}
+          actions={[
+            { kind: "move-up", label: `Move ${title} up`, icon: "↑", disabled: !earlier, onSelect: () => earlier?.() },
+            { kind: "move-down", label: `Move ${title} down`, icon: "↓", disabled: !later, onSelect: () => later?.() },
+            { kind: "fold", label: `${folded ? "Unfold" : "Fold"} ${title}`, icon: folded ? "+" : "−", expanded: !folded,
+              controls: `studio-panel-${id}`, onSelect: () => layout.update(id, { folded: !folded }) },
+            { kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => layout.update(id, { hidden: true }) },
+          ]} />
       </div>
       <div ref={body} className="daw-dock-body" id={`studio-panel-${id}`} hidden={folded} style={height ? { height } : undefined}>
         {!folded && children}

@@ -1167,3 +1167,26 @@ tr.inv-vendor-set {
 .u-mb-5 { margin-bottom: var(--ui-space-5) !important; }
 .u-nowrap { white-space: nowrap !important; }
 .u-break-all { word-break: break-all !important; }
+
+.layout-panel-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-3);
+  margin: var(--ui-space-2) 0 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+}
+
+.layout-panel-list legend {
+  padding: 0 var(--ui-space-1);
+  color: var(--text-muted);
+  font-size: var(--ui-fs-xs);
+}
+
+.layout-panel-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  font-size: var(--ui-fs-sm);
+}
