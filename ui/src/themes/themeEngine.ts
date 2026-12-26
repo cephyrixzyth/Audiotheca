@@ -2,6 +2,7 @@ import { BUILTIN_THEMES, DEFAULT_THEME_ID, themeArtwork } from "./presets";
 import type { ThemeExportBundle, ThemePreset, ThemeTokens } from "./types";
 import { THEME_TOKEN_KEYS, WORKSPACE_STYLES } from "./types";
 import { applyGear, cleanGearSkins, loadGearOverrides, resolveGear } from "./gear";
+import { applyCustomAccent } from "../utils/lookPrefs";
 
 export const ACTIVE_THEME_KEY = "audiotheca.theme.active.v1";
 export const CUSTOM_THEMES_KEY = "audiotheca.theme.custom.v1";
@@ -49,6 +50,7 @@ export function applyTheme(theme: ThemePreset): void {
   root.style.colorScheme = readColorScheme(theme.colorScheme) ?? (legacyLight ? "light" : "dark");
   root.dataset.theme = theme.id;
   applyGear(resolveGear(theme.gear, loadGearOverrides()), root);
+  applyCustomAccent(root);
   if (theme.id === loadActiveThemeId()) rememberBootColors(theme, root.style.colorScheme);
 }
 

@@ -249,3 +249,12 @@
 .label-mode-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .label-mode-option span { display: grid; gap: 2px; }
 .label-mode-option small { color: var(--text-muted); font-size: var(--ui-fs-xs); }
+.look-panel { display: grid; gap: 18px; }
+.look-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.look-field { display: grid; gap: 6px; min-width: 220px; }
+.look-field > span, .look-field > label, .look-choice legend, .look-legend { font-weight: 600; margin: 0; padding: 0; }
+.look-accent { display: flex; gap: 8px; align-items: center; }
+.look-accent input[type="color"] { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--border); border-radius: var(--ui-radius-sm); background: var(--bg-elevated); cursor: pointer; }
+.look-hint { color: var(--text-muted); font-size: var(--ui-fs-xs); max-width: 46ch; }
+.look-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.look-choice-options, .look-panel .label-mode-panel { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
