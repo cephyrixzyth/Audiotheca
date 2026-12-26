@@ -1,6 +1,6 @@
+# syntax=docker/dockerfile:1
 # Audiotheca all-in-one — API + nginx UI (Unraid Add Container)
 # Web UI / API 1.9.0 · Engine 11.0.0
-# syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.13
 ARG AUDIOTHECA_VERSION=1.9.0

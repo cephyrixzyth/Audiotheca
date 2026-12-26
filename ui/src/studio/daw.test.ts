@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thin, valueAt, writePass, shiftAutomation, automatableParams } from "./automation";
+import { thin, valueAt, writePass, shiftAutomation, automatableParams, muteShown } from "./automation";
 import {
   clipsAt,
   copyClips,
@@ -367,5 +367,24 @@ describe("clipKey reuse", () => {
       tracks: s.tracks.map((t) => (t === target ? { ...t, clips: t.clips.map((c, i) => (i === 0 ? { ...c, start: c.start + 1 } : c)) } : t)),
     };
     expect(clipKey(edited)).not.toBe(first);
+  });
+});
+
+describe("muteShown", () => {
+  const strip = (mode: "read" | "touch" | "off", mute = false) => ({
+    mute,
+    automationMode: mode,
+    automation: [{ id: "m", param: "mute", show: true, points: [{ time: 0, value: 0 }, { time: 2, value: 1 }, { time: 4, value: 0 }] }],
+  });
+  it("follows the mute lane at the playhead while the lane plays", () => {
+    expect(muteShown(strip("read"), 1)).toBe(false);
+    expect(muteShown(strip("read"), 3)).toBe(true);
+    expect(muteShown(strip("read"), 5)).toBe(false);
+  });
+  it("shows the button itself when automation is off or a pass writes it", () => {
+    expect(muteShown(strip("off", true), 3)).toBe(true);
+    expect(muteShown(strip("off"), 3)).toBe(false);
+    expect(muteShown(strip("touch", false), 3, true)).toBe(false);
+    expect(muteShown({ ...strip("read", true), automation: [] }, 3)).toBe(true);
   });
 });

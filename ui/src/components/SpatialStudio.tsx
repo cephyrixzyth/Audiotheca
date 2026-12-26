@@ -459,9 +459,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const strip = stripOf(s, pass.stripId);
     if (!strip) return;
     const drawn = lane(strip, pass.param)?.points ?? [];
-    // A Touch pass on an empty lane still goes back to where the control stood once the hand lets go.
-    const existing = drawn.length || pass.latched ? drawn : [{ time: 0, value: controlValue(pass.before, pass.stripId, pass.param) }];
     const step = pass.param === "mute";
+    // A Touch pass on an empty lane still goes back to where the control stood once the hand lets go,
+    // and a switch keeps its old state before the press (a lane holds its first point back to 0 s).
+    const existing = drawn.length || (pass.latched && !step) ? drawn : [{ time: 0, value: controlValue(pass.before, pass.stripId, pass.param) }];
     const points = writePass(existing, pass.from, Math.max(at, pass.from + 0.001), recorded, step, !pass.latched);
     // Keep the static control where it was before the pass; the lane now holds the move.
     // Undo goes back to this session without the pass, not to the session the pass started on:
@@ -502,6 +503,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   /** Fader, knob and effect gestures from the mixer. */
   function control(stripId: string, param: string, value: number, phase: ControlPhase) {
+    if (phase === "switch") {
+      switchControl(stripId, param, value);
+      return;
+    }
     const s = current.current;
     const player = transport.current;
     const strip = stripOf(s, stripId);
@@ -551,6 +556,43 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       if (Math.abs(controlValue(s, stripId, param) - value) > 1e-9) preview(setControl(s, stripId, param, value), "Mix change");
       commit();
     } else preview(setControl(s, stripId, param, value), param === "volume" ? "Volume" : param === "pan" ? "Pan" : "Mix change");
+  }
+
+  /**
+   * A button such as mute. While playing in Touch, Latch or Write it records:
+   * a button has no hold, so the pass keeps the new state until the transport
+   * stops (or the loop or a seek files it). Otherwise it is a one-step edit, of
+   * the lane at the playhead when the lane plays, or of the button itself.
+   */
+  function switchControl(stripId: string, param: string, value: number) {
+    const s = current.current;
+    const player = transport.current;
+    const strip = stripOf(s, stripId);
+    if (!strip || !player) return;
+    const mode = strip.automationMode;
+    if (player.playing && (mode === "touch" || mode === "latch" || mode === "write")) {
+      const key = stripId + "\n" + param;
+      let pass = passes.current.get(key);
+      if (!pass) {
+        pass = { stripId, param, from: player.cursor, points: [], before: s, latched: true };
+        passes.current.set(key, pass);
+        player.touch(stripId, param, true);
+      }
+      pass.points.push({ time: player.cursor, value });
+      apply(setControl(s, stripId, param, value));
+      return;
+    }
+    const label = param === "mute" ? (value >= 0.5 ? "Mute" : "Unmute") : "Mix change";
+    const l = lane(strip, param);
+    if (laneActive(mode, l) && l) {
+      const at = player.cursor;
+      if (valueAt(l.points, at, param === "mute") === value) return;
+      const near = l.points.findIndex((p) => Math.abs(p.time - at) < 0.01);
+      const points = near >= 0 ? l.points.map((p, i) => (i === near ? { ...p, value } : p)) : [...l.points, { time: at, value }];
+      change(withLane(s, stripId, param, points), label);
+      return;
+    }
+    if (controlValue(s, stripId, param) !== value) change(setControl(s, stripId, param, value), label);
   }
 
   /* ---------------- Editing commands ---------------- */
@@ -743,7 +785,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       zoom: (how) => (how === "fit" ? zoomFit() : zoomBy(how === "in" ? 1.5 : 1 / 1.5)),
       renameClip: (id) => setNaming({ kind: "clip", id }),
       renameTrack: (id) => setNaming({ kind: "track", id }),
-      control: (strip, param, value) => control(strip, param, value, "end"),
+      control: (strip, param, value) => control(strip, param, value, param === "mute" ? "switch" : "end"),
       openEffect: () => {},
       swapSimilar: (id) => setSwapping(id),
       tempoFromClip,
@@ -984,7 +1026,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       if (v === null) continue;
       const mode = stripOf(s, m.strip)?.automationMode;
       // During playback a strip in Touch, Latch or Write records the controller like a held fader.
-      if (rolling && (mode === "touch" || mode === "latch" || mode === "write")) live.push([m.strip, m.param, v]);
+      if (rolling && (mode === "touch" || mode === "latch" || mode === "write")) {
+        // A mute button on a controller is a switch: it records until the transport stops.
+        if (m.param === "mute") control(m.strip, m.param, v, "switch");
+        else live.push([m.strip, m.param, v]);
+      }
       else next = setControl(next, m.strip, m.param, v);
     }
     if (next !== s) {
@@ -2744,6 +2790,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     zoomBy,
                     openClip,
                     menu: timelineContextMenu,
+                    control,
+                    writing,
                   }}
                 />
               )}

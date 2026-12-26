@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Duplicates review: **Try again** after a page of groups failed to load no longer throws away keeper picks you had not saved yet, and switching to another run clears the previous run's staging preview and near-duplicate results.
+- Studio: mute buttons record into automation. On a track or a group fader in Touch, Latch or Write, pressing mute during playback writes the mute lane from that moment until playback stops (a button has no hold, so Touch keeps it too), and the time before the press keeps its old state. This works from the mixer, the track header, the right-click menu and a learned controller button. In Read the mute button now shows its lane at the playhead.
 - DJ mode: pressing **CUE** on a stopped deck no longer starts playback. On a stopped deck CUE sets the cue point or, if the deck is already there, does nothing; on a playing deck it returns to the cue point and stops. Press play to start.
 
 ## v1.9.0
