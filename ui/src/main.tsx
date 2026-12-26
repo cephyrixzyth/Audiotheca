@@ -14,11 +14,13 @@ import { AuthGate } from "./account/AuthGate";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { ToastProvider, TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
+import { applyLabelMode } from "./utils/labelMode";
 import "./index.css";
 import "./themes/workspaceThemes.css";
 import "./themes/gearSkins.css";
 
 bootstrapTheme();
+applyLabelMode();
 
 function DesktopStartup() {
   const [ready, setReady] = useState(false);

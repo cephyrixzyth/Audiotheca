@@ -11,6 +11,7 @@ import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { ALL_TABS } from "./NavTabs";
 import { STUDIO_PRESETS, readStudioLayouts } from "../studio/layout";
 import { requestNavMode } from "../utils/navMode";
+import { LABEL_MODES, setLabelMode } from "../utils/labelMode";
 import { viewName, viewRoute } from "../utils/pinnedViews";
 import { useToast } from "../ui";
 import { openWalkthrough } from "./walkthrough/steps";
@@ -225,6 +226,8 @@ export function CommandPalette() {
       ["nav-icons", "Shrink the navigation to icons", "sidebar collapse narrow rail menu left", "icons"],
       ["nav-hidden", "Hide or show the navigation", "sidebar hide focus full screen more room space menu left", "toggle-hidden"],
     ];
+    for (const mode of LABEL_MODES)
+      list.push({ id: `labels-${mode.id}`, label: `Labels: ${mode.name}`, hint: "View", keywords: "labels text names descriptions subtitles clean minimal icons hover", run: () => setLabelMode(mode.id) });
     for (const [id, label, keywords, mode] of navModes)
       list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
     for (const theme of themes)
