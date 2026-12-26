@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
-import { automatableParams, lane as findLane, setPoints, staticValue, valueAt } from "../../studio/automation";
+import { automatableParams, lane as findLane, setPoints, muteShown, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
+import type { ControlPhase } from "./Mixer";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
 import { compRange, promoteTake, removeTake, usedRanges } from "../../studio/comp";
 import { newMidiClip } from "../../studio/midi";
@@ -100,6 +101,9 @@ export type TimelineApi = {
   openClip: (clipId: string) => void;
   /** Opens the right-click menu for what was clicked. */
   menu?: (e: ReactMouseEvent, target: TimelineMenuTarget) => void;
+  /** Mixer controls such as mute, so a press records into automation like the mixer's does. */
+  control?: (stripId: string, param: string, value: number, phase: ControlPhase) => void;
+  writing?: (stripId: string, param: string) => boolean;
 };
 
 /* ---------- Waveform peaks, cached per decoded buffer ---------- */
@@ -728,6 +732,7 @@ function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; h
   const [renaming, setRenaming] = useState(false);
   const shown = track.automation.find((l) => l.show);
   const set = (patch: Partial<Track>, label: string) => api.change(editTrack(s, track.id, patch), label);
+  const muted = muteShown(track, api.cursor, api.writing?.(track.id, "mute"));
   return (
     <div
       className={"daw-track-head" + (api.track === track.id ? " is-selected" : "")}
@@ -767,11 +772,12 @@ function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; h
           title="Click to select, double-click to rename"
         >
           <b>{track.name}</b>
-          <small>{track.kind === "bus" ? "Bus" : track.mute ? "Muted" : track.solo ? "Solo" : (track.kind === "midi" ? (track.instrument?.preset || "MIDI") + " · " : "") + Math.round(track.volume * 100) + "%"}</small>
+          <small>{track.kind === "bus" ? "Bus" : muted ? "Muted" : track.solo ? "Solo" : (track.kind === "midi" ? (track.instrument?.preset || "MIDI") + " · " : "") + Math.round(track.volume * 100) + "%"}</small>
         </button>
       )}
       <div className="daw-track-buttons">
-        <button type="button" className={"daw-mini" + (track.mute ? " is-on is-mute" : "")} aria-pressed={track.mute} aria-label={"Mute " + track.name} onClick={() => set({ mute: !track.mute }, "Mute")}>
+        <button type="button" className={"daw-mini" + (muted ? " is-on is-mute" : "")} aria-pressed={muted} aria-label={"Mute " + track.name}
+          onClick={() => (api.control ? api.control(track.id, "mute", muted ? 0 : 1, "switch") : set({ mute: !muted }, "Mute"))}>
           M
         </button>
         <button type="button" className={"daw-mini" + (track.solo ? " is-on is-solo" : "")} aria-pressed={track.solo} aria-label={"Solo " + track.name} onClick={() => set({ solo: !track.solo }, "Solo")}>

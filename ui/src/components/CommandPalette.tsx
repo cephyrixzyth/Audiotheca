@@ -4,6 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fetchSpecCatalog, pinView, unpinView } from "../api/client";
 import { useFileExplorer } from "../contexts/FileExplorerContext";
+import { useTheme } from "../contexts/ThemeContext";
 import { pathForTab, workspaceLocation } from "../routes";
 import type { TabId } from "../types";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
@@ -41,6 +42,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const location = useLocation();
   const { openAtRoots } = useFileExplorer();
+  const { themes, activeTheme, setActiveTheme } = useTheme();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -225,6 +227,14 @@ export function CommandPalette() {
     ];
     for (const [id, label, keywords, mode] of navModes)
       list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
+    for (const theme of themes)
+      list.push({
+        id: `theme-${theme.id}`,
+        label: theme.id === activeTheme.id ? `Theme: ${theme.name} (current)` : `Theme: ${theme.name}`,
+        hint: "Theme",
+        keywords: `theme appearance colors palette look ${theme.name} ${theme.description ?? ""}`,
+        run: () => setActiveTheme(theme.id),
+      });
     list.push({
       id: "act-pin-view",
       label: "Pin this view to the dashboard",
@@ -262,7 +272,7 @@ export function CommandPalette() {
       });
     }
     return list;
-  }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast, open]);
+  }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast, themes, activeTheme.id, setActiveTheme, open]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

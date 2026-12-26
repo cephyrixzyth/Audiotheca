@@ -27,3 +27,29 @@ test("chooses duplicate keepers by rule, then undoes it", async ({ page }) => {
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(keeperRow.getByText("Keeper", { exact: true })).toHaveCount(0);
 });
+
+test("retrying a failed page of groups keeps keeper picks that are not saved yet", async ({ page }) => {
+  let failing = false;
+  await page.route("**/api/**", (route) =>
+    failing && new URL(route.request().url()).pathname.endsWith("/duplicates")
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Temporary failure" }) })
+      : route.fallback(),
+  );
+  await page.goto("/#/review/duplicates?run=20260704_1600");
+  const keep = page.getByRole("button", { name: /^Keep SynthOne at / }).first();
+  await expect(keep).toBeVisible();
+  await keep.click();
+  await expect(page.getByRole("button", { name: /^Clear keeper SynthOne at / }).first()).toBeVisible();
+
+  // The next load of the groups fails; it works again by the time Try again is pressed.
+  failing = true;
+  await page.getByRole("combobox", { name: "Confidence" }).selectOption("MEDIUM");
+  const issue = page.getByRole("alert").filter({ hasText: "Temporary failure" });
+  await expect(issue).toBeVisible();
+  failing = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(issue).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Confidence" }).selectOption("");
+  await expect(page.getByRole("button", { name: /^Clear keeper SynthOne at / }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save decisions" })).toBeEnabled();
+});
