@@ -8,6 +8,7 @@ import "./layout.css";
 import { download } from "./studioPrefs";
 import { PanelControls } from "../../ui/PanelControls";
 import { PanelWindowSlot, usePanelWindow } from "../../ui/PanelWindow";
+import { useToast } from "../../ui/Toast";
 
 export function useStudioLayout(view: StudioView, setView: (view: StudioView) => void) {
   const [state, setState] = useState(readStudioLayouts);
@@ -21,8 +22,22 @@ export function useStudioLayout(view: StudioView, setView: (view: StudioView) =>
     return () => window.removeEventListener("storage", sync);
   }, []);
 
-  function persist(updater: (state: StudioLayouts) => StudioLayouts) {
-    const next = updater(unsaved.current ?? readStudioLayouts());
+  // Undo keeps the panels, dock widths and tips as they were before each change. Changes in a
+  // quick run (dragging a dock edge) count as one; saved layouts are not part of it.
+  const history = useRef<{ view: StudioView; layout: Omit<StudioLayouts, "saved"> }[]>([]);
+  const lastChange = useRef(0);
+  function remember(current: StudioLayouts) {
+    const now = Date.now();
+    const quick = now - lastChange.current < 400;
+    lastChange.current = now;
+    if (quick && history.current.length) return;
+    const { saved: _saved, ...layout } = current;
+    history.current = [...history.current.slice(-19), { view, layout }];
+  }
+  function persist(updater: (state: StudioLayouts) => StudioLayouts, layoutChange = true) {
+    const before = unsaved.current ?? readStudioLayouts();
+    const next = updater(before);
+    if (layoutChange) remember(before);
     const stored = writeStudioLayouts(next);
     unsaved.current = stored ? null : next;
     setState(next);
@@ -64,8 +79,18 @@ export function useStudioLayout(view: StudioView, setView: (view: StudioView) =>
     edit((items) => items.map((panel) => panel.id === id ? { ...panel, hidden: false, folded: false } : panel), target);
     setView(target);
   }
+  /** Puts back the layout from before the last change. Returns false when there is nothing to undo. */
+  function undo() {
+    const previous = history.current.pop();
+    if (!previous) return false;
+    lastChange.current = 0;
+    persist((current) => ({ ...previous.layout, saved: current.saved }), false);
+    setView(previous.view);
+    return true;
+  }
   return {
-    panels, update, move, apply, load, reveal, saved: state.saved, sideWidths: state.sideWidths ?? {},
+    panels, update, move, apply, load, reveal, undo, canUndo: history.current.length > 0,
+    saved: state.saved, sideWidths: state.sideWidths ?? {},
     showTips: state.showTips !== false,
     setShowTips: (showTips: boolean) => persist((current) => ({ ...current, showTips })),
     resizeDock: (dock: SideDock, width: number) => persist((current) => ({
@@ -76,17 +101,17 @@ export function useStudioLayout(view: StudioView, setView: (view: StudioView) =>
       saved: [...current.saved.filter((item) => item.name !== name), {
         name, view, panels, sideWidths: current.sideWidths, showTips: current.showTips,
       }],
-    })),
-    remove: (name: string) => persist((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) })),
+    }), false),
+    remove: (name: string) => persist((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) }), false),
     rename: (from: string, to: string) => persist((current) => ({
       ...current,
       saved: current.saved.filter((item) => item.name !== to).map((item) => item.name === from ? { ...item, name: to } : item),
-    })),
+    }), false),
     /** Imported layouts replace saved ones with the same name and keep the rest. */
     importSaved: (incoming: SavedStudioLayout[]) => persist((current) => ({
       ...current,
       saved: [...current.saved.filter((item) => !incoming.some((next) => next.name === item.name)), ...incoming],
-    })),
+    }), false),
   };
 }
 
@@ -134,6 +159,9 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
           </select>
         </label>
         <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.load(saved)}>Load layout</button>
+        <button type="button" className="daw-button" disabled={!layout.canUndo} title="Puts the panels back the way they were before the last change" onClick={() => {
+          if (layout.undo()) setStatus("Last layout change undone.");
+        }}>Undo layout change</button>
         <button type="button" className="daw-button" disabled={!saved || !name.trim() || name.trim() === saved.name} title="Gives the chosen layout the name typed above" onClick={() => {
           if (!saved) return;
           const to = name.trim();
@@ -201,6 +229,7 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
   const currentHeight = () => height ?? body.current?.clientHeight ?? PANEL_MIN_HEIGHT;
   const setHeight = (value: number) => layout.update(id, { height: panelHeight(value) });
   const ownWindow = usePanelWindow(`studio-${id}`, title);
+  const toast = useToast();
 
   return (
     <div className="daw-docked-panel" data-studio-panel={id} onDrop={(event) => {
@@ -226,7 +255,11 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
               controls: `studio-panel-${id}`, onSelect: () => layout.update(id, { folded: !folded }) },
             { kind: "window", label: ownWindow.isOpen ? `Bring ${title} back` : `Open ${title} in its own window`, icon: ownWindow.isOpen ? "⧈" : "⧉",
               onSelect: () => ownWindow.isOpen ? ownWindow.close() : ownWindow.open() },
-            { kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => { ownWindow.close(); layout.update(id, { hidden: true }); } },
+            { kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => {
+              ownWindow.close();
+              layout.update(id, { hidden: true });
+              toast({ tone: "info", message: `${title} is hidden. Layouts brings it back.`, undo: () => { layout.undo(); } });
+            } },
           ]} />
       </div>
       <div ref={body} className="daw-dock-body" id={`studio-panel-${id}`} hidden={folded} style={height ? { height } : undefined}>
