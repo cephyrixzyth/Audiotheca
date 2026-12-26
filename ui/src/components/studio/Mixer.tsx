@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NameDialog } from "./NameDialog";
 import { useFitHeight } from "./useFitHeight";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
-import { lane, laneActive, valueAt } from "../../studio/automation";
+import { lane, laneActive, muteShown, valueAt } from "../../studio/automation";
 import {
   DELAY_SYNC_LABELS,
   EFFECTS,
@@ -36,7 +36,12 @@ import { updateGroup } from "../../studio/surfaceLayout";
 import type { LayoutGroup, SurfaceLayout } from "../../studio/surfaceLayout";
 import { ArrangeSurface } from "./ArrangeSurface";
 
-export type ControlPhase = "start" | "move" | "end";
+/**
+ * "switch" is a button such as mute: one press, no hold. During playback in
+ * Touch, Latch or Write it starts a pass that keeps the new state until the
+ * transport stops.
+ */
+export type ControlPhase = "start" | "move" | "end" | "switch";
 
 export type MixerApi = {
   session: Session;
@@ -436,6 +441,7 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
   const volume = followsLane(api, unit, strip.id, "volume") ? valueAt(volLane!.points, api.cursor) : unit.volume;
   const panLane = t && lane(t, "pan");
   const pan = t ? (followsLane(api, t, t.id, "pan") ? valueAt(panLane!.points, api.cursor) : t.pan) : 0;
+  const muted = t ? muteShown(t, api.cursor, api.writing?.(t.id, "mute")) : false;
   const audible = t ? audibleTracks(s).has(t.id) : true;
   const set = (patch: Partial<Track>, label: string) => t && api.change(editTrack(s, t.id, patch), label);
   return (
@@ -519,7 +525,7 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
       <output className="daw-db">{formatDb(volume)}</output>
       {t && (
         <div className="daw-strip-buttons">
-          <button type="button" className={"daw-mini" + (t.mute ? " is-on is-mute" : "")} aria-pressed={t.mute} aria-label={"Mute " + t.name} onClick={() => set({ mute: !t.mute }, "Mute")}>
+          <button type="button" className={"daw-mini" + (muted ? " is-on is-mute" : "")} aria-pressed={muted} aria-label={"Mute " + t.name} onClick={() => api.control(t.id, "mute", muted ? 0 : 1, "switch")}>
             M
           </button>
           <button type="button" className={"daw-mini" + (t.solo ? " is-on is-solo" : "")} aria-pressed={t.solo} aria-label={"Solo " + t.name} onClick={() => set({ solo: !t.solo }, "Solo")}>
@@ -556,6 +562,18 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
         </label>
       )}
     </section>
+  );
+}
+
+/** A mixer group's mute: follows its mute lane like a strip's mute does, and records in Touch, Latch and Write. */
+function GroupMute({ api, group, name }: { api: MixerApi; group: LayoutGroup; name: string }) {
+  const id = groupStripId(group.id);
+  const strip = stripView(api.session, id);
+  const muted = strip ? muteShown(strip, api.cursor, api.writing?.(id, "mute")) : !!group.mute;
+  return (
+    <button type="button" className={"daw-mini" + (muted ? " is-on is-mute" : "")} aria-pressed={muted}
+      aria-label={"Mute group " + name} title="Mute every strip in the group"
+      onClick={() => api.control(id, "mute", muted ? 0 : 1, "switch")}>M</button>
   );
 }
 
@@ -664,9 +682,7 @@ export function Mixer({ api }: { api: MixerApi }) {
           itemLabel={(id) => byId.get(id)?.name ?? id} allowCompact="Compact strips: fader, meter, mute and solo only"
           allowFader="Group fader: one fader, mute and solo for every strip in the group"
           groupHead={(group) => group.gain === undefined ? null : <>
-            <button type="button" className={"daw-mini" + (group.mute ? " is-on is-mute" : "")} aria-pressed={!!group.mute}
-              aria-label={"Mute group " + groupLabel(group)} title="Mute every strip in the group"
-              onClick={() => setLayout(updateGroup(layout, group.id, { mute: !group.mute }), group.mute ? "Unmute group" : "Mute group")}>M</button>
+            <GroupMute api={api} group={group} name={groupLabel(group)} />
             <button type="button" className={"daw-mini" + (group.solo ? " is-on is-solo" : "")} aria-pressed={!!group.solo}
               aria-label={"Solo group " + groupLabel(group)} title="Solo every strip in the group"
               onClick={() => setLayout(updateGroup(layout, group.id, { solo: !group.solo }), group.solo ? "Unsolo group" : "Solo group")}>S</button>

@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- Studio: mute buttons record into automation. On a track or a group fader in Touch, Latch or Write, pressing mute during playback writes the mute lane from that moment until playback stops (a button has no hold, so Touch keeps it too), and the time before the press keeps its old state. This works from the mixer, the track header, the right-click menu and a learned controller button. In Read the mute button now shows its lane at the playhead.
+
 ## v1.9.0
 
 - A guided tour of the app on first load. It walks through every section on the real pages, and admins also see library folders, live changes, the System tools and sign-in. **Skip the tour** (or Escape) turns it down for good; take it again any time from **Help** or with **Ctrl+K → Take the app tour**. Each account is offered it once.
