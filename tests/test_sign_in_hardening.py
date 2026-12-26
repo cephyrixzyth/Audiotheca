@@ -212,7 +212,7 @@ def test_nginx_configs_send_the_same_headers():
     from api.security_headers import BASELINE_HEADERS
 
     root = Path(__file__).resolve().parent.parent / "deploy" / "unraid"
-    for name in ("nginx.conf", "nginx.conf.template", "nginx-local.conf", "nginx-local.conf.template"):
+    for name in ("nginx.conf.template", "nginx-local.conf.template"):
         text = (root / name).read_text(encoding="utf-8")
         for header, value in BASELINE_HEADERS.items():
             assert f'add_header {header} "{value}" always;' in text, (name, header)

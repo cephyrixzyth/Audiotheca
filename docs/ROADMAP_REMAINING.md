@@ -164,7 +164,7 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 |---|------|-------|--------|
 | O1 | Third-party plugin (VST3/CLAP/LV2/AU) hosting in Studio | Built: offline renders of clip chains and instruments in the desktop app, tested on Linux with VST3, LV2 and CLAP test plugins. Needs a check with commercial plugins on Windows and macOS. Plugins playing live during playback are not built yet | ◐ |
 | O2 | Verify AAF, OMF and Pro Tools import against real projects | Sample session files from real DAWs | ☐ |
-| O3 | Calibrate acoustic near-duplicate thresholds | A labelled corpus (synthetic variants first, then a real library) | ☐ |
+| O3 | Calibrate acoustic near-duplicate thresholds | Done on a synthetic corpus (`scripts/calibrate_near_dupes.py`, default 0.72). Needs a check against a labelled real library | ◐ |
 | O4 | DAW sidecar plugin: library search, preview, drag into the DAW, tempo sort | Built and host-tested on Linux; needs a check in a macOS and a Windows DAW | ◐ |
 | O5 | WebXR frame rate on a standalone headset; desktop (Tauri) smoke test of the 3D rooms | Hardware | ☐ |
 | O6 | Incremental scan cold/warm parity on SMB shares | A real SMB share | ☐ |

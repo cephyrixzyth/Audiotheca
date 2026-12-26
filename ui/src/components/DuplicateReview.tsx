@@ -96,6 +96,8 @@ export function DuplicateReview({ stamp }: Props) {
   const { ask, dialog } = useReviewDecision();
   const toast = useToast();
   const [revision, setRevision] = useState(0);
+  /** Reloads the group list only, so a retry after a failed page keeps unsaved keeper picks. */
+  const [listRevision, setListRevision] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const libraryRoot = useLibraryRoot();
@@ -312,7 +314,17 @@ export function DuplicateReview({ stamp }: Props) {
         .finally(() => { if (current) setLoading(false); });
     }, query && queryChanged ? 250 : 0);
     return () => { current = false; clearTimeout(timer); };
-  }, [stamp, confidence, query, offset, updateQueue, revision]);
+  }, [stamp, confidence, query, offset, updateQueue, revision, listRevision]);
+
+  // Results from another run's previews and near-duplicate passes do not describe this one.
+  useEffect(() => {
+    setNearGroups([]);
+    setNearMsg(null);
+    setExecuteResults([]);
+    setExecuteSummary(null);
+    setActionMsg(null);
+    setSaveMsg(null);
+  }, [stamp]);
 
   function pickKeeper(dedupKey: string, path: string) {
     setKeepers((prev) => {
@@ -362,12 +374,15 @@ export function DuplicateReview({ stamp }: Props) {
         note,
       },
     ]);
-    setKeepers((prev) => {
-      const next = { ...prev };
-      delete next[group.dedup_key];
-      return next;
-    });
-    setDirty(true);
+    // Only a dropped keeper changes the saved plan; a group without one needs no new save.
+    if (keepers[group.dedup_key]) {
+      setKeepers((prev) => {
+        const next = { ...prev };
+        delete next[group.dedup_key];
+        return next;
+      });
+      setDirty(true);
+    }
     setActionMsg(`Marked "${group.dedup_key}" as bad match — engine will skip on next scan`);
     }});
   }
@@ -583,7 +598,11 @@ export function DuplicateReview({ stamp }: Props) {
           Stage deletes
         </Button>
       </WorkScope>
-      {loadError && <WorkIssue message={loadError} retry={() => setRevision(v => v + 1)} />}
+      {loadError && <WorkIssue message={loadError} retry={() => {
+        setListRevision((v) => v + 1);
+        // Decisions are only fetched again when they never loaded; reloading them would drop unsaved picks.
+        if (!decisionsReady) setRevision((v) => v + 1);
+      }} />}
       {total > 100 && <nav className="toolbar" aria-label="Duplicate group pages">
         <Button variant="secondary" disabled={!offset} onClick={() => updateQueue({ offset: offset - 100 })}>Previous</Button>
         <span>{offset + 1}–{Math.min(offset + 100, total)} of {count(total, "group")}</span>
