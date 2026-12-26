@@ -49,6 +49,19 @@ export function applyTheme(theme: ThemePreset): void {
   root.style.colorScheme = readColorScheme(theme.colorScheme) ?? (legacyLight ? "light" : "dark");
   root.dataset.theme = theme.id;
   applyGear(resolveGear(theme.gear, loadGearOverrides()), root);
+  if (theme.id === loadActiveThemeId()) rememberBootColors(theme, root.style.colorScheme);
+}
+
+/** public/boot-theme.js reads this before first paint, so the boot screen opens in the chosen theme. */
+export const BOOT_COLORS_KEY = "audiotheca.theme.boot.v1";
+
+function rememberBootColors(theme: ThemePreset, scheme: string): void {
+  try {
+    const { bg, text, textMuted: muted } = theme.tokens;
+    localStorage.setItem(BOOT_COLORS_KEY, JSON.stringify({ bg, text, muted, scheme }));
+  } catch {
+    // Storage can be unavailable; the boot screen then keeps the default colors.
+  }
 }
 
 export function loadActiveThemeId(): string {

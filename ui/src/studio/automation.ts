@@ -108,6 +108,19 @@ export function lane(strip: { automation: AutomationLane[] }, param: string) {
   return strip.automation.find((l) => l.param === param);
 }
 
+/**
+ * Whether a mute button shows as on: the mute lane at the playhead when the
+ * lane plays, or the button's own state (also while a live pass writes it).
+ */
+export function muteShown(
+  strip: { automation: AutomationLane[]; automationMode: Track["automationMode"]; mute?: boolean },
+  cursor: number,
+  writing = false,
+): boolean {
+  const l = lane(strip, "mute");
+  return !writing && l && laneActive(strip.automationMode, l) ? valueAt(l.points, cursor, true) >= 0.5 : !!strip.mute;
+}
+
 export function setPoints(
   automation: AutomationLane[],
   param: string,
