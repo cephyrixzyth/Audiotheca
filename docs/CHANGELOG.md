@@ -6,9 +6,19 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.10.0
+
 - Duplicates review: **Try again** after a page of groups failed to load no longer throws away keeper picks you had not saved yet, and switching to another run clears the previous run's staging preview and near-duplicate results.
 - Studio: mute buttons record into automation. On a track or a group fader in Touch, Latch or Write, pressing mute during playback writes the mute lane from that moment until playback stops (a button has no hold, so Touch keeps it too), and the time before the press keeps its old state. This works from the mixer, the track header, the right-click menu and a learned controller button. In Read the mute button now shows its lane at the playhead.
 - DJ mode: pressing **CUE** on a stopped deck no longer starts playback. On a stopped deck CUE sets the cue point or, if the deck is already there, does nothing; on a playing deck it returns to the cue point and stops. Press play to start.
+- The workspace frame matches the shared app layout: a slimmer top bar that lines up with the menu header, the menu turns into a drawer at 900 px and below, and small interface text is at least 12 px. Workspace styles keep their own bar heights.
+- Themes: every built-in theme now reaches 4.5:1 contrast for text, muted text, accent and status colours on the page, panels and raised surfaces (11 themes had colours nudged). The loading screen opens in the last theme you chose instead of flashing dark, and every theme can be picked from **Ctrl+K** ("Theme: …").
+- Studio layouts can be exported to and imported from a file (**Layouts → Export layouts / Import layouts**), and a saved layout can be renamed. Layouts from an older version load with new panels in their default places; a damaged file is refused and the current layouts are kept. Each preset and saved layout opens from **Ctrl+K** ("Studio layout: …").
+- Studio and the dashboard share one row of panel controls in the same order: move, width, fold, own window, hide. On narrow panels they fold into one ⋮ menu, and they grow to 44 px on touch screens. Dashboard panels can now be hidden and brought back from **Arrange panels → Panels**, in the place they had; warning and danger panels can't be hidden.
+- Labels can be shown always, only on hover or focus, or never (icons and titles only), under the workspace settings or from **Ctrl+K**. Hidden labels stay readable by screen readers.
+- Studio panels and dashboard panels can open in their own window and stay live there. They follow theme changes, and come back when the window closes, when you click **Bring it back** or when you hide the panel. If pop-ups are blocked the panel stays put and says how to allow them. In the desktop app these open as real windows.
+- Layout changes can be undone: moving, folding, hiding, resizing, Reset and presets on the dashboard (**Arrange panels → Undo layout change**) and panels, docks, dock widths and presets in Studio (**Layouts → Undo layout change** or Ctrl+K), up to 20 steps. Hiding a panel shows a notice with Undo.
+- A single **Look and density** settings page (Settings → Workspace setup) holds theme, accent colour, text size, density, motion, menu size and labels. A custom accent that is hard to read on the theme is adjusted just enough to reach 4.5:1, and the page says so; **Reset accent** brings back the theme's own. Text size (Small to Larger), density (Comfortable or Compact) and motion also have Ctrl+K entries.
 
 ## v1.9.0
 
