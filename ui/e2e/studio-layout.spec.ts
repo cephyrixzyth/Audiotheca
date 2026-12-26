@@ -154,3 +154,37 @@ test("fits every track and mixer strip to the window", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
   await expect.poll(() => fader.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(tall);
 });
+
+test("exports, imports and renames Studio layouts, and opens them from the command palette", async ({ page }) => {
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.getByLabel("Studio layout preset").selectOption("live");
+  await page.getByLabel("Layout name", { exact: true }).fill("Stage");
+  await page.getByRole("button", { name: "Save layout", exact: true }).click();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export layouts" }).click();
+  const file = await (await download).path();
+  const { readFile } = await import("node:fs/promises");
+  const text = await readFile(file, "utf8");
+  expect(JSON.parse(text).layouts.map((item: { name: string }) => item.name)).toEqual(["Stage"]);
+
+  await page.getByLabel("Saved Studio layouts").selectOption({ value: "Stage" });
+  await page.getByRole("button", { name: "Delete layout", exact: true }).click();
+  const picker = page.getByLabel("Studio layouts file");
+  await picker.setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
+  await expect(page.getByRole("status").filter({ hasText: "not a Studio layouts file" })).toBeVisible();
+  await picker.setInputFiles({ name: "layouts.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await expect(page.getByRole("status").filter({ hasText: "Imported 1 layout" })).toBeVisible();
+  await expect(page.getByLabel("Saved Studio layouts")).toHaveValue("Stage");
+
+  await page.getByLabel("Layout name", { exact: true }).fill("Front of house");
+  await page.getByRole("button", { name: "Rename layout", exact: true }).click();
+  await expect(page.getByLabel("Saved Studio layouts").locator("option", { hasText: "Front of house" })).toHaveCount(1);
+
+  await page.getByLabel("Studio layout preset").selectOption("default");
+  await expect(page.locator('[data-studio-panel="meters"]')).toHaveCount(0);
+  await page.getByRole("button", { name: /^Search / }).click();
+  await page.getByRole("combobox", { name: "Command search" }).fill("Studio layout: Front of house");
+  await page.getByRole("option", { name: /Front of house \(saved\)/ }).click();
+  await expect(page.locator('[data-studio-panel="meters"]')).toBeVisible();
+});

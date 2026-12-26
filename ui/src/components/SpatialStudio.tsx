@@ -129,7 +129,7 @@ import { studioQuarters } from "../studio/syncOut";
 import { faderGroups, groupStripId, sectionAt as tempoSectionAt, stripOf, tempoSections } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
-import type { StudioView as View } from "../studio/layout";
+import { STUDIO_PRESETS, type StudioView as View } from "../studio/layout";
 import { STUDIO_COMMAND_EVENT, takeStudioCommands } from "../studio/events";
 import {
   PREFS,
@@ -2084,6 +2084,12 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function palette(action: string) {
     if (!ready) return;
     if (action === "view:arrange" || action === "view:mix" || action === "view:room") showView(action.slice(5) as View);
+    else if (action.startsWith("layout:")) {
+      const preset = STUDIO_PRESETS.find((item) => item.id === action.slice(7));
+      const saved = layout.saved.find((item) => item.name === action.slice(13));
+      if (preset) layout.apply(preset.view, preset.panels);
+      else if (action.startsWith("layout:saved:") && saved) layout.load(saved);
+    }
     else if (action === "record") void (recording ? stopRecording() : startRecording());
     else if (action === "addTrack") addTrack("audio");
     else if (action === "addBus") addTrack("bus");
