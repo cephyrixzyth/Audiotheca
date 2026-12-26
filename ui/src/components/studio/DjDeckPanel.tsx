@@ -177,7 +177,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
           <div className="dj-transport">
             <button type="button" className="dj-btn dj-round dj-cue-button" disabled={!track} aria-label="Cue transport"
               onClick={() => void dispatch({ type: "transport-cue", deck: id })}
-              title="Stopped: set the cue here. Playing: return to the cue and stop.">CUE</button>
+              title="Stopped: set the cue here (it never starts playback). Playing: return to the cue and stop.">CUE</button>
             <button type="button" className="dj-btn dj-round dj-play-button" data-playing={frame.playing || undefined} disabled={!track}
               aria-label={`${frame.playing ? "Pause" : "Play"} ${name}`} onClick={() => void dispatch({ type: "toggle-play", deck: id })}>
               <span aria-hidden="true">{frame.playing ? "❚❚" : "▶"}</span>
