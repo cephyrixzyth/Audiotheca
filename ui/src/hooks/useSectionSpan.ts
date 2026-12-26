@@ -58,5 +58,16 @@ export function useSectionSpan(layoutId: string) {
     [getSpan, setSpan],
   );
 
-  return { getSpan, setSpan, cycleSpan };
+  /** Puts back a whole set of widths at once (undo). */
+  const replaceSpans = useCallback(
+    (next: Record<string, number>) => {
+      const store = readSpans();
+      store[layoutId] = next;
+      writeSpans(store);
+      setSpans(next);
+    },
+    [layoutId],
+  );
+
+  return { spans, getSpan, setSpan, cycleSpan, replaceSpans };
 }

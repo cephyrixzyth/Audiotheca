@@ -2084,6 +2084,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function palette(action: string) {
     if (!ready) return;
     if (action === "view:arrange" || action === "view:mix" || action === "view:room") showView(action.slice(5) as View);
+    else if (action === "layoutUndo") layout.undo();
     else if (action.startsWith("layout:")) {
       const preset = STUDIO_PRESETS.find((item) => item.id === action.slice(7));
       const saved = layout.saved.find((item) => item.name === action.slice(13));
