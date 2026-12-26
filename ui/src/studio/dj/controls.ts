@@ -207,8 +207,9 @@ export function createDjControls(host: DjControlHost) {
               const cuePoint = snap(deck.position);
               host.updateDeck(id, { cuePoint });
               seek(cuePoint);
-              break;
             }
+            // A stopped deck stays stopped: CUE only sets or returns to the cue point.
+            break;
           }
           if (command.type === "pause" || (command.type === "toggle-play" && (deck.playing || starting.has(id)))) {
             starting.delete(id);

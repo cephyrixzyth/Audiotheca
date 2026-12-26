@@ -16,8 +16,11 @@ function setup(patch: Partial<DeckState> = {}) {
     setFilter: (value: number) => calls.push("filter " + value),
     setTrim: (gain: number) => calls.push("trim " + gain.toFixed(3)),
     setRate: (rate: number) => calls.push("rate " + rate.toFixed(4)),
+    seek(seconds: number) { calls.push("seek " + seconds); deck.position = seconds; },
+    play() { calls.push("play"); deck.playing = true; },
+    pause() { calls.push("pause"); deck.playing = false; },
   };
-  const engine = { decks: { A: deck, B: deck } } as unknown as DjEngine;
+  const engine = { decks: { A: deck, B: deck }, context: { resume: async () => undefined } } as unknown as DjEngine;
   const states = perDeck(() => newDeckState());
   states.A = { ...newDeckState(), track: { key: "t", name: "t", duration: 120, peaks: new Float32Array(1) }, bpm: 120, ...patch };
   const reports: string[] = [];
@@ -30,7 +33,7 @@ function setup(patch: Partial<DeckState> = {}) {
     refresh: () => undefined,
     report: (message) => { if (message) reports.push(message); },
   });
-  return { controls, states, calls, reports };
+  return { controls, states, calls, reports, deck };
 }
 
 describe("DJ controls", () => {
@@ -117,6 +120,24 @@ describe("DJ controls", () => {
     await controls.dispatch({ type: "nudge", deck: "A", direction: 0 });
     expect(calls).toEqual(["rate 1.0816", "rate 1.0400"]);
     expect(states.A.speed).toBeCloseTo(1.04);
+  });
+
+  it("never starts a stopped deck from CUE, however often it is pressed", async () => {
+    const { controls, states, calls, deck } = setup();
+    await controls.dispatch({ type: "transport-cue", deck: "A" });
+    expect(states.A.cuePoint).toBe(10);
+    await controls.dispatch({ type: "transport-cue", deck: "A" });
+    await controls.dispatch({ type: "transport-cue", deck: "A" });
+    expect(deck.playing).toBe(false);
+    expect(calls.filter((call) => call === "play")).toEqual([]);
+    await controls.dispatch({ type: "toggle-play", deck: "A" });
+    expect(deck.playing).toBe(true);
+    deck.position = 14;
+    await controls.dispatch({ type: "transport-cue", deck: "A" });
+    expect(deck.playing).toBe(false);
+    expect(deck.position).toBe(10);
+    await controls.dispatch({ type: "transport-cue", deck: "A" });
+    expect(deck.playing).toBe(false);
   });
 
   it("syncs to the other deck's tempo when no target is given", async () => {
