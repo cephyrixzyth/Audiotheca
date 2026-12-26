@@ -7,12 +7,13 @@
     <link rel="apple-touch-icon" href="/logo.png" />
     <title>Audiotheca</title>
     <style>
-      html { color-scheme:dark; background:#181817 }
-      .boot-screen { position:fixed; inset:0; display:grid; align-content:center; justify-items:center; gap:12px; background:#181817; color:#fcf6ea; font:16px system-ui,sans-serif }
+      html { color-scheme:dark; background:var(--boot-bg,#181817) }
+      .boot-screen { position:fixed; inset:0; display:grid; align-content:center; justify-items:center; gap:12px; background:var(--boot-bg,#181817); color:var(--boot-text,#fcf6ea); font:16px system-ui,sans-serif }
       .boot-screen img { animation:boot-glow 1.2s ease-in-out infinite alternate }
-      .boot-screen strong { font-size:27px; letter-spacing:-.05em } .boot-screen span { color:#c7c2b7 }
+      .boot-screen strong { font-size:27px; letter-spacing:-.05em } .boot-screen span { color:var(--boot-muted,#c7c2b7) }
       @keyframes boot-glow { to { opacity:.55 } } @media(prefers-reduced-motion:reduce) { .boot-screen img { animation:none } }
     </style>
+    <script src="/boot-theme.js"></script>
     <!-- Fonts are self-hosted via @fontsource (imported in src/main.tsx) so the
          app has no external network dependency, matching the air-gap posture. -->
   </head>
