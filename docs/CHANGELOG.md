@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.11.0
+
 - Automatic backups of Audiotheca's own data (accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports; never the music library). Admins set them up under **System → Automation → Backups**: schedule (default nightly at 03:30), folder (default `backups` next to the data folder, or `AUDIOTHECA_BACKUP_DIR`) and how many to keep (default 7). **Back up now**, download and delete are there too, and a failed scheduled backup sends a notification. Restore with `python -m audiotheca.backups restore`; in Docker add `--next-start` and restart the container.
 
 ## v1.10.0

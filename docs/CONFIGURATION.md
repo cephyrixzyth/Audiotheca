@@ -1,6 +1,6 @@
 # Audiotheca — Configuration Reference
 
-Engine **11.0.0** · API **1.10.0**
+Engine **11.0.0** · API **1.11.0**
 
 Overview and env quick-start: [main README](../README.md).
 
