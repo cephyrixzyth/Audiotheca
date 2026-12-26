@@ -208,7 +208,7 @@
   display: block;
   margin-top: 0.25rem;
   font-family: var(--mono);
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -250,7 +250,7 @@
   justify-content: space-between;
   padding: 0.3rem 0;
   font-family: var(--mono);
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   flex-wrap: wrap;
 }
@@ -259,7 +259,7 @@
   border-collapse: collapse;
 }
 .file-explorer-shell .file-explorer-table th {
-  font: 500 0.68rem var(--mono);
+  font: 500 var(--ui-fs-xs) var(--mono);
   text-align: left;
   color: var(--text-muted);
   background: var(--bg-elevated);
@@ -376,7 +376,7 @@
   height: 1em;
 }
 .file-explorer-shell .library-type-cell {
-  font: 500 0.67rem var(--mono);
+  font: 500 var(--ui-fs-xs) var(--mono);
   color: var(--text-muted);
 }
 .library-asset-inspector {
@@ -398,7 +398,7 @@
 .library-inspector-title > span:last-child {
   color: var(--text-muted);
   text-transform: capitalize;
-  font: 500 0.69rem var(--mono);
+  font: 500 var(--ui-fs-xs) var(--mono);
 }
 .library-asset-inspector dl {
   display: grid;
@@ -459,7 +459,7 @@
 .library-preview-trim {
   display: grid;
   gap: 0.3rem;
-  font: 400 0.64rem var(--mono);
+  font: 400 var(--ui-fs-xs) var(--mono);
   color: var(--text-muted);
 }
 .library-preview-trim label {
@@ -562,7 +562,7 @@
   }
   .library-location-details .count-muted,
   .library-location-title span {
-    font-size: var(--ui-fs-3xs);
+    font-size: var(--ui-fs-xs);
   }
 }
 

@@ -87,7 +87,7 @@
   padding: 1px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: var(--ui-fs-xs, 11px);
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
 }
 .similar-results { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -98,7 +98,7 @@
   min-width: 3.5ch;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  font-size: var(--ui-fs-xs, 11px);
+  font-size: var(--ui-fs-xs);
 }
 .library-table-keys { display: contents; }
 
@@ -126,7 +126,7 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
 .tag-grid td:first-child { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-grid input { width: 100%; min-width: 14rem; }
 .tag-grid tr.changed > td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.tag-grid-was { display: block; color: var(--text-muted); font-size: var(--ui-fs-2xs); }
+.tag-grid-was { display: block; color: var(--text-muted); font-size: var(--ui-fs-xs); }
 
 /* Sound map */
 .sound-map { display: grid; gap: var(--ui-space-2); }
@@ -160,7 +160,7 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
   border-radius: var(--ui-radius-sm);
   background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
   color: var(--text-muted);
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -271,11 +271,11 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
   position: absolute;
   left: 4px;
   transform: translateY(-50%);
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-tick);
   color: var(--text);
   text-shadow: 0 0 3px var(--bg-panel), 0 0 3px var(--bg-panel);
 }
-.spectrogram-axis { display: flex; justify-content: space-between; font-size: var(--ui-fs-3xs); color: var(--text-muted); }
+.spectrogram-axis { display: flex; justify-content: space-between; font-size: var(--ui-fs-tick); color: var(--text-muted); }
 .spectrogram-tip {
   position: absolute;
   transform: translate(-50%, calc(-100% - 8px));

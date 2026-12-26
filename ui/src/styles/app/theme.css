@@ -40,7 +40,7 @@
 }
 
 .theme-switcher-chevron {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-dim);
   flex-shrink: 0;
 }
@@ -176,7 +176,7 @@
 }
 
 .theme-card-badge {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -248,7 +248,7 @@
 
 .theme-token-label {
   grid-column: 1 / -1;
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-dim);
   font-family: var(--mono);
 }
@@ -397,7 +397,7 @@
 }
 
 .audio-preview-badges .badge {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   padding: 0.1rem 0.35rem;
 }
 
@@ -521,7 +521,7 @@
 }
 
 .audio-preview-meta {
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   white-space: nowrap;
 }
 

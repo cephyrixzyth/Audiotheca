@@ -4,11 +4,12 @@
   --workspace-soft: color-mix(in srgb, var(--bg-panel) 72%, var(--bg));
   --workspace-display: "Iowan Old Style", "Baskerville", Georgia, serif;
   --rail-w: 212px;
+  --workspace-topbar-h: 52px;
   display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); align-items: start; min-height: 100dvh; background: var(--bg);
 }
 .workspace-shell *, .workspace-shell *::before, .workspace-shell *::after { box-sizing: border-box; }
-.workspace-rail { position: sticky; inset-block-start: 0; height: 100dvh; display: flex; flex-direction: column; gap: 22px; padding: 26px 15px 15px; color: var(--text); background: var(--workspace-soft); border-right: 1px solid var(--workspace-line); z-index: 12; overflow: auto; }
-.rail-identity { display: flex; gap: 10px; align-items: center; padding: 1px 9px 27px; border-bottom: 1px solid var(--workspace-line); }
+.workspace-rail { position: sticky; inset-block-start: 0; height: 100dvh; display: flex; flex-direction: column; gap: 22px; padding: 0 15px 15px; color: var(--text); background: var(--workspace-soft); border-right: 1px solid var(--workspace-line); z-index: 12; overflow: auto; }
+.rail-identity { display: flex; flex: none; gap: 10px; align-items: center; min-height: var(--workspace-topbar-h); padding: 0 9px; border-bottom: 1px solid var(--workspace-line); }
 .rail-identity img { width: 38px; height: 38px; flex: none; object-fit: contain; }
 .rail-identity h1 { font-family: var(--sans); font-size: var(--ui-fs-xl); font-weight: 600; letter-spacing: -.045em; color: var(--text); margin: 0; }
 .directory-list, .rail-bottom { display: flex; flex-direction: column; }
@@ -27,14 +28,14 @@
 .mounted-library small, .workspace-version { color: var(--text-muted); font-size: var(--ui-fs-xs); }
 .workspace-version { padding: 0 9px; font-family: var(--mono); }
 .workspace-main-column, .workspace-content { min-width: 0; }
-.workspace-shell .workspace-topbar { min-height: 63px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(18px,3.1vw,50px); background: var(--bg); border-bottom: 1px solid var(--workspace-line); box-shadow: none; }
+.workspace-shell .workspace-topbar { min-height: var(--workspace-topbar-h); display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 8px clamp(18px,3.1vw,50px); background: var(--bg); border-bottom: 1px solid var(--workspace-line); box-shadow: none; }
 .workspace-breadcrumb, .topbar-tools, .workspace-search, .workspace-actions, .workspace-sections { display: flex; align-items: center; gap: 9px; }
 .workspace-breadcrumb { font-size: var(--ui-fs-sm); color: var(--text-muted); white-space: nowrap; }
 .workspace-breadcrumb strong { color: var(--text); font-weight: 500; }
 .topbar-tools { justify-content: flex-end; }
 .workspace-search, .mobile-menu { background: transparent; color: var(--text-muted); border: 1px solid var(--workspace-line); border-radius: 7px; padding: 6px 9px; font-size: var(--ui-fs-caption); }
 .workspace-search:hover { color: var(--text); border-color: var(--border-bright); }
-.workspace-search kbd { margin-left: 8px; padding: 1px 4px; border-radius: 3px; background: var(--bg-panel); font: .7rem var(--mono); }
+.workspace-search kbd { margin-left: 8px; padding: 1px 4px; border-radius: 3px; background: var(--bg-panel); font: var(--ui-fs-xs) var(--mono); }
 .workspace-shell .main { width: 100%; max-width: 1710px; min-width: 0; margin: 0 auto; padding: 26px clamp(18px,3.1vw,50px) 60px; overflow: visible; }
 /* Studio is a work surface: full window width, slim padding, and the page title kept for screen
    readers only so the tracks and mixer start near the top of the window. */
@@ -57,7 +58,7 @@
 .workspace-section:hover, .home-switch button:hover { background: var(--bg-hover); }
 .run-strip { margin: 12px 0; align-items: center; justify-content: flex-end; column-gap: 10px; }
 .run-strip .field-input { max-width: min(60vw,290px); font-size: var(--ui-fs-caption); text-overflow: ellipsis; }
-.run-strip .count-muted { font: .74rem var(--mono); }
+.run-strip .count-muted { font: var(--ui-fs-xs) var(--mono); }
 .filter-line { margin: 0 0 15px; padding: 9px 0; max-height: none; background: transparent; border: 0; overflow: visible; display: flex; flex-flow: row wrap; align-items: end; gap: 8px 11px; }
 .filter-line .context-sidebar-section { display: flex; flex-flow: row wrap; align-items: end; gap: 9px; }
 .filter-line .context-sidebar-section > .context-label { display: none; }
@@ -117,14 +118,14 @@
    tab on the rail's edge, level with the line under the logo, so it stays put when the rail
    narrows; the hide toggle lives at the start of the top bar, where it stays when the rail is gone. */
 .rail-edge-toggle, .rail-hide-toggle { display: grid; place-items: center; padding: 0; color: var(--text-muted); cursor: pointer; flex: 0 0 auto; }
-.rail-edge-toggle { --rail-divider: 92px; position: fixed; z-index: 13; top: calc(var(--rail-divider) - 11px); left: calc(var(--rail-w) - 11px); width: 22px; height: 22px; background: var(--bg-panel); border: 1px solid var(--workspace-line); border-radius: 50%; transform: scaleX(-1); transition: left .16s ease, color .12s, border-color .12s; }
+.rail-edge-toggle { --rail-divider: var(--workspace-topbar-h); position: fixed; z-index: 13; top: calc(var(--rail-divider) - 11px); left: calc(var(--rail-w) - 11px); width: 22px; height: 22px; background: var(--bg-panel); border: 1px solid var(--workspace-line); border-radius: 50%; transform: scaleX(-1); transition: left .16s ease, color .12s, border-color .12s; }
 .rail-collapsed .rail-edge-toggle { transform: none; }
 .rail-hide-toggle { width: 32px; height: 32px; margin-left: calc(-1 * clamp(4px,1vw,14px)); background: transparent; border: 1px solid transparent; border-radius: 7px; }
 .rail-edge-toggle:hover, .rail-hide-toggle:hover { color: var(--text); background: var(--bg-hover); border-color: var(--border-bright); }
 .rail-hidden .rail-hide-toggle { color: var(--accent); }
 .workspace-shell .workspace-topbar { justify-content: flex-start; }
 .workspace-topbar .workspace-breadcrumb { margin-right: auto; }
-@media (min-width: 761px) {
+@media (min-width: 901px) {
   .workspace-shell, .workspace-shell.rail-collapsed { transition: grid-template-columns .16s ease; }
   .workspace-shell.rail-collapsed { --rail-w: 64px; }
   .workspace-shell.rail-hidden { grid-template-columns: minmax(0,1fr); }
@@ -136,15 +137,14 @@
   .rail-collapsed .directory-link, .rail-collapsed .mounted-library { justify-content: center; padding-inline: 0; position: relative; }
   .rail-collapsed .scan-live-dot { position: absolute; top: 7px; right: 9px; }
 }
-@media (max-width: 1000px) and (min-width: 761px) {
+@media (max-width: 1000px) and (min-width: 901px) {
   .workspace-shell { --rail-w: 165px; }
   .workspace-rail { padding-inline: 9px; }
   .rail-identity { gap: 7px; padding-inline: 4px; }
   .rail-identity img { width: 29px; height: 29px; }
   .rail-identity h1 { font-size: var(--ui-fs-lg); }
-  .rail-edge-toggle { --rail-divider: 83px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .workspace-shell { display: block; }
   .rail-edge-toggle, .rail-hide-toggle { display: none; }
   .workspace-shell .workspace-rail { display: none; }
@@ -152,7 +152,7 @@
   .menu-open .rail-scrim { display: block; position: fixed; inset: 0; border: 0; background: var(--ui-scrim); z-index: 40; }
   .mobile-menu { display: grid; place-items: center; min-width: 38px; min-height: 38px; }
   .rail-identity .mobile-menu { margin-inline-start: auto; }
-  .workspace-shell .workspace-topbar { gap: 8px; min-height: 55px; }
+  .workspace-shell .workspace-topbar { gap: 8px; }
   .workspace-topbar .workspace-breadcrumb { margin-right: auto; min-width: 0; }
   .workspace-breadcrumb strong { overflow: hidden; text-overflow: ellipsis; }
   .workspace-masthead::before {
@@ -214,7 +214,7 @@
 .setup-content h3 { font-size: var(--ui-fs-lg); }
 .setup-content .field-input { width: 100%; padding: 9px; }
 .setup-steps { list-style: none; padding: 0; display: flex; gap: 10px; margin: 0 0 23px; }
-.setup-steps li { flex: 1; padding-top: 5px; border-top: 2px solid var(--border-bright); color: var(--text-muted); font: .72rem var(--mono); }
+.setup-steps li { flex: 1; padding-top: 5px; border-top: 2px solid var(--border-bright); color: var(--text-muted); font: var(--ui-fs-xs) var(--mono); }
 .setup-steps [aria-current] { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 540px) { .setup-window { display: block; } .setup-photo { height: 80px; } }
 

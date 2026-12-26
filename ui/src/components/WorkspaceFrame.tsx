@@ -75,7 +75,7 @@ export function WorkspaceFrame({ tab, scanActive, version, root, children }: Pro
   useEffect(() => {
     if (!menu) return;
     rail.current?.querySelector<HTMLElement>('a[aria-current="page"]')?.focus();
-    const size = window.matchMedia("(min-width: 761px)");
+    const size = window.matchMedia("(min-width: 901px)");
     const resized = () => { if (size.matches) setMenu(false); };
     size.addEventListener("change", resized);
     const close = (event: KeyboardEvent) => {
