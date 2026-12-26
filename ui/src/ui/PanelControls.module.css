@@ -1,0 +1,63 @@
+/* A panel that hosts these controls sets `container-type: inline-size` (see .ui-panel). */
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.menu {
+  display: none;
+}
+
+.button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 var(--ui-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--ui-fs-sm);
+  line-height: 1;
+  transition: background var(--ui-transition), color var(--ui-transition);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.button[aria-expanded="false"] {
+  color: var(--accent);
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+@container (max-width: 300px) {
+  .controls[data-collapse="auto"] .inline {
+    display: none;
+  }
+  .controls[data-collapse="auto"] .menu {
+    display: inline-flex;
+  }
+}

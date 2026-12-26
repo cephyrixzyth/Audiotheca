@@ -97,3 +97,8 @@
     --ui-transition: 0ms;
   }
 }
+
+/* Panels with PanelControls fold their controls into a menu when narrow. */
+.ui-panel {
+  container-type: inline-size;
+}
