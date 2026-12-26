@@ -61,17 +61,17 @@ test("Studio panels can be hidden from their header and restored from Layouts", 
 
 test("the label choice hides panel descriptions and button text, or shows them on hover", async ({ page }) => {
   await page.goto("/#/system/environment?workspace=workspace");
-  const labels = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Labels", exact: true }) });
+  const labels = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Look and density", exact: true }) });
   const subtitle = labels.locator(".section-header-text p");
   const searchText = page.locator(".workspace-search > span");
   await expect(subtitle).toBeVisible();
 
-  await labels.getByLabel(/^Hidden/).check();
+  await labels.getByRole("group", { name: "Labels" }).getByLabel(/^Hidden/).check();
   await expect(page.locator("html")).toHaveAttribute("data-labels", "hidden");
   await expect(searchText).toHaveCSS("position", "absolute");
   await expect(page.getByRole("button", { name: /^Search / })).toHaveAttribute("title", /Search commands/);
 
-  await labels.getByLabel(/^On hover or focus/).check();
+  await labels.getByRole("group", { name: "Labels" }).getByLabel(/^On hover or focus/).check();
   await page.mouse.move(5, 5);
   await expect(searchText).toHaveCSS("position", "absolute");
   await page.getByRole("button", { name: /^Search / }).hover();
