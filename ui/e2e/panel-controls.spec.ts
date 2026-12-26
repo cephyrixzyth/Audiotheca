@@ -58,3 +58,29 @@ test("Studio panels can be hidden from their header and restored from Layouts", 
   await page.locator(".daw-panel-visibility").getByLabel("Inspector").check();
   await expect(inspector).toBeVisible();
 });
+
+test("the label choice hides panel descriptions and button text, or shows them on hover", async ({ page }) => {
+  await page.goto("/#/system/environment?workspace=workspace");
+  const labels = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Labels", exact: true }) });
+  const subtitle = labels.locator(".section-header-text p");
+  const searchText = page.locator(".workspace-search > span");
+  await expect(subtitle).toBeVisible();
+
+  await labels.getByLabel(/^Hidden/).check();
+  await expect(page.locator("html")).toHaveAttribute("data-labels", "hidden");
+  await expect(searchText).toHaveCSS("position", "absolute");
+  await expect(page.getByRole("button", { name: /^Search / })).toHaveAttribute("title", /Search commands/);
+
+  await labels.getByLabel(/^On hover or focus/).check();
+  await page.mouse.move(5, 5);
+  await expect(searchText).toHaveCSS("position", "absolute");
+  await page.getByRole("button", { name: /^Search / }).hover();
+  await expect(searchText).not.toHaveCSS("position", "absolute");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-labels", "hover");
+  await page.getByRole("button", { name: /^Search / }).click();
+  await page.getByRole("combobox", { name: "Command search" }).fill("Labels: Shown");
+  await page.getByRole("option", { name: /Labels: Shown/ }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-labels", /.+/);
+});
