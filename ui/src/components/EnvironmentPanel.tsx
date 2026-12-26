@@ -22,6 +22,7 @@ import {
 import type { EnvironmentDependency, EnvironmentPayload } from "../types";
 import { Button, StatTile, Tabs } from "../ui";
 import { ReorderableSections } from "./ReorderableSections";
+import { LabelModePanel } from "./LabelModePanel";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 import { InstallLifecyclePanel } from "./InstallLifecyclePanel";
 import { AuditLogPanel } from "./AuditLogPanel";
@@ -44,7 +45,7 @@ export function EnvironmentPanel() {
   const [params, setParams] = useSearchParams();
   const groups = [
     { value: "health", label: "Health & repairs", ids: ["summary", "dependencies", "log"] },
-    { value: "workspace", label: "Workspace setup", ids: ["appearance", "desktop-close", "virtual-paths", "preview-session", "orchestration-tools", "daw-sidecar", "spec-catalog", "install-lifecycle"] },
+    { value: "workspace", label: "Workspace setup", ids: ["appearance", "labels", "desktop-close", "virtual-paths", "preview-session", "orchestration-tools", "daw-sidecar", "spec-catalog", "install-lifecycle"] },
     { value: "policy", label: "Storage & policies", ids: ["security-orchestration", "cloud-storage", "mount-events", "manifest"] },
     { value: "recovery", label: "History & recovery", ids: ["audit-log"] },
   ];
@@ -358,6 +359,12 @@ export function EnvironmentPanel() {
       fullWidth: true,
       minBodyHeight: 200,
       content: <ThemeStudioPanel />,
+    },
+    {
+      id: "labels",
+      title: "Labels",
+      subtitle: "Show panel descriptions and button text always, on hover, or never",
+      content: <LabelModePanel />,
     },
     ...(isTauri()
       ? [
