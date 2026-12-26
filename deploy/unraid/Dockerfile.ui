@@ -1,6 +1,6 @@
+# syntax=docker/dockerfile:1
 # Audiotheca UI — nginx + Vite static build
 # Web UI 1.9.0
-# syntax=docker/dockerfile:1
 
 ARG AUDIOTHECA_VERSION=1.9.0
 
