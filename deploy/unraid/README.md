@@ -194,6 +194,16 @@ Audiotheca can give each person their own sign-in, settings and Studio projects.
 - Signed-in sessions last `AUDIOTHECA_SESSION_TTL_S` (default 30 days). Changing a password signs that account out everywhere else.
 - Forgot a password and no admin can sign in? From the Unraid console or a shell: `docker exec -it -u 99:100 audiotheca python -m api.accounts set-password <username>` (use your PUID:PGID; `list` shows the accounts). It also unblocks that account.
 
+## Backups
+
+Audiotheca backs up its own data automatically: accounts and sign-in data, settings, schedules, library marks, decisions, feedback, ledgers, Studio projects saved to accounts, job history and scan reports. The music library is never part of a backup.
+
+- An admin sets it up under **System → Automation → Backups**: on or off, when to run (cron, same format as scheduled scans; default every night at 03:30), the folder and how many to keep (default 7; older ones are deleted). **Back up now** makes one on the spot, and each backup can be downloaded or deleted there. Members don't see the tab.
+- Backups go to `/data/backups` (appdata) unless you choose another folder. A different disk is safer: map a share such as `/mnt/user/backups/audiotheca` to `/backups` and either type `/backups` as the folder or set `AUDIOTHECA_BACKUP_DIR=/backups`. The folder can't be inside the data folder or a library folder.
+- Each backup is one zip, readable only by its owner, because it holds password hashes, the API token and signing keys. Databases are copied with SQLite's own backup, so a backup taken while the app is busy is still whole. Caches that rebuild themselves are left out.
+- If a scheduled backup fails, a notification goes to your notification targets (can be turned off). The schedule needs the scheduler on (`AUDIOTHECA_SCHEDULER`, on by default).
+- **Restore:** `docker exec -u 99:100 audiotheca python -m audiotheca.backups restore --next-start /data/backups/<name>.zip`, then restart the container. The restore runs before the API starts, and the current data folder is first renamed `dedupe_reports.before-restore-<time>`, so it can be undone. Outside Docker, stop Audiotheca and run `python -m audiotheca.backups restore <file.zip>`. `python -m audiotheca.backups list` and `create` work from a shell too.
+
 ## Security
 
 - API binds `0.0.0.0` inside the Docker network only and is **not published** to the host by default.

@@ -1,4 +1,4 @@
-"""Background loop that starts scheduled dry-run scans and files confident imports."""
+"""Background loop that starts scheduled dry-run scans and backups, and files confident imports."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from audiotheca import scheduler
+from audiotheca import backups, scheduler
 
 TICK_S = float(os.environ.get("AUDIOTHECA_SCHEDULER_TICK_S", "30"))
 log = logging.getLogger("audiotheca.scheduler")
@@ -102,6 +102,14 @@ def auto_import_pass() -> dict:
     return result
 
 
+_background: set[asyncio.Task] = set()
+
+
+async def _backup_task() -> None:
+    result = await asyncio.to_thread(backups.scheduled_pass)
+    log.info("Scheduled backup: %s %s", result.get("outcome"), result.get("name") or result.get("detail"))
+
+
 async def scheduler_loop() -> None:
     last_tick = datetime.now()
     last_import = 0.0
@@ -115,6 +123,14 @@ async def scheduler_loop() -> None:
                 log.info("Schedule %s (%s): %s", schedule.get("name"), schedule.get("id"), result["outcome"])
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("Scheduler tick failed: %s", exc)
+        try:
+            if await asyncio.to_thread(backups.is_due, last_tick, now):
+                # Its own task, so a large backup does not hold up scans and imports.
+                task = asyncio.create_task(_backup_task())
+                _background.add(task)
+                task.add_done_callback(_background.discard)
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            log.warning("Scheduled backup failed: %s", exc)
         last_tick = now
         try:
             await asyncio.to_thread(noctiflux_pass)

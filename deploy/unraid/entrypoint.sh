@@ -54,6 +54,10 @@ on_signal() {
 
 trap on_signal TERM INT
 
+# A restore queued with "python -m audiotheca.backups restore --next-start" runs before the API opens its data.
+/usr/local/bin/run-as-user python -m audiotheca.backups apply-pending \
+    || echo "Queued backup restore failed; starting with the current data" >&2
+
 # Drop root for the API: files it creates or moves on the shares get PUID:PGID.
 /usr/local/bin/run-as-user python -m api.server &
 API_PID=$!
