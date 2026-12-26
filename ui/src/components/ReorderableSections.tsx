@@ -5,7 +5,7 @@ import { useLayoutPresets } from "../hooks/useLayoutPresets";
 import { useConfirm } from "./ReviewWorkbench";
 import { useGroupTitles } from "../hooks/useGroupTitles";
 import { canvasStyle, useCanvasLayout } from "../hooks/useCanvasLayout";
-import { Button, DropdownMenu, type DropdownItem } from "../ui";
+import { Button, PanelControls, type PanelAction } from "../ui";
 import { count as countOf } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
@@ -171,6 +171,11 @@ function buildBlocks(orderedIds: string[], byId: Map<string, SectionDescriptor>)
   return blocks;
 }
 
+/** Warnings and errors cannot be hidden. */
+function canHide(section: SectionDescriptor): boolean {
+  return section.tone !== "danger" && section.tone !== "warning";
+}
+
 function DragControls({
   sectionId,
   title,
@@ -185,6 +190,7 @@ function DragControls({
   onPointerDragStart,
   showWidthControl,
   onCycleWidth,
+  onHide,
 }: {
   sectionId: string;
   title: string;
@@ -199,79 +205,40 @@ function DragControls({
   onPointerDragStart: (id: string) => void;
   showWidthControl?: boolean;
   onCycleWidth?: (id: string) => void;
+  onHide?: () => void;
 }) {
   const handleDrag = bindHandleDrag(sectionId, onDragStart, onDragEnd);
-  const menuItems: DropdownItem[] = [
-    ...(showWidthControl && onCycleWidth
-      ? [
-          {
-            id: "width",
-            label: "Cycle width",
-            title: "Widen or narrow this panel",
-            onSelect: () => onCycleWidth(sectionId),
-          } satisfies DropdownItem,
-        ]
-      : []),
-    {
-      id: "up",
-      label: "Move up",
-      disabled: index === 0,
-      onSelect: () => onMoveUp(sectionId),
-    },
-    {
-      id: "down",
-      label: "Move down",
-      disabled: index >= total - 1,
-      onSelect: () => onMoveDown(sectionId),
-    },
+  const actions: PanelAction[] = [
+    { kind: "move-up", label: `Move ${title} up`, icon: "↑", disabled: index === 0, onSelect: () => onMoveUp(sectionId) },
+    { kind: "move-down", label: `Move ${title} down`, icon: "↓", disabled: index >= total - 1, onSelect: () => onMoveDown(sectionId) },
   ];
+  if (showWidthControl && onCycleWidth)
+    actions.push({ kind: "width", label: `Change width of ${title}`, icon: "⇔", onSelect: () => onCycleWidth(sectionId) });
+  if (onToggleCollapse)
+    actions.push({ kind: "fold", label: collapsed ? `Expand ${title}` : `Collapse ${title}`, icon: collapsed ? "▸" : "▾", expanded: !collapsed, onSelect: onToggleCollapse });
+  if (onHide) actions.push({ kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: onHide });
   return (
-    <div className="section-drag-controls panel-header-toolbar" onClick={(e) => e.stopPropagation()}>
-      <span
-        role="button"
-        tabIndex={0}
-        className="section-drag-handle"
-        title={`Drag to reorder: ${title}`}
-        aria-label={`Drag to reorder ${title}`}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          e.stopPropagation();
-          onPointerDragStart(sectionId);
-        }}
-        {...handleDrag}
-      >
-        <span className="drag-grip-icon" aria-hidden>
-          ⠿
-        </span>
-      </span>
-      <DropdownMenu
-        align="start"
-        ariaLabel={`${title} panel actions`}
-        trigger={
-          <button
-            type="button"
-            className="section-move-btn"
-            title="More panel actions"
-            aria-label={`More actions for ${title}`}
-          >
-            ⋮
-          </button>
-        }
-        items={menuItems}
-      />
-      {onToggleCollapse && (
-        <button
-          type="button"
-          className="section-move-btn section-collapse-btn"
-          title={collapsed ? `Expand ${title}` : `Collapse ${title}`}
-          aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
-          onClick={onToggleCollapse}
+    <PanelControls title={title} actions={actions} className="section-drag-controls panel-header-toolbar"
+      lead={
+        <span
+          role="button"
+          tabIndex={0}
+          className="section-drag-handle"
+          title={`Drag to reorder: ${title}`}
+          aria-label={`Drag to reorder ${title}`}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onPointerDragStart(sectionId);
+          }}
+          {...handleDrag}
         >
-          {collapsed ? "▸" : "▾"}
-        </button>
-      )}
-    </div>
+          <span className="drag-grip-icon" aria-hidden>
+            ⠿
+          </span>
+        </span>
+      } />
   );
 }
 
@@ -292,6 +259,7 @@ function PanelHeader({
   dragProps,
   showWidthControl,
   onCycleWidth,
+  onHide,
 }: {
   headerClass: string;
   sectionId: string;
@@ -309,9 +277,14 @@ function PanelHeader({
   dragProps: ReturnType<typeof bindHeaderDrag>;
   showWidthControl?: boolean;
   onCycleWidth?: (id: string) => void;
+  onHide?: () => void;
 }) {
   return (
     <header className={`${headerClass} compact-header panel-header widget-drag-surface`} {...dragProps}>
+      <div className="section-header-text widget-header-grab">
+        <h3>{title}</h3>
+        {subtitle && <p className="count-muted">{subtitle}</p>}
+      </div>
       <DragControls
         sectionId={sectionId}
         title={title}
@@ -326,11 +299,8 @@ function PanelHeader({
         onPointerDragStart={onPointerDragStart}
         showWidthControl={showWidthControl}
         onCycleWidth={onCycleWidth}
+        onHide={onHide}
       />
-      <div className="section-header-text widget-header-grab">
-        <h3>{title}</h3>
-        {subtitle && <p className="count-muted">{subtitle}</p>}
-      </div>
     </header>
   );
 }
@@ -425,6 +395,7 @@ function SectionShell({
   onCycleWidth,
   canvasGrid = false,
   onResizeCanvas,
+  onHide,
 }: {
   layout: "grid" | "stack";
   section: SectionDescriptor;
@@ -446,6 +417,7 @@ function SectionShell({
   onCycleWidth?: (id: string) => void;
   canvasGrid?: boolean;
   onResizeCanvas?: (id: string, delta: { colSpan?: number; rowSpan?: number }) => void;
+  onHide?: () => void;
 }) {
   const dragState =
     dragId === section.id ? "is-dragging" : overId === section.id ? "is-drag-over" : "";
@@ -458,7 +430,7 @@ function SectionShell({
     const dragProps = bindHeaderDrag(section.id, onDragStart, onDragEnd, onPointerDragStart);
     return (
       <section
-        className={`dash-panel span-${span} reorder-section ${dragState}${fullWidth}${toneClass}${collapsed ? " is-collapsed" : ""}`.trim()}
+        className={`dash-panel ui-panel span-${span} reorder-section ${dragState}${fullWidth}${toneClass}${collapsed ? " is-collapsed" : ""}`.trim()}
         {...handleProps}
       >
         <PanelHeader
@@ -477,6 +449,7 @@ function SectionShell({
           onPointerDragStart={onPointerDragStart}
           showWidthControl={showWidthControl}
           onCycleWidth={onCycleWidth}
+          onHide={onHide}
           dragProps={dragProps}
         />
         {!collapsed && (
@@ -504,7 +477,7 @@ function SectionShell({
   const widthClass =
     span >= 4 ? "stack-width-full" : span >= 3 ? "stack-width-wide" : span >= 2 ? "stack-width-medium" : "stack-width-narrow";
   return (
-    <section className={`reorder-section stack-section ${widthClass} ${dragState}${fullWidth}`.trim()} {...handleProps}>
+    <section className={`reorder-section ui-panel stack-section ${widthClass} ${dragState}${fullWidth}`.trim()} {...handleProps}>
       <PanelHeader
         headerClass="reorder-section-header"
         sectionId={section.id}
@@ -521,6 +494,7 @@ function SectionShell({
         onPointerDragStart={onPointerDragStart}
         showWidthControl={showWidthControl}
         onCycleWidth={onCycleWidth}
+        onHide={onHide}
         dragProps={dragProps}
       />
       {!collapsed && (
@@ -577,21 +551,10 @@ function WidgetGroupBlock({
 
   return (
     <div
-      className={`widget-group stack-section ${dragId === firstId ? "is-dragging" : overId === firstId ? "is-drag-over" : ""}`.trim()}
+      className={`widget-group ui-panel stack-section ${dragId === firstId ? "is-dragging" : overId === firstId ? "is-drag-over" : ""}`.trim()}
       {...bindDropTarget(firstId, dragId, setOverId, handleDrop)}
     >
       <header className="widget-group-header compact-header panel-header widget-drag-surface" {...dragProps}>
-        <DragControls
-          sectionId={firstId}
-          title={block.title ?? "Group"}
-          index={idx}
-          total={blocksLength}
-          onMoveUp={moveBlockUp}
-          onMoveDown={moveBlockDown}
-          onDragStart={setDragId}
-          onDragEnd={clearDragState}
-          onPointerDragStart={beginPointerDrag}
-        />
         {editingTitle ? (
           <input
             className="field-input widget-group-title-input"
@@ -623,6 +586,17 @@ function WidgetGroupBlock({
             {block.title}
           </h3>
         )}
+        <DragControls
+          sectionId={firstId}
+          title={block.title ?? "Group"}
+          index={idx}
+          total={blocksLength}
+          onMoveUp={moveBlockUp}
+          onMoveDown={moveBlockDown}
+          onDragStart={setDragId}
+          onDragEnd={clearDragState}
+          onPointerDragStart={beginPointerDrag}
+        />
       </header>
       <div className="widget-group-body">
         {block.sections.map((section) => (
@@ -695,7 +669,33 @@ export function ReorderableSections({
     }
   });
 
-  const byId = useMemo(() => new Map(visible.map((s) => [s.id, s])), [visible]);
+  // Panels people hid themselves keep their place in the order, so showing one puts it back.
+  const hiddenKey = `audiotheca.hiddenPanels.${layoutId}`;
+  const [userHidden, setUserHidden] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(hiddenKey) ?? "{}");
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  });
+  const setHidden = useCallback((id: string, hidden: boolean) => {
+    setUserHidden((current) => {
+      const next = { ...current };
+      if (hidden) next[id] = true;
+      else delete next[id];
+      try {
+        localStorage.setItem(hiddenKey, JSON.stringify(next));
+      } catch {
+        /* storage unavailable: the choice lasts for this visit */
+      }
+      return next;
+    });
+  }, [hiddenKey]);
+  const byId = useMemo(
+    () => new Map(visible.filter((s) => !(userHidden[s.id] && canHide(s))).map((s) => [s.id, s])),
+    [visible, userHidden],
+  );
   const blocks = useMemo(() => {
     const raw = buildBlocks(orderedIds, byId);
     return raw.map((block) => {
@@ -937,6 +937,7 @@ export function ReorderableSections({
         onCycleWidth={(id) => cycleSpan(id, section.span ?? 1, 4)}
         canvasGrid={canvasGrid}
         onResizeCanvas={(id, delta) => resizeSlot(id, section.span ?? 1, delta)}
+        onHide={canHide(section) ? () => setHidden(section.id, true) : undefined}
       />
     );
   }
@@ -1107,6 +1108,15 @@ export function ReorderableSections({
               )}
             </div>
             {presetMsg && <p className="count-muted layout-preset-msg">{presetMsg}</p>}
+            <fieldset className="layout-panel-list">
+              <legend>Panels</legend>
+              {visible.filter(canHide).map((section) => (
+                <label key={section.id} className="layout-panel-check">
+                  <input type="checkbox" checked={!userHidden[section.id]} onChange={(e) => setHidden(section.id, !e.target.checked)} />
+                  {section.title}
+                </label>
+              ))}
+            </fieldset>
           </div>
         )}
       </div>
