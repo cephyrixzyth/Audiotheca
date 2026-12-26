@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+test("dashboard panels share the panel controls, hide, and come back from the Panels list", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const panel = page.locator("section.ui-panel").filter({ has: page.getByRole("heading", { name: "Library throughput" }) });
+  const controls = panel.locator('[data-panel-controls="Library throughput"]');
+  await expect(controls).toBeVisible();
+
+  // Controls sit after the title, in the shared order.
+  const labels = await controls.locator("button").evaluateAll((buttons) =>
+    buttons.filter((b) => (b as HTMLElement).offsetParent).map((b) => b.getAttribute("aria-label")));
+  expect(labels).toEqual([
+    "Move Library throughput up", "Move Library throughput down", "Change width of Library throughput",
+    "Collapse Library throughput", "Hide Library throughput",
+  ]);
+  const titleFirst = await panel.locator("header").evaluate((header) =>
+    header.querySelector("h3")!.compareDocumentPosition(header.querySelector("[data-panel-controls]")!) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(titleFirst).toBeTruthy();
+
+  await controls.getByRole("button", { name: "Hide Library throughput" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  await expect(page.getByRole("heading", { name: "Library throughput" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Arrange panels" }).click();
+  await page.getByRole("group", { name: "Panels" }).getByLabel("Library throughput").check();
+  await expect(page.getByRole("heading", { name: "Library throughput" })).toBeVisible();
+});
+
+test("narrow panels fold their controls into one menu", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const panel = page.locator("section.ui-panel").first();
+  const menu = panel.getByRole("button", { name: /^Panel actions for / });
+  const width = await panel.evaluate((element) => element.getBoundingClientRect().width);
+  if (width > 300) test.skip(true, "panel is wider than the fold point at this size");
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: /^Move .* down$/ })).toBeVisible();
+});
+
+test("Studio panels can be hidden from their header and restored from Layouts", async ({ page }) => {
+  await page.goto("/#/studio");
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  const inspector = page.locator('[data-studio-panel="inspector"]');
+  await expect(inspector).toBeVisible();
+  await inspector.getByRole("button", { name: "Hide Inspector" }).click();
+  await expect(inspector).toHaveCount(0);
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.locator(".daw-panel-visibility").getByLabel("Inspector").check();
+  await expect(inspector).toBeVisible();
+});

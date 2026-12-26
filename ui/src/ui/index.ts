@@ -22,6 +22,8 @@ export type { TooltipProps } from "./Tooltip";
 export { Tabs } from "./Tabs";
 export type { TabsProps, TabItem } from "./Tabs";
 export { DropdownMenu } from "./DropdownMenu";
+export { PanelControls } from "./PanelControls";
+export type { PanelAction, PanelActionKind, PanelControlsProps } from "./PanelControls";
 export type { DropdownMenuProps, DropdownItem, DropdownTone } from "./DropdownMenu";
 export { VirtualTable } from "./VirtualTable";
 export type { VirtualTableProps, VirtualRowAttrs } from "./VirtualTable";
