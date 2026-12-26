@@ -8,7 +8,7 @@
 
 .env-badge {
   display: inline-block;
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 0.12rem 0.4rem;
@@ -210,12 +210,6 @@
   font-size: var(--ui-fs-sm);
 }
 
-.context-search-hint {
-  font-size: var(--ui-fs-caption);
-  margin: 0 0 0.65rem;
-  line-height: 1.35;
-}
-
 .help-layout {
   display: grid;
   grid-template-columns: minmax(160px, 220px) 1fr;
@@ -239,7 +233,7 @@
 }
 
 .help-nav-group-label {
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;

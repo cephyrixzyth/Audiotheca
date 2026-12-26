@@ -138,7 +138,7 @@
 }
 
 .stat-label {
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-dim);
@@ -313,7 +313,7 @@
 }
 
 .spark-label {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-tick);
   color: var(--text-dim);
   margin-top: 0.35rem;
   font-family: var(--mono);

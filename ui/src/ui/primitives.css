@@ -35,9 +35,10 @@
   --ui-space-6: 2rem;
 
   /* Type scale (rem). Use these instead of raw font sizes. */
-  --ui-fs-3xs: 0.62rem; /* meter ticks, tiny badges */
-  --ui-fs-2xs: 0.66rem; /* dense captions, kbd hints */
-  --ui-fs-xs: 0.72rem; /* labels, chips, table meta */
+  --ui-fs-tick: 0.62rem; /* meter ticks and chart axes only */
+  --ui-fs-3xs: 0.62rem; /* Studio gear only */
+  --ui-fs-2xs: 0.66rem; /* Studio gear only */
+  --ui-fs-xs: 0.75rem; /* 12 px: the smallest interface text (labels, chips, table meta) */
   --ui-fs-caption: 0.78rem; /* secondary text, helper copy */
   --ui-fs-sm: 0.82rem; /* compact controls */
   --ui-fs-body: 0.86rem; /* dense body text */
@@ -83,6 +84,12 @@
   /* Focus ring (matches src/index.css :focus-visible) */
   --ui-focus-ring: 2px solid var(--accent);
   --ui-focus-offset: 2px;
+}
+
+/* Studio gear keeps its denser labels; everywhere else 12 px is the floor. */
+.main[data-page="studio"],
+.spatial-studio {
+  --ui-fs-xs: 0.72rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

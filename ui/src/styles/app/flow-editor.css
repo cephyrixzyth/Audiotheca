@@ -30,7 +30,7 @@
 }
 
 .flow-group-label {
-  font-size: var(--ui-fs-2xs);
+  font-size: var(--ui-fs-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -139,7 +139,7 @@
 }
 
 .flow-node-engine {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-muted);
   font-family: var(--font-mono, monospace);
 }
@@ -151,7 +151,7 @@
 }
 
 .flow-node-toggle {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   font-weight: 700;
   font-family: inherit;
   padding: 0.1rem 0.35rem;
@@ -171,7 +171,7 @@
 }
 
 .flow-node-required {
-  font-size: var(--ui-fs-3xs);
+  font-size: var(--ui-fs-xs);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
