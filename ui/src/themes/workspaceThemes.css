@@ -51,6 +51,7 @@
 }
 
 [data-workspace-style] .workspace-shell {
+  --workspace-topbar-h: var(--theme-topbar-height);
   --workspace-display: var(--theme-display);
   --workspace-line: var(--border);
   --workspace-soft: var(--theme-rail-surface);
@@ -195,9 +196,9 @@
   border-inline-end: 1px solid var(--border);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   [data-workspace-style] .workspace-shell .workspace-topbar {
-    min-height: max(var(--theme-topbar-height), 55px);
+    min-height: var(--workspace-topbar-h);
   }
 }
 
