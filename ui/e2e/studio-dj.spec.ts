@@ -596,9 +596,14 @@ test("restores track cues and tempo, zooms the waveform and jumps by beats", asy
   await deck.getByRole("button", { name: "Forward 4 beats" }).click();
   await expect(waveform).toHaveValue("2.5");
   await deck.getByRole("button", { name: "Cue transport" }).click();
+  // Pressing CUE again on a stopped deck at its cue point must not start playback.
   await deck.getByRole("button", { name: "Cue transport" }).click();
+  await expect(deck.getByRole("button", { name: "Play Deck A" })).toBeVisible();
+  await expect(waveform).toHaveValue("2.5");
+  await deck.getByRole("button", { name: "Play Deck A" }).click();
   await expect(deck.getByRole("button", { name: "Pause Deck A" })).toBeVisible();
   await deck.getByRole("button", { name: "Cue transport" }).click();
+  await expect(deck.getByRole("button", { name: "Play Deck A" })).toBeVisible();
   await expect(waveform).toHaveValue("2.5");
 });
 
