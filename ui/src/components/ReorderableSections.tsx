@@ -5,7 +5,7 @@ import { useLayoutPresets } from "../hooks/useLayoutPresets";
 import { useConfirm } from "./ReviewWorkbench";
 import { useGroupTitles } from "../hooks/useGroupTitles";
 import { canvasStyle, useCanvasLayout } from "../hooks/useCanvasLayout";
-import { Button, PanelControls, type PanelAction } from "../ui";
+import { Button, PanelControls, PanelWindowSlot, usePanelWindow, type PanelAction, type PanelWindow } from "../ui";
 import { count as countOf } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
@@ -191,6 +191,7 @@ function DragControls({
   showWidthControl,
   onCycleWidth,
   onHide,
+  ownWindow,
 }: {
   sectionId: string;
   title: string;
@@ -206,6 +207,7 @@ function DragControls({
   showWidthControl?: boolean;
   onCycleWidth?: (id: string) => void;
   onHide?: () => void;
+  ownWindow?: PanelWindow;
 }) {
   const handleDrag = bindHandleDrag(sectionId, onDragStart, onDragEnd);
   const actions: PanelAction[] = [
@@ -216,7 +218,10 @@ function DragControls({
     actions.push({ kind: "width", label: `Change width of ${title}`, icon: "⇔", onSelect: () => onCycleWidth(sectionId) });
   if (onToggleCollapse)
     actions.push({ kind: "fold", label: collapsed ? `Expand ${title}` : `Collapse ${title}`, icon: collapsed ? "▸" : "▾", expanded: !collapsed, onSelect: onToggleCollapse });
-  if (onHide) actions.push({ kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: onHide });
+  if (ownWindow)
+    actions.push({ kind: "window", label: ownWindow.isOpen ? `Bring ${title} back` : `Open ${title} in its own window`, icon: ownWindow.isOpen ? "⧈" : "⧉",
+      onSelect: () => ownWindow.isOpen ? ownWindow.close() : ownWindow.open() });
+  if (onHide) actions.push({ kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => { ownWindow?.close(); onHide(); } });
   return (
     <PanelControls title={title} actions={actions} className="section-drag-controls panel-header-toolbar"
       lead={
@@ -260,6 +265,7 @@ function PanelHeader({
   showWidthControl,
   onCycleWidth,
   onHide,
+  ownWindow,
 }: {
   headerClass: string;
   sectionId: string;
@@ -278,6 +284,7 @@ function PanelHeader({
   showWidthControl?: boolean;
   onCycleWidth?: (id: string) => void;
   onHide?: () => void;
+  ownWindow?: PanelWindow;
 }) {
   return (
     <header className={`${headerClass} compact-header panel-header widget-drag-surface`} {...dragProps}>
@@ -300,6 +307,7 @@ function PanelHeader({
         showWidthControl={showWidthControl}
         onCycleWidth={onCycleWidth}
         onHide={onHide}
+        ownWindow={ownWindow}
       />
     </header>
   );
@@ -419,6 +427,7 @@ function SectionShell({
   onResizeCanvas?: (id: string, delta: { colSpan?: number; rowSpan?: number }) => void;
   onHide?: () => void;
 }) {
+  const ownWindow = usePanelWindow(section.id, section.title);
   const dragState =
     dragId === section.id ? "is-dragging" : overId === section.id ? "is-drag-over" : "";
   const fullWidth = section.fullWidth ? " widget-full-width" : "";
@@ -450,11 +459,12 @@ function SectionShell({
           showWidthControl={showWidthControl}
           onCycleWidth={onCycleWidth}
           onHide={onHide}
+          ownWindow={ownWindow}
           dragProps={dragProps}
         />
         {!collapsed && (
           <div className="dash-panel-body resizable-body" style={{ minHeight: section.minBodyHeight ?? 80 }}>
-            {section.content}
+            <PanelWindowSlot window={ownWindow} title={section.title}>{section.content}</PanelWindowSlot>
             {canvasGrid && onResizeCanvas && (
               <button
                 type="button"
@@ -495,6 +505,7 @@ function SectionShell({
         showWidthControl={showWidthControl}
         onCycleWidth={onCycleWidth}
         onHide={onHide}
+        ownWindow={ownWindow}
         dragProps={dragProps}
       />
       {!collapsed && (
@@ -502,7 +513,7 @@ function SectionShell({
           className="reorder-section-body resizable-body"
           style={{ minHeight: section.minBodyHeight ?? 80 }}
         >
-          {section.content}
+          <PanelWindowSlot window={ownWindow} title={section.title}>{section.content}</PanelWindowSlot>
         </div>
       )}
     </section>
