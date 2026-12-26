@@ -12,6 +12,7 @@ import { ALL_TABS } from "./NavTabs";
 import { STUDIO_PRESETS, readStudioLayouts } from "../studio/layout";
 import { requestNavMode } from "../utils/navMode";
 import { LABEL_MODES, setLabelMode } from "../utils/labelMode";
+import { DENSITIES, MOTIONS, TEXT_SIZES, setDensity, setMotion, setTextSize } from "../utils/lookPrefs";
 import { viewName, viewRoute } from "../utils/pinnedViews";
 import { useToast } from "../ui";
 import { openWalkthrough } from "./walkthrough/steps";
@@ -230,6 +231,17 @@ export function CommandPalette() {
       list.push({ id: `labels-${mode.id}`, label: `Labels: ${mode.name}`, hint: "View", keywords: "labels text names descriptions subtitles clean minimal icons hover", run: () => setLabelMode(mode.id) });
     for (const [id, label, keywords, mode] of navModes)
       list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
+    list.push({
+      id: "look-settings", label: "Open Look and density settings", hint: "View",
+      keywords: "appearance theme accent color text size font density spacing motion animation menu labels preferences",
+      run: () => navigate(workspaceLocation("/system/environment", "workspace=workspace")),
+    });
+    for (const size of TEXT_SIZES)
+      list.push({ id: `text-size-${size.id}`, label: `Text size: ${size.name}`, hint: "View", keywords: "font zoom bigger smaller larger readable", run: () => setTextSize(size.id) });
+    for (const density of DENSITIES)
+      list.push({ id: `density-${density.id}`, label: `Density: ${density.name}`, hint: "View", keywords: "spacing compact comfortable tight padding", run: () => setDensity(density.id) });
+    for (const motion of MOTIONS)
+      list.push({ id: `motion-${motion.id}`, label: `Motion: ${motion.name}`, hint: "View", keywords: "animation reduce reduced transitions", run: () => setMotion(motion.id) });
     for (const theme of themes)
       list.push({
         id: `theme-${theme.id}`,
