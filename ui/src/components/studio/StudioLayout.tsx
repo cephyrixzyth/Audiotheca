@@ -7,6 +7,7 @@ import {
 import "./layout.css";
 import { download } from "./studioPrefs";
 import { PanelControls } from "../../ui/PanelControls";
+import { PanelWindowSlot, usePanelWindow } from "../../ui/PanelWindow";
 
 export function useStudioLayout(view: StudioView, setView: (view: StudioView) => void) {
   const [state, setState] = useState(readStudioLayouts);
@@ -199,6 +200,7 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
   const resize = useRef<{ y: number; height: number } | null>(null);
   const currentHeight = () => height ?? body.current?.clientHeight ?? PANEL_MIN_HEIGHT;
   const setHeight = (value: number) => layout.update(id, { height: panelHeight(value) });
+  const ownWindow = usePanelWindow(`studio-${id}`, title);
 
   return (
     <div className="daw-docked-panel" data-studio-panel={id} onDrop={(event) => {
@@ -222,11 +224,13 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
             { kind: "move-down", label: `Move ${title} down`, icon: "↓", disabled: !later, onSelect: () => later?.() },
             { kind: "fold", label: `${folded ? "Unfold" : "Fold"} ${title}`, icon: folded ? "+" : "−", expanded: !folded,
               controls: `studio-panel-${id}`, onSelect: () => layout.update(id, { folded: !folded }) },
-            { kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => layout.update(id, { hidden: true }) },
+            { kind: "window", label: ownWindow.isOpen ? `Bring ${title} back` : `Open ${title} in its own window`, icon: ownWindow.isOpen ? "⧈" : "⧉",
+              onSelect: () => ownWindow.isOpen ? ownWindow.close() : ownWindow.open() },
+            { kind: "hide", label: `Hide ${title}`, icon: "×", onSelect: () => { ownWindow.close(); layout.update(id, { hidden: true }); } },
           ]} />
       </div>
       <div ref={body} className="daw-dock-body" id={`studio-panel-${id}`} hidden={folded} style={height ? { height } : undefined}>
-        {!folded && children}
+        {!folded && <PanelWindowSlot window={ownWindow} title={title}>{children}</PanelWindowSlot>}
       </div>
       {!folded && (
         <div className="daw-dock-resize" role="separator" tabIndex={0} aria-orientation="horizontal"
