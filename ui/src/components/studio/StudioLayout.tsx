@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DEFAULT_LAYOUTS, PANEL_MAX_HEIGHT, PANEL_MIN_HEIGHT, STUDIO_DOCKS, STUDIO_LAYOUT_STORAGE, STUDIO_PANELS, STUDIO_PRESETS,
-  SIDE_DOCK_DEFAULTS, SIDE_DOCK_MAX, SIDE_DOCK_MIN, panelHeight, readStudioLayouts, sideDockWidth, studioDocks, writeStudioLayouts,
+  SIDE_DOCK_DEFAULTS, SIDE_DOCK_MAX, SIDE_DOCK_MIN, exportStudioLayoutFile, panelHeight, parseStudioLayoutFile, readStudioLayouts, sideDockWidth, studioDocks, writeStudioLayouts,
   type Dock, type PanelId, type PanelPlacement, type SavedStudioLayout, type SideDock, type StudioLayout, type StudioLayouts, type StudioView,
 } from "../../studio/layout";
 import "./layout.css";
+import { download } from "./studioPrefs";
 
 export function useStudioLayout(view: StudioView, setView: (view: StudioView) => void) {
   const [state, setState] = useState(readStudioLayouts);
@@ -75,6 +76,15 @@ export function useStudioLayout(view: StudioView, setView: (view: StudioView) =>
       }],
     })),
     remove: (name: string) => persist((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) })),
+    rename: (from: string, to: string) => persist((current) => ({
+      ...current,
+      saved: current.saved.filter((item) => item.name !== to).map((item) => item.name === from ? { ...item, name: to } : item),
+    })),
+    /** Imported layouts replace saved ones with the same name and keep the rest. */
+    importSaved: (incoming: SavedStudioLayout[]) => persist((current) => ({
+      ...current,
+      saved: [...current.saved.filter((item) => !incoming.some((next) => next.name === item.name)), ...incoming],
+    })),
   };
 }
 
@@ -84,6 +94,7 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
   const [name, setName] = useState("");
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState("");
+  const importer = useRef<HTMLInputElement>(null);
   const saved = layout.saved.find((item) => item.name === selected);
   return (
     <details className="daw-layout-options">
@@ -121,12 +132,37 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
           </select>
         </label>
         <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.load(saved)}>Load layout</button>
+        <button type="button" className="daw-button" disabled={!saved || !name.trim() || name.trim() === saved.name} title="Gives the chosen layout the name typed above" onClick={() => {
+          if (!saved) return;
+          const to = name.trim();
+          layout.rename(saved.name, to);
+          setSelected(to);
+          setStatus(`Renamed to ${to}.`);
+        }}>Rename layout</button>
         <button type="button" className="daw-button" disabled={!saved} onClick={() => {
           if (!saved) return;
           layout.remove(saved.name);
           setSelected("");
           setStatus("Layout deleted.");
         }}>Delete layout</button>
+        <button type="button" className="daw-button" disabled={!layout.saved.length} onClick={() => {
+          download(new Blob([exportStudioLayoutFile(layout.saved)], { type: "application/json" }), "audiotheca-studio-layouts.json");
+          setStatus(`Exported ${layout.saved.length === 1 ? "1 layout" : `${layout.saved.length} layouts`}.`);
+        }}>Export layouts</button>
+        <button type="button" className="daw-button" onClick={() => importer.current?.click()}>Import layouts</button>
+        <input ref={importer} type="file" accept=".json,application/json" hidden aria-label="Studio layouts file" onChange={async (event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (!file) return;
+          try {
+            const incoming = parseStudioLayoutFile(await file.text());
+            layout.importSaved(incoming);
+            setSelected(incoming[0].name);
+            setStatus(`Imported ${incoming.length === 1 ? "1 layout" : `${incoming.length} layouts`}. Choose one and press Load layout.`);
+          } catch (error) {
+            setStatus(error instanceof Error ? error.message : String(error));
+          }
+        }} />
       </div>
       <fieldset className="daw-panel-visibility">
         <legend>Show panels</legend>
