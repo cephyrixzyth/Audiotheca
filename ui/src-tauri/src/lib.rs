@@ -460,6 +460,25 @@ pub fn run() {
             app.manage(ApiChild(Mutex::new(child)));
             app.manage(plugin_host::PluginHost::new(plugin_host::find_binary(app), &root));
 
+            // The main window is built here rather than from the config alone, so panels the page
+            // opens with window.open (Studio and dashboard panels in their own window) get a real
+            // desktop window. Only blank pop-ups the page fills itself are allowed; links to other
+            // pages keep going through the opener plugin.
+            #[cfg(desktop)]
+            {
+                if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
+                    match tauri::WebviewWindowBuilder::from_config(app.handle(), &config)
+                        .map(|builder| builder.on_new_window(panel_window_policy).build())
+                    {
+                        Ok(Ok(_)) => {}
+                        Ok(Err(err)) | Err(err) => {
+                            append_startup_log(&root, &format!("main window failed: {err}"));
+                            return Err(err.into());
+                        }
+                    }
+                }
+            }
+
             #[cfg(desktop)]
             {
                 if let Err(err) = setup_system_tray(app) {
@@ -500,4 +519,18 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+/// Panel windows open as `about:blank` and are filled by the page, which needs the default
+/// pop-up so the page keeps a handle to it. Anything else is refused here.
+#[cfg(desktop)]
+fn panel_window_policy<R: tauri::Runtime>(
+    url: tauri::Url,
+    _features: tauri::webview::NewWindowFeatures,
+) -> tauri::webview::NewWindowResponse<R> {
+    if url.as_str() == "about:blank" {
+        tauri::webview::NewWindowResponse::Allow
+    } else {
+        tauri::webview::NewWindowResponse::Deny
+    }
 }
