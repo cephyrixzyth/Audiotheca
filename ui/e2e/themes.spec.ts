@@ -68,6 +68,28 @@ test("workspace themes change the shell and restore the selected design after re
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
 });
 
+test("the boot screen opens in the chosen theme instead of flashing the default", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await selectTheme(page, "Paper Archive");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  // Hold the app bundle back so only the pre-paint boot screen is on the page.
+  await page.route("**/src/main.tsx", (route) => route.abort());
+  await page.reload();
+  const bootScreen = page.getByRole("status").filter({ hasText: "Opening workspace" });
+  await expect(bootScreen).toBeVisible();
+  await expect(bootScreen).toHaveCSS("background-color", "rgb(243, 236, 223)");
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+});
+
+test("any theme can be chosen from the command palette", async ({ page }) => {
+  await page.goto("/#/dashboard");
+  await page.getByRole("button", { name: /^Search / }).click();
+  await page.getByRole("combobox", { name: "Command search" }).fill("Theme: Paper Archive");
+  await page.getByRole("option", { name: /Theme: Paper Archive/ }).click();
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.getByRole("button", { name: "Select UI theme" })).toContainText("Paper Archive");
+});
+
 test("workspace appearance controls fit a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/#/dashboard");
@@ -122,7 +144,7 @@ test("an older color-only theme still imports with its saved colors", async ({ p
   await expect(page.getByRole("heading", { name: "Environment", exact: true })).not.toHaveCSS("font-family", /IBM Plex Mono/);
 });
 
-test("built-in palettes keep text and status colors legible on workspace surfaces", async ({ page }) => {
+test("built-in palettes keep text, accent and status colors legible on every surface", async ({ page }) => {
   await page.goto("/#/dashboard");
   const violations = await page.evaluate(async () => {
     const presetsModule = "/src/themes/presets.ts";
@@ -143,8 +165,9 @@ test("built-in palettes keep text and status colors legible on workspace surface
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const pairs = ["text", "text-muted", "text-dim", "success", "warning", "danger", "ready", "review"]
-      .flatMap((text) => ["bg", "bg-panel"].map((surface) => [text, surface]));
+    // Shared rule: text, muted text, accent and status colors reach 4.5:1 on ground, surface and raised.
+    const pairs = ["text", "text-muted", "text-dim", "accent", "success", "warning", "danger", "ready", "review"]
+      .flatMap((text) => ["bg", "bg-panel", "bg-elevated"].map((surface) => [text, surface]));
     pairs.push(["accent-contrast", "accent"]);
     return BUILTIN_THEMES.flatMap((theme) => {
       applyTheme(theme);
