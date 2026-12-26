@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- DJ mode: pressing **CUE** on a stopped deck no longer starts playback. On a stopped deck CUE sets the cue point or, if the deck is already there, does nothing; on a playing deck it returns to the cue point and stops. Press play to start.
+
 ## v1.9.0
 
 - A guided tour of the app on first load. It walks through every section on the real pages, and admins also see library folders, live changes, the System tools and sign-in. **Skip the tour** (or Escape) turns it down for good; take it again any time from **Help** or with **Ctrl+K → Take the app tour**. Each account is offered it once.
