@@ -132,3 +132,28 @@ describe("studio layouts", () => {
     expect(state.showTips).toBe(true);
   });
 });
+
+describe("Studio layout files", () => {
+  it("round-trips saved layouts and refuses anything else", async () => {
+    const { exportStudioLayoutFile, parseStudioLayoutFile } = await import("./layout");
+    const saved = [{ name: "Vocals", view: "arrange" as const, panels: DEFAULT_LAYOUTS.arrange, sideWidths: { left: 240 } }];
+    const back = parseStudioLayoutFile(exportStudioLayoutFile(saved));
+    expect(back).toHaveLength(1);
+    expect(back[0].name).toBe("Vocals");
+    expect(back[0].sideWidths?.left).toBe(240);
+    expect(() => parseStudioLayoutFile("not json")).toThrow(/not a Studio layouts file/);
+    expect(() => parseStudioLayoutFile(JSON.stringify({ layoutId: "dashboard", presets: {} }))).toThrow(/not a Studio layouts file/);
+    expect(() => parseStudioLayoutFile(JSON.stringify({ kind: "audiotheca-studio-layouts", layouts: [{ name: "" }] }))).toThrow(/no layouts/);
+  });
+
+  it("adds panels from a newer version in their default places and drops unknown ones", async () => {
+    const { parseStudioLayoutFile } = await import("./layout");
+    const [layout] = parseStudioLayoutFile(JSON.stringify({
+      kind: "audiotheca-studio-layouts",
+      layouts: [{ name: "Old", view: "mix", panels: [{ id: "mixer", dock: "left" }, { id: "laser-show", dock: "center" }] }],
+    }));
+    expect(layout.panels[0]).toMatchObject({ id: "mixer", dock: "left" });
+    expect(layout.panels.map((panel) => panel.id)).not.toContain("laser-show");
+    expect(new Set(layout.panels.map((panel) => panel.id)).size).toBe(panelIds.length);
+  });
+});

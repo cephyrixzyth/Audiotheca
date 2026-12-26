@@ -95,6 +95,43 @@ function displaySettings(value: LayoutDisplay): LayoutDisplay {
   };
 }
 
+function savedLayouts(list: unknown[]): SavedStudioLayout[] {
+  const result: SavedStudioLayout[] = [];
+  for (const saved of list as Record<string, unknown>[]) {
+    if (saved && views.includes(saved.view as StudioView) && typeof saved.name === "string" && saved.name.trim()) {
+      const view = saved.view as StudioView;
+      result.push({ name: saved.name.trim().slice(0, 60), view, panels: savedPanels(saved.panels, view), ...displaySettings(saved as LayoutDisplay) });
+    }
+  }
+  return result;
+}
+
+export const STUDIO_LAYOUT_FILE_KIND = "audiotheca-studio-layouts";
+
+/** A layouts file holds named layouts only; the screen's current arrangement stays on this device. */
+export function exportStudioLayoutFile(saved: SavedStudioLayout[]): string {
+  return JSON.stringify({ kind: STUDIO_LAYOUT_FILE_KIND, version: 1, layouts: saved }, null, 2);
+}
+
+/**
+ * Reads a layouts file. Panels this version does not know are dropped and new panels join in
+ * their default places, so older files keep working. A file with nothing usable is refused.
+ */
+export function parseStudioLayoutFile(text: string): SavedStudioLayout[] {
+  let raw: { kind?: unknown; layouts?: unknown };
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not a Studio layouts file. Nothing was changed.");
+  }
+  if (!raw || raw.kind !== STUDIO_LAYOUT_FILE_KIND || !Array.isArray(raw.layouts)) {
+    throw new Error("This file is not a Studio layouts file. Nothing was changed.");
+  }
+  const layouts = savedLayouts(raw.layouts);
+  if (!layouts.length) throw new Error("The file has no layouts that can be read. Nothing was changed.");
+  return layouts;
+}
+
 export function readStudioLayouts(): StudioLayouts {
   const state: StudioLayouts = { views: {}, saved: [] };
   try {
@@ -103,13 +140,7 @@ export function readStudioLayouts(): StudioLayouts {
     for (const view of views) {
       if (raw.views?.[view]) state.views[view] = savedPanels(raw.views[view], view);
     }
-    if (Array.isArray(raw.saved)) {
-      for (const saved of raw.saved) {
-        if (saved && views.includes(saved.view) && typeof saved.name === "string" && saved.name.trim()) {
-          state.saved.push({ name: saved.name, view: saved.view, panels: savedPanels(saved.panels, saved.view), ...displaySettings(saved) });
-        }
-      }
-    }
+    if (Array.isArray(raw.saved)) state.saved = savedLayouts(raw.saved);
   } catch {
     // A blocked or invalid store falls back to the built-in layouts.
   }

@@ -9,6 +9,7 @@ import { pathForTab, workspaceLocation } from "../routes";
 import type { TabId } from "../types";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { ALL_TABS } from "./NavTabs";
+import { STUDIO_PRESETS, readStudioLayouts } from "../studio/layout";
 import { requestNavMode } from "../utils/navMode";
 import { viewName, viewRoute } from "../utils/pinnedViews";
 import { useToast } from "../ui";
@@ -204,6 +205,10 @@ export function CommandPalette() {
       ["undo", "Undo the last studio edit", "history"],
       ["redo", "Redo the studio edit", "history"],
     ];
+    for (const preset of STUDIO_PRESETS)
+      studio.push([`layout:${preset.id}`, `Studio layout: ${preset.label}`, "layout preset panels arrangement workspace"]);
+    for (const saved of readStudioLayouts().saved)
+      studio.push([`layout:saved:${saved.name}`, `Studio layout: ${saved.name} (saved)`, "layout saved panels arrangement workspace"]);
     for (const [action, label, keywords] of studio)
       list.push({
         id: "studio-" + action,
@@ -267,7 +272,7 @@ export function CommandPalette() {
       });
     }
     return list;
-  }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast, themes, activeTheme.id, setActiveTheme]);
+  }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast, themes, activeTheme.id, setActiveTheme, open]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
