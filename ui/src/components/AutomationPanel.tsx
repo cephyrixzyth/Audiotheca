@@ -6,10 +6,13 @@ import {
   applyUcs,
   checkReleaseFeeds,
   createSchedule,
+  deleteBackup,
   deleteNotifyTarget,
   deleteReleaseFeed,
   deleteSchedule,
+  downloadBackup,
   errorText,
+  fetchBackups,
   fetchExtensions,
   fetchImport,
   fetchNamingTemplate,
@@ -21,8 +24,10 @@ import {
   planUcs,
   previewCron,
   previewNamingTemplate,
+  runBackupNow,
   runImportAuto,
   runScheduleNow,
+  saveBackupSettings,
   saveImportSettings,
   saveNamingTemplate,
   saveNotificationSettings,
@@ -30,6 +35,7 @@ import {
   undoUcsBatch,
   updateNotifyTarget,
   updateSchedule,
+  type BackupStatus,
   type ImportAutoRun,
   type ImportProposal,
   type NamingConfig,
@@ -38,6 +44,7 @@ import {
   type Schedule,
   type UcsPlanRow,
 } from "../api/features";
+import { useAccount } from "../account/AccountContext";
 import { Button, Tabs } from "../ui";
 import { count } from "../utils/format";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
@@ -53,6 +60,9 @@ interface Props {
 
 export function AutomationPanel({ stamp }: Props) {
   const [view, setView] = useState("schedules");
+  const { state } = useAccount();
+  // Backups hold password hashes and keys, so only admins see them (the server checks too).
+  const admin = !state.accounts_enabled || state.user?.role === "admin";
   return (
     <div className="review-workspace">
       <Tabs
@@ -61,6 +71,7 @@ export function AutomationPanel({ stamp }: Props) {
         aria-label="Automation views"
         items={[
           { value: "schedules", label: "Scheduled scans" },
+          ...(admin ? [{ value: "backups", label: "Backups" }] : []),
           { value: "notifications", label: "Notifications" },
           { value: "import", label: "Import" },
           { value: "naming", label: "Naming template" },
@@ -73,6 +84,7 @@ export function AutomationPanel({ stamp }: Props) {
         ]}
       />
       {view === "schedules" && <SchedulesView />}
+      {view === "backups" && admin && <BackupsView />}
       {view === "notifications" && <NotificationsView />}
       {view === "import" && <ImportView />}
       {view === "naming" && <NamingView stamp={stamp} />}
@@ -220,6 +232,180 @@ function SchedulesView() {
         Five-field cron (minute hour day month weekday) or {data?.aliases.join(", ") ?? "@nightly"}.{" "}
         {preview.length > 0 ? `Next: ${preview.slice(0, 3).map((p) => new Date(p).toLocaleString()).join(" · ")}` : "Invalid expression."}
       </p>
+    </section>
+  );
+}
+
+// ── Backups ──────────────────────────────────────────────────────────────────
+
+function megabytes(bytes: number): string {
+  return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function BackupsView() {
+  const [data, setData] = useState<BackupStatus | null>(null);
+  const [cron, setCron] = useState("");
+  const [folder, setFolder] = useState("");
+  const [keep, setKeep] = useState("7");
+  const [preview, setPreview] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback((fill: boolean) => {
+    fetchBackups()
+      .then((d) => {
+        setData(d);
+        if (fill) {
+          setCron(d.cron);
+          setFolder(d.folder);
+          setKeep(String(d.keep));
+        }
+      })
+      .catch((err) => setError(errorText(err)));
+  }, []);
+  useEffect(() => {
+    load(true);
+  }, [load]);
+
+  useEffect(() => {
+    if (!cron) return;
+    let current = true;
+    const handle = window.setTimeout(() => {
+      previewCron(cron)
+        .then((r) => { if (current) setPreview(r.next_runs); })
+        .catch(() => { if (current) setPreview([]); });
+    }, 300);
+    return () => { current = false; window.clearTimeout(handle); };
+  }, [cron]);
+
+  async function act(fn: () => Promise<unknown>, done?: string, fill = false) {
+    setError(null);
+    setMsg(null);
+    setBusy(true);
+    try {
+      await fn();
+      if (done) setMsg(done);
+      load(fill);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = () =>
+    act(() => saveBackupSettings({ cron: cron.trim(), folder: folder.trim(), keep: Number(keep) }), "Backup settings saved.", true);
+
+  const last = data?.last_run;
+  return (
+    <section>
+      <WorkScope
+        title="Backups"
+        detail="Audiotheca backs up its own data on a schedule: accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports. Your music library is not included. A backup holds password hashes and keys, so only admins can see or download it. Put backups on a different disk than the app's data if you can."
+      />
+      {data && !data.scheduler_enabled && (
+        <div className="banner dry">The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0), so backups only run when you start one.</div>
+      )}
+      {error && <WorkIssue message={error} />}
+      {msg && <div className="banner dry">{msg}</div>}
+      {data && (
+        <>
+          <p>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={data.enabled}
+                disabled={busy}
+                onChange={(e) => void act(() => saveBackupSettings({ enabled: e.target.checked }),
+                  e.target.checked ? "Automatic backups are on." : "Automatic backups are off.")}
+              />{" "}
+              Back up automatically
+            </label>{" "}
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={data.notify_on_failure}
+                disabled={busy}
+                onChange={(e) => void act(() => saveBackupSettings({ notify_on_failure: e.target.checked }))}
+              />{" "}
+              Send a notification if a backup fails
+            </label>
+          </p>
+          <p className="count-muted">
+            {data.enabled && data.next_run ? `Next backup: ${when(data.next_run)}.` : "No automatic backup is planned."}{" "}
+            {last
+              ? `Last backup: ${when(last.at)}, ${last.outcome === "ok" ? "done" : "failed"}${last.detail ? ` (${last.detail})` : ""}.`
+              : "No backup has run yet."}
+          </p>
+          <div className="form-grid">
+            <label className="form-field">
+              <span>When to back up</span>
+              <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder="30 3 * * * or @daily" />
+            </label>
+            <label className="form-field">
+              <span>Backup folder</span>
+              <input className="field-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={data.default_folder} />
+            </label>
+            <label className="form-field">
+              <span>Backups to keep</span>
+              <input className="field-input" type="number" min={1} max={365} value={keep} onChange={(e) => setKeep(e.target.value)} />
+            </label>
+            <Button variant="primary" disabled={busy} onClick={() => void save()}>Save</Button>
+          </div>
+          <p className="count-muted">
+            Same format as scheduled scans: five-field cron or @daily, @weekly.{" "}
+            {preview.length > 0 ? `Next: ${preview.slice(0, 3).map((p) => new Date(p).toLocaleString()).join(" · ")}` : "Invalid expression."}{" "}
+            Leave the folder empty to use {data.default_folder}. Older backups past the number to keep are deleted.
+          </p>
+          <h3>Saved backups</h3>
+          <p>
+            <Button disabled={busy} onClick={() => void act(async () => {
+              const r = await runBackupNow();
+              setMsg(`Saved ${r.name} (${megabytes(r.size)}, ${count(r.files, "file")}).`);
+            })}>
+              {busy ? "Working…" : "Back up now"}
+            </Button>{" "}
+            <span className="count-muted">In {data.folder_in_use}</span>
+          </p>
+          {data.backups.length === 0 ? (
+            <p className="count-muted">No backups in this folder yet.</p>
+          ) : (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Backup</th>
+                  <th>Made</th>
+                  <th>Size</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.backups.map((b) => (
+                  <tr key={b.name}>
+                    <td><code>{b.name}</code></td>
+                    <td>{when(b.created_at)}</td>
+                    <td>{megabytes(b.size)}</td>
+                    <td className="u-nowrap">
+                      <Button size="sm" variant="ghost" onClick={() => void downloadBackup(b.name).catch((err) => setError(errorText(err)))}>
+                        Download
+                      </Button>
+                      <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(() => deleteBackup(b.name), `Deleted ${b.name}.`)}>
+                        Delete
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="count-muted">
+            To restore, stop Audiotheca and run <code>python -m audiotheca.backups restore &lt;backup.zip&gt;</code>. In Docker, run{" "}
+            <code>docker exec -u 99:100 audiotheca python -m audiotheca.backups restore --next-start /data/backups/&lt;name&gt;</code>{" "}
+            and restart the container. The current data is moved aside first, so a restore can be undone.
+          </p>
+        </>
+      )}
     </section>
   );
 }

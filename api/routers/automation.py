@@ -1,4 +1,4 @@
-"""Automation endpoints: scheduled scans, notifications, import pipeline, naming templates,
+"""Automation endpoints: scheduled scans, backups, notifications, import pipeline, naming templates,
 vendor release monitoring and extensions."""
 
 from __future__ import annotations
@@ -8,11 +8,11 @@ import os
 from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from api import security
 from api.deps import require_ctx_permission, require_live
-from audiotheca import extensions, import_pipeline, naming_template, notify, release_monitor, scheduler
+from audiotheca import backups, extensions, import_pipeline, naming_template, notify, release_monitor, scheduler
 
 router = APIRouter()
 
@@ -339,6 +339,75 @@ def mark_release_entry(entry_id: str, body: dict = Body(...)) -> dict[str, objec
         raise _bad(exc) from exc
     if not ok:
         raise HTTPException(status_code=404, detail="Entry not found")
+    return {"ok": True}
+
+
+# ── Backups ─────────────────────────────────────────────────────────────────
+# Admins only: a backup holds password hashes, the API token and signing keys.
+
+
+def _backup_admin(action: str) -> None:
+    from api import accounts
+
+    who = accounts.current_identity()
+    if not who.is_admin:
+        security.audit("role_denied", denied_action=action, user=who.username)
+        raise HTTPException(status_code=403, detail="Only an admin can manage backups. Ask an admin of this Audiotheca.")
+
+
+@router.get("/api/backups")
+def get_backups() -> dict[str, object]:
+    from api.schedule_runner import scheduler_enabled
+
+    _backup_admin("see backups")
+    return {**backups.status(), "scheduler_enabled": scheduler_enabled()}
+
+
+@router.put("/api/backups/settings")
+def put_backup_settings(body: dict = Body(...)) -> dict[str, object]:
+    _backup_admin("change backup settings")
+    try:
+        result = backups.save_settings(body)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("backup_settings", enabled=result["enabled"], cron=result["cron"], keep=result["keep"],
+                   folder=result["folder_in_use"])
+    return result
+
+
+@router.post("/api/backups/run")
+async def run_backup_now() -> dict[str, object]:
+    _backup_admin("run a backup")
+    try:
+        result = await asyncio.to_thread(backups.create_backup, trigger="manual")
+    except backups.BackupError as exc:
+        raise HTTPException(status_code=409 if "already running" in str(exc) else 500, detail=str(exc)) from exc
+    security.audit("backup_run", name=result["name"], size=result["size"], trigger="manual")
+    return result
+
+
+def _backup_file(name: str) -> Path:
+    try:
+        return backups.backup_path(name)
+    except backups.BackupError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Backup not found") from exc
+
+
+@router.get("/api/backups/{name}/download")
+def download_backup(name: str) -> FileResponse:
+    _backup_admin("download a backup")
+    path = _backup_file(name)
+    security.audit("backup_download", name=name)
+    return FileResponse(path, filename=path.name, media_type="application/zip")
+
+
+@router.delete("/api/backups/{name}")
+def delete_backup(name: str) -> dict[str, object]:
+    _backup_admin("delete a backup")
+    _backup_file(name).unlink()
+    security.audit("backup_delete", name=name)
     return {"ok": True}
 
 

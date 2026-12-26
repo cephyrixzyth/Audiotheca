@@ -1,6 +1,6 @@
 /**
  * API calls for the Nov 28 review features: Plugin Ledger, license vault, DAW projects,
- * schedules, notifications, import pipeline, naming templates, release monitor,
+ * schedules, backups, notifications, import pipeline, naming templates, release monitor,
  * recovery, space map, clone support, UCS write-back, extensions, the sample similarity
  * finder and the shared catalog.
  *
@@ -175,6 +175,37 @@ export const deleteSchedule = (id: string) => deleteJson<{ ok: boolean }>(`/sche
 export const runScheduleNow = (id: string) =>
   postJson<{ outcome: string; job_id?: string }>(`/schedules/${encodeURIComponent(id)}/run`, {});
 export const previewCron = (cron: string) => postJson<{ next_runs: string[] }>("/schedules/preview", { cron });
+
+// ── Backups ──────────────────────────────────────────────────────────────────
+
+export interface BackupFile {
+  name: string;
+  size: number;
+  created_at: string;
+}
+
+export interface BackupStatus {
+  enabled: boolean;
+  cron: string;
+  folder: string;
+  keep: number;
+  notify_on_failure: boolean;
+  folder_in_use: string;
+  default_folder: string;
+  next_run: string | null;
+  scheduler_enabled: boolean;
+  last_run: { at: string; outcome: string; trigger: string; name?: string; size?: number; detail: string } | null;
+  backups: BackupFile[];
+}
+
+export type BackupSettings = Pick<BackupStatus, "enabled" | "cron" | "folder" | "keep" | "notify_on_failure">;
+
+export const fetchBackups = () => getJson<BackupStatus>("/backups");
+export const saveBackupSettings = (body: Partial<BackupSettings>) => putJson<BackupStatus>("/backups/settings", body);
+export const runBackupNow = () => postJson<{ name: string; size: number; files: number; removed: string[] }>("/backups/run", {});
+export const deleteBackup = (name: string) => deleteJson<{ ok: boolean }>(`/backups/${encodeURIComponent(name)}`);
+export const downloadBackup = (name: string) =>
+  downloadAuthenticated(`/backups/${encodeURIComponent(name)}/download`, name);
 
 // ── Notifications ────────────────────────────────────────────────────────────
 

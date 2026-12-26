@@ -78,3 +78,6 @@ GEMINI.md
 # Plugin host build copied in for release bundles
 ui/src-tauri/plugin-host/
 build/plugin-host/
+
+# Automatic backups (dev default folder)
+/backups/

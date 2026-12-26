@@ -317,6 +317,10 @@ Tests: configure with `-DPLUGIN_HOST_TESTS=ON` to also build a gain plugin and a
 
 ---
 
+## Backups of Audiotheca's data
+
+Audiotheca backs up its own data (accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports, not the music library) every night at 03:30 by default. An admin changes the schedule, folder and how many to keep under **System → Automation → Backups**, where backups can also be made, downloaded and deleted. The default folder is `backups` next to the data folder; `AUDIOTHECA_BACKUP_DIR` changes it. To restore, stop Audiotheca and run `python -m audiotheca.backups restore <backup.zip>` (Docker: see [deploy/unraid/README.md](../deploy/unraid/README.md#backups)).
+
 ## Live-run approval
 
 | `ACTION_MODE` | Behavior |
