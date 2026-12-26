@@ -206,6 +206,7 @@ export function CommandPalette() {
       ["saveAs", "Save the studio project as", "copy file audiotheca rename"],
       ["undo", "Undo the last studio edit", "history"],
       ["redo", "Redo the studio edit", "history"],
+      ["layoutUndo", "Studio layout: Undo the last layout change", "panels arrangement workspace revert back"],
     ];
     for (const preset of STUDIO_PRESETS)
       studio.push([`layout:${preset.id}`, `Studio layout: ${preset.label}`, "layout preset panels arrangement workspace"]);

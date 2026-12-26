@@ -5,7 +5,7 @@ import { useLayoutPresets } from "../hooks/useLayoutPresets";
 import { useConfirm } from "./ReviewWorkbench";
 import { useGroupTitles } from "../hooks/useGroupTitles";
 import { canvasStyle, useCanvasLayout } from "../hooks/useCanvasLayout";
-import { Button, PanelControls, PanelWindowSlot, usePanelWindow, type PanelAction, type PanelWindow } from "../ui";
+import { Button, PanelControls, PanelWindowSlot, usePanelWindow, useToast, type PanelAction, type PanelWindow } from "../ui";
 import { count as countOf } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
@@ -172,6 +172,14 @@ function buildBlocks(orderedIds: string[], byId: Map<string, SectionDescriptor>)
 }
 
 /** Warnings and errors cannot be hidden. */
+type LayoutState = {
+  order: string[];
+  collapsed: Record<string, boolean>;
+  hidden: Record<string, boolean>;
+  spans: Record<string, number>;
+};
+const UNDO_LIMIT = 20;
+
 function canHide(section: SectionDescriptor): boolean {
   return section.tone !== "danger" && section.tone !== "warning";
 }
@@ -638,14 +646,15 @@ export function ReorderableSections({
   const defaultOrder = useMemo(() => sections.map((s) => s.id), [sections]);
   const {
     orderedIds,
-    reorder,
-    reorderAfter,
-    insertSpacerAfter,
-    removeSpacer,
-    resetOrder,
-    applyOrder,
+    reorder: reorderNow,
+    reorderAfter: reorderAfterNow,
+    insertSpacerAfter: insertSpacerNow,
+    removeSpacer: removeSpacerNow,
+    resetOrder: resetOrderNow,
+    applyOrder: applyOrderNow,
   } = useSectionOrder(layoutId, defaultOrder);
-  const { getSpan, cycleSpan } = useSectionSpan(layoutId);
+  const { spans, getSpan, cycleSpan: cycleSpanNow, replaceSpans } = useSectionSpan(layoutId);
+  const toast = useToast();
   const { getTitle, setTitle } = useGroupTitles(layoutId);
   const { list: listPresets, save: savePreset, load: loadPreset, remove: removePreset, exportBlueprint, importBlueprint } =
     useLayoutPresets(layoutId);
@@ -690,19 +699,71 @@ export function ReorderableSections({
       return {};
     }
   });
+  const storeHidden = useCallback((next: Record<string, boolean>) => {
+    try {
+      localStorage.setItem(hiddenKey, JSON.stringify(next));
+    } catch {
+      /* storage unavailable: the choice lasts for this visit */
+    }
+  }, [hiddenKey]);
+  const storeCollapsed = useCallback((next: Record<string, boolean>) => {
+    try {
+      localStorage.setItem(`audiotheca.collapsed.${layoutId}`, JSON.stringify(next));
+    } catch {
+      /* quota / private mode */
+    }
+  }, [layoutId]);
+
+  // Undo for layout changes: each change first remembers the layout as it was. Changes that
+  // come in a quick run (a drag that resizes, a preset that sets order and folds) count as one.
+  const current = useRef<LayoutState>({ order: orderedIds, collapsed, hidden: userHidden, spans });
+  current.current = { order: orderedIds, collapsed, hidden: userHidden, spans };
+  const history = useRef<LayoutState[]>([]);
+  const lastChange = useRef(0);
+  const [undoCount, setUndoCount] = useState(0);
+  const remember = useCallback(() => {
+    const now = Date.now();
+    const quick = now - lastChange.current < 400;
+    lastChange.current = now;
+    if (quick && history.current.length) return;
+    history.current = [...history.current.slice(-(UNDO_LIMIT - 1)), current.current];
+    setUndoCount(history.current.length);
+  }, []);
+  const undoLayout = useCallback(() => {
+    const previous = history.current.pop();
+    setUndoCount(history.current.length);
+    if (!previous) return false;
+    lastChange.current = 0;
+    applyOrderNow(previous.order);
+    setCollapsed(previous.collapsed);
+    storeCollapsed(previous.collapsed);
+    setUserHidden(previous.hidden);
+    storeHidden(previous.hidden);
+    replaceSpans(previous.spans);
+    return true;
+  }, [applyOrderNow, replaceSpans, storeCollapsed, storeHidden]);
+  const reorder = useCallback((from: string, to: string) => { remember(); reorderNow(from, to); }, [remember, reorderNow]);
+  const reorderAfter = useCallback((from: string, after: string) => { remember(); reorderAfterNow(from, after); }, [remember, reorderAfterNow]);
+  const insertSpacerAfter = useCallback((after: string | null) => { remember(); insertSpacerNow(after); }, [remember, insertSpacerNow]);
+  const removeSpacer = useCallback((id: string) => { remember(); removeSpacerNow(id); }, [remember, removeSpacerNow]);
+  const resetOrder = useCallback(() => { remember(); resetOrderNow(); }, [remember, resetOrderNow]);
+  const applyOrder = useCallback((next: string[]) => { remember(); applyOrderNow(next); }, [remember, applyOrderNow]);
+  const cycleSpan = useCallback((id: string, span?: number, max?: number) => { remember(); cycleSpanNow(id, span, max); }, [remember, cycleSpanNow]);
+
   const setHidden = useCallback((id: string, hidden: boolean) => {
+    remember();
     setUserHidden((current) => {
       const next = { ...current };
       if (hidden) next[id] = true;
       else delete next[id];
-      try {
-        localStorage.setItem(hiddenKey, JSON.stringify(next));
-      } catch {
-        /* storage unavailable: the choice lasts for this visit */
-      }
+      storeHidden(next);
       return next;
     });
-  }, [hiddenKey]);
+  }, [remember, storeHidden]);
+  const hidePanel = useCallback((id: string, title: string) => {
+    setHidden(id, true);
+    toast({ tone: "info", message: `${title} is hidden. Arrange panels brings it back.`, undo: () => { undoLayout(); } });
+  }, [setHidden, toast, undoLayout]);
   const byId = useMemo(
     () => new Map(visible.filter((s) => !(userHidden[s.id] && canHide(s))).map((s) => [s.id, s])),
     [visible, userHidden],
@@ -871,13 +932,10 @@ export function ReorderableSections({
   useEffect(() => () => endPointerDrag.current?.(), []);
 
   function toggleCollapsed(id: string) {
+    remember();
     setCollapsed((prev) => {
       const next = { ...prev, [id]: !prev[id] };
-      try {
-        localStorage.setItem(`audiotheca.collapsed.${layoutId}`, JSON.stringify(next));
-      } catch {
-        /* quota / private mode */
-      }
+      storeCollapsed(next);
       return next;
     });
   }
@@ -948,7 +1006,7 @@ export function ReorderableSections({
         onCycleWidth={(id) => cycleSpan(id, section.span ?? 1, 4)}
         canvasGrid={canvasGrid}
         onResizeCanvas={(id, delta) => resizeSlot(id, section.span ?? 1, delta)}
-        onHide={canHide(section) ? () => setHidden(section.id, true) : undefined}
+        onHide={canHide(section) ? () => hidePanel(section.id, section.title) : undefined}
       />
     );
   }
@@ -981,11 +1039,7 @@ export function ReorderableSections({
     const folded = snap.collapsed && typeof snap.collapsed === "object" && !Array.isArray(snap.collapsed) ? snap.collapsed : {};
     applyOrder(Array.isArray(snap.order) ? snap.order.filter((id) => typeof id === "string") : orderedIds);
     setCollapsed(folded);
-    try {
-      localStorage.setItem(`audiotheca.collapsed.${layoutId}`, JSON.stringify(folded));
-    } catch {
-      /* ignore */
-    }
+    storeCollapsed(folded);
     setPresetMsg(`Loaded layout “${name}”`);
   }
 
@@ -1016,6 +1070,17 @@ export function ReorderableSections({
               </Button>
               <Button variant="ghost" size="sm" title="Restore default layout" onClick={resetOrder}>
                 Reset
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Put the panels back the way they were before the last change"
+                disabled={!undoCount}
+                onClick={() => {
+                  if (undoLayout()) setPresetMsg("Last layout change undone");
+                }}
+              >
+                Undo layout change
               </Button>
               <input
                 type="text"
