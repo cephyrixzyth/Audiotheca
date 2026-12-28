@@ -186,3 +186,17 @@
 .setlist-song-head { display: flex; gap: 4px; align-items: center; }
 .setlist-song-head input { flex: 1; min-width: 0; }
 .setlist-songs textarea { width: 100%; resize: vertical; font: inherit; font-size: var(--ui-fs-xs); }
+
+/* Generate sounds */
+.gen-panel { display: grid; gap: 8px; padding: 8px; }
+.gen-panel fieldset { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.gen-panel legend { color: var(--text-muted); font-size: 12px; }
+.gen-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.gen-row label, .gen-prompt { display: grid; gap: 2px; font-size: 12px; }
+.gen-prompt textarea { width: 100%; resize: vertical; }
+.gen-help { border-left: 3px solid var(--accent); padding: 4px 8px; font-size: 12px; }
+.gen-help ul { margin: 4px 0 0; padding-left: 18px; }
+.gen-error { color: var(--danger, #e5484d); }
+.gen-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gen-results li { display: flex; gap: 6px; align-items: center; }
+.gen-results span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

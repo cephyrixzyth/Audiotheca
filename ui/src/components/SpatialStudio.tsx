@@ -43,6 +43,7 @@ import { SoundDesigner } from "./studio/SoundDesigner";
 import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
+import { GeneratePanel } from "./studio/GeneratePanel";
 import { KitMaker } from "./studio/KitMaker";
 import { Launcher } from "./studio/Launcher";
 import { SetlistPanel } from "./studio/SetlistPanel";
@@ -1360,7 +1361,6 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     auditionNode.current = node;
   }
 
-  /** Puts sound-designer renders at the playhead (on a new track), or swaps the selected generated clip's sound. */
   /** Puts rendered audio on a new track at the playhead. */
   function placeAudio(channels: Float32Array[], name: string) {
     const player = transport.current;
@@ -3121,6 +3121,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             rate: transport.current?.context.sampleRate ?? 48000,
             busy: !!busy,
             sample: (id) => bank.current.get(id),
+            audition,
+            place: placeAudio,
+          }} />
+        ) : null,
+        generate: ready ? (
+          <GeneratePanel api={{
+            session,
+            clip: clip && clip.sourceId ? clip : null,
+            buffer: (id) => bank.current.get(id),
+            decode: (data) => (transport.current?.context ?? new OfflineAudioContext(1, 1, 48000)).decodeAudioData(data),
             audition,
             place: placeAudio,
           }} />

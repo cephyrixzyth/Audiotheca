@@ -22,6 +22,8 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `embed_text(text)` | function returning a list of floats | Optional, next to `embed_audio` in the same extension. Text embedding in the same space as the audio embeddings, so the Library's "Search by sound" ranks samples by a plain description. Without it, descriptions use the built-in descriptor words (bright, dark, noisy, tonal, punchy, soft, short, long, busy, sparse, sustained, decaying, one-shot, loop) |
 | `classify_audio(path)` | function returning a list of `(label, score)` pairs | Optional. Sound types heard in the file (for example a trained classifier), with scores from 0 to 1; labels scoring 0.5 or more become suggested tags in the Library. Without it, built-in rules suggest kick, snare, hi-hat, cymbal, tom, bass, pad, pluck, loop, texture and one-shot |
 | `separate_stems(path, out_dir, stems)` | function returning a list of file paths | Optional. Splits the song at `path` into the stems named in `stems` (`vocals`, `no_vocals`, or `drums`, `bass`, `vocals`, `other`), writes them as WAV files into `out_dir` and returns their paths. Used by "Separate stems" in the Library ahead of Demucs. Without it, and without the `demucs` package installed, the Library shows how to install Demucs |
+| `generate_audio(prompt, kind, seconds, out_path)` | function returning the written path | Optional. Makes a sound from a plain description: `kind` is `music` or `sfx`, `seconds` is the length asked for (0.5 to 300). Write a WAV file to `out_path` and return that path. Used by the Studio's "Generate sounds" panel; the result is saved under `<first library root>/Generated/` and placed on a new track |
+| `convert_voice(path, voice, out_path)` | function returning the written path | Optional. Re-sings or re-speaks the WAV recording at `path` in the voice named by `voice` (any name your model understands). Write a WAV file to `out_path` and return that path. Used by "Voice conversion" in the same panel, on the selected audio clip |
 
 An exception in one extension is caught and reported. It does not stop the scan or other extensions.
 
@@ -51,5 +53,22 @@ def export_run(stamp: str, items: list[dict]) -> tuple[str, str]:
     lines += [f'{i["vendor"]},{i["item_name"]},{i["size_mb"]}' for i in items]
     return f"vendor_sizes_{stamp}.csv", "\n".join(lines)
 ```
+
+### A sound generator
+
+```python
+# extensions/generator.py
+import subprocess
+
+NAME = "Local sound generator"
+
+def generate_audio(prompt: str, kind: str, seconds: float, out_path: str) -> str:
+    # Call whatever model you run locally; this example shells out to a script of your own.
+    subprocess.run(["python", "my_generator.py", "--kind", kind, "--seconds", str(seconds),
+                    "--out", out_path, prompt], check=True, timeout=600)
+    return out_path
+```
+
+Only the first extension that defines each hook is used. One job runs at a time.
 
 The air-gap setting does not reach inside extension code. An extension that makes network calls does so on its own.
