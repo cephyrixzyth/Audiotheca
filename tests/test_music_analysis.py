@@ -138,3 +138,48 @@ def test_rename_collisions_missing_and_stamping(lib):
         tag_rename.plan([folder], "../{title}")
     with pytest.raises(tag_rename.RenameError):
         tag_rename.plan([folder], "{title}/static")
+
+
+def test_clap_extension_example_plumbing(lib, monkeypatch):
+    """The shipped CLAP example works against the model interface it expects (model faked here)."""
+    import contextlib
+    import importlib.util
+    import sys
+    import types
+    from pathlib import Path
+
+    class FakeModel:
+        def eval(self):
+            return self
+
+        def get_audio_features(self, **inputs):
+            return [np.array([1.0, 0.0, 0.2])]
+
+        def get_text_features(self, **inputs):
+            text = inputs["text"][0]
+            return [np.array([1.0, 0.0, 0.0]) if "drums" in text and "without" not in text or "jazz" in text
+                    else np.array([0.0, 1.0, 0.0])]
+
+    class FakeProcessor:
+        def __call__(self, text=None, audios=None, **kwargs):
+            assert audios is None or kwargs["sampling_rate"] == 48000
+            return {"text": text} if text else {"audio": audios}
+
+    transformers = types.SimpleNamespace(
+        ClapModel=types.SimpleNamespace(from_pretrained=lambda name: FakeModel()),
+        ClapProcessor=types.SimpleNamespace(from_pretrained=lambda name: FakeProcessor()))
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    torch = types.ModuleType("torch")
+    torch.no_grad = contextlib.nullcontext
+    torch.Tensor = type("Tensor", (), {})
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    spec = importlib.util.spec_from_file_location(
+        "clap_search", Path(__file__).resolve().parents[1] / "docs" / "extensions" / "clap_search.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    path = lib / "pack" / "kit.wav"
+    sf.write(path, _bars([C]), RATE, subtype="PCM_16")
+    assert len(module.embed_audio(str(path))) == 3 and len(module.embed_text("kick")) == 3
+    assert module.classify_genre(str(path))[0][0] == "jazz"
+    presence = module.detect_instruments(str(path))
+    assert presence["drums"] > 0.9 and presence["piano"] <= 0.5
