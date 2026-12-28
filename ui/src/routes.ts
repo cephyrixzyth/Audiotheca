@@ -30,6 +30,7 @@ export const TAB_TO_PATH: Record<TabId, string> = {
   security: "/system/security",
   environment: "/system/environment",
   vendors: "/system/vendors",
+  "library-health": "/system/library-health",
   help: "/help",
 };
 

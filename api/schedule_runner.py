@@ -1,4 +1,4 @@
-"""Background loop that starts scheduled dry-run scans and backups, and files confident imports."""
+"""Background loop that starts scheduled dry-run scans, backups and checksum checks, and files confident imports."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from audiotheca import backups, scheduler
+from audiotheca import backups, integrity_watch, scheduler
 
 TICK_S = float(os.environ.get("AUDIOTHECA_SCHEDULER_TICK_S", "30"))
 log = logging.getLogger("audiotheca.scheduler")
@@ -131,6 +131,13 @@ async def scheduler_loop() -> None:
                 task.add_done_callback(_background.discard)
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("Scheduled backup failed: %s", exc)
+        try:
+            if await asyncio.to_thread(integrity_watch.is_due, last_tick, now):
+                # Starts its own thread; a big library can take hours.
+                result = await asyncio.to_thread(integrity_watch.scheduled_pass)
+                log.info("Scheduled checksum check: %s %s", result.get("outcome"), result.get("detail") or "")
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            log.warning("Scheduled checksum check failed: %s", exc)
         last_tick = now
         try:
             await asyncio.to_thread(noctiflux_pass)

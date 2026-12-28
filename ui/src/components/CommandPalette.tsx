@@ -171,6 +171,13 @@ export function CommandPalette() {
       run: () => openAtRoots(opener.current),
     });
     list.push({
+      id: "act-library-health",
+      label: "Check library health",
+      hint: "Library health",
+      keywords: "corrupt damaged clipping loudness lufs replaygain r128 fake lossless transcode upsampled checksum bit rot md5 dr",
+      run: () => goTab("library-health"),
+    });
+    list.push({
       id: "act-vendor-research",
       label: "Vendor research plan",
       hint: "Vendors",

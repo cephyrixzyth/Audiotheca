@@ -175,6 +175,7 @@ const TAB_HINTS: Partial<Record<TabId, string>> = {
   "deep-identify": "Filter recoveries by item, vendor, method, or evidence.",
   "space-recovery": "Use Space Recovery panel filters.",
   plugins: "Use the Plugin Ledger filters.",
+  "library-health": "Library health uses in-panel filters.",
   automation: "Automation uses in-panel controls.",
 };
 

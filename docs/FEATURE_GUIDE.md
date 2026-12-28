@@ -221,6 +221,20 @@ External tester checklist: [Testing Guide](TESTING.md).
 - **Space Recovery**: the Space map treemap, and copy-on-write clone plans (`Clone_Plan_*.csv`, `make_clones_*.ps1/.sh`). Each library root shows whether it supports clones.
 - **Startup recovery**: if Audiotheca stopped during a move, a dialog lists each interrupted move as found on disk and offers to keep it, put it back, or dismiss it.
 
+## Library health
+
+**System → Library health** reads files and never changes audio. It has four views.
+
+- **Health checks** play every audio file from start to end (WAV, AIFF, FLAC, Ogg, Opus and MP3 with the bundled decoder; M4A/AAC/ALAC, WavPack and APE when ffmpeg is installed) and report:
+  - *Damage*: the decoder stops or reports errors, the file is shorter than its header says, a FLAC file's audio no longer matches the MD5 stored in it, or the file holds no audio.
+  - *QC*: clipped runs (three or more samples in a row at full scale by default), inter-sample overs above 0 dBTP, DC offset, a silent file, long silence at the start, end or inside, mono saved as stereo, one silent channel, and channels out of phase or with one inverted.
+  - *Loudness*: integrated loudness (ITU-R BS.1770 / EBU R128), loudness range, maximum momentary and short-term loudness, sample and true peak (4x oversampled), PLR and the DR value.
+  - *Source*: lossless files whose spectrum stops dead like an MP3 or AAC encode, with an estimate of the source bitrate; audio upsampled to 88.2 kHz or more from 44.1/48 kHz; 24-bit files that only use 16 bits; lossy files re-encoded at a higher bitrate than their source.
+  Thresholds can be changed per run. Results are kept, and files that have not changed are skipped next time. Filter by status or finding, and export CSV or JSON.
+- **Loudness report**: one row per folder with album loudness, quietest and loudest track, widest loudness range, highest true peak, DR and problem counts. **Download DR log** writes a plain-text dynamic range log per folder.
+- **Volume tags**: writes ReplayGain 2 tags (track and album gain and peak, reference loudness) to FLAC, Ogg, MP3, WAV, AIFF, M4A, WavPack and APE, and R128 gains to Opus. Targets: ReplayGain 2 (-18 LUFS), EBU R128 (-23), streaming (-14), podcast (-16) or your own. An album is a folder, or files sharing an album tag. Options lower gains that would clip, skip tagged files, or remove volume tags. Each write is a batch that can be undone.
+- **Checksum watch** (admins): remembers SHA-256, MD5 and CRC32 for every library file and checks them again on a schedule (default Sundays at 04:00, off until you turn it on). A file whose bytes changed while its size and date did not is reported as changed without an edit, the signature of disk or copy damage. Edited files are re-baselined (or flagged), moved files are recognised by checksum, and missing files are listed. A GB-per-run limit spreads a big library over several nights, and a speed limit keeps the NAS responsive. MD5 chunks stored inside WAV files are checked too. Export `sha256sum`, `md5sum` or SFV files for a folder, or verify an existing `.sha256`, `.sha1`, `.md5` or `.sfv` file. Damaged or missing files send a notification.
+
 ## Reports reference
 
 All in `dedupe_reports/` with timestamp `YYYYMMDD_HHMM`. Copied to `{ROOT}/_dedupe_reports/` when writable.
