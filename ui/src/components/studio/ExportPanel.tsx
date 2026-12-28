@@ -9,6 +9,7 @@ import { DELIVERY_TARGETS, checkTarget, loudnessStats, targetById, targetGainDb,
 import type { Check, DeliveryTarget, LoudnessStats, TargetId } from "../../studio/mastering";
 import { LOSSY_FORMATS, encodeLossy, lossyRate } from "../../studio/lossy";
 import type { LossyFormat } from "../../studio/lossy";
+import { encodeWavpack } from "../../studio/wavpack";
 import { TAG_FIELDS, replayGainFor, tagFlac, tagWav } from "../../studio/tags";
 import type { ExportTags } from "../../studio/tags";
 import { LAYOUTS, SPATIAL_FORMATS, masterIgnored, renderBinaural, renderSurround, spatialRole } from "../../studio/surround";
@@ -18,7 +19,7 @@ import type { Session, SessionMeta } from "../../studio/model";
 import { Button } from "../../ui";
 import { download } from "./studioPrefs";
 
-export type ExportFormat = "wav" | "flac" | LossyFormat;
+export type ExportFormat = "wav" | "flac" | "wavpack" | LossyFormat;
 
 export type BounceSettings = {
   format: ExportFormat;
@@ -73,7 +74,7 @@ const NORMALIZE: Record<Exclude<BounceSettings["normalize"], "target">, Normaliz
 };
 
 const LOSSY = new Set<ExportFormat>(["mp3", "aac", "opus"]);
-const EXT: Record<ExportFormat, string> = { wav: ".wav", flac: ".flac", mp3: ".mp3", aac: ".m4a", opus: ".opus" };
+const EXT: Record<ExportFormat, string> = { wav: ".wav", flac: ".flac", wavpack: ".wv", mp3: ".mp3", aac: ".m4a", opus: ".opus" };
 
 export type BounceResult = {
   name: string;
@@ -104,6 +105,7 @@ export function bounceTags(session: Session, o: BounceSettings, stats: LoudnessS
 
 async function encode(channels: Float32Array[], rate: number, o: BounceSettings, tags: ExportTags, mask?: number): Promise<{ blob: Blob; via?: "browser" | "server" }> {
   if (o.format === "flac") return { blob: await tagFlac(encodeFlac(channels, rate, o.bits === 16 ? 16 : 24, o.dither), tags) };
+  if (o.format === "wavpack") return { blob: new Blob([await encodeWavpack(channels, rate, o.bits, tags)], { type: "audio/x-wavpack" }) };
   if (o.format === "wav") return { blob: await tagWav(encodeWav(channels, rate, o.bits, o.dither, mask), tags) };
   return encodeLossy(o.format, channels, rate, o.kbps, tags, (c, r) => encodeWav(c, r, 16, true));
 }
@@ -269,7 +271,7 @@ export function ExportPanel({
           <select aria-label="Export format" value={lossy ? o.format : o.format + o.bits} onChange={(e) => {
             const v = e.target.value;
             if (v === "mp3" || v === "aac" || v === "opus") set({ ...o, format: v, kbps: LOSSY_FORMATS.find((f) => f.id === v)!.bitrates.includes(o.kbps) ? o.kbps : 192, spatial: multichannel ? "stereo" : o.spatial });
-            else set({ ...o, format: v.startsWith("flac") ? "flac" : "wav", bits: Number(v.replace(/\D/g, "")) as BitDepth });
+            else set({ ...o, format: v.startsWith("flac") ? "flac" : v.startsWith("wavpack") ? "wavpack" : "wav", bits: Number(v.replace(/\D/g, "")) as BitDepth });
           }}>
             <optgroup label="Lossless">
               <option value="wav16">WAV 16-bit</option>
@@ -277,6 +279,9 @@ export function ExportPanel({
               <option value="wav32">WAV 32-bit float</option>
               <option value="flac16">FLAC 16-bit</option>
               <option value="flac24">FLAC 24-bit</option>
+              <option value="wavpack16">WavPack 16-bit</option>
+              <option value="wavpack24">WavPack 24-bit</option>
+              <option value="wavpack32">WavPack 32-bit float</option>
             </optgroup>
             <optgroup label="Lossy">
               {LOSSY_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}

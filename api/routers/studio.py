@@ -22,7 +22,7 @@ from api import security
 router = APIRouter()
 
 BOUNCE_FOLDER = "Studio Bounces"
-BOUNCE_EXTENSIONS = frozenset({".wav", ".flac", ".zip", ".mid", ".mp3", ".m4a", ".opus", ".ogg"})
+BOUNCE_EXTENSIONS = frozenset({".wav", ".flac", ".zip", ".mid", ".mp3", ".m4a", ".opus", ".ogg", ".wv"})
 MAX_BOUNCE_BYTES = 2 * 1024 * 1024 * 1024
 _UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 
