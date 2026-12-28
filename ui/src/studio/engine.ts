@@ -8,9 +8,12 @@ import { laneActive, lane, valueAt } from "./automation";
 import { SOFT_CLIP, SOFT_CLIP_RANGE, createEffect } from "./dsp";
 import { reversedBuffer } from "./link";
 import { chokeClips, chokeNotes, envelopeCurve } from "./shape";
-import type { FxNode, Target } from "./dsp";
+import type { FxEnv, FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
+import { expandBlocks } from "./blocks";
+import { REVERSE_PROCESSOR } from "./dspMore";
+import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWorklets";
 import { EFFECTS } from "./effects";
 import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
@@ -67,8 +70,9 @@ export function meterWindow(sampleRate: number) {
 }
 
 /** Parts of a session that need a rebuilt graph when they change. */
-export function structureKey(s: Session) {
-  const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type).join(",");
+export function structureKey(session: Session) {
+  const s = expandBlocks(session);
+  const fx = (list: Effect[]) => list.map((f) => [f.id, f.type, f.sidechain ?? "", f.ir ?? "", f.regions?.length ? "r" : ""].join(":")).join(",");
   return JSON.stringify([
     s.tracks.map((t) => [
       t.id,
@@ -76,7 +80,7 @@ export function structureKey(s: Session) {
       t.output,
       t.panMode,
       fx(t.inserts),
-      t.sends.map((x) => [x.id, x.target, x.pre]),
+      t.sends.map((x) => [x.id, x.target, x.pre, x.delay ?? 0, x.reverse ?? 0, x.regions?.length ? 1 : 0]),
     ]),
     fx(s.master.inserts),
   ]);
@@ -100,9 +104,12 @@ function clipListKey(clips: Track["clips"]) {
   return key;
 }
 /** Parts that need automation rescheduled. */
-export function automationKey(s: Session) {
+export function automationKey(session: Session) {
+  const s = expandBlocks(session);
+  const regions = (t: Pick<Track, "inserts">) => t.inserts.map((e) => (e.regions?.length ? [e.bypass, e.regions] : 0));
   return JSON.stringify([
-    s.tracks.map((t) => [t.automationMode, t.automation]),
+    s.tracks.map((t) => [t.automationMode, t.automation, regions(t), t.sends.map((x) => x.regions ?? 0)]),
+    regions(s.master),
     s.master.automationMode,
     s.master.automation,
     faderGroups(s).map((g) => [g.items, g.automationMode, g.automation]),
@@ -131,6 +138,10 @@ export class MixGraph {
   private readonly clipIn: GainNode;
   private readonly clipper: WaveShaperNode;
   readonly key: string;
+  private readonly env: FxEnv;
+  /** Send gates that open only inside the send's timeline regions. */
+  private readonly sendGates = new Map<string, { gate: GainNode; regions: { start: number; end: number }[] }>();
+  private readonly extraNodes: AudioNode[] = [];
   session: Session;
 
   constructor(
@@ -140,8 +151,10 @@ export class MixGraph {
     readonly options: GraphOptions = {},
     destination: AudioNode = ctx.destination,
   ) {
+    session = expandBlocks(session);
     this.session = session;
-    this.key = structureKey(session);
+    this.key = graphKey(ctx, session);
+    this.env = { buffer: (id) => bank.get(id), worklets: studioWorkletsReady(ctx) };
     this.buf = new Float32Array(meterWindow(ctx.sampleRate));
     this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
     this.clipIn = ctx.createGain();
@@ -158,10 +171,35 @@ export class MixGraph {
         const bus = this.strips.get(send.target);
         if (!bus) continue;
         const g = ctx.createGain();
-        (send.pre ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out).connect(g).connect(bus.input);
+        (send.pre ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out).connect(g);
+        let tail: AudioNode = g;
+        if (send.regions?.length) {
+          const gate = ctx.createGain();
+          gate.gain.value = 0;
+          tail = tail.connect(gate);
+          this.sendGates.set(t.id + "/" + send.id, { gate, regions: send.regions });
+          this.extraNodes.push(gate);
+        }
+        if (send.reverse) {
+          // A receive placed before its send plays the sent audio backwards, a window at a time.
+          if (!this.env.worklets) continue;
+          const rev = new AudioWorkletNode(ctx, REVERSE_PROCESSOR, { outputChannelCount: [2] });
+          rev.parameters.get("length")!.value = Math.min(2, Math.max(0.01, send.reverse));
+          tail = tail.connect(rev);
+          this.extraNodes.push(rev);
+        }
+        if (send.delay || this.feedsBack(session, t.id, send.target)) {
+          // A delay also makes a send that loops back into its own path legal (a feedback delay).
+          const d = ctx.createDelay(Math.max(1, (send.delay ?? 0) + 0.01));
+          d.delayTime.value = Math.max(128 / ctx.sampleRate, send.delay ?? 0);
+          tail = tail.connect(d);
+          this.extraNodes.push(d);
+        }
+        tail.connect(bus.input);
         s.sends.set(send.id, g);
       }
     }
+    this.connectSidechains(session);
     this.update(session);
   }
 
@@ -178,7 +216,7 @@ export class MixGraph {
     input.connect(phase);
     let tail: AudioNode = phase;
     const fx = inserts.map((e) => {
-      const node = createEffect(ctx, e, tempo);
+      const node = createEffect(ctx, e, tempo, this.env);
       tail.connect(node.input);
       tail = node.output;
       return node;
@@ -207,8 +245,29 @@ export class MixGraph {
     return { id, input, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
   }
 
+  /** Whether audio from `to` can already reach `from` (so a plain connection would close a loop). */
+  private feedsBack(s: Session, from: string, to: string) {
+    return reaches(s, to, from);
+  }
+
+  /** Feeds each sidechain key from its source track, after the source's inserts and before its fader. */
+  private connectSidechains(s: Session) {
+    const strips: [Strip, Effect[]][] = [[this.master, s.master.inserts], ...s.tracks.map((t) => [this.strips.get(t.id)!, t.inserts] as [Strip, Effect[]])];
+    for (const [strip, inserts] of strips) {
+      inserts.forEach((e, i) => {
+        const node = strip.fx[i];
+        if (!node?.key || !e.sidechain) return;
+        const src = this.strips.get(e.sidechain);
+        // A key from a track this strip feeds would close a loop; skip it.
+        if (!src || src === strip || reaches(s, strip.id, src.id)) return;
+        (src.fx[src.fx.length - 1]?.output ?? src.phase).connect(node.key);
+      });
+    }
+  }
+
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
   update(session: Session) {
+    session = expandBlocks(session);
     this.session = session;
     const audible = audibleTracks(session);
     const groups = groupControls(session);
@@ -322,6 +381,27 @@ export class MixGraph {
           : { param: s.group.gain, value }), l, from, to, when, mute);
       }
     }
+    // Effects and sends placed in timeline regions switch in and out on schedule.
+    const gate = (regions: { start: number; end: number }[], on: (open: boolean, at: number) => void) => {
+      const inside = (t: number) => regions.some((r) => t >= r.start && t < r.end);
+      on(inside(from), when);
+      for (const r of regions) {
+        if (r.start > from && r.start < to) on(true, when + (r.start - from));
+        if (r.end > from && r.end < to) on(inside(r.end), when + (r.end - from));
+      }
+    };
+    for (const [s, t] of strips)
+      t.inserts.forEach((e, i) => {
+        const node = s.fx[i];
+        if (!node || node.id !== e.id || !e.regions?.length) return;
+        const [dry, wet] = node.switches;
+        gate(e.regions, (open, at) => {
+          const run = open && !e.bypass;
+          dry.setValueAtTime(run ? 0 : 1, at);
+          wet.setValueAtTime(run ? 1 : 0, at);
+        });
+      });
+    for (const { gate: g, regions } of this.sendGates.values()) gate(regions, (open, at) => g.gain.setValueAtTime(open ? 1 : 0, at));
   }
 
   private rampLane(
@@ -359,10 +439,12 @@ export class MixGraph {
       const inserts = s.id === MASTER ? this.session.master.inserts : this.session.tracks.find((t) => t.id === s.id)?.inserts ?? [];
       inserts.forEach((e, i) => {
         if (s.fx[i]?.id !== e.id) return;
+        params.push(...s.fx[i].switches);
         for (const spec of EFFECTS[e.type].params)
           for (const x of s.fx[i].targets(spec.key, e.params[spec.key] ?? spec.value)) params.push(x.param);
       });
     }
+    for (const { gate } of this.sendGates.values()) params.push(gate.gain);
     for (const p of params) p.cancelScheduledValues(when);
   }
 
@@ -565,9 +647,39 @@ export class MixGraph {
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());
     }
+    for (const n of this.extraNodes) n.disconnect();
     this.clipIn.disconnect();
     this.clipper.disconnect();
   }
+}
+
+/** The graph key: the session's structure plus whether the effect worklets were loaded. */
+export function graphKey(ctx: BaseAudioContext, s: Session) {
+  return structureKey(s) + (studioWorkletsReady(ctx) ? "|w" : "");
+}
+
+/** Whether audio leaving track `from` can arrive at strip `to` (through outputs, sends and sidechain keys). */
+export function reaches(s: Session, from: string, to: string) {
+  const seen = new Set<string>();
+  const next = (id: string): string[] => {
+    const t = s.tracks.find((x) => x.id === id);
+    const out: string[] = t ? [t.output, ...t.sends.filter((x) => !x.delay).map((x) => x.target)] : [];
+    for (const k of s.tracks) if (k.inserts.some((e) => e.sidechain === id)) out.push(k.id);
+    if (s.master.inserts.some((e) => e.sidechain === id)) out.push(MASTER);
+    return out;
+  };
+  const stack = [from];
+  while (stack.length) {
+    const id = stack.pop()!;
+    for (const n of next(id)) {
+      if (n === to) return true;
+      if (!seen.has(n)) {
+        seen.add(n);
+        stack.push(n);
+      }
+    }
+  }
+  return false;
 }
 
 /** Tracks a stem keeps open: the chosen tracks and the busses they feed. */
@@ -610,6 +722,10 @@ export class Transport {
     session: Session,
   ) {
     this.session = session;
+    // Pitch, formant and reverse effects run in worklets; rebuild the graph once they load.
+    void loadStudioWorklets(context).then((ok) => {
+      if (ok && this.graph && needsWorklets(expandBlocks(this.session))) this.update(this.session);
+    });
     this.outputRouter = new StudioOutputRouter(context, (id) =>
       this.session.tracks.some((track) => track.id === id && track.kind === "bus"),
     );
@@ -617,7 +733,7 @@ export class Transport {
   }
 
   private ensureGraph(session: Session) {
-    if (this.graph && this.graph.key === structureKey(session)) return this.graph;
+    if (this.graph && this.graph.key === graphKey(this.context, session)) return this.graph;
     this.disposeGraph();
     this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.outputRouter.master);
     this.outputRouter.setBusOutputs(this.graph.busOutputs);
@@ -721,12 +837,12 @@ export class Transport {
     const prev = this.session;
     this.session = session;
     if (!this.playing) {
-      if (this.graph && this.graph.key !== structureKey(session)) this.disposeGraph();
+      if (this.graph && this.graph.key !== graphKey(this.context, session)) this.disposeGraph();
       else this.graph?.update(session);
       return;
     }
     const restart =
-      this.graph!.key !== structureKey(session) ||
+      this.graph!.key !== graphKey(this.context, session) ||
       clipKey(session) !== this.keys.clips ||
       prev.loop.enabled !== session.loop.enabled ||
       (session.loop.enabled && (prev.loop.start !== session.loop.start || prev.loop.end !== session.loop.end));
@@ -842,6 +958,7 @@ export async function renderSession(session: Session, bank: AudioBank, o: Render
   for (const t of session.tracks)
     for (const c of t.clips) if (!isMidi(c) && t.kind === "audio" && !bank.has(c.sourceId)) throw new Error("Missing audio for " + c.name);
   const ctx = new OfflineAudioContext(2, frames, rate);
+  if (needsWorklets(expandBlocks(session))) await loadStudioWorklets(ctx);
   // A conventional stereo render that does not wait for a browser HRTF database.
   const graph = new MixGraph(ctx, session, bank, {
     panningModel: o.panningModel ?? "equalpower",

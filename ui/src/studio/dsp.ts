@@ -1,5 +1,7 @@
 /** Web Audio implementations of the built-in effects. */
-import { DELAY_SYNC, EFFECTS } from "./effects";
+import { DELAY_SYNC, EFFECTS, SIDECHAIN_TYPES } from "./effects";
+import { buildExtra, sidechainCompressor } from "./dspMore";
+import type { FxEnv } from "./dspMore";
 import type { Effect } from "./effects";
 
 const db = (v: number) => 10 ** (v / 20);
@@ -19,8 +21,13 @@ export type FxNode = {
    */
   apply: (effect: Effect, tempo: number, skip?: (key: string) => boolean) => void;
   setBypass: (bypass: boolean) => void;
+  /** The dry and wet switches, for effects that only run in timeline regions. */
+  switches: [AudioParam, AudioParam];
+  /** Sidechain input; the mix graph connects the key track here. */
+  key: GainNode | null;
   dispose: () => void;
 };
+export type { FxEnv };
 
 /** Deterministic noise so two renders of the same session are identical. */
 function noise(seed: number) {
@@ -154,7 +161,7 @@ export function delaySeconds(effect: Effect, tempo: number) {
   return sync ? Math.min(4, (60 / tempo) * sync) : effect.params.time;
 }
 
-export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: number): FxNode {
+export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: number, env: FxEnv = {}): FxNode {
   const input = ctx.createGain(),
     output = ctx.createGain(),
     dry = ctx.createGain(),
@@ -167,6 +174,7 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
     owned.push(n);
     return n;
   };
+  const key = effect.sidechain && SIDECHAIN_TYPES.has(effect.type) ? make(ctx.createGain()) : null;
   let targets: FxNode["targets"] = () => [];
   let apply: (e: Effect, tempo: number) => void = () => undefined;
 
@@ -200,6 +208,12 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       break;
     }
     case "compressor": {
+      if (key) {
+        const built = sidechainCompressor({ ctx, input, wet: wetSwitch, key, env, make, mixer, start: (n) => { n.start(0); scheduled.push(n); } }, key);
+        targets = built.targets;
+        apply = built.apply!;
+        break;
+      }
       const comp = make(new DynamicsCompressorNode(ctx));
       const makeup = make(ctx.createGain());
       input.connect(comp).connect(makeup).connect(wetSwitch);
@@ -218,7 +232,7 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       const scale = make(ctx.createGain());
       const open = make(new WaveShaperNode(ctx));
       input.connect(vca).connect(wetSwitch);
-      input.connect(rect).connect(smooth).connect(scale).connect(open).connect(vca.gain);
+      (key ?? input).connect(rect).connect(smooth).connect(scale).connect(open).connect(vca.gain);
       targets = (key, value) =>
         key === "threshold" ? [{ param: scale.gain, value: 0.5 / db(value) }] : [];
       apply = (e) => {
@@ -617,6 +631,13 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       };
       break;
     }
+    default: {
+      const built = buildExtra({ ctx, input, wet: wetSwitch, key, env, make, mixer, start: (n) => { n.start(0); scheduled.push(n); } }, effect);
+      if (built) {
+        targets = built.targets;
+        if (built.apply) apply = built.apply;
+      } else input.connect(wetSwitch);
+    }
   }
 
   const setBypass = (bypass: boolean) => {
@@ -628,9 +649,12 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
     input,
     output,
     targets,
+    switches: [dry.gain, wetSwitch.gain],
+    key,
     apply: (e, bpm, skip) => {
       apply(e, bpm);
-      setBypass(e.bypass);
+      // Region effects get their switches from the timeline schedule.
+      if (!e.regions?.length) setBypass(e.bypass);
       for (const spec of EFFECTS[e.type].params)
         if (!skip?.(spec.key))
           for (const t of targets(spec.key, e.params[spec.key] ?? spec.value)) t.param.value = t.value;
