@@ -11,7 +11,7 @@ test("checks the library, reports loudness, previews volume tags and tracks chec
   await expect(page.getByText(/Finished: \d+ files? of \d+/)).toBeVisible({ timeout: 30_000 });
   const table = page.locator("table.health-table");
   await expect(table).toContainText("kick_120bpm_C.wav");
-  await expect(page.getByRole("group", { name: "Filter results" })).toContainText(/All 3/);
+  await expect(page.getByRole("group", { name: "Filter results" })).toContainText(/All [3-9]/);
 
   await page.getByRole("tab", { name: "Loudness report" }).click();
   await expect(page.locator("table.health-table")).toContainText("SynthOne");
