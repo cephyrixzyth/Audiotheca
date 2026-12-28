@@ -1,3 +1,4 @@
+import { CUE_SLOTS } from "./controls";
 const storageKey = "audiotheca.dj.tracks";
 type Memory = { cues: (number | null)[]; grid?: { bpm: number; firstBeat: number }; at: number };
 
@@ -12,7 +13,7 @@ function read(): Record<string, Memory> {
 
 export function recallTrack(key: string, duration: number) {
   const saved = read()[key];
-  const cues = Array.from({ length: 4 }, (_, index) => {
+  const cues = Array.from({ length: CUE_SLOTS.length }, (_, index) => {
     const cue = saved?.cues?.[index];
     return typeof cue === "number" && cue >= 0 && cue < duration ? cue : null;
   });

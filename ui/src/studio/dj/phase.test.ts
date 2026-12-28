@@ -31,6 +31,12 @@ describe("shortcutFor", () => {
     expect(shortcutFor(key("q", { repeat: true }))).toBeNull();
     expect(shortcutFor(key("z"))).toBeNull();
   });
+  it("plays cues 5 to 8 with Shift and the digit keys", () => {
+    expect(shortcutFor(key("#", { shiftKey: true, code: "Digit3" }))).toEqual({ type: "hot-cue", deck: "A", slot: 7 });
+    expect(shortcutFor(key("(", { shiftKey: true, code: "Digit9" }))).toEqual({ type: "hot-cue", deck: "B", slot: 7 });
+    expect(shortcutFor(key("%", { shiftKey: true, code: "Digit5" }))).toBeNull();
+    expect(shortcutFor(key("Q", { shiftKey: true, code: "KeyQ" }))).toEqual({ type: "toggle-play", deck: "A" });
+  });
   it("leaves text fields alone", () => {
     const field = { closest: () => ({}) } as unknown as EventTarget;
     expect(shortcutFor(key("q", { target: field }))).toBeNull();
