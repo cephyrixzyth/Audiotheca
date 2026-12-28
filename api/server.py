@@ -34,6 +34,7 @@ from api.routers import (
     environment,
     integrations,
     library_health,
+    library_services,
     library_tools,
     jobs,
     runs,
@@ -203,6 +204,7 @@ app.include_router(integrations.router)
 app.include_router(library_health.router)
 app.include_router(tag_tools.router)
 app.include_router(library_tools.router)
+app.include_router(library_services.router)
 
 
 def main() -> None:
