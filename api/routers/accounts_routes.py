@@ -308,6 +308,71 @@ def project_download(project_id: str, request: Request) -> FileResponse:
     )
 
 
+@router.get("/api/me/projects/{project_id}/versions")
+def project_versions(project_id: str, request: Request) -> dict[str, object]:
+    try:
+        return {"versions": accounts.list_versions(_identity(request), project_id)}
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+
+
+@router.get("/api/me/projects/{project_id}/versions/{version_id}/file")
+def project_version_download(project_id: str, version_id: str, request: Request) -> FileResponse:
+    try:
+        path, meta = accounts.version_file(_identity(request), project_id, version_id)
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+    filename = f"{meta['name']} ({meta['label'] or version_id}).audiotheca"
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}", "Cache-Control": "no-store"},
+    )
+
+
+@router.patch("/api/me/projects/{project_id}/versions/{version_id}")
+def project_version_label(project_id: str, version_id: str, request: Request, body: dict = Body(...)) -> dict[str, object]:
+    try:
+        return accounts.label_version(_identity(request), project_id, version_id, str(body.get("label") or ""))
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+
+
+@router.post("/api/me/projects/{project_id}/versions/{version_id}/restore")
+def project_version_restore(project_id: str, version_id: str, request: Request) -> dict[str, object]:
+    try:
+        return accounts.restore_version(_identity(request), project_id, version_id)
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+
+
+@router.get("/api/me/share-targets")
+def project_share_targets(request: Request) -> dict[str, object]:
+    return {"accounts": accounts.share_targets(_identity(request))}
+
+
+@router.get("/api/me/projects/{project_id}/shares")
+def project_shares(project_id: str, request: Request) -> dict[str, object]:
+    try:
+        return {"shares": accounts.list_shares(_identity(request), project_id)}
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+
+
+@router.put("/api/me/projects/{project_id}/shares")
+def project_set_shares(project_id: str, request: Request, body: dict = Body(...)) -> dict[str, object]:
+    try:
+        return {"shares": accounts.set_shares(_identity(request), project_id, body.get("shares") or [])}
+    except accounts.AccountError as exc:
+        _raise(exc)
+        raise
+
+
 @router.patch("/api/me/projects/{project_id}")
 def rename_project(project_id: str, request: Request, body: dict = Body(...)) -> dict[str, object]:
     try:
