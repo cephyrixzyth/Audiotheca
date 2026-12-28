@@ -1,4 +1,4 @@
-import type { DjControlCommand } from "./controls";
+import type { CueSlot, DjControlCommand } from "./controls";
 import { DECK_SLOTS, type DeckId } from "./decks";
 
 /** Fraction of the way through the current beat, 0 up to 1. */
@@ -60,18 +60,22 @@ export type DjShortcut = DjControlCommand | { type: "key-pair"; pair: number };
 /**
  * The command for a key press, or null when it belongs to a text field or carries a modifier.
  * Deck keys play the given pair of decks; with more than two decks, the pair keys choose the pair.
+ * Shift with a hot cue digit plays cues 5 to 8.
  */
-export function shortcutFor(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "repeat" | "target">,
-  pair = 0, decks = 2): DjShortcut | null {
+export function shortcutFor(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "repeat" | "target">
+  & Partial<Pick<KeyboardEvent, "shiftKey" | "code">>, pair = 0, decks = 2): DjShortcut | null {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return null;
   const target = event.target as HTMLElement | null;
   if (target && typeof target.closest === "function"
     && target.closest("input:not([type=range]):not([type=checkbox]):not([type=file]), textarea, select, [contenteditable=''], [contenteditable=true]")) return null;
-  const key = event.key.toLowerCase();
+  // Shift turns a digit into a symbol on most layouts, so read the physical key for cues 5 to 8.
+  const digit = event.shiftKey && /^Digit\d$/.test(event.code ?? "") ? event.code!.slice(5) : null;
+  const key = digit ?? event.key.toLowerCase();
   const chosen = DJ_PAIR_KEYS.indexOf(key as typeof DJ_PAIR_KEYS[number]);
   if (chosen >= 0) return decks > 2 && chosen < keyPairs(decks) ? { type: "key-pair", pair: chosen } : null;
   const bound = DJ_KEYS[key];
   const deck = bound && keyPairDecks(clampKeyPair(pair, decks), decks)[bound.side];
   if (!deck) return null;
-  return bound.type === "hot-cue" ? { type: "hot-cue", deck, slot: bound.slot } : { type: bound.type, deck };
+  if (bound.type === "hot-cue") return { type: "hot-cue", deck, slot: (bound.slot + (digit ? 4 : 0)) as CueSlot };
+  return digit ? null : { type: bound.type, deck };
 }

@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { formatClock } from "../../studio/model";
 import type { DeckId } from "../../studio/dj/engine";
 import {
-  CUE_SLOTS, heardKey, LOOP_LENGTHS, loopLengthLabel, SPEED_RANGES, speedRange,
+  CUE_SLOTS, heardKey, JUMP_BEATS, LOOP_LENGTHS, loopLengthLabel, ROLL_BEATS, SPEED_RANGES, speedRange,
   type DeckFrame, type DeckState, type DjControlDispatch, type LoopLength, type SpeedRange,
 } from "../../studio/dj/controls";
+import { BEAT_FX, divisionLabel } from "../../studio/dj/beatFx";
+import { PHRASE_LABELS, phraseAt } from "../../studio/dj/energy";
+import { DjFxUnit } from "./DjSampler";
 import { camelotName, harmonicMatch, keyName, type MusicalKey } from "../../studio/dj/key";
 import { tapTempo } from "../../studio/dj/math";
 import { barBeat } from "../../studio/dj/phase";
@@ -16,6 +19,27 @@ import { download } from "./studioPrefs";
 export const WAVE_SPANS = [32, 16, 8, 4, 2] as const;
 const DEFAULT_SPAN = 8;
 const shortLoop = (beats: number) => beats === 0.25 ? "¼" : beats === 0.5 ? "½" : String(beats);
+
+export const PAD_MODES = [
+  { id: "hot", label: "Hot cues" },
+  { id: "roll", label: "Loop roll" },
+  { id: "jump", label: "Beat jump" },
+  { id: "fx", label: "Beat FX" },
+  { id: "sampler", label: "Sampler" },
+] as const;
+export type PadMode = typeof PAD_MODES[number]["id"];
+const PAD_KEY = "audiotheca.dj.padMode.v1.";
+function readPadMode(id: DeckId): PadMode {
+  try {
+    const saved = localStorage.getItem(PAD_KEY + id);
+    return PAD_MODES.find((mode) => mode.id === saved)?.id ?? "hot";
+  } catch {
+    return "hot";
+  }
+}
+
+/** The sampler as the deck's pads see it. */
+export type DeckSamplerPads = { names: (string | null)[]; playing: (slot: number) => boolean };
 
 /** m:ss.s, compact enough for the deck header. */
 export function deckClock(seconds: number) {
@@ -39,7 +63,7 @@ export type DeckStemsControl = {
   setLevel: (name: string, level: number) => void;
 };
 
-export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch, stems, partner }: {
+export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvailable, load, dispatch, stems, partner, sampler }: {
   id: DeckId;
   /** The deck Sync matches; without it, decks A and B pair up. */
   partner?: DeckId | null;
@@ -51,8 +75,14 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   load: (file: File) => void;
   dispatch: DjControlDispatch;
   stems?: DeckStemsControl;
+  sampler?: DeckSamplerPads;
 }) {
   const [zoom, setZoom] = useState(DEFAULT_SPAN);
+  const [padMode, setPadModeState] = useState<PadMode>(() => readPadMode(id));
+  const setPadMode = (mode: PadMode) => {
+    setPadModeState(mode);
+    try { localStorage.setItem(PAD_KEY + id, mode); } catch { /* Optional preference. */ }
+  };
   const taps = useRef<{ track: DeckState["track"]; times: number[] }>({ track: null, times: [] });
   const name = `Deck ${id}`;
   const other = partner === undefined ? (id === "A" ? "Deck B" : "Deck A") : partner ? `Deck ${partner}` : "another deck";
@@ -69,6 +99,24 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
   const ending = !!track && frame.playing && remaining < 30;
   const marks = { track, frame, speed, bpm, beatOrigin, cues, loop };
   const counter = track && bpm && beatOrigin !== null ? barBeat(position, bpm, beatOrigin) : null;
+  const phrase = phraseAt(state.phrases, position);
+  /** A pad that acts while held: press and release map to `active`. */
+  const holdPad = (act: (active: boolean) => void) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      act(true);
+    },
+    onPointerUp: () => act(false),
+    onPointerCancel: () => act(false),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+        event.preventDefault();
+        act(true);
+      }
+    },
+    onKeyUp: (event: React.KeyboardEvent) => { if (event.key === " " || event.key === "Enter") act(false); },
+  });
 
   const seek = (seconds: number) => void dispatch({ type: "seek", deck: id, seconds });
   function tap() {
@@ -129,6 +177,8 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
               {key ? `${camelotName(key)} · ${keyName(key)}` : "– key"}
             </output>
             {beatOrigin !== null && <span className="dj-grid-chip" role="status" title="Cues, loops and beat jumps snap to this grid">Beat grid aligned</span>}
+            {state.energy !== null && <span className="dj-energy-chip" aria-label={`${name} energy ${state.energy} of 10`} title="Energy, 1 (ambient) to 10 (peak time)" data-energy={state.energy}>E{state.energy}</span>}
+            {phrase && <span className="dj-phrase-chip" data-phrase={phrase.label} title={`${PHRASE_LABELS[phrase.label]}, ${phrase.bars} bars, energy ${phrase.energy}`}>{PHRASE_LABELS[phrase.label]}</span>}
             {counter && <span className="dj-beat-counter" title={`Bar ${counter.bar}, beat ${counter.beat}`}>
               <span aria-hidden="true">{[1, 2, 3, 4].map((beat) => <i key={beat} data-on={beat === counter.beat || undefined} />)}</span>
               <b>{counter.bar}.{counter.beat}</b>
@@ -158,6 +208,17 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
 
       <div className="dj-overview">
         <DjOverviewWave marks={marks} />
+        {!!state.phrases.length && duration > 0 && (
+          <div className="dj-phrases" aria-label={`${name} phrases`} role="list">
+            {state.phrases.map((part) => (
+              <span key={part.start} role="listitem" className="dj-phrase" data-phrase={part.label}
+                style={{ left: `${part.start / duration * 100}%`, width: `${(part.end - part.start) / duration * 100}%` }}
+                title={`${PHRASE_LABELS[part.label]} at ${formatClock(part.start)}, ${part.bars} bars, energy ${part.energy}`}>
+                {PHRASE_LABELS[part.label]}
+              </span>
+            ))}
+          </div>
+        )}
         <input type="range" aria-label={`${name} position`} aria-valuetext={formatClock(position)} disabled={!track}
           min={0} max={duration || 1} step={0.01} value={position} onChange={(event) => seek(Number(event.target.value))} />
       </div>
@@ -195,14 +256,59 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
             </div>
           </div>
 
-          <fieldset className="dj-cues">
-            <legend>Hot cues</legend>
-            {CUE_SLOTS.map((slot) => {
+          <fieldset className="dj-cues" data-pad-mode={padMode}>
+            <legend className="dj-pad-legend">
+              <span className="dj-visually-hidden">Pads: </span>
+              <select aria-label={`${name} pad mode`} value={padMode} onChange={(event) => setPadMode(event.target.value as PadMode)}>
+                {PAD_MODES.map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}
+              </select>
+            </legend>
+            {padMode === "fx" && (
+              <DjFxUnit label={`${name} beat FX`} state={state.fx} disabled={!track}
+                set={(patch) => void dispatch({ type: "beat-fx", deck: id, ...patch })} />
+            )}
+            {padMode === "roll" && ROLL_BEATS.map((beats) => (
+              <div key={beats} className="dj-pad" data-set={state.roll === beats || undefined}>
+                <button type="button" disabled={!bpm} aria-label={`Roll ${divisionLabel(beats)} beat on ${name}`}
+                  title="Hold to repeat; on release the track carries on where it would have been"
+                  {...holdPad((active) => void dispatch({ type: "loop-roll", deck: id, beats, active }))}>
+                  <b>{divisionLabel(beats)}</b><small>Roll</small>
+                </button>
+              </div>
+            ))}
+            {padMode === "jump" && JUMP_BEATS.map((beats) => (
+              <div key={beats} className="dj-pad">
+                <button type="button" disabled={!bpm} aria-label={`Jump ${beats > 0 ? "forward" : "back"} ${Math.abs(beats)} beats on ${name}`}
+                  onClick={() => void dispatch({ type: "beat-jump", deck: id, direction: beats > 0 ? 1 : -1, beats: Math.abs(beats) })}>
+                  <b>{beats > 0 ? "+" : "−"}{divisionLabel(Math.abs(beats))}</b><small>beats</small>
+                </button>
+              </div>
+            ))}
+            {padMode === "fx" && BEAT_FX.map((fx) => (
+              <div key={fx.id} className="dj-pad" data-set={(state.fx.on && state.fx.effect === fx.id) || undefined}>
+                <button type="button" disabled={!track} aria-label={`Hold ${fx.label} on ${name}`} title={`${fx.hint}. Hold to apply.`}
+                  {...holdPad((active) => void dispatch({ type: "beat-fx", deck: id, effect: fx.id, on: active }))}>
+                  <b>{fx.label}</b><small>{divisionLabel(state.fx.division)}</small>
+                </button>
+              </div>
+            ))}
+            {padMode === "sampler" && CUE_SLOTS.map((slot) => {
+              const sample = sampler?.names[slot - 1] ?? null;
+              return (
+                <div key={slot} className="dj-pad" data-set={sampler?.playing(slot - 1) || undefined}>
+                  <button type="button" disabled={!sample} aria-label={`Sampler pad ${slot}${sample ? `, ${sample}` : ""}`}
+                    {...holdPad((active) => void dispatch({ type: "sampler", slot: slot - 1, active }))}>
+                    <b>{slot}</b><small>{sample ?? "Empty"}</small>
+                  </button>
+                </div>
+              );
+            })}
+            {padMode === "hot" && CUE_SLOTS.map((slot) => {
               const cue = cues[slot - 1];
               return (
                 <div key={slot} className="dj-pad" data-set={cue !== null || undefined}>
                   <button type="button" disabled={!track} aria-label={`${cue === null ? "Set" : "Jump to"} cue ${slot}`}
-                    title={cue === null ? "Set a cue at the playhead" : `Jump to ${formatClock(cue)}`}
+                    title={cue === null ? "Set a cue at the playhead" : `${state.cueNames[slot - 1] ? state.cueNames[slot - 1] + ": " : ""}Jump to ${formatClock(cue)}`}
                     onClick={() => void dispatch({ type: "hot-cue", deck: id, slot })}>
                     <b>{slot}</b>
                     <small>{cue === null ? "Set" : deckClock(cue)}</small>
@@ -212,7 +318,7 @@ export function DjDeckPanel({ id, state, frame, otherBpm, otherKey, keyLockAvail
                 </div>
               );
             })}
-            {track && cues.some((cue) => cue !== null) && (
+            {padMode === "hot" && track && cues.some((cue) => cue !== null) && (
               <button type="button" className="dj-cues-save" aria-label={`Save ${name} hot cues for Eidolarium`}
                 title="Save the hot cues as a CSV file. Eidolarium's Import markers makes a cue for each one."
                 onClick={() => download(new Blob([markersCsv(hotCueMarkers(cues))], { type: "text/csv" }), markerFileName(track.name.replace(/\.[^.]+$/, ""), "csv"))}>
