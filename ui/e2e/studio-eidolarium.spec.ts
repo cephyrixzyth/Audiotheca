@@ -135,7 +135,7 @@ test("sends Studio tempo and beats as OSC through the server", async ({ page }) 
     const panel = page.getByLabel("Studio", { exact: true }).locator("details").filter({ hasText: "OSC out" });
     await panel.getByText("OSC out", { exact: true }).click();
     await panel.getByRole("button", { name: "Test server loopback" }).click();
-    await expect(panel.getByText(/Server loopback received \d of 5 messages/)).toBeVisible();
+    await expect(panel.getByText(/Server loopback received 5 of 5 messages/)).toBeVisible();
     await panel.getByRole("textbox", { name: "OSC host" }).fill("127.0.0.1");
     await panel.getByRole("textbox", { name: "OSC port" }).fill(String(socket.address().port));
     await panel.getByRole("button", { name: "Save target" }).click();
@@ -147,5 +147,42 @@ test("sends Studio tempo and beats as OSC through the server", async ({ page }) 
     await panel.getByRole("button", { name: "Stop OSC" }).click();
   } finally {
     socket.close();
+  }
+});
+
+test("a late OSC failure cannot stop a restarted send", async ({ page }) => {
+  const panel = page.getByLabel("Studio", { exact: true }).locator("details").filter({ hasText: "OSC out" });
+  await page.route("**/api/integrations/osc", (route) =>
+    route.fulfill({ json: { enabled: true, host: "127.0.0.1", port: 9000 } }));
+  let sends = 0;
+  let release!: () => void;
+  const first = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/integrations/osc/send", async (route) => {
+    if (++sends === 1) {
+      await first;
+      await route.fulfill({ status: 503, json: { detail: "Old session failed" } });
+    } else {
+      await route.fulfill({ json: { ok: true, sent: 1 } });
+    }
+  });
+  await panel.getByText("OSC out", { exact: true }).click();
+  const start = panel.getByRole("button", { name: "Send OSC" });
+  const stop = panel.getByRole("button", { name: "Stop OSC" });
+  try {
+    await start.click();
+    await expect.poll(() => sends).toBe(1);
+    await stop.click();
+    await start.click();
+    await expect(panel.getByRole("status")).toContainText("1 message accepted locally");
+    const failed = page.waitForResponse((response) =>
+      response.url().endsWith("/api/integrations/osc/send") && response.status() === 503);
+    release();
+    await (await failed).finished();
+    await page.getByRole("button", { name: "Play mix" }).click();
+    await expect.poll(() => sends).toBeGreaterThan(2);
+    await expect(panel.getByText(/Old session failed/)).toHaveCount(0);
+    await stop.click();
+  } finally {
+    release();
   }
 });

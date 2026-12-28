@@ -2,26 +2,47 @@ from __future__ import annotations
 
 import pytest
 
+import gen_archive_delete_candidates as candidates
 from api import decisions, report_loader
+from audiotheca import archive_feedback
 
 STAMP = "20260611_0208"
 
 
-def test_archive_peek_loader():
-    try:
-        items, total = report_loader.load_archive_peek(STAMP, verdict="MATCHES_EXTRACTED_FOLDER")
-    except FileNotFoundError:
-        pytest.skip("run not present")
-    assert total >= 0
+@pytest.fixture
+def archive_reports(tmp_path, monkeypatch):
+    monkeypatch.setattr(report_loader, "REPORT_DIR", tmp_path)
+    monkeypatch.setattr(archive_feedback, "GLOBAL_PATH", tmp_path / "feedback.json")
+    folder = tmp_path / "Sample pack"
+    folder.mkdir()
+    parts = [tmp_path / f"Sample pack.part{i:02}.rar" for i in range(1, 13)]
+    for part in parts:
+        part.write_bytes(b"x" * 131072)
+    other = tmp_path / "unmatched.zip"
+    other.touch()
+    peek = tmp_path / f"Archive_Peek_{STAMP}.csv"
+    candidates.write_plan_csv(peek, [
+        {"archive_path": str(parts[0]), "archive_name": parts[0].name,
+         "extracted_folder": str(folder), "verdict": "MATCHES_EXTRACTED_FOLDER"},
+        {"archive_path": str(other), "archive_name": other.name, "extracted_folder": "", "verdict": "PEEK_ONLY"},
+    ])
+    candidates.write_plan_csv(tmp_path / f"Archive_Delete_Candidates_{STAMP}.csv", candidates.load_matches(peek))
+    return parts
+
+
+def test_archive_peek_loader(archive_reports):
+    items, total = report_loader.load_archive_peek(STAMP, verdict="MATCHES_EXTRACTED_FOLDER")
+    assert total == len(items) == 1
+    assert items[0].archive_path == str(archive_reports[0])
     for item in items:
         assert item.verdict == "MATCHES_EXTRACTED_FOLDER"
 
 
-def test_archive_delete_candidates():
+def test_archive_delete_candidates(archive_reports):
     rows = report_loader.load_archive_delete_candidates(STAMP)
-    if not rows:
-        pytest.skip("delete candidates not generated")
-    assert len(rows) >= 12
+    assert len(rows) == 12
+    assert [row.archive_path for row in rows] == [str(part) for part in archive_reports]
+    assert all(row.multipart_group == "sample pack" for row in rows)
 
 
 def test_decisions_roundtrip(tmp_path, monkeypatch):
@@ -34,20 +55,18 @@ def test_decisions_roundtrip(tmp_path, monkeypatch):
     assert loaded.stamp == STAMP
 
 
-def test_archive_peek_endpoint(client):
+def test_archive_peek_endpoint(client, archive_reports):
     res = client.get(f"/api/runs/{STAMP}/archive-peek?verdict=MATCHES_EXTRACTED_FOLDER")
-    if res.status_code == 404:
-        pytest.skip("run not present")
     assert res.status_code == 200
     data = res.json()
-    assert "delete_candidate_mb" in data
+    assert data["total"] == 1
+    assert data["delete_candidate_files"] == len(archive_reports)
+    assert data["delete_candidate_mb"] == 1.2
 
 
 def test_decisions_endpoint(client, tmp_path, monkeypatch):
     monkeypatch.setattr(decisions, "DECISIONS_DIR", tmp_path)
     res = client.get(f"/api/runs/{STAMP}/decisions")
-    if res.status_code == 404:
-        pytest.skip("run not present")
     assert res.status_code == 200
     assert res.json()["saved"] is False
 

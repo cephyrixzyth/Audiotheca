@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
 import { browserAudioOutputSupport, listBrowserAudioOutputs } from "../../studio/audioOutputs";
 import type { Transport } from "../../studio/engine";
@@ -119,7 +119,7 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   const [converterBusy, setConverterBusy] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const cancelProbe = useRef<(() => void) | null>(null);
-  const deviceScan = useRef(0);
+  const deviceScan = useRef<symbol | null>(null);
   const activeOutputMissing = outputListAvailable && !!output.deviceId &&
     !outputs.some((device) => device.deviceId === output.deviceId);
   const support = browserAudioOutputSupport();
@@ -172,19 +172,17 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
     setNotice(`Loaded “${profile.name}”. Apply routing to switch playback.`);
   }
 
-  async function refreshDevices() {
-    const scan = ++deviceScan.current;
+  const refreshDevices = useCallback(async () => {
+    const scan = Symbol("studio devices");
+    deviceScan.current = scan;
     const [found, capture] = await Promise.all([listBrowserAudioOutputs(), listInputs()]);
-    if (scan === deviceScan.current) setDevices(found, capture);
-  }
-
-  function setDevices(found: Awaited<ReturnType<typeof listBrowserAudioOutputs>>, capture: MediaDeviceInfo[]) {
+    if (scan !== deviceScan.current) return;
     setOutputs(found.devices.filter((device) => device.deviceId !== "default"));
     setOutputListAvailable(found.status === "available");
     setInputs(capture.filter((device) => device.deviceId !== "" && device.deviceId !== "default"));
     setOutput(player.outputState);
     setDeviceNote(found.status === "available" ? "" : "Use the operating system to choose the default output for this browser.");
-  }
+  }, [player]);
 
   useEffect(() => {
     if (!open) return;
@@ -193,10 +191,10 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
     const refresh = () => { void refreshDevices(); };
     media?.addEventListener("devicechange", refresh);
     return () => {
-      deviceScan.current++;
+      deviceScan.current = null;
       media?.removeEventListener("devicechange", refresh);
     };
-  }, [open, player]);
+  }, [open, refreshDevices]);
 
   useEffect(() => () => cancelProbe.current?.(), [open, active, playing, recording, activeOutputMissing, player]);
 

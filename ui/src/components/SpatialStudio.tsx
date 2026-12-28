@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { browseSearch, mediaStreamUrl, saveStudioBounce } from "../api/client";
@@ -1544,6 +1544,13 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       }
     });
   }
+  // Import once per request using the current editor and layout callbacks.
+  const importLibraryRequest = useEffectEvent(addLibrary);
+  const importMixRequest = useEffectEvent(({ file, settled }: StudioMixImport) => {
+    showView("arrange");
+    // A DJ recording can use the WebM container even though it contains audio only.
+    void importSources([{ name: file.name, knownAudio: true, read: async () => file }]).finally(settled);
+  });
   useEffect(() => {
     const request = state?.studioImport;
     if (!ready || locked.current || !suppliedPath || typeof request !== "string" || request === handledImport.current) return;
@@ -1557,7 +1564,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         ? [values[0], values[1]]
         : undefined;
     navigate({ pathname, search }, { replace: true, state: null });
-    addLibrary(suppliedPath, trim);
+    importLibraryRequest(suppliedPath, trim);
   }, [ready, busy, suppliedPath, state, pathname, search, navigate]);
   useEffect(() => {
     if (!mixImport) {
@@ -1566,10 +1573,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     }
     if (!active || !ready || busy || locked.current || handledMix.current === mixImport) return;
     handledMix.current = mixImport;
-    showView("arrange");
-    const { file } = mixImport;
-    // A DJ recording can use the WebM container even though it contains audio only.
-    void importSources([{ name: file.name, knownAudio: true, read: async () => file }]).finally(mixImport.settled);
+    importMixRequest(mixImport);
   }, [active, ready, busy, mixImport]);
   async function searchLibrary(term: string) {
     if (term.trim().length < 2) {
@@ -2186,8 +2190,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     panel?.scrollIntoView({ block: "nearest" });
     setOpenPanel(null);
   }, [openPanel]);
-  useEffect(() => {
-    if (active) return;
+  const deactivate = useEffectEvent(() => {
     if (take.current) stopRecording();
     else if (transport.current?.playing) stop();
     recorder.current?.close();
@@ -2196,6 +2199,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const time = transport.current?.context.currentTime ?? 0;
     held.current.forEach(({ voice }) => voice?.stop(time));
     held.current.clear();
+  });
+  useEffect(() => {
+    if (!active) deactivate();
   }, [active]);
   useEffect(() => {
     if (!active || !ready) return;
@@ -2361,33 +2367,35 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     room.current?.setGear({ console: roomConsole, selected: roomStripId, strips: roomMixStrips(session), instrument: roomVoice, recording });
   }, [roomReady, roomConsole, roomStripId, session, roomVoice, recording]);
 
-  // Playback clock: cursor display, loop scheduling, write passes, input meter.
+  // Keep the clock running across edits and recording transitions. Each tick
+  // reads the latest recording state without resetting the loop boundary.
+  const playbackTick = useEffectEvent(() => {
+    const player = transport.current;
+    if (!player) return;
+    const ended = player.tick();
+    const at = player.cursor;
+    if (at < lastTick.current - 0.02 && passes.current.size && player.playing) wrapPasses();
+    lastTick.current = at;
+    for (const pass of passes.current.values()) {
+      if (!pass.latched) continue;
+      const value = controlValue(current.current, pass.stripId, pass.param);
+      const last = pass.points[pass.points.length - 1];
+      if (!last || Math.abs(last.value - value) > 1e-6 || at - last.time > 0.5) pass.points.push({ time: at, value });
+    }
+    if (recorder.current && inputMeter.current) inputMeter.current.style.setProperty("--level", Math.min(100, recorder.current.peak() * 100) + "%");
+    setCursor(at);
+    if (ended) {
+      finishPasses(at);
+      if (recording) stopRecording();
+      setPlaying(false);
+    }
+  });
   useEffect(() => {
     if (!playing) return;
     lastTick.current = transport.current?.cursor ?? 0;
-    const timer = setInterval(() => {
-      const player = transport.current;
-      if (!player) return;
-      const ended = player.tick();
-      const at = player.cursor;
-      if (at < lastTick.current - 0.02 && passes.current.size && player.playing) wrapPasses();
-      lastTick.current = at;
-      for (const pass of passes.current.values()) {
-        if (!pass.latched) continue;
-        const value = controlValue(current.current, pass.stripId, pass.param);
-        const last = pass.points[pass.points.length - 1];
-        if (!last || Math.abs(last.value - value) > 1e-6 || at - last.time > 0.5) pass.points.push({ time: at, value });
-      }
-      if (recorder.current && inputMeter.current) inputMeter.current.style.setProperty("--level", Math.min(100, recorder.current.peak() * 100) + "%");
-      setCursor(at);
-      if (ended) {
-        finishPasses(at);
-        if (recording) stopRecording();
-        setPlaying(false);
-      }
-    }, 40);
+    const timer = setInterval(() => playbackTick(), 40);
     return () => clearInterval(timer);
-  }, [playing, recording]);
+  }, [playing]);
 
   const level = useCallback((id: string): [number, number] => transport.current?.level(id) ?? [0, 0], []);
   const recordingBlocked = recordingSupport();

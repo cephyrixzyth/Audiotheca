@@ -276,13 +276,17 @@ def test_api_token_file_is_created_owner_only(monkeypatch, tmp_path):
         assert token_path.stat().st_mode & 0o777 == 0o600
 
 
-def test_sidecar_vst3_folder_matches_the_platform(monkeypatch):
+def test_sidecar_vst3_folder_matches_the_platform(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
     from audiotheca import daw_side
-    if os.name == "nt":
-        pytest.skip("POSIX folders")
-    monkeypatch.setattr(daw_side.sys, "platform", "linux")
+
+    monkeypatch.setattr(daw_side, "os", SimpleNamespace(name="nt", environ={"COMMONPROGRAMFILES": str(tmp_path)}))
+    assert daw_side.system_vst3_dir() == tmp_path / "VST3"
+    monkeypatch.setattr(daw_side, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(daw_side, "sys", SimpleNamespace(platform="linux"))
     assert daw_side.system_vst3_dir() == Path.home() / ".vst3"
-    monkeypatch.setattr(daw_side.sys, "platform", "darwin")
+    monkeypatch.setattr(daw_side, "sys", SimpleNamespace(platform="darwin"))
     assert daw_side.system_vst3_dir() == Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST3"
 
 

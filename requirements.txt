@@ -28,4 +28,5 @@ pyinstaller>=6.21.0
 
 # Development / tests
 pytest>=9.1.0
-httpx>=0.28.0
+httpx>=0.28.0         # Unraid upload smoke test
+httpx2>=2.18.2,<3     # Starlette TestClient

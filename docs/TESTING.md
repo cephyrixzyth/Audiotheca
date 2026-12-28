@@ -2,8 +2,6 @@
 
 This guide is for **another machine or another user** validating Audiotheca without the original author's library paths or network share.
 
-Engine **10.0.0** · Web UI **1.0.12**
-
 **Overview and UI tour:** [main README](../README.md) · **Doc screenshots:** [assets/ASSETS.md](assets/ASSETS.md)
 
 ---
@@ -17,7 +15,7 @@ Engine **10.0.0** · Web UI **1.0.12**
 | Node.js | 24+ LTS | Browser UI only |
 | Git | Any | Clone the repo |
 
-**Optional:** Rust (Tauri desktop only), Docker (Unraid stack — see [deploy/unraid/README.md](../deploy/unraid/README.md)).
+Rust builds the desktop app and native scanner helpers. Docker can run the Linux plugin tests and the [Unraid stack](../deploy/unraid/README.md).
 
 ---
 
@@ -44,11 +42,21 @@ Verify:
 
 ```powershell
 python -c "import pefile, rapidfuzz, tqdm, fastapi, mutagen, pyloudnorm; print('deps OK')"
-python -m pytest tests/ -q
+python -m pytest tests/ -q -ra
 ```
 
-Expect **617+ tests passing** (Phase M coverage in `tests/test_phase_m.py` and `tests/test_phase_m49.py`; a few skipped without local Run_Summary fixtures). Failures often mean missing packages or wrong Python version.
-Auth/session/ticket regressions live in `tests/test_auth_session_tickets.py` and path-hardening cases in `tests/test_review_hardening.py`. AcoustID lookup tests skip without `ACOUSTID_CLIENT_KEY`.
+The summary lists skip reasons. Report and archive tests create disposable fixtures. Authentication tests live in `tests/test_auth_session_tickets.py` and path checks in `tests/test_review_hardening.py`.
+
+### Exercising optional and platform-specific tests
+
+| Coverage | How to run it |
+|---|---|
+| Native plugin host | Run `python scripts/test_plugin_host_docker.py` from the checkout with Docker in Linux container mode. The first build downloads and compiles JUCE and the VST3, LV2 and CLAP fixtures. Tests run offline without mounting user plugins. Alternatively, set `AUDIOTHECA_PLUGIN_HOST_BUILD` to a local CMake build configured with `-DPLUGIN_HOST_TESTS=ON`. |
+| Real audio fingerprints | Install FFmpeg and Chromaprint's `fpcalc` (`ffmpeg libchromaprint-tools` on Ubuntu). Run `python -m pytest tests/test_acoustic_near_dupe.py -q -ra`. |
+| TLS and symlinks | Run pytest on Linux with a POSIX shell, OpenSSL and a filesystem supporting symlinks. Windows may lack permission to create symlinks. |
+| Native file scanning | Run `cargo build --locked --manifest-path sidecars/rolling_hash/Cargo.toml` and repeat for `sidecars/parallel_walk/Cargo.toml` before pytest. Set `AUDIOTHECA_TEST_NATIVE_PROFILE=debug` to require both binaries. |
+
+For intermittent local OSC issues, run `python scripts/check_osc_loopback.py --starts 16 --workers 2`. It checks consecutive messages, full batches and target changes in fresh processes using temporary loopback receivers. It never reads the configured show target. Check the remote receiver separately for LAN delivery.
 
 ---
 

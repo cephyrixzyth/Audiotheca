@@ -53,7 +53,7 @@ export function EnvironmentPanel() {
   const { ask, dialog } = useReviewDecision();
   const [env, setEnv] = useState<EnvironmentPayload | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const healthRequest = useRef(0);
+  const healthRequest = useRef<symbol | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,7 +71,8 @@ export function EnvironmentPanel() {
   const [watcherMeta, setWatcherMeta] = useState<{ active?: boolean; enabled?: boolean }>({});
 
   const reload = useCallback(() => {
-    const request = ++healthRequest.current;
+    const request = Symbol("health");
+    healthRequest.current = request;
     fetchEnvironment()
       .then((payload) => {
         if (request !== healthRequest.current) return;
@@ -86,7 +87,7 @@ export function EnvironmentPanel() {
   useEffect(() => {
     void fetchNodeSyncStatus().then(setNodeSync).catch(() => undefined);
     return () => {
-      healthRequest.current++;
+      healthRequest.current = null;
     };
   }, []);
 

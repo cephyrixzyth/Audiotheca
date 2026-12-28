@@ -1,6 +1,6 @@
 import { useReviewDecision, WorkIssue, WorkScope } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   approveSceneRename,
   executeSceneRenames,
@@ -44,12 +44,12 @@ export function SceneRenames({ stamp }: Props) {
     null,
   );
 
-  async function refreshFeedback() {
+  const refreshFeedback = useCallback(async () => {
     const state = await fetchSceneFeedback(stamp);
     setApproved(state.approved_renames ?? []);
     setRejected(state.rejected_paths ?? {});
     setOverrides(state.name_overrides ?? {});
-  }
+  }, [stamp]);
 
   useEffect(() => {
     refreshFeedback().catch(() => {
@@ -57,7 +57,7 @@ export function SceneRenames({ stamp }: Props) {
       setRejected({});
       setOverrides({});
     });
-  }, [stamp]);
+  }, [refreshFeedback]);
 
   useEffect(() => {
     let current = true;

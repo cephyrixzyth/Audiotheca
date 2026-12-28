@@ -5,6 +5,7 @@ import ast
 import json
 import mimetypes
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,6 +14,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SITE = Path(__file__).resolve().parent / "site"
 PORT = 6129
+_GIT_TIMEOUT = 1.25
+_git_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hub-git")
 SITE_FILES = {
     "/": "index.html",
     "/index.html": "index.html",
@@ -63,11 +66,15 @@ def project_status() -> dict[str, object]:
         "changed_files": None,
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    # On Windows the subprocess timeout excludes process creation. Bound the
+    # entire lookup so a slow Git launch cannot block the status endpoint.
+    pending = _git_worker.submit(
+        subprocess.run,
+        ["git", "--no-optional-locks", "-C", str(ROOT), "status", "--porcelain=v2", "--branch"],
+        capture_output=True, text=True, timeout=_GIT_TIMEOUT, check=False,
+    )
     try:
-        status = subprocess.run(
-            ["git", "-C", str(ROOT), "status", "--porcelain=v2", "--branch"],
-            capture_output=True, text=True, timeout=1.25, check=False,
-        )
+        status = pending.result(timeout=_GIT_TIMEOUT)
         if status.returncode == 0:
             lines = status.stdout.splitlines()
             for line in lines:
@@ -77,7 +84,7 @@ def project_status() -> dict[str, object]:
                     result["commit"] = line.removeprefix("# branch.oid ")[:8]
             result["changed_files"] = sum(not line.startswith("# ") for line in lines)
     except (OSError, subprocess.SubprocessError):
-        pass
+        pending.cancel()  # Drop queued work if another status check is still running.
     return result
 
 
@@ -113,8 +120,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except ConnectionError:
+            # The page closed or navigated away while the response was being prepared.
+            self.close_connection = True
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
         if not self._allowed_host():

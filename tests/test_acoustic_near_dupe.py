@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import shutil
+import json
 import subprocess
 import wave
 from pathlib import Path
@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import audiotheca.acoustic_near_dupe as near
+from audiotheca import audio_fingerprint, convert
 from audiotheca.acoustic_near_dupe import DEFAULT_THRESHOLD, find_near_duplicates, raw_similarity
 
 
@@ -91,7 +92,36 @@ def test_durations_far_apart_are_not_grouped(tmp_path, monkeypatch):
     assert find_near_duplicates([tmp_path / name for name in table])["group_count"] == 0
 
 
-@pytest.mark.skipif(not (shutil.which("fpcalc") and shutil.which("ffmpeg")), reason="needs fpcalc and ffmpeg")
+@pytest.mark.parametrize("raw", [True, False])
+def test_fpcalc_short_file_eof_requires_valid_output(monkeypatch, raw):
+    eof = "ERROR: Error decoding audio frame (End of file)"
+    data = {"duration": 20, "fingerprint": [42, -1] if raw else "AQAABQ"}
+    command = subprocess.CompletedProcess([], 3, json.dumps(data), eof)
+    monkeypatch.setattr(audio_fingerprint, "find_fpcalc", lambda: Path("fpcalc"))
+    monkeypatch.setattr(audio_fingerprint.subprocess, "run", lambda *a, **kw: command)
+
+    def fingerprint():
+        path = Path("short.wav")
+        if raw:
+            return audio_fingerprint.raw_fingerprint(path)
+        return audio_fingerprint.fingerprint_file(path, prefer_native=False)
+
+    result = fingerprint()
+    assert result["ok"]
+    assert (result["items"] if raw else result["fingerprint"]) == ([42, 0xFFFFFFFF] if raw else "AQAABQ")
+    command.stderr = f"Invalid packet\n{eof}"
+    assert not fingerprint()["ok"]
+    command.stderr = eof
+    command.returncode = 1
+    assert not fingerprint()["ok"]
+    command.returncode = 3
+    for output in ("{", "[]", "{}", json.dumps({**data, "duration": 300}),
+                   json.dumps({**data, "fingerprint": [] if raw else ""})):
+        command.stdout = output
+        assert not fingerprint()["ok"]
+
+
+@pytest.mark.skipif(not (audio_fingerprint.find_fpcalc() and convert._ffmpeg()), reason="needs fpcalc and ffmpeg")
 def test_real_encodes_group_and_unrelated_audio_does_not(tmp_path):
     rate = 22_050
     t = np.arange(rate * 20) / rate
@@ -114,9 +144,12 @@ def test_real_encodes_group_and_unrelated_audio_does_not(tmp_path):
     first = tmp_path / "tune.wav"
     write(first, tune([262, 330, 392, 523, 392, 330, 294, 349, 440, 349] * 2))
     write(tmp_path / "other.wav", tune([220, 247, 277, 196, 185, 208, 233, 175, 165, 156] * 2))
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(first), "-b:a", "96k", str(tmp_path / "tune.mp3")], check=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(first), "-ss", "0.6", str(tmp_path / "tune-trim.flac")], check=True)
+    ffmpeg = convert._ffmpeg()
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(first), "-b:a", "96k", str(tmp_path / "tune.mp3")], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(first), "-ss", "0.6", str(tmp_path / "tune-trim.flac")], check=True)
+    assert audio_fingerprint.fingerprint_file(first, prefer_native=False)["ok"]
     result = find_near_duplicates(sorted(tmp_path.iterdir()))
     assert result["fingerprinted"] == 4
     assert result["group_count"] == 1
+    assert result["groups"][0]["backend"] == "fpcalc-raw"
     assert sorted(Path(p).name for p in result["groups"][0]["paths"]) == ["tune-trim.flac", "tune.mp3", "tune.wav"]

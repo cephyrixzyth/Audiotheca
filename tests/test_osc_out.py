@@ -57,6 +57,7 @@ def test_messages_are_checked():
     assert osc_out.check_messages([{"address": "/prism/beat", "args": [1]}]) == [("/prism/beat", [1])]
     for bad in ([], "x", [{"address": "prism"}], [{"address": "/a b"}], [{"address": "/a", "args": [{}]}],
                 [{"address": "/a", "args": [float("nan")]}], [{"address": "/a", "args": [2**40]}],
+                [{"address": "/a", "args": [1e100]}], [{"address": "/a", "args": ["bad\0text"]}],
                 [{"address": "/a"}] * (osc_out.MAX_MESSAGES + 1)):
         with pytest.raises(osc_out.OscError):
             osc_out.check_messages(bad)
@@ -103,7 +104,7 @@ def test_routes(client, home, listener):
 def test_loopback_without_target(client, home):
     result = client.post("/api/integrations/osc/loopback", json={}).json()
     assert result["sent"] == 5
-    assert 0 < result["received"] <= result["sent"]
+    assert result["received"] == result["sent"]
     assert not osc_out.load_config()["enabled"]
 
 
@@ -118,4 +119,57 @@ def test_loopback_reports_packet_loss_and_does_not_retry_beats(monkeypatch):
     monkeypatch.setattr(osc_out._Sender, "transmit", drop_last)
     result = osc_out.loopback_test()
     assert calls == [5]
-    assert result["sent"] == 5 and result["received"] <= 4
+    assert result == {"sent": 5, "received": 4}
+
+
+def test_full_batch_and_followup_share_one_source_port(listener):
+    host, port = listener.getsockname()
+    config = {"enabled": True, "host": host, "port": port}
+    sources = set()
+    for count in (osc_out.MAX_MESSAGES, 2):
+        batch = [{"address": "/prism/beat", "args": [i]} for i in range(count)]
+        assert osc_out.send(batch, config=config)["sent"] == count
+        for i in range(count):
+            packet, source = listener.recvfrom(512)
+            assert _parse(packet) == ("/prism/beat", [i])
+            sources.add(source)
+    assert len(sources) == 1
+    listener.settimeout(0.05)
+    with pytest.raises(TimeoutError):
+        listener.recv(512)
+
+
+def test_delayed_probe_replies_do_not_count_toward_readiness(monkeypatch):
+    from unittest.mock import MagicMock
+
+    probe = MagicMock()
+    listener = MagicMock()
+    listener.recv.side_effect = [TimeoutError(), *(struct.pack(">I", i) for i in range(1, 5))]
+    monkeypatch.setattr(osc_out.socket, "socket", MagicMock(return_value=listener))
+    listener.__enter__.return_value = listener
+    osc_out._prepare_loopback(probe)
+    assert probe.sendto.call_count == 4
+    assert all(call.args[1] == listener.getsockname() for call in probe.sendto.call_args_list)
+
+
+def test_live_mixer_can_run_continuously_but_bursts_are_bounded(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from api import security
+    from api.routers import integrations
+
+    monkeypatch.setattr(security, "rate_limiter", security.RateLimiter())
+    monkeypatch.setattr(security, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(security, "audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(integrations, "_air_gap", lambda: True)
+    monkeypatch.setattr(osc_out, "send", lambda messages, **kwargs: {"sent": len(messages)})
+    batch = {"messages": [{"address": "/prism/macro/1", "args": [0.42]}]}
+    for tick in range(3100):
+        now = tick * 0.020
+        assert integrations.post_osc_send(batch)["sent"] == 1
+    with pytest.raises(HTTPException) as exc:
+        for _ in range(61):
+            integrations.post_osc_send(batch)
+    assert exc.value.status_code == 429

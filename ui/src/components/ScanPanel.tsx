@@ -249,11 +249,12 @@ export function ScanPanel({ onRunComplete }: Props) {
   );
 
   useEffect(() => {
-    if (!job || !ACTIVE_STATUSES.includes(job.status)) return;
+    if (!job?.job_id || !ACTIVE_STATUSES.includes(job.status)) return;
+    let current = true;
     const timer = setInterval(() => {
-      void fetchSystemMetrics(job.root).then(setMetrics).catch(() => undefined);
+      void fetchSystemMetrics(job.root).then((next) => { if (current) setMetrics(next); }).catch(() => undefined);
     }, 3000);
-    return () => clearInterval(timer);
+    return () => { current = false; clearInterval(timer); };
   }, [job?.status, job?.job_id, job?.root]);
 
   useEffect(() => {
@@ -441,8 +442,8 @@ export function ScanPanel({ onRunComplete }: Props) {
     URL.revokeObjectURL(url);
   }
 
-  const scanSections = useMemo(
-    () => [
+  function buildScanSections() {
+    return [
       {
         id: "flow",
         title: "Processing flow",
@@ -912,53 +913,10 @@ export function ScanPanel({ onRunComplete }: Props) {
           </div>
         ),
       },
-    ],
-    [
-      activePhase,
-      autoScroll,
-      copied,
-      error,
-      extraRoots,
-      referenceRoots,
-      referenceDedupe,
-      handleControl,
-      handleStart,
-      prepareRetry,
-      retry,
-      isActive,
-      job,
-      latestProgress,
-      logLevelFilter,
-      logLines,
-      metrics,
-      pauseBetweenPhases,
-      pausePending,
-      paused,
-      root,
-      showContinue,
-      skipPhases,
-      stagingRoot,
-      liveConfirmOpen,
-      liveConfirmText,
-      phaseState,
-      verboseLog,
-      importedLogLines,
-      events,
-      completedSummary?.stamp,
-      handleCopyLog,
-      handleDownloadLog,
-      launchOptions.pause_between_phases,
-      launchOptions.staging_root,
-      launchRoot,
-      launchSkipped,
-      livePreflight,
-      logSearch,
-      stagingDay,
-      starting,
-      stopPending,
-    ],
-  );
+    ];
+  }
 
+  const scanSections = buildScanSections();
   const groups = {
     setup: ["paths", "flow", "controls"],
     monitor: ["controls", "phase-progress", "status", "log"],

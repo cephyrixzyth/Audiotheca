@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,8 +16,10 @@ from audiotheca import cross_volume
 
 
 def test_rename_falls_back_when_share_rejects_exclusive_flag(tmp_path, monkeypatch):
-    if sys.platform == "win32":
-        pytest.skip("Windows rename never replaces an existing entry")
+    # Select the simulated Linux share branch without changing the process-wide os.name.
+    posix = Mock(wraps=cross_volume.os)
+    posix.name = "posix"
+    monkeypatch.setattr(cross_volume, "os", posix)
 
     class Libc:
         def renameat2(self, *_args):
@@ -30,6 +33,7 @@ def test_rename_falls_back_when_share_rejects_exclusive_flag(tmp_path, monkeypat
     (src / "a.wav").write_bytes(b"x")
     cross_volume.rename_exclusive(src, dst)
     assert (dst / "a.wav").read_bytes() == b"x" and not src.exists()
+    posix.rename.assert_called_once_with(src, dst)
 
     taken = tmp_path / "taken"
     taken.write_text("keep")
@@ -38,6 +42,7 @@ def test_rename_falls_back_when_share_rejects_exclusive_flag(tmp_path, monkeypat
     with pytest.raises(FileExistsError):
         cross_volume.rename_exclusive(other, taken)
     assert taken.read_text() == "keep" and other.exists()
+    posix.rename.assert_called_once_with(src, dst)
 
 
 def test_rename_still_reports_real_failures(tmp_path, monkeypatch):

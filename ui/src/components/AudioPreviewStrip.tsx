@@ -69,7 +69,7 @@ export function AudioPreviewStrip({
   const channelMixerRef = useRef<ChannelMixer | null>(null);
   const pendingAudioContextRef = useRef<AudioContext | null>(null);
 
-  const generation = useRef(0);
+  const generation = useRef<symbol | null>(null);
   const playRequest = useRef(0);
   const owner = useRef(Symbol("audition"));
   const auditionRange = useRef({ start: trimStart, end: trimEnd });
@@ -118,8 +118,10 @@ export function AudioPreviewStrip({
   );
 
   useEffect(() => {
-    const request = ++generation.current;
+    const request = Symbol("preview");
+    generation.current = request;
     const current = () => generation.current === request;
+    const invalidate = () => { generation.current = null; };
     setPeaks([]);
     setPlayError("");
     setDuration(0);
@@ -132,7 +134,10 @@ export function AudioPreviewStrip({
     setKeySource(undefined);
     setVendorHints([]);
     setBroadcast(null);
-    if (!inspectMetadata) return;
+    if (!inspectMetadata) {
+      setLoading(false);
+      return invalidate;
+    }
     if (isWav) {
       setLoading(true);
       void fetchAudioWaveform(path, compact ? 32 : 128)
@@ -196,9 +201,7 @@ export function AudioPreviewStrip({
         setVendorHints([...new Set(hints)]);
       })
       .catch(() => undefined);
-    return () => {
-      generation.current++;
-    };
+    return invalidate;
   }, [path, isWav, compact, inspectMetadata]);
 
   useEffect(() => {
