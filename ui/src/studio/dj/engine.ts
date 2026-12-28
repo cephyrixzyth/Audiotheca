@@ -5,6 +5,7 @@ import { MAX_RATE, MIN_RATE, type Loop } from "./math";
 import { crossfaderGain, defaultSide, DECK_SLOTS, MAX_CROSSFADERS, type CrossfaderSide, type DeckId } from "./decks";
 import { PitchShifter } from "./pitchShift";
 import keyLockWorklet from "./pitchShift.worklet.ts?worker&url";
+import { BeatFx, DjSampler } from "./beatFx";
 
 export type { DeckId } from "./decks";
 export type EqBand = "low" | "mid" | "high";
@@ -45,6 +46,8 @@ export class DjDeck {
   private readonly trim: GainNode;
   private readonly crossfade: GainNode;
   private readonly cue: GainNode;
+  /** The deck's beat-synced effect, after the filters and before the trim. */
+  readonly fx: BeatFx;
 
   constructor(private readonly context: AudioContext, output: AudioNode, cueOutput: AudioNode) {
     const low = context.createBiquadFilter();
@@ -79,7 +82,9 @@ export class DjDeck {
     this.meter.fftSize = 1024;
     this.meterSamples = new Float32Array(this.meter.fftSize);
     this.trim.connect(this.cue).connect(cueOutput);
-    low.connect(mid).connect(high).connect(this.highPass).connect(this.lowPass).connect(this.trim);
+    this.fx = new BeatFx(context);
+    low.connect(mid).connect(high).connect(this.highPass).connect(this.lowPass).connect(this.fx.input);
+    this.fx.output.connect(this.trim);
     // Echo is fed after trim and returns before the channel fader, so it fades with the deck.
     this.trim.connect(this.volume);
     this.trim.connect(this.echoSend).connect(this.echoDelay).connect(this.volume);
@@ -89,6 +94,23 @@ export class DjDeck {
   }
 
   get playing() { return this.source !== null; }
+
+  /** The loaded track's length in seconds, or 0. */
+  get duration() { return this.buffer?.duration ?? 0; }
+
+  /** A copy of the loaded audio between two positions, for the sampler. */
+  slice(start: number, end: number): AudioBuffer | null {
+    const buffer = this.buffer;
+    if (!buffer) return null;
+    const from = Math.max(0, Math.floor(start * buffer.sampleRate));
+    const to = Math.min(buffer.length, Math.ceil(end * buffer.sampleRate));
+    if (to - from < 16) return null;
+    const copy = this.context.createBuffer(buffer.numberOfChannels, to - from, buffer.sampleRate);
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      copy.copyToChannel(buffer.getChannelData(channel).subarray(from, to), channel);
+    }
+    return copy;
+  }
 
   /** The deck after its channel fader (before the crossfader), or as heard in the mix (after it). */
   tapNode(point: "fader" | "mix"): AudioNode { return point === "mix" ? this.crossfade : this.volume; }
@@ -285,6 +307,7 @@ export class DjDeck {
   }
 
   private updateEcho() {
+    this.fx.setTempo(this.bpm ? this.bpm * this.rate : null);
     const time = this.context.currentTime;
     const beat = this.bpm ? 60 / (this.bpm * this.rate) : 0.5;
     this.echoDelay.delayTime.setTargetAtTime(clamp(this.echo.beats * beat, 0.01, 4), time, 0.02);
@@ -324,6 +347,7 @@ export class DjDeck {
     this.pause();
     this.clearStems();
     this.buffer = null;
+    this.fx.dispose();
     for (const node of [this.keyLock, this.crossfade, this.cue, this.volume, this.trim]) {
       try { node?.disconnect(); } catch { /* Already disconnected. */ }
     }
@@ -344,8 +368,12 @@ export class DjEngine {
   private readonly faders: Record<DeckId, number> = Object.fromEntries(DECK_SLOTS.map((id) => [id, 0])) as Record<DeckId, number>;
   private readonly crossfaders = Array.from({ length: MAX_CROSSFADERS }, () => ({ position: 0, sharp: false }));
   private keyLockLatency: number | null = null;
-  /** Every deck and the line input, before the master level. Master and booth both take from here. */
+  /** Every deck, the sampler and the line input, before the master effect. */
   private readonly mix = this.context.createGain();
+  /** The master beat effect; master and booth both take from its output. */
+  readonly masterFx = new BeatFx(this.context);
+  /** Eight sample pads, mixed in with the decks. */
+  readonly sampler = new DjSampler(this.context, this.mix);
   private readonly master = this.context.createGain();
   private readonly booth = this.context.createGain();
   private readonly boothLimiter = this.context.createWaveShaper();
@@ -367,12 +395,13 @@ export class DjEngine {
     const preClip = this.context.createGain();
     preClip.gain.value = 1 / SOFT_CLIP_RANGE;
     this.output.curve = SOFT_CLIP() as Float32Array<ArrayBuffer>;
-    this.mix.connect(this.master).connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
+    this.mix.connect(this.masterFx.input);
+    this.masterFx.output.connect(this.master).connect(preClip).connect(this.output).connect(this.meter).connect(this.context.destination);
     // The booth has its own level and limiter, so the master level does not move it.
     const boothPreClip = this.context.createGain();
     boothPreClip.gain.value = 1 / SOFT_CLIP_RANGE;
     this.boothLimiter.curve = SOFT_CLIP() as Float32Array<ArrayBuffer>;
-    this.mix.connect(this.booth).connect(boothPreClip).connect(this.boothLimiter);
+    this.masterFx.output.connect(this.booth).connect(boothPreClip).connect(this.boothLimiter);
     this.inputGain.gain.value = 0;
     this.inputGain.connect(this.mix);
     this.cueMix.gain.value = 0.25;
@@ -627,6 +656,7 @@ export class DjEngine {
   dispose() {
     this.stopRecording();
     this.pause();
+    this.sampler.stopAll();
     this.disconnectInput();
     this.stopCueOutput();
     this.stopBoothOutput();

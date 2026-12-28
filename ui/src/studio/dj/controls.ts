@@ -3,9 +3,15 @@ import type { BandPeaks } from "./bands";
 import { MAX_CROSSFADERS } from "./decks";
 import type { DeckId, DjEngine, Echo, EqBand } from "./engine";
 import { shiftKey, type KeyEstimate, type MusicalKey } from "./key";
+import { DEFAULT_FX, untilNextBeat, type BeatFxSettings, type SamplerMode } from "./beatFx";
+import type { Phrase } from "./energy";
 import { loopRange, MAX_RATE, MIN_RATE, phaseAlignedPosition, shiftLoop, snapToBeat, syncRate, type Loop } from "./math";
 
-export const CUE_SLOTS = [1, 2, 3, 4] as const;
+export const CUE_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+/** Loop roll lengths in beats, for the roll pads. */
+export const ROLL_BEATS = [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4] as const;
+/** Beat jump sizes for the jump pads, in beats. */
+export const JUMP_BEATS = [-16, -4, -1, -0.5, 0.5, 1, 4, 16] as const;
 export const LOOP_LENGTHS = [0.25, 0.5, 1, 2, 4, 8, 16] as const;
 export type CueSlot = typeof CUE_SLOTS[number];
 export type LoopLength = typeof LOOP_LENGTHS[number];
@@ -42,6 +48,14 @@ export type DeckState = {
   filter: number;
   trim: number;
   speedRange: SpeedRange;
+  /** 1 to 10, from the track's loudness, onsets and brightness. */
+  energy: number | null;
+  phrases: Phrase[];
+  /** Hot cue names brought in from other DJ software. */
+  cueNames: (string | null)[];
+  fx: BeatFxSettings;
+  /** The loop roll length held down, if any. */
+  roll: number | null;
 };
 export type DeckFrame = { position: number; playing: boolean; level: number };
 
@@ -64,12 +78,17 @@ export const newDeckState = (): DeckState => ({
   filter: 0,
   trim: 0,
   speedRange: "wide",
+  energy: null,
+  phrases: [],
+  cueNames: CUE_SLOTS.map(() => null),
+  fx: { ...DEFAULT_FX },
+  roll: null,
 });
 
 /** Mixer settings that stay with a deck when a new track loads. */
 export const carriedSettings = (state: DeckState): Partial<DeckState> => ({
   loopBeats: state.loopBeats, keyLock: state.keyLock, volume: state.volume, echo: state.echo,
-  eq: state.eq, kills: state.kills, filter: state.filter, speedRange: state.speedRange,
+  eq: state.eq, kills: state.kills, filter: state.filter, speedRange: state.speedRange, fx: { ...state.fx, on: false },
 });
 
 /** The key heard from a deck, after any speed change that key lock does not correct. */
@@ -87,7 +106,11 @@ export type DjControlCommand =
   | { type: "crossfader"; value: number; index?: number }
   | { type: "play" | "pause" | "toggle-play"; deck: DeckId }
   | { type: "seek"; deck: DeckId; seconds: number }
-  | { type: "beat-jump"; deck: DeckId; direction: -1 | 1 }
+  /** Jumps 4 beats, or `beats` when given. */
+  | { type: "beat-jump"; deck: DeckId; direction: -1 | 1; beats?: number }
+  /** Holds a short loop while pressed; on release the track carries on where it would have been. */
+  | { type: "loop-roll"; deck: DeckId; beats: number; active: boolean }
+  | { type: "beat-fx"; deck: DeckId; effect?: BeatFxSettings["effect"]; division?: number; wet?: number; on?: boolean }
   | { type: "transport-cue"; deck: DeckId }
   | { type: "hot-cue" | "clear-cue"; deck: DeckId; slot: CueSlot }
   | { type: "toggle-loop"; deck: DeckId }
@@ -109,7 +132,14 @@ export type DjControlCommand =
   | { type: "filter"; deck: DeckId; value: number }
   | { type: "trim"; deck: DeckId; db: number };
 
-export type DjControlDispatch = (command: DjControlCommand) => Promise<void>;
+export type DjMixCommand =
+  | { type: "master-fx"; effect?: BeatFxSettings["effect"]; division?: number; wet?: number; on?: boolean }
+  /** A sampler pad press or release; quantized pads start on the next beat of the leading deck. */
+  | { type: "sampler"; slot: number; active: boolean }
+  | { type: "sampler-mode"; slot: number; mode: SamplerMode }
+  | { type: "sampler-level"; value: number };
+
+export type DjControlDispatch = (command: DjControlCommand | DjMixCommand) => Promise<void>;
 
 export type DjControlHost = {
   active: () => boolean;
@@ -121,15 +151,37 @@ export type DjControlHost = {
   partner?: (id: DeckId) => DeckId | null;
   refresh: () => void;
   report: (message: string) => void;
+  /** The deck the sampler quantizes to (the leading deck), with its clock. */
+  clock?: () => { position: number; bpm: number | null; origin: number | null; speed: number } | null;
+  /** Whether sampler pads wait for the next beat. */
+  quantize?: () => boolean;
+  /** Shows the master effect and sampler state after a change. */
+  updateMix?: () => void;
 };
 
 /** Dispatches to the live engine and its shared state from a UI, MIDI port or spatial control. */
 export function createDjControls(host: DjControlHost) {
   const starting = new Map<DeckId, object>();
+  /** Where each rolling deck would be without the roll: its position and the context time at the press. */
+  const rolls = new Map<DeckId, { position: number; at: number }>();
 
   const dispatch: DjControlDispatch = async (command) => {
     if (!host.active()) return;
     const player = host.engine();
+    if (command.type === "master-fx" || command.type === "sampler" || command.type === "sampler-mode" || command.type === "sampler-level") {
+      if (!player) return;
+      if (command.type === "master-fx") player.masterFx.set(command);
+      else if (command.type === "sampler-mode") player.sampler.setMode(command.slot, command.mode);
+      else if (command.type === "sampler-level") player.sampler.setVolume(command.value);
+      else {
+        if (command.active) await player.context.resume().catch(() => undefined);
+        const clock = host.quantize?.() ? host.clock?.() : null;
+        const wait = clock ? untilNextBeat(clock.position, clock.bpm, clock.origin, clock.speed) : 0;
+        player.sampler.trigger(command.slot, command.active, player.context.currentTime + wait);
+      }
+      host.updateMix?.();
+      return;
+    }
     if (!("deck" in command)) {
       if (!Number.isFinite(command.value)) return;
       if (command.type === "crossfader") {
@@ -231,9 +283,35 @@ export function createDjControls(host: DjControlHost) {
         case "seek":
           seek(command.seconds);
           break;
-        case "beat-jump":
-          if (state.bpm) seek(deck.position + command.direction * 4 * 60 / state.bpm);
+        case "beat-jump": {
+          const beats = command.beats !== undefined && Number.isFinite(command.beats) && command.beats > 0 && command.beats <= 64 ? command.beats : 4;
+          if (state.bpm) seek(deck.position + command.direction * beats * 60 / state.bpm);
           break;
+        }
+        case "loop-roll": {
+          if (command.active) {
+            if (!state.bpm || !(command.beats > 0 && command.beats <= 16)) break;
+            if (!rolls.has(id)) rolls.set(id, { position: deck.position, at: player.context.currentTime });
+            const loop = loopRange(snap(deck.position), command.beats, state.bpm, duration);
+            if (!loop) break;
+            changeLoop(loop);
+            host.updateDeck(id, { roll: command.beats });
+          } else {
+            const slip = rolls.get(id);
+            rolls.delete(id);
+            if (!slip || state.roll === null) break;
+            changeLoop(null);
+            const elapsed = deck.playing ? (player.context.currentTime - slip.at) * state.speed : 0;
+            seek(Math.min(duration, slip.position + elapsed));
+            host.updateDeck(id, { roll: null });
+          }
+          break;
+        }
+        case "beat-fx": {
+          deck.fx.set(command);
+          host.updateDeck(id, { fx: deck.fx.state });
+          break;
+        }
         case "hot-cue":
         case "clear-cue": {
           if (!CUE_SLOTS.includes(command.slot)) break;

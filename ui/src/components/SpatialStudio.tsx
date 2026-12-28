@@ -172,7 +172,7 @@ type Selection = { track: string; clips: string[] };
 const CONTROL_REST_MS = 500;
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
-export type StudioMixImport = { file: File; settled: () => void };
+export type StudioMixImport = { file: File; settled: () => void; /** A marker per track, seconds into the mix. */ markers?: { time: number; name: string }[] };
 
 export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   active?: boolean;
@@ -1848,10 +1848,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
   // Import once per request using the current editor and layout callbacks.
   const importLibraryRequest = useEffectEvent(addLibrary);
-  const importMixRequest = useEffectEvent(({ file, settled }: StudioMixImport) => {
+  const importMixRequest = useEffectEvent(({ file, settled, markers }: StudioMixImport) => {
     showView("arrange");
+    const at = transport.current?.cursor ?? 0;
     // A DJ recording can use the WebM container even though it contains audio only.
-    void importSources([{ name: file.name, knownAudio: true, read: async () => file }]).finally(settled);
+    void importSources([{ name: file.name, knownAudio: true, read: async () => file }], at).then(() => {
+      if (!markers?.length || !mounted.current) return;
+      const s = current.current;
+      const added = markers.map((marker) => ({ id: newId(), time: at + marker.time, name: marker.name.slice(0, 120) }));
+      change({ ...s, markers: [...s.markers, ...added].sort((a, b) => a.time - b.time) }, "Add tracklist markers");
+    }).finally(settled);
   });
   useEffect(() => {
     const request = state?.studioImport;

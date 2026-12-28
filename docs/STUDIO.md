@@ -464,11 +464,41 @@ The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** 
 - Studio detects the BPM and the first beat when it finds a steady beat, and shows **Beat grid aligned** when the grid is set. Edit **Track BPM** or use **Set beat at playhead** if you need a different grid. Cues and loops then snap to beats, and **Sync** also lines up the beats with the other deck.
 - Studio also estimates each track's key and shows it as a Camelot code and a key name, such as **8A · Am**. The key is outlined when it mixes harmonically with the other deck (the same code, a neighbouring number, or its relative major or minor) and dashed when it clashes.
 - **Speed** changes tempo and, by default, pitch. Turn on **Key lock** to keep the original key at any speed. Key lock adds a few milliseconds of delay, which the playhead accounts for. It needs a secure origin (the desktop app, localhost or HTTPS); on a plain HTTP LAN address the button stays unavailable. Choose a **Speed range** of ±8%, ±16% or ±50% for finer control, or ½× to 2×, and **Reset** to return to 0%.
-- Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
+- Set up to eight hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
 - **Kill** cuts the low, mid or high band completely, and **Echo** follows the deck's tempo. Choose its time (¼, ½, ¾ or 1 beat) under the knob.
 - **Auto-level tracks** (above the decks, on by default) sets each deck's trim from the track's loudness when it loads, without boosting its peaks past full scale. Turn it off to load every track at 0 dB. EQ, kills, filter, echo, volume, key lock and speed range stay as they are when a new track loads.
 - A deck holds about 45 to 50 minutes of audio, depending on the output sample rate. Longer files are refused before decoding so the browser does not run out of memory. Add long recordings to the Workstation instead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
+
+### Pads, sampler and beat FX
+
+The pad row on each deck has five modes. **Hot cues** sets and recalls the eight cues. **Loop roll** repeats 1/16 to 2 beats while a pad is held, then carries on from where the track would have been. **Beat jump** moves the playhead back or forward by 1, 2, 4 or 8 beats. **Beat FX** holds the deck's effect on while the pad is down. **Sampler** plays the shared sampler slots. The chosen mode is remembered per deck.
+
+Each deck and the master have a beat FX unit: transform, flanger, phaser, filter sweep, ping-pong delay, spiral, reverb and bit crush. Pick the beat division (1/8 to 4 beats) and the wet amount; timed effects follow the deck's tempo, and the master unit follows the leading deck. **Sampler and beat FX** below the decks holds the master unit and eight sampler slots. Load a file or a library track into a slot, or capture a few beats from a deck at the playhead, set each slot to one shot, gate or loop, and turn on **Start on the beat** to start samples on the next beat of the leading deck.
+
+### Track collection and history
+
+DJ mode keeps a collection in this browser for each account: the beat grid, key, energy, phrases, cues, cue names, rating, comment and play count of every track you load or analyse. Loading a track again recalls its cues and grid. **Analyse listed tracks** in the library fills in a whole search result at once.
+
+A track counts as played once it has been audible on the master for 10 seconds. **Set history** lists each set with the time, deck, tempo and key of every track, and the library marks played tracks. Save a set as a text tracklist, a CSV, a CUE sheet or an M3U8 playlist, start a new set, or clear the history. When you record a mix, **Download tracklist** and **Download CUE sheet** give the times of each track within the recording, and **Add mix to Workstation timeline** also adds a marker for each track.
+
+### Next track and automix
+
+**Next track** ranks the collection against the playing deck by key (Camelot neighbours, energy boosts, relative and mood changes), tempo (including half and double time) and energy. Choose a mode: best match, harmonic only, tempo only, raise or lower the energy, or mashup partners. Load a suggestion straight to the free deck.
+
+**Energy** (1 to 10) and **phrases** are worked out from the track's bands and beat grid. The phrase strip under the overview waveform marks intro, verse, build, drop, breakdown and outro sections of eight bars.
+
+**Automix** plays a queue without you. Add tracks with **Queue** in the library or queue a whole playlist, choose a transition (crossfade, bass swap, filter fade, echo out, cut on the downbeat or brake), its length in bars, whether to start at the outro, match tempo, skip silence at the start and end, and refill the queue from suggestions when it runs out. **Mix now** starts the next transition at once, and a track you cue on the free deck yourself is used next.
+
+### Importing from DJ software
+
+**Import from DJ software** in the library reads a rekordbox XML collection, a Traktor NML collection, a Serato crate or database V2 file, or an M3U, M3U8 or PLS playlist. It brings in tempo, beat grids, keys, hot cues and their names, ratings, comments, play counts and playlists, then finds each file in your library roots even when the drive letter or the top folders differ. Serato cue points and grids stored in a file's tags are read when a library track loads without cues. Imported cues and grids win over Studio's own analysis. **Export rekordbox XML** writes the collection, playlists and history sets back out; **Save playlist (M3U8)** saves one playlist. Nothing is written back into the audio files.
+
+### Visuals and timecode
+
+**Visuals** draws a spectrum, scope, tunnel, particles or kaleidoscope scene from the master output, pulsing on the leading deck's beats. Each deck can carry a video layer that follows its speed and position, mixed with the crossfader. **Open visuals in a window** puts them in their own window for a second screen or projector. The strobe is off by default; leave it off if anyone present is sensitive to flashing light.
+
+**Timecode vinyl (DVS)** lets a turntable or CDJ playing timecode vinyl or CD drive a deck through an audio input. Choose the timecode type and turntable speed, pick the input, and select the deck to follow. It works in relative mode: the record sets the deck's speed and stops and starts it, while needle drops do not move the playhead and backspins are not played backwards, because browsers cannot play audio in reverse. Use a low-latency interface input.
 
 ### Decks and layout
 
@@ -480,9 +510,9 @@ Choose **Decks** above the decks to run from one to eight (A to H). Each deck ge
 
 Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces applies the matching layout and keeps the decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
 
-**Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. The desk grows with the deck count: decks sit left and right of the mixer and step outwards, and a fifth deck starts a second tier above. Use the booth to load any deck, play or pause, trigger cues and loops, set crossfade positions on every crossfader, or capture the mix. Each crossfader has its own slot and row of position keys in the middle of the desk, labelled with the decks on its sides. Files loaded from the desktop and controls operated via MIDI share the same decks.
+**Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. The desk grows with the deck count: decks sit left and right of the mixer and step outwards, and a fifth deck starts a second tier above. Use the booth to load any deck, play or pause, trigger all eight hot cues and loops, set crossfade positions on every crossfader, or capture the mix. Each crossfader has its own slot and row of position keys in the middle of the desk, labelled with the decks on its sides. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
-The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's. With more than two decks, the same keys play one pair of decks at a time: **Z** points them at decks A and B, **X** at C and D, **C** at E and F and **V** at G and H. They start on A and B. **Keyboard** above the decks lists the keys and names the pair they play.
+The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's; hold **Shift** with the same keys for cues 5 to 8. With more than two decks, the same keys play one pair of decks at a time: **Z** points them at decks A and B, **X** at C and D, **C** at E and F and **V** at G and H. They start on A and B. **Keyboard** above the decks lists the keys and names the pair they play.
 
 In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B**, or the **Cue** buttons at the top of each mixer channel, audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
 
@@ -516,7 +546,7 @@ Each send is its own connection with its own level, so you can run up to eight a
 
 Open the **Markers** panel and choose **Save for Eidolarium**. Audiotheca saves the markers as a CSV file (time in seconds, name). In Eidolarium, open the cue list and choose **Import markers**: each marker becomes a cue that lasts until the next one, so the show follows the song's sections when it plays from the top or chases time code. **Audacity labels** saves the same markers as an Audacity label track, which Eidolarium also reads, and **Copy as CSV** puts the list on the clipboard.
 
-In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue pads saves them in the same format, named Cue 1 to Cue 4.
+In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue pads saves them in the same format, named Cue 1 to Cue 8.
 
 ### Sync out: MIDI clock, time code and marker notes
 
