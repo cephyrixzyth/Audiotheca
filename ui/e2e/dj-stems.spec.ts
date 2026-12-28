@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 function tone(frequency: number, seconds = 6) {
@@ -35,9 +36,22 @@ test("plays a separated song as stems on a deck and mutes one", async ({ page })
   const root: string = directory.path || directory.entries.find((entry: { is_dir: boolean }) => entry.is_dir)?.path;
   expect(basename(root)).toBe("library");
   const song = join(root, "Stem Song.wav");
-  const stemFolder = join(root, "Stems", "Stem Song");
   writeFileSync(song, tone(220));
-  mkdirSync(stemFolder, { recursive: true });
+  const stemFolder = execFileSync("python", ["-c", `
+from pathlib import Path
+import sys
+from audiotheca import stems
+song = Path(sys.argv[1])
+folder = stems.output_dir(song, [song.parent])
+def render(source, target, mode):
+    target.mkdir()
+    files = [target / (name + ".wav") for name in stems.MODES[mode]["stems"]]
+    for p in files:
+        p.write_bytes(source.read_bytes())
+    return files
+stems._render = render
+print(stems.separate(song, folder)[0].parent)
+`, song], { cwd: "..", encoding: "utf8" }).trim();
   for (const [name, hz] of [["drums", 110], ["bass", 55], ["vocals", 440], ["other", 330]] as const) writeFileSync(join(stemFolder, name + ".wav"), tone(hz));
   try {
     const library = page.getByRole("region", { name: "DJ library" });
@@ -57,6 +71,6 @@ test("plays a separated song as stems on a deck and mutes one", async ({ page })
     await expect(stems.getByRole("button", { name: "Play as 4 stems" })).toBeVisible();
   } finally {
     rmSync(song, { force: true });
-    rmSync(join(root, "Stems"), { recursive: true, force: true });
+    rmSync(stemFolder, { recursive: true, force: true });
   }
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mergeSession } from "./merge";
-import { demoSession, newClip, newTrack } from "./model";
+import { demoSession, emptySession, newClip, newTrack } from "./model";
+import { packProject, unpackProject } from "./projectFile";
 import { defaultEffect } from "./effects";
 import { parseSession } from "./validate";
 
@@ -8,6 +9,37 @@ let n = 0;
 const fresh = () => "id" + ++n;
 
 describe("importing a project into a session", () => {
+  const make = (count: number) => ({ ...emptySession(), tracks: Array.from({ length: count }, (_, i) => newTrack("t" + i, "Track " + i, i)) });
+
+  it("round-trips 256 tracks and refuses 257 before replacing the session", async () => {
+    const target = make(200);
+    const { session } = mergeSession(target, make(56), 0, fresh);
+    expect(parseSession(session).tracks).toHaveLength(256);
+    expect((await unpackProject(packProject(session, new Map()))).session.tracks).toHaveLength(256);
+    expect(() => mergeSession(target, make(57), 0, fresh)).toThrow(/256 tracks.*257/);
+    expect(() => packProject(make(257), new Map())).toThrow(/256 tracks/);
+    expect(target.tracks).toHaveLength(200);
+  });
+
+  it("checks UTF-8 byte length on the combined manifest", () => {
+    const assets = new Map<string, Blob>();
+    const large = () => {
+      const session = make(1);
+      session.sources = Array.from({ length: 750 }, () => {
+        const id = fresh();
+        assets.set(id, new Blob(["a"]));
+        return { id, name: "file", duration: 1, library: "音".repeat(4000) };
+      });
+      session.tracks[0].clips = session.sources.map((s, i) => newClip(fresh(), s, i));
+      return session;
+    };
+    const a = large(), b = large();
+    expect(() => packProject(a, assets)).not.toThrow();
+    expect(() => mergeSession(a, b, 0, fresh, assets)).toThrow(/16 MiB/);
+    const both = { ...a, sources: [...a.sources, ...b.sources], tracks: [...a.tracks, { ...b.tracks[0], id: "other" }] };
+    expect(JSON.stringify(both).length).toBeLessThan(16 * 1024 * 1024);
+    expect(() => packProject(both, assets)).toThrow(/16 MiB/);
+  });
   it("adds the tracks with fresh ids, shifted to the import point", () => {
     const target = demoSession();
     const incoming = demoSession();

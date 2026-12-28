@@ -353,6 +353,18 @@ def _probe_venv_isolation() -> dict[str, Any]:
     }
 
 
+def _probe_native_helper(name: str, title: str) -> DependencyStatus:
+    from audiotheca.sidecar_tools import helper_status
+
+    binary, reason = helper_status(name)
+    return DependencyStatus(
+        id=name, name=title, category="optional",
+        status="skipped" if not binary else "degraded" if reason else "ok",
+        detail=f"Python fallback. {reason}." if reason else "Native helper detected",
+        path=str(binary) if binary else None,
+    )
+
+
 def probe_environment() -> dict[str, Any]:
     deps = [
         _probe_python_runtime(),
@@ -365,6 +377,8 @@ def probe_environment() -> dict[str, Any]:
         _probe_clamav(),
         _probe_docker(),
         _probe_sidecar_engine(),
+        _probe_native_helper("audiotheca-rolling-hash", "Rolling hash"),
+        _probe_native_helper("audiotheca-parallel-walk", "Parallel directory walk"),
     ]
     rows = [dep.to_dict() for dep in deps]
     missing_required = [d for d in deps if d.category == "required" and d.status == "missing"]

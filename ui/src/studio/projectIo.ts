@@ -11,6 +11,7 @@ import { isTauri } from "../platform";
 import { accountNamespace } from "../account/prefsSync";
 import { readAccountProject, saveAccountProject } from "../api/account";
 import { PROJECT_EXTENSION } from "./projectFile";
+import { randomId } from "../utils/randomId";
 
 export type ProjectTarget =
   | { kind: "path"; path: string; name: string }
@@ -26,6 +27,7 @@ type FileSystemFileHandleLike = {
   kind: "file";
   name: string;
   getFile(): Promise<File>;
+  isSameEntry?(other: FileSystemFileHandleLike): Promise<boolean>;
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
   queryPermission?(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   requestPermission?(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
@@ -160,39 +162,61 @@ function recentDb(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error);
   });
 }
-const keyOf = (t: ProjectTarget) => (t.kind === "path" ? "path:" + t.path : t.kind === "account" ? "account:" + t.id : "handle:" + t.name);
+async function recentKey(target: ProjectTarget, list: RecentProject[]) {
+  if (target.kind === "path") return "path:" + target.path;
+  if (target.kind === "account") return "account:" + target.id;
+  // Same filename in different folders does not imply the same file. Keep
+  // both when an old/stale handle cannot be compared.
+  for (const entry of list) {
+    if (entry.target.kind !== "handle") continue;
+    const other = entry.target.handle;
+    try {
+      if (other === target.handle || await (target.handle.isSameEntry?.(other) ?? other.isSameEntry?.(target.handle))) return entry.id;
+    } catch { /* inaccessible handle */ }
+  }
+  return "handle:" + randomId();
+}
+
+async function readRecent(db: IDBDatabase) {
+  const all = await new Promise<RecentProject[]>((resolve, reject) => {
+    const r = db.transaction("recent").objectStore("recent").getAll();
+    r.onsuccess = () => resolve(r.result as RecentProject[]);
+    r.onerror = () => reject(r.error);
+  });
+  return all.sort((a, b) => b.at - a.at);
+}
 
 export async function listRecent(): Promise<RecentProject[]> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await recentDb();
-    const all = await new Promise<RecentProject[]>((resolve, reject) => {
-      const r = db.transaction("recent").objectStore("recent").getAll();
-      r.onsuccess = () => resolve(r.result as RecentProject[]);
-      r.onerror = () => reject(r.error);
-    });
-    db.close();
-    return all.sort((a, b) => b.at - a.at).slice(0, RECENT_LIMIT);
+    db = await recentDb();
+    return (await readRecent(db)).slice(0, RECENT_LIMIT);
   } catch {
     return [];
+  } finally {
+    db?.close();
   }
 }
 
-/** Remembers a project that was opened or saved. Handles from the same name replace each other. */
+/** Remembers a project that was opened or saved. */
 export async function rememberRecent(target: ProjectTarget): Promise<void> {
+  let db: IDBDatabase | undefined;
   try {
-    const db = await recentDb();
-    const list = await listRecent();
+    // Keep the same account database across asynchronous handle comparisons.
+    db = await recentDb();
+    const list = await readRecent(db);
+    const id = await recentKey(target, list);
     const tx = db.transaction("recent", "readwrite");
     const store = tx.objectStore("recent");
-    const id = keyOf(target);
     store.put({ id, name: target.name, at: Date.now(), target } satisfies RecentProject);
     for (const old of list.filter((r) => r.id !== id).slice(RECENT_LIMIT - 1)) store.delete(old.id);
     await new Promise<void>((resolve) => {
       tx.oncomplete = tx.onabort = tx.onerror = () => resolve();
     });
-    db.close();
   } catch {
     /* recent projects are a convenience; ignore storage errors */
+  } finally {
+    db?.close();
   }
 }
 

@@ -1,4 +1,5 @@
 import { useReviewDecision, WorkIssue, WorkScope } from "./ReviewWorkbench";
+import { lookupByPath } from "../utils/pathKey";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -92,11 +93,11 @@ export function RestructurePlan({ stamp }: Props) {
   async function handleApproveSection(section: string) {
     const res = await approveRestructureSection(stamp, section);
     setApprovedSections(res.state.section_approvals ?? []);
-    setMsg(`Section '${section}' approved for next live run (cli.py --live)`);
+    setMsg(`Section '${section}' approved. Run a dry run to check the files and destinations.`);
   }
 
   async function handleOverride(row: RestructureItem) {
-    ask({ title: "Edit destination", detail: row.current_path, action: "Save destination", fields: [{ label: "Relative destination", value: destOverrides[row.current_path] ?? row.planned_destination }], accept: async ([dest]) => {
+    ask({ title: "Edit destination", detail: row.current_path, action: "Save destination", fields: [{ label: "Relative destination", value: lookupByPath(destOverrides, row.current_path) ?? row.planned_destination }], accept: async ([dest]) => {
     const res = await overrideRestructureDest(stamp, {
       path: row.current_path,
       destination: dest,
@@ -104,7 +105,7 @@ export function RestructurePlan({ stamp }: Props) {
       old_destination: row.planned_destination,
     });
     setDestOverrides(res.state.path_dest_overrides ?? {});
-    setMsg(`Destination override saved for ${row.item_name}`);
+    setMsg(`Destination saved for ${row.item_name}. Review and approve the section again before moving.`);
     }});
   }
 
@@ -125,7 +126,7 @@ export function RestructurePlan({ stamp }: Props) {
     setExecuteSummary({ staged: res.moved, failed: res.failed });
     setMsg(
       dryRun
-        ? `Dry run: ${count(res.moved, "move")} in sections ${res.approved_sections?.join(", ")}`
+        ? `Dry run: ${count(res.moved, "move")} in sections ${res.approved_sections?.join(", ")} (${res.failed} failed)`
         : `Live: ${count(res.moved, "move")} applied (${res.failed} failed)` +
             (res.failed ? `: ${res.results?.find((row) => !row.ok)?.error ?? "see the rows below"}` : ""),
     );
@@ -162,10 +163,12 @@ export function RestructurePlan({ stamp }: Props) {
                 variant={approved ? "primary" : "secondary"}
                 title={
                   approved
-                    ? `Section ${section} is approved for live execute`
+                    ? `Approve the current files and destinations in section ${section} again`
                     : `Approve all READY routes in section ${section}`
                 }
-                disabled={approved} onClick={() => void handleApproveSection(section).catch((err: Error) => setMsg(err.message))}
+                onClick={() => approved
+                  ? ask({ title: "Replace section approval?", detail: "Review all current files and destinations before replacing the previous approval, including rows outside the filter.", action: "Approve again", accept: () => handleApproveSection(section) })
+                  : void handleApproveSection(section).catch((err: Error) => setMsg(err.message))}
               >
                 {approved ? "✓ " : ""}Section {section} ({count})
               </Button>
@@ -225,7 +228,7 @@ export function RestructurePlan({ stamp }: Props) {
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => {
-            const override = destOverrides[row.current_path];
+            const override = lookupByPath(destOverrides, row.current_path);
             return (
               <tr key={`${row.current_path}-${row.item_name}`} {...rowAttrs}>
                 <td>

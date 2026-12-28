@@ -106,7 +106,7 @@ export function SceneRenames({ stamp }: Props) {
         old_name: row.proposed_name,
       });
       setOverrides(res.state.name_overrides ?? {});
-      setMsg(`Name override saved for ${row.scene_id}`);
+      setMsg(`Name saved for ${row.scene_id}. Review and approve the rename again before moving.`);
     }});
   }
 
@@ -229,7 +229,7 @@ export function SceneRenames({ stamp }: Props) {
               </td>
               <td>
                 <strong>{displayName}</strong>
-                <PathLink path={row.destination_path} />
+                <PathLink path={row.source_path.replace(/[^/\\]+$/, () => displayName)} />
               </td>
               <td>
                 <Badge tone="accent" title={row.multipart_diagnosis || undefined}>
@@ -246,7 +246,7 @@ export function SceneRenames({ stamp }: Props) {
                   title="Include this rename in the next dry-run or live execute"
                   onClick={() => void handleApprove(row)}
                 >
-                  Approve
+                  {isApproved ? "Approve again" : "Approve"}
                 </Button>{" "}
                 <Button
                   variant="secondary"

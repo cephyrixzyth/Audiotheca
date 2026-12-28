@@ -5,6 +5,8 @@ import json
 import re
 import threading
 from collections import OrderedDict, defaultdict
+from collections.abc import Iterable, Iterator
+from itertools import chain
 from pathlib import Path
 
 from audiotheca.identification_metrics import compare_run_metrics
@@ -277,7 +279,7 @@ def load_duplicates(
     confidence: str | None = None,
     keys: set[str] | None = None,
     query: str | None = None,
-    limit: int = 100,
+    limit: int | None = 100,
     offset: int = 0,
 ) -> tuple[list[DuplicateGroup], int]:
     rows = _read_csv(stamp, "Duplicate_Review")
@@ -326,7 +328,46 @@ def load_duplicates(
 
     groups.sort(key=lambda g: (-(g.members[0].size_mb or 0), g.dedup_key))
     total = len(groups)
-    return groups[offset : offset + limit], total
+    return groups[offset : None if limit is None else offset + limit], total
+
+
+def _stream_report(stamp: str, name: str) -> Iterator[dict[str, str]]:
+    path = _report_path(stamp, name)
+    if path.is_file():
+        with path.open(encoding="utf-8", newline="") as handle:
+            yield from csv.DictReader(handle)
+
+
+def _with_fallback(primary: Iterable[dict[str, str]], fallback: Iterable[dict[str, str]]) -> Iterator[dict[str, str]]:
+    rows = iter(primary)
+    first = next(rows, None)
+    yield from fallback if first is None else chain((first,), rows)
+
+
+def _audit_rows(stamp: str) -> Iterator[dict[str, str]]:
+    return _with_fallback(_stream_report(stamp, "Scan_Audit"), _stream_report(stamp, "Restructure_Plan"))
+
+
+def _load_audit_map(stamp: str) -> Iterator[ScanAuditItem]:
+    """Project only the fields used by the library's browse index."""
+    for row in _audit_rows(stamp):
+        yield ScanAuditItem(
+            current_path=row.get("Current Path", ""), status=row.get("Status", ""),
+            vendor=row.get("Vendor", ""), id_method=row.get("ID Method", ""),
+            investigation_bucket=row.get("Investigation Bucket", ""),
+            section=row.get("Section", ""), item_name=row.get("Item Name", ""),
+        )
+
+
+def _page(rows, offset: int, limit: int | None):
+    """Count the complete filtered stream, retaining only the requested window."""
+    page = []
+    total = 0
+    for row in rows:
+        if total >= offset and (limit is None or len(page) < limit):
+            page.append(row)
+        total += 1
+    return page, total
 
 
 def load_scan_audit(
@@ -338,30 +379,16 @@ def load_scan_audit(
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[list[ScanAuditItem], int]:
-    rows = _read_csv(stamp, "Scan_Audit")
-    if not rows:
-        rows = _read_csv(stamp, "Restructure_Plan")
-        items = [
-            ScanAuditItem(
-                section=row.get("Section", ""),
-                item_name=row.get("Item Name", ""),
-                current_path=row.get("Current Path", ""),
-                vendor=row.get("Vendor", ""),
-                id_method=row.get("ID Method", ""),
-                id_confidence=row.get("ID Confidence", ""),
-                fingerprint=row.get("Fingerprint", ""),
-                version_key=row.get("Version Key", ""),
-                size_mb=_float(row.get("Size MB")),
-                status=row.get("Status", ""),
-                investigation_bucket=row.get("Investigation Bucket", ""),
-                planned_destination=row.get("Planned Destination", ""),
-                flags="",
-            )
-            for row in rows
-        ]
-    else:
-        items = [
-            ScanAuditItem(
+    def matches():
+        for row in _audit_rows(stamp):
+            if status and row.get("Status") != status:
+                continue
+            if flags and flags.lower() not in row.get("Flags", "").lower():
+                continue
+            if query and not any(query.lower() in row.get(k, "").lower()
+                                 for k in ("Item Name", "Current Path", "Vendor", "Fingerprint")):
+                continue
+            yield ScanAuditItem(
                 section=row.get("Section", ""),
                 item_name=row.get("Item Name", ""),
                 current_path=row.get("Current Path", ""),
@@ -376,25 +403,7 @@ def load_scan_audit(
                 planned_destination=row.get("Planned Destination", ""),
                 flags=row.get("Flags", ""),
             )
-            for row in rows
-        ]
-    if status:
-        items = [item for item in items if item.status == status]
-    if flags:
-        needle = flags.lower()
-        items = [item for item in items if needle in item.flags.lower()]
-    if query:
-        q = query.lower()
-        items = [
-            item
-            for item in items
-            if q in item.item_name.lower()
-            or q in item.current_path.lower()
-            or q in item.vendor.lower()
-            or q in item.fingerprint.lower()
-        ]
-    total = len(items)
-    return items[offset : offset + limit], total
+    return _page(matches(), offset, limit)
 
 
 def load_restructure(
@@ -463,34 +472,6 @@ def load_scene_renames(stamp: str) -> list[SceneRenameItem]:
             )
         )
     return items
-
-
-def remove_scene_rename_rows(stamp: str, source_paths: set[str]) -> int:
-    """Remove completed rename rows from the on-disk Scene_Rename_Plan CSV."""
-    from audiotheca import scene_feedback as scene_fb
-    if not source_paths:
-        return 0
-    path = _report_path(stamp, "Scene_Rename_Plan")
-    if not path.is_file():
-        return 0
-    normalized = {scene_fb.normalize_path(p) for p in source_paths}
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        fieldnames = reader.fieldnames or []
-        rows = list(reader)
-    kept = [
-        row
-        for row in rows
-        if scene_fb.normalize_path(row.get("source_path", "")) not in normalized
-    ]
-    removed = len(rows) - len(kept)
-    if removed <= 0 or not fieldnames:
-        return 0
-    with path.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(kept)
-    return removed
 
 
 def load_items(
@@ -628,6 +609,17 @@ def list_sections(stamp: str, report: str = "Investigation_Breakdown") -> dict[s
     return dict(sorted(counts.items(), key=lambda pair: -pair[1]))
 
 
+def _failures(stamp: str) -> Iterator[ScanFailureItem]:
+    fallback = (row for row in _audit_rows(stamp) if row.get("Status") == "SCAN_FAILED")
+    for row in _with_fallback(_stream_report(stamp, "Scan_Failures"), fallback):
+        yield ScanFailureItem(
+            section=row.get("Section", ""),
+            item_name=row.get("Item Name", ""),
+            path=row.get("Full Path", row.get("Current Path", "")),
+            error=row.get("Error", row.get("Flags", "").removeprefix("error:")),
+        )
+
+
 def load_scan_failures(
     stamp: str,
     *,
@@ -635,37 +627,11 @@ def load_scan_failures(
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[list[ScanFailureItem], int]:
-    rows = _read_csv(stamp, "Scan_Failures")
-    if not rows:
-        audit, _ = load_scan_audit(stamp, status="SCAN_FAILED", limit=10000)
-        items = [
-            ScanFailureItem(
-                section=row.section,
-                item_name=row.item_name,
-                path=row.current_path,
-                error=row.flags.replace("error:", "", 1) if row.flags.startswith("error:") else row.flags,
-            )
-            for row in audit
-        ]
-    else:
-        items = [
-            ScanFailureItem(
-                section=row.get("Section", ""),
-                item_name=row.get("Item Name", ""),
-                path=row.get("Full Path", ""),
-                error=row.get("Error", ""),
-            )
-            for row in rows
-        ]
+    rows = _failures(stamp)
     if query:
         q = query.lower()
-        items = [
-            item
-            for item in items
-            if q in item.item_name.lower() or q in item.path.lower() or q in item.error.lower()
-        ]
-    total = len(items)
-    return items[offset : offset + limit], total
+        rows = (item for item in rows if any(q in value.lower() for value in (item.item_name, item.path, item.error)))
+    return _page(rows, offset, limit)
 
 
 def load_nested_issues(
@@ -780,6 +746,17 @@ def load_inventory(
     return items[offset : offset + limit], total
 
 
+def _cache_hits(stamp: str) -> Iterator[CacheHitItem]:
+    fallback = (row for row in _audit_rows(stamp) if row.get("Status") == "CACHE_HIT")
+    for row in _with_fallback(_stream_report(stamp, "Cache_Hits"), fallback):
+        yield CacheHitItem(
+            section=row.get("Section", ""),
+            name=row.get("Name", row.get("Item Name", "")),
+            path=row.get("Path", row.get("Current Path", "")),
+            mtime=_float(row.get("Mtime")),
+        )
+
+
 def load_cache_hits(
     stamp: str,
     *,
@@ -787,28 +764,11 @@ def load_cache_hits(
     limit: int = 500,
     offset: int = 0,
 ) -> tuple[list[CacheHitItem], int]:
-    rows = _read_csv(stamp, "Cache_Hits")
-    if not rows:
-        audit, _ = load_scan_audit(stamp, status="CACHE_HIT", limit=10000)
-        items = [
-            CacheHitItem(section=row.section, path=row.current_path, name=row.item_name)
-            for row in audit
-        ]
-    else:
-        items = [
-            CacheHitItem(
-                section=row.get("Section", ""),
-                path=row.get("Path", ""),
-                name=row.get("Name", ""),
-                mtime=_float(row.get("Mtime")),
-            )
-            for row in rows
-        ]
+    rows = _cache_hits(stamp)
     if query:
         q = query.lower()
-        items = [item for item in items if q in item.name.lower() or q in item.path.lower()]
-    total = len(items)
-    return items[offset : offset + limit], total
+        rows = (item for item in rows if any(q in value.lower() for value in (item.name, item.path)))
+    return _page(rows, offset, limit)
 
 
 def load_coverage_gaps(
@@ -816,7 +776,7 @@ def load_coverage_gaps(
     *,
     reason: str | None = None,
     query: str | None = None,
-    limit: int = 500,
+    limit: int | None = 500,
     offset: int = 0,
 ) -> tuple[list[CoverageGapItem], int]:
     rows = _read_csv(stamp, "Coverage_Gaps")
@@ -840,7 +800,7 @@ def load_coverage_gaps(
             if q in item.name.lower() or q in item.path.lower() or q in item.reason.lower()
         ]
     total = len(items)
-    return items[offset : offset + limit], total
+    return items[offset : None if limit is None else offset + limit], total
 
 
 def load_probe_truncations(
@@ -848,7 +808,7 @@ def load_probe_truncations(
     *,
     kind: str | None = None,
     query: str | None = None,
-    limit: int = 500,
+    limit: int | None = 500,
     offset: int = 0,
 ) -> tuple[list[ProbeTruncationItem], int]:
     rows = _read_csv(stamp, "Probe_Truncations")
@@ -878,7 +838,7 @@ def load_probe_truncations(
             or q in item.truncated_path.lower()
         ]
     total = len(items)
-    return items[offset : offset + limit], total
+    return items[offset : None if limit is None else offset + limit], total
 
 
 def load_skip_phase_impact(stamp: str) -> list[SkipPhaseImpact]:
@@ -1001,10 +961,22 @@ def load_skipped_items(
     """Aggregate all skip sources into a unified list."""
     items: list[SkippedItem] = []
     counts: dict[str, int] = defaultdict(int)
+    total = 0
+    q = (query or "").lower()
 
-    failures, _ = load_scan_failures(stamp, limit=10000)
-    for row in failures:
-        items.append(
+    def record(item: SkippedItem, weight: int = 1) -> None:
+        nonlocal total
+        if q and not any(q in value.lower() for value in (item.item_name, item.path, item.detail, item.reason)):
+            return
+        counts[item.reason] += weight
+        if reason and not item.reason.startswith(reason):
+            return
+        if offset <= total < offset + limit:
+            items.append(item)
+        total += 1
+
+    for row in _failures(stamp):
+        record(
             SkippedItem(
                 reason="SCAN_FAILED",
                 section=row.section,
@@ -1014,13 +986,12 @@ def load_skipped_items(
                 source="scan_failures",
             )
         )
-        counts["SCAN_FAILED"] += 1
 
-    gaps, _ = load_coverage_gaps(stamp, limit=10000)
+    gaps, _ = load_coverage_gaps(stamp, limit=None)
     for row in gaps:
         if row.reason == "UNDERSCORE_PREFIX":
             continue
-        items.append(
+        record(
             SkippedItem(
                 reason=row.reason,
                 section=row.section,
@@ -1030,11 +1001,9 @@ def load_skipped_items(
                 source="coverage_gaps",
             )
         )
-        counts[row.reason] = counts.get(row.reason, 0) + 1
 
-    cache, _ = load_cache_hits(stamp, limit=10000)
-    for row in cache:
-        items.append(
+    for row in _cache_hits(stamp):
+        record(
             SkippedItem(
                 reason="CACHE_HIT",
                 section=row.section,
@@ -1044,11 +1013,10 @@ def load_skipped_items(
                 source="cache_hits",
             )
         )
-        counts["CACHE_HIT"] += 1
 
-    truncs, _ = load_probe_truncations(stamp, limit=10000)
+    truncs, _ = load_probe_truncations(stamp, limit=None)
     for row in truncs:
-        items.append(
+        record(
             SkippedItem(
                 reason=f"PROBE_{row.kind}",
                 section=row.section,
@@ -1058,13 +1026,12 @@ def load_skipped_items(
                 source="probe_truncations",
             )
         )
-        counts[f"PROBE_{row.kind}"] = counts.get(f"PROBE_{row.kind}", 0) + 1
 
-    groups, _ = load_duplicates(stamp, limit=10000)
+    groups, _ = load_duplicates(stamp, limit=None)
     for group in groups:
         if group.content_check.upper() == "SKIPPED":
             for member in group.members:
-                items.append(
+                record(
                     SkippedItem(
                         reason="CONTENT_CHECK_SKIPPED",
                         section=member.section,
@@ -1074,11 +1041,10 @@ def load_skipped_items(
                         source="duplicates",
                     )
                 )
-                counts["CONTENT_CHECK_SKIPPED"] += 1
 
     for record in load_feedback_skipped(stamp):
         for path in record.get("paths") or []:
-            items.append(
+            record(
                 SkippedItem(
                     reason="FEEDBACK_SKIPPED",
                     section="",
@@ -1088,12 +1054,11 @@ def load_skipped_items(
                     source="feedback_skipped",
                 )
             )
-            counts["FEEDBACK_SKIPPED"] += 1
 
-    restructure, _ = load_restructure(stamp, limit=10000)
+    restructure, _ = load_restructure(stamp, limit=None)
     for row in restructure:
         if row.status == "SKIPPED BY USER":
-            items.append(
+            record(
                 SkippedItem(
                     reason="SKIPPED_BY_USER",
                     section=row.section,
@@ -1103,12 +1068,11 @@ def load_skipped_items(
                     source="restructure",
                 )
             )
-            counts["SKIPPED_BY_USER"] += 1
 
     for impact in load_skip_phase_impact(stamp):
         if impact.count <= 0:
             continue
-        items.append(
+        record(
             SkippedItem(
                 reason=f"PHASE_SKIPPED_{impact.phase.upper()}",
                 section="",
@@ -1116,25 +1080,10 @@ def load_skipped_items(
                 path="",
                 detail=impact.detail or f"{impact.count} items affected",
                 source="skip_phase_impact",
-            )
+            ), impact.count
         )
-        counts[f"PHASE_SKIPPED_{impact.phase.upper()}"] = impact.count
 
-    if reason:
-        items = [item for item in items if item.reason == reason or item.reason.startswith(reason)]
-    if query:
-        q = query.lower()
-        items = [
-            item
-            for item in items
-            if q in item.item_name.lower()
-            or q in item.path.lower()
-            or q in item.detail.lower()
-            or q in item.reason.lower()
-        ]
-
-    total = len(items)
-    return items[offset : offset + limit], total, dict(counts)
+    return items, total, dict(counts)
 
 
 def load_investigation_groups(
@@ -1186,84 +1135,42 @@ def load_investigation_groups(
     return rows[:limit], total
 
 
-def compare_runs(stamp_a: str, stamp_b: str) -> dict[str, object]:
-    """Compare two run stamps — new failures, status changes, cache shifts."""
-    deltas: list[RunComparisonDelta] = []
+def _changes(stamp_a: str, stamp_b: str) -> Iterator[RunComparisonDelta]:
+    # Keep only the three values used for comparisons, even for very large audits.
+    def index(stamp):
+        return {r.get("Current Path", ""): (r.get("Status", ""), r.get("Vendor", ""), r.get("Section", ""))
+                for r in _audit_rows(stamp)}
 
-    audit_a = {row.current_path: row for row in _load_audit_map(stamp_a)}
-    audit_b = {row.current_path: row for row in _load_audit_map(stamp_b)}
+    old, new = index(stamp_a), index(stamp_b)
+    for path in sorted(new.keys() - old.keys()):
+        yield RunComparisonDelta(path=path, change_type="NEW", new_value=new[path][0], section=new[path][2])
+    for path in sorted(old.keys() - new.keys()):
+        yield RunComparisonDelta(path=path, change_type="REMOVED", old_value=old[path][0], section=old[path][2])
+    for path in sorted(old.keys() & new.keys()):
+        for i, kind in enumerate(("STATUS_CHANGED", "VENDOR_CHANGED")):
+            if old[path][i] != new[path][i]:
+                yield RunComparisonDelta(path=path, change_type=kind, old_value=old[path][i],
+                                         new_value=new[path][i], section=new[path][2])
+                break
 
-    paths_a = set(audit_a)
-    paths_b = set(audit_b)
 
-    for path in sorted(paths_b - paths_a):
-        row = audit_b[path]
-        deltas.append(
-            RunComparisonDelta(
-                path=path,
-                change_type="NEW",
-                new_value=row.status,
-                section=row.section,
-            )
-        )
-
-    for path in sorted(paths_a - paths_b):
-        row = audit_a[path]
-        deltas.append(
-            RunComparisonDelta(
-                path=path,
-                change_type="REMOVED",
-                old_value=row.status,
-                section=row.section,
-            )
-        )
-
-    for path in sorted(paths_a & paths_b):
-        old = audit_a[path]
-        new = audit_b[path]
-        if old.status != new.status:
-            deltas.append(
-                RunComparisonDelta(
-                    path=path,
-                    change_type="STATUS_CHANGED",
-                    old_value=old.status,
-                    new_value=new.status,
-                    section=new.section,
-                )
-            )
-        elif old.vendor != new.vendor:
-            deltas.append(
-                RunComparisonDelta(
-                    path=path,
-                    change_type="VENDOR_CHANGED",
-                    old_value=old.vendor,
-                    new_value=new.vendor,
-                    section=new.section,
-                )
-            )
-
-    failures_a = {f.path for f in load_scan_failures(stamp_a, limit=10000)[0]}
-    failures_b = {f.path for f in load_scan_failures(stamp_b, limit=10000)[0]}
-    new_failures = failures_b - failures_a
-    resolved_failures = failures_a - failures_b
-
-    cache_a = {c.path for c in load_cache_hits(stamp_a, limit=10000)[0]}
-    cache_b = {c.path for c in load_cache_hits(stamp_b, limit=10000)[0]}
-
-    return {
-        "stamp_a": stamp_a,
-        "stamp_b": stamp_b,
-        "deltas": deltas,
-        "new_failures": sorted(new_failures),
-        "resolved_failures": sorted(resolved_failures),
-        "new_cache_hits": sorted(cache_b - cache_a),
-        "fresh_scans": sorted(cache_a - cache_b),
+def compare_runs(stamp_a: str, stamp_b: str, *, limit: int | None = None, offset: int = 0) -> dict[str, object]:
+    """Paginate each change category independently. Omit limit for legacy callers."""
+    result = {
+        "stamp_a": stamp_a, "stamp_b": stamp_b,
         "summary_a": load_run_summary(stamp_a).__dict__,
         "summary_b": load_run_summary(stamp_b).__dict__,
         "metrics": compare_run_metrics(stamp_a, stamp_b),
+        "offset": offset, "limit": limit,
     }
-
-
-def _load_audit_map(stamp: str) -> list[ScanAuditItem]:
-    items, _ = load_scan_audit(stamp, limit=100000)
-    return items
+    totals: dict[str, int] = {}
+    result["deltas"], totals["deltas"] = _page(_changes(stamp_a, stamp_b), offset, limit)
+    for rows, added, removed in ((_failures, "new_failures", "resolved_failures"),
+                                 (_cache_hits, "new_cache_hits", "fresh_scans")):
+        a = {item.path for item in rows(stamp_a)}
+        b = {item.path for item in rows(stamp_b)}
+        for key, paths in ((added, b - a), (removed, a - b)):
+            totals[key] = len(paths)
+            result[key] = sorted(paths)[offset : None if limit is None else offset + limit] if limit != 0 else []
+    result["totals"] = totals
+    return result

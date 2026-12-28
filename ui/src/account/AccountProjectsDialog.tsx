@@ -18,7 +18,11 @@ export function AccountProjectsDialog({ open, label, onClose, onOpen }: {
   const [projects, setProjects] = useState<AccountProject[] | null>(null);
   const [error, setError] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
-  const reload = () => listAccountProjects().then(setProjects, (e) => setError(e instanceof Error ? e.message : String(e)));
+  const [limit, setLimit] = useState<number>();
+  const reload = () => listAccountProjects().then(result => {
+    setProjects(result.projects);
+    setLimit(result.max_bytes);
+  }, (e) => setError(e instanceof Error ? e.message : String(e)));
   useEffect(() => {
     if (!open) return;
     setProjects(null);
@@ -39,6 +43,7 @@ export function AccountProjectsDialog({ open, label, onClose, onOpen }: {
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={"Open from " + label} description="Projects saved here are kept on the Audiotheca server and only you can open them.">
       <div className="account-dialog-body">
         {confirmDialog}
+        {limit && <p className="account-note">Server limit of {limit / 1048576} MiB per project. An upstream proxy may allow less.</p>}
         {!projects ? (
           <p className="account-note">{error ? "" : <LoadingStatus>Loading projects…</LoadingStatus>}</p>
         ) : projects.length === 0 ? (

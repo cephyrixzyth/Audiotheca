@@ -90,7 +90,7 @@ export const editUser = (id: number, patch: Partial<{ role: "admin" | "member"; 
   sendJson<ManagedUser>(`/users/${id}`, "PATCH", patch);
 export const deleteUser = (id: number) => sendJson<{ ok: true }>(`/users/${id}`, "DELETE");
 
-export const listAccountProjects = () => getJson<{ projects: AccountProject[] }>("/me/projects").then((r) => r.projects);
+export const listAccountProjects = () => getJson<{ projects: AccountProject[]; max_bytes?: number }>("/me/projects");
 
 /** Saves a project file to the signed-in account. With an id it replaces that project. */
 export async function saveAccountProject(blob: Blob, name: string, id?: string): Promise<AccountProject> {
@@ -100,6 +100,7 @@ export async function saveAccountProject(blob: Blob, name: string, id?: string):
     headers: { "Content-Type": "application/octet-stream" },
     body: blob,
   });
+  if (res.status === 413) throw new Error("Project exceeds the server or reverse proxy upload limit. Save a local copy or reduce its size.");
   if (!res.ok) throw await responseError(res);
   return res.json() as Promise<AccountProject>;
 }

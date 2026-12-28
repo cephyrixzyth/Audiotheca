@@ -42,6 +42,7 @@ class RestructureStore:
     updated: str = ""
     path_dest_overrides: dict[str, str] = field(default_factory=dict)
     section_approvals: dict[str, list[str]] = field(default_factory=dict)
+    reviewed_moves: dict[str, dict[str, dict[str, dict]]] = field(default_factory=dict)
     active_approval_stamp: str = ""
     corrections: list[RestructureCorrection] = field(default_factory=list)
 
@@ -51,6 +52,7 @@ class RestructureStore:
             "updated": self.updated,
             "path_dest_overrides": self.path_dest_overrides,
             "section_approvals": self.section_approvals,
+            "reviewed_moves": self.reviewed_moves,
             "active_approval_stamp": self.active_approval_stamp,
             "corrections": [row.to_dict() for row in self.corrections],
         }
@@ -72,6 +74,7 @@ def load_store() -> RestructureStore:
             for k, v in (data.get("path_dest_overrides") or {}).items()
         },
         section_approvals=data.get("section_approvals", {}),
+        reviewed_moves=data.get("reviewed_moves", {}),
         active_approval_stamp=data.get("active_approval_stamp", ""),
         corrections=[RestructureCorrection(**row) for row in data.get("corrections", [])],
     )
@@ -136,7 +139,25 @@ def apply_dest_override(
 
 @serialized_store(lambda: GLOBAL_PATH)
 def approve_section(*, stamp: str, section: str) -> RestructureStore:
+    from api import report_loader, security
+    from audiotheca.move_approval import capture_move
+
     store = load_store()
+    rows, _ = report_loader.load_restructure(stamp, limit=None, offset=0)
+    reviews = {}
+    for row in rows:
+        if row.section != section or row.status != "READY":
+            continue
+        dest = Path(row.planned_destination)
+        if get_dest_override(row.current_path, store):
+            try:
+                src = security.ensure_library_path(row.current_path)
+                root = next(root for root in security.library_roots() if security.is_path_under(src, root))
+                dest, _ = apply_override_to_paths(root, row.current_path, dest, "", store)
+            except (OSError, ValueError):
+                continue
+        reviews[row.current_path] = capture_move(row.current_path, dest)
+    store.reviewed_moves.setdefault(stamp, {})[section] = reviews
     sections = store.section_approvals.setdefault(stamp, [])
     if section not in sections:
         sections.append(section)
@@ -160,6 +181,7 @@ def clear_section_approval(*, stamp: str, section: str) -> RestructureStore:
     store = load_store()
     sections = store.section_approvals.get(stamp, [])
     store.section_approvals[stamp] = [s for s in sections if s != section]
+    store.reviewed_moves.get(stamp, {}).pop(section, None)
     save_store(store)
     return store
 

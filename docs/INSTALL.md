@@ -249,6 +249,19 @@ python scripts/library_probe.py
 
 ---
 
+## Reviewing file moves
+
+Restructure and Scene Renames approvals cover the current file contents, including all
+children of a folder, and the displayed destination. Review and approve again after an
+edit, a destination change, or an upgrade from approvals without file identities.
+Undoing a scene rename returns the plan row for review. An undone import stays pending
+until you choose an action. Import processes at most 500 decisions per page.
+
+For duplicate staging, `execute --plan FILE --dry-run` previews a candidate in memory.
+`--plan FILE --live` uses it for that execution only. To replace the saved plan after
+validation, run `python -m audiotheca execute --stamp RUN_ID --root LIBRARY --import-plan FILE`.
+The import command leaves library files in place.
+
 ## Optional: Rust native sidecars
 
 Rolling-hash and parallel-walk accelerators live under `sidecars/`. Binaries are **not** committed — build locally when needed:
@@ -263,6 +276,11 @@ The engine auto-discovers these paths, or set:
 
 - `AUDIOTHECA_ROLLING_HASH_PATH`
 - `AUDIOTHECA_PARALLEL_WALK_PATH`
+
+The rolling hash helper supports MD5. SHA-256 requests use Python. For directory walks,
+the root has depth 0 and files directly inside it have depth 1. A depth limit of 0
+returns no files. Tool responses include `backend` and, when Python takes over,
+`fallback_reason`. Environment → Health & repairs shows the latest fallback in the API process.
 
 Requires [Rust](https://rustup.rs/) (`cargo` on PATH). Tauri desktop builds use a separate PyInstaller sidecar pipeline (`scripts/build_sidecars.py`).
 
@@ -319,7 +337,7 @@ Tests: configure with `-DPLUGIN_HOST_TESTS=ON` to also build a gain plugin and a
 
 ## Backups of Audiotheca's data
 
-Audiotheca backs up its own data (accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports, not the music library) every night at 03:30 by default. An admin changes the schedule, folder and how many to keep under **System → Automation → Backups**, where backups can also be made, downloaded and deleted. The default folder is `backups` next to the data folder; `AUDIOTHECA_BACKUP_DIR` changes it. To restore, stop Audiotheca and run `python -m audiotheca.backups restore <backup.zip>` (Docker: see [deploy/unraid/README.md](../deploy/unraid/README.md#backups)).
+Audiotheca backs up its own data (accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports) every night at 03:30 by default. An admin changes the schedule, folder and how many to keep under **System → Automation → Backups**, where backups can also be made, verified, downloaded and deleted. Times follow the server clock. Backups skip library roots but can contain embedded project audio and UCS undo copies of original WAV files. Before restoring a trusted archive, rehearse with `python -m audiotheca.backups verify <backup.zip>`. The default folder is `backups` next to the data folder; `AUDIOTHECA_BACKUP_DIR` changes it. To restore, stop Audiotheca and run `python -m audiotheca.backups restore <backup.zip>` (Docker: see [deploy/unraid/README.md](../deploy/unraid/README.md#backups)).
 
 ## Live-run approval
 

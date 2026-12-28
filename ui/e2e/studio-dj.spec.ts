@@ -559,7 +559,7 @@ test("adds a recorded DJ mix to the Workstation and reopens the saved audio clip
   await expect(clip).toHaveCount(1);
   await expect(clip).toBeVisible();
   await expect(studio.getByRole("heading", { name: /^Audiotheca DJ mix\.(webm|m4a|ogg)$/ })).toBeVisible();
-  await expect(studio.getByText("Saved on this device", { exact: true })).toBeVisible();
+  await expect(studio.getByText("Autosaved on this device", { exact: true })).toBeVisible();
   expect(downloads).toBe(0);
 
   page.once("dialog", (dialog) => void dialog.accept());

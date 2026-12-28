@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from api.execute_paths import validate_execute_path
-from api.decisions import approval_identities, decision_lock, load_plan
+from api.decisions import ApprovedPlan, approval_identities, decision_lock, load_plan
 from api.path_logic import logical_path_from_parts, logical_path_parts
 from audiotheca.config import IGNORE_BINS, INVESTIGATION_BUCKETS
 from audiotheca.transaction_ledger import committed_discards_by_revision, guarded_move, new_batch_id
@@ -86,13 +86,13 @@ def stage_approved_duplicates(
     *,
     dry_run: bool = True,
     root: str | None = None,
+    candidate: ApprovedPlan | None = None,
 ) -> dict:
     with decision_lock():
-        return _stage(stamp, dry_run=dry_run, root=root)
+        return _stage(stamp, dry_run=dry_run, root=root, plan=candidate if candidate is not None else load_plan(stamp))
 
 
-def _stage(stamp: str, *, dry_run: bool, root: str | None) -> dict:
-    plan = load_plan(stamp)
+def _stage(stamp: str, *, dry_run: bool, root: str | None, plan: ApprovedPlan | None) -> dict:
     if not plan or not plan.duplicate_decisions:
         return {
             "ok": False,

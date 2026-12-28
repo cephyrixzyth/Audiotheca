@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 test("lassoes sounds on the map and collects them, or picks a whole group", async ({ page }) => {
   await page.goto("/#/library");
   await expect(page.getByRole("status").filter({ hasText: /\d+ of \d+ items/ })).toBeVisible();
-  const root = (await page.getByTitle(/\/library$/).first().getAttribute("title")) ?? "";
+  const root = (await page.getByTitle(/[\\/]library$/).first().getAttribute("title")) ?? "";
   const folder = join(root, "a", "AcmeAudio", "SynthOne");
   const point = (name: string, x: number, y: number, cluster: number) => ({ path: join(folder, name), name, folder, x, y, cluster, duration_s: 0.3 });
   // The demo sounds are silent, so the index is empty here; the map answers with a fixed layout.

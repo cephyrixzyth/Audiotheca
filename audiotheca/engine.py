@@ -9,6 +9,7 @@ from queue import Empty, Queue
 from datetime import datetime, timezone
 from audiotheca.run_identity import new_stamp, STAMP_RE
 from audiotheca.local_storage import write_json
+from audiotheca.move_approval import reviewed_identity
 from pathlib import Path
 
 from audiotheca.archive_peek import (
@@ -1401,7 +1402,8 @@ class DeduplicationEngine(
             csv_writer.writerow([status, item["original_name"], item["source_bin"], self.delete_candidates_dir.name,
                                  reason, item["company"] or "Unknown"])
 
-    def _apply_restructure_entry(self, entry: dict, csv_writer, *, dry_run: bool = False) -> None:
+    def _apply_restructure_entry(self, entry: dict, csv_writer, *, dry_run: bool = False,
+                                 review: dict | None = None) -> None:
         if dry_run:
             csv_writer.writerow(
                 [
@@ -1418,6 +1420,16 @@ class DeduplicationEngine(
 
         item = entry["_item"]
         dest_path = entry["_dest_path"]
+        expected = None
+        if review is not None:
+            try:
+                expected = reviewed_identity(review, item["path"], dest_path, preview=False)
+            except (OSError, ValueError) as exc:
+                entry["status"] = "REVIEW AGAIN"
+                self._live_action_result("Skipped", f"{entry['original_name']} · {exc} — review again")
+                csv_writer.writerow(["REVIEW AGAIN", entry["original_name"], entry["source_bin"],
+                                     entry["relative_dest"], str(exc), entry["vendor"]])
+                return
         try:
             dest_path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -1430,7 +1442,10 @@ class DeduplicationEngine(
             )
             return
 
-        if item["is_dir"]:
+        if expected:
+            # An approved directory is a single move, never a merge or suffixed rename.
+            moved = self.safe_move(item["path"], dest_path, expected_identity=expected, exact_destination=True)
+        elif item["is_dir"]:
             moved = self.move_and_merge(item["path"], dest_path)
         else:
             moved = self.safe_move(item["path"], dest_path)
@@ -1438,8 +1453,9 @@ class DeduplicationEngine(
         self._live_action_result("Applied" if moved else "Failed",
                                  f"Move {entry['original_name']} → {entry['relative_dest']}", ledger=True)
         if moved:
-            sidecar_data = {**item, "investigation_bucket": entry.get("investigation_bucket", "")}
-            self.write_sidecar_metadata(dest_path, sidecar_data)
+            if not expected:  # Keep approved content identical for ledger rollback.
+                sidecar_data = {**item, "investigation_bucket": entry.get("investigation_bucket", "")}
+                self.write_sidecar_metadata(dest_path, sidecar_data)
             self._inc("routed")
             csv_writer.writerow(
                 ["Organized to", entry["original_name"], entry["source_bin"], entry["relative_dest"], entry["status"], entry["vendor"]]
@@ -1513,7 +1529,12 @@ class DeduplicationEngine(
                 continue
 
             for entry in entries:
-                self._apply_restructure_entry(entry, csv_writer)
+                review = None
+                if section in ui_approved:
+                    store = self.restructure_store
+                    reviews = store.reviewed_moves.get(store.active_approval_stamp, {}).get(section, {})
+                    review = reviews.get(str(entry["_item"]["path"]), {})
+                self._apply_restructure_entry(entry, csv_writer, review=review)
 
     def _print_summary(self, report_paths: dict[str, Path]) -> None:
         high = sum(1 for g in self.duplicate_groups if g["confidence"] == "HIGH")

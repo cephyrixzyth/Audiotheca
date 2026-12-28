@@ -20,7 +20,7 @@ env:
   ENGINE_VERSION: "11.0.0"
 
 jobs:
-  build-and-push:
+  candidates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -42,14 +42,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GHCR
-        if: github.event_name == 'push' || inputs.publish
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Extract metadata
         id: meta
         run: |
@@ -65,7 +57,8 @@ jobs:
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "tags=audiotheca-candidate:${{ matrix.name }}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=dev" >> "$GITHUB_OUTPUT"
+            VERSION=$(python3 -c "import json; print(json.load(open('ui/src-tauri/tauri.conf.json'))['version'])")
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE}:dev" >> "$GITHUB_OUTPUT"
           fi
 
@@ -74,9 +67,9 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: ${{ github.event_name == 'push' || inputs.publish }}
-          load: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
-          tags: ${{ steps.meta.outputs.tags }}
+          push: false
+          load: true
+          tags: audiotheca-candidate:${{ matrix.name }}
           build-args: |
             AUDIOTHECA_VERSION=${{ steps.meta.outputs.version }}
             ENGINE_VERSION=${{ env.ENGINE_VERSION }}
@@ -85,7 +78,6 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
       - name: Smoke the local candidate image
-        if: github.event_name == 'workflow_dispatch' && !inputs.publish
         env:
           IMAGE: audiotheca-candidate:${{ matrix.name }}
           IMAGE_KIND: ${{ matrix.name }}
@@ -115,8 +107,58 @@ jobs:
           docker logs --tail 70 "$container"
           exit 1
 
+      - name: Verify fresh-volume restore and failed-start recovery
+        if: matrix.name != 'ui'
+        run: python3 deploy/unraid/smoke_backup_restore.py --${{ matrix.name }} audiotheca-candidate:${{ matrix.name }}
+
+      - name: Test Studio uploads through nginx
+        if: matrix.name == 'all-in-one'
+        run: python3 deploy/unraid/smoke_studio_upload.py --all-in-one audiotheca-candidate:all-in-one
+
+      - name: Export tested image and destinations
+        if: github.event_name == 'push' || inputs.publish
+        run: |
+          docker save -o candidate.tar audiotheca-candidate:${{ matrix.name }}
+          echo "${{ steps.meta.outputs.tags }}" | tr ',' '\n' > destinations.txt
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || inputs.publish
+        with:
+          name: candidate-${{ matrix.name }}
+          path: |
+            candidate.tar
+            destinations.txt
+          retention-days: 1
+
+  # Publish the exact images tested above only after all three smoke tests pass.
+  promote:
+    needs: candidates
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        name: [all-in-one, api, ui]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-${{ matrix.name }}
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote tested image to GHCR
+        run: |
+          docker load -i candidate.tar
+          while read -r tag; do
+            docker tag "audiotheca-candidate:${{ matrix.name }}" "$tag"
+            docker push "$tag"
+          done < destinations.txt
+
   docker-hub:
-    needs: build-and-push
+    needs: promote
     if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish)
     uses: ./.github/workflows/dockerhub-mirror.yml
     with:

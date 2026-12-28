@@ -19,3 +19,12 @@ deploy/unraid/appdata
 docker/searxng/.env
 **/.DS_Store
 ui/tsconfig.tsbuildinfo
+
+.venv
+docs/reviews
+docs/superpowers
+ui/test-results
+ui/src-tauri/binaries
+ui/src-tauri/gen
+**/*.log
+**/target

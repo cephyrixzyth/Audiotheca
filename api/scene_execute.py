@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-
 from api import report_loader
 from api.execute_paths import validate_execute_path
+from audiotheca.move_approval import reviewed_identity
 from audiotheca.transaction_ledger import guarded_move, new_batch_id
 from audiotheca import scene_feedback as scene_fb
+
+
 def execute_approved_renames(
     stamp: str,
     *,
     dry_run: bool = True,
 ) -> dict:
-    approved = scene_fb.get_approved_paths(stamp)
+    store = scene_fb.load_store()
+    approved = scene_fb.get_approved_paths(stamp, store)
     if not approved:
         return {
             "ok": False,
@@ -20,7 +23,6 @@ def execute_approved_renames(
             "results": [],
         }
 
-    store = scene_fb.load_store()
     plan = report_loader.load_scene_renames(stamp)
     targets = [row for row in plan if scene_fb.normalize_path(row.source_path) in approved]
 
@@ -79,14 +81,12 @@ def execute_approved_renames(
             })
             continue
 
-        if dest.exists():
-            results.append({
-                "path": row.source_path,
-                "scene_id": row.scene_id,
-                "ok": False,
-                "error": "destination already exists",
-                "destination": str(dest),
-            })
+        review = store.reviewed_moves.get(stamp, {}).get(scene_fb.normalize_path(row.source_path), {})
+        try:
+            identity = reviewed_identity(review, src, dest, preview=dry_run)
+        except (ValueError, OSError) as exc:
+            results.append({"path": row.source_path, "scene_id": row.scene_id,
+                            "ok": False, "error": str(exc), "destination": str(dest)})
             continue
 
         if dry_run:
@@ -105,6 +105,7 @@ def execute_approved_renames(
             dest,
             batch_id=batch_id,
             op="scene_rename",
+            expected_identity=identity,
             dry_run=False,
             meta={"scene_id": row.scene_id, "stamp": stamp},
         )
@@ -126,10 +127,12 @@ def execute_approved_renames(
                 "error": move_err or "move failed",
             })
 
+    for result in results:
+        if not result["ok"]:
+            result["error"] += " — review again and reapprove this rename"
     ok_count = sum(1 for row in results if row.get("ok"))
     fail_count = len(results) - ok_count
     if not dry_run:
-        completed_sources: set[str] = set()
         for row in results:
             if row.get("ok") and not row.get("dry_run"):
                 scene_fb.mark_executed(
@@ -138,9 +141,6 @@ def execute_approved_renames(
                     destination=str(row.get("destination", "")),
                     scene_id=str(row.get("scene_id", "")),
                 )
-                completed_sources.add(row["path"])
-        if completed_sources:
-            report_loader.remove_scene_rename_rows(stamp, completed_sources)
 
     return {
         "ok": fail_count == 0 and ok_count > 0,

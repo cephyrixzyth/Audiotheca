@@ -40,8 +40,23 @@ router = APIRouter()
 def list_runs() -> list[RunListItem]:
     return report_loader.discover_runs()
 
+@router.get("/api/runs/compare")
+def compare_runs(
+    stamp_a: str = Query(...),
+    stamp_b: str = Query(...),
+    limit: int | None = Query(None, ge=0, le=5000),
+    offset: int = Query(0, ge=0),
+) -> dict[str, object]:
+    stamp_a = security.validate_stamp(stamp_a)
+    stamp_b = security.validate_stamp(stamp_b)
+    try:
+        return report_loader.compare_runs(stamp_a, stamp_b, limit=limit, offset=offset)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
 @router.get("/api/runs/{stamp}", response_model=RunSummary)
 def get_run(stamp: str) -> RunSummary:
+    stamp = security.validate_stamp(stamp)
     try:
         summary = report_loader.load_run_summary(stamp)
     except FileNotFoundError as exc:
@@ -420,18 +435,6 @@ def get_skipped_items(
         stamp, reason=reason, query=q, limit=limit, offset=offset
     )
     return {"items": items, "total": total, "counts": counts, "limit": limit, "offset": offset}
-
-@router.get("/api/runs/compare")
-def compare_runs(
-    stamp_a: str = Query(...),
-    stamp_b: str = Query(...),
-) -> dict[str, object]:
-    stamp_a = security.validate_stamp(stamp_a)
-    stamp_b = security.validate_stamp(stamp_b)
-    try:
-        return report_loader.compare_runs(stamp_a, stamp_b)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 @router.post("/api/cache/invalidate")
 def invalidate_cache(body: dict = Body(...)) -> dict[str, object]:

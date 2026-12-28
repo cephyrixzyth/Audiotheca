@@ -40,7 +40,7 @@ function kickWav(seconds = 0.5): Buffer {
 test("swaps a Library clip in Studio for a similar sound, keeping its place", async ({ page }) => {
   await page.goto("/#/library");
   await expect(page.getByRole("status").filter({ hasText: /\d+ of \d+ items/ })).toBeVisible();
-  const root = (await page.getByTitle(/\/library$/).first().getAttribute("title")) ?? "";
+  const root = (await page.getByTitle(/[\\/]library$/).first().getAttribute("title")) ?? "";
   expect(root).toMatch(/library$/);
   const folder = join(root, "zz-swap-similar");
   mkdirSync(folder, { recursive: true });

@@ -51,7 +51,8 @@ def test_separation_writes_stems_under_the_library(client, monkeypatch, library)
     job = client.post("/api/stems/separate", json={"path": str(song), "mode": "two"}).json()
     assert job["status"] == "done", job
     assert [Path(p).name for p in job["stems"]] == ["vocals.wav", "no_vocals.wav"]
-    assert Path(job["out_dir"]) == root / "Stems" / "My Song"
+    assert Path(job["out_dir"]) == stems.output_dir(song, [root])
+    assert Path(job["out_dir"]).parent == root / "Stems"
     assert client.get(f"/api/stems/jobs/{job['id']}").json()["status"] == "done"
     assert client.get("/api/stems/jobs/nope").status_code == 404
 
@@ -104,16 +105,43 @@ def test_demucs_command_line(monkeypatch, tmp_path):
     assert "--two-stems" in calls[0] and calls[0][-1] == str(song)
 
 
-def test_existing_lists_separated_stems_in_order(client, library):
+def test_existing_lists_only_verified_separated_stems_in_order(client, library, monkeypatch):
     root, song = library
     folder = root / stems.STEM_FOLDER / "My Song"
     folder.mkdir(parents=True)
     for name in ("other", "vocals", "drums", "bass"):
         (folder / f"{name}.wav").write_bytes(b"RIFF")
     (folder / "notes.txt").write_text("x")
+    assert stems.existing(song, [root]) == []  # legacy files lack source identity
+    _fake_separator(monkeypatch, ("other", "vocals", "drums", "bass"))
+    stems.separate(song, stems.output_dir(song, [root]))
     res = client.get("/api/stems/existing", params={"path": str(song)})
     assert res.status_code == 200, res.text
     assert [s["name"] for s in res.json()["stems"]] == ["drums", "bass", "vocals", "other"]
     other = root / "songs" / "Other Song.wav"
     other.write_bytes(b"RIFF")
     assert client.get("/api/stems/existing", params={"path": str(other)}).json()["stems"] == []
+
+
+def test_stems_publish_one_complete_revision(library, monkeypatch):
+    root, song = library
+    other = root / "My Song.flac"
+    other.write_bytes(song.read_bytes())
+    target = stems.output_dir(song, [root])
+    assert target != stems.output_dir(other, [root])
+    assert stems.output_dir(root / "a+b.wav", [root]) != stems.output_dir(root / "a=b.wav", [root])
+    for mode in ("four", "two", "four"):
+        _fake_separator(monkeypatch, stems.MODES[mode]["stems"])
+        written = stems.separate(song, target, mode)
+        assert stems.existing(song, [root]) == written
+        assert [p.stem for p in written] == stems.MODES[mode]["stems"]
+        assert not stems.existing(other, [root])
+    _fake_separator(monkeypatch, ["vocals"])
+    with pytest.raises(stems.StemError):
+        stems.separate(song, target, "two")
+    assert stems.existing(song, [root]) == written
+    song.write_bytes(b"next")
+    assert not stems.existing(song, [root])
+    song.write_bytes(b"RIFF")
+    written[0].unlink()
+    assert not stems.existing(song, [root])

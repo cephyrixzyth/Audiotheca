@@ -499,6 +499,9 @@ export interface RunComparison {
   resolved_failures: string[];
   new_cache_hits: string[];
   fresh_scans: string[];
+  metrics: { delta: Record<string, number>; bucket_delta: Record<string, number> };
+  totals: Record<"deltas" | "new_failures" | "resolved_failures" | "new_cache_hits" | "fresh_scans", number>;
+  offset: number;
 }
 
 export type TabId =

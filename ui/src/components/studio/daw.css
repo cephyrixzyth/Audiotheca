@@ -1898,12 +1898,19 @@
 /* The save note takes the space left and truncates, so its text changing
    (for example after the first edit) never rewraps the header. */
 .daw .daw-header .studio-project .studio-status {
-  flex: 1 1 0;
+  flex: 1 1 9rem;
   min-width: 0;
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.studio-save-target {
+  max-width: min(13rem, 45vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-fs-xs);
 }
 .daw .daw-header .daw-field,
 .daw .daw-edit-tools .daw-field {

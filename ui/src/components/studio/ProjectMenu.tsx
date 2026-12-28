@@ -42,7 +42,7 @@ export function ProjectMenu({ api }: { api: ProjectMenuApi }) {
       label: (
         <span className="daw-recent">
           <span>{r.name}</span>
-          <small>{r.target.kind === "path" ? r.target.path : r.target.kind === "account" ? "Saved in your account" : new Date(r.at).toLocaleDateString()}</small>
+          <small>{r.target.kind === "path" ? r.target.path : r.target.kind === "account" ? "Saved in your account" : new Date(r.at).toLocaleString()}</small>
         </span>
       ),
       title: r.target.kind === "path" ? r.target.path : r.name,

@@ -5,6 +5,7 @@
  */
 import { MASTER, MAX_TIME, clamp } from "./model";
 import type { AutomationLane, Clip, Session, Track } from "./model";
+import { encodeManifest } from "./validate";
 
 export type MergeResult = { session: Session; tracks: string[]; markers: number };
 
@@ -23,7 +24,7 @@ function remapParam(param: string, sends: Map<string, string>, fx: Map<string, s
  * expected to have fresh ids already (unpackProject gives them fresh ids); voice sources
  * that the target already has are shared.
  */
-export function mergeSession(target: Session, incoming: Session, at: number, fresh: () => string): MergeResult {
+export function mergeSession(target: Session, incoming: Session, at: number, fresh: () => string, assets?: ReadonlyMap<string, Blob>): MergeResult {
   const shift = (t: number) => clamp(t + at, 0, MAX_TIME);
   const trackIds = new Map<string, string>(),
     sendIds = new Map<string, string>(),
@@ -71,5 +72,6 @@ export function mergeSession(target: Session, incoming: Session, at: number, fre
     markers: [...target.markers, ...markers].sort((a, b) => a.time - b.time),
     ...(midiMap.length ? { midiMap: [...(target.midiMap ?? []), ...midiMap] } : {}),
   };
+  encodeManifest(session, session.sources.map((s) => assets?.get(s.id)?.size ?? 0));
   return { session, tracks: tracks.map((t) => t.id), markers: markers.length };
 }

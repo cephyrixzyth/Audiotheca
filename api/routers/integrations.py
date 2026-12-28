@@ -321,3 +321,12 @@ def post_osc_send(body: dict = Body(...)) -> dict[str, object]:
         return osc_out.send(body.get("messages"), local_only=_air_gap())
     except osc_out.OscError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(f"{OSC_PREFIX}/loopback")
+def osc_loopback() -> dict[str, int]:
+    security.rate_limiter.check("osc_loopback", limit=10, window_s=60.0)
+    try:
+        return osc_out.loopback_test()
+    except (OSError, osc_out.OscError) as exc:
+        raise HTTPException(status_code=503, detail="Server UDP self-test failed.") from exc

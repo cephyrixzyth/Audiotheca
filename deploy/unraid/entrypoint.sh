@@ -10,6 +10,7 @@ export AUDIOTHECA_NO_RELOAD="${AUDIOTHECA_NO_RELOAD:-1}"
 export AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP="${AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP:-1}"
 export AUDIOTHECA_PROXY_SECRET="${AUDIOTHECA_PROXY_SECRET:-}"
 export PYTHONUNBUFFERED=1
+export AUDIOTHECA_DEPLOYMENT=all-in-one
 
 if [ "${AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP}" = "1" ] && [ -z "${AUDIOTHECA_PROXY_SECRET}" ]; then
     echo "AUDIOTHECA_PROXY_SECRET is required when AUDIOTHECA_DISABLE_TOKEN_BOOTSTRAP=1" >&2
@@ -55,8 +56,7 @@ on_signal() {
 trap on_signal TERM INT
 
 # A restore queued with "python -m audiotheca.backups restore --next-start" runs before the API opens its data.
-/usr/local/bin/run-as-user python -m audiotheca.backups apply-pending \
-    || echo "Queued backup restore failed; starting with the current data" >&2
+/usr/local/bin/run-as-user python -m audiotheca.backups apply-pending
 
 # Drop root for the API: files it creates or moves on the shares get PUID:PGID.
 /usr/local/bin/run-as-user python -m api.server &

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from urllib.parse import quote, urlparse
 
+from anyio import open_file
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
@@ -248,7 +250,7 @@ def put_prefs(request: Request, body: dict = Body(...)) -> dict[str, object]:
 
 @router.get("/api/me/projects")
 def my_projects(request: Request) -> dict[str, object]:
-    return {"projects": accounts.list_projects(_identity(request))}
+    return {"projects": accounts.list_projects(_identity(request)), "max_bytes": accounts.max_project_bytes()}
 
 
 async def _store_project(request: Request, project_id: str | None) -> dict[str, object]:
@@ -257,19 +259,28 @@ async def _store_project(request: Request, project_id: str | None) -> dict[str, 
     if declared and declared.isdigit() and int(declared) > accounts.max_project_bytes():
         raise HTTPException(status_code=413, detail="This project is larger than the upload limit.")
     name = request.query_params.get("name")
-    # Stream to a list of chunks; save_project enforces the size limit as it writes.
-    chunks: list[bytes] = []
-    total = 0
-    async for chunk in request.stream():
-        total += len(chunk)
-        if total > accounts.max_project_bytes():
-            raise HTTPException(status_code=413, detail="This project is larger than the upload limit.")
-        chunks.append(chunk)
+    limit = accounts.max_project_bytes()
+    tmp = None
     try:
-        return accounts.save_project(identity, project_id, name, iter(chunks))
+        pending = await run_in_threadpool(accounts.new_upload, identity)
+        async with await open_file(pending, "xb") as handle:
+            tmp = pending
+            total = 0
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > limit:
+                    raise HTTPException(status_code=413, detail="This project is larger than the upload limit.")
+                if chunk:
+                    await handle.write(chunk)
+        return await run_in_threadpool(accounts.publish_project, identity, project_id, name, tmp)
     except accounts.AccountError as exc:
         _raise(exc)
         raise
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not write this project. Check available disk space.") from exc
+    finally:
+        if tmp is not None:
+            await run_in_threadpool(tmp.unlink, missing_ok=True)
 
 
 @router.post("/api/me/projects")

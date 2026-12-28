@@ -252,7 +252,7 @@ def restore_marks(owner: str, marks: list[dict[str, object]]) -> int:
     return len(marks)
 
 
-def find_marked(
+def marked_page(
     owner: str,
     *,
     favorite: bool | None = None,
@@ -261,9 +261,10 @@ def find_marked(
     tag: str = "",
     under: str = "",
     limit: int = 500,
-) -> list[dict[str, object]]:
+    offset: int = 0,
+) -> tuple[list[dict[str, object]], int]:
     """Items with marks matching every given filter, newest first."""
-    sql = "SELECT * FROM marks WHERE owner = ?"
+    sql = "FROM marks WHERE owner = ?"
     args: list[object] = [owner]
     if favorite:
         sql += " AND favorite = 1"
@@ -274,17 +275,27 @@ def find_marked(
         sql += " AND color = ?"
         args.append(_clean_color(color))
     if under:
-        sql += " AND (path = ? OR path LIKE ? ESCAPE '\\')"
-        escaped = under.rstrip("/\\").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        args += [under.rstrip("/\\"), escaped + "%"]
-    sql += " ORDER BY updated_at DESC LIMIT ?"
-    args.append(max(1, min(int(limit), 5000)))
-    wanted_tag = _clean_tags([tag])[0] if tag.strip() else ""
+        # Normalize separators without making % or _ into wildcards.
+        root = under.replace("\\", "/").rstrip("/")
+        path_sql = "replace(path, char(92), '/')"
+        if os.name == "nt":
+            path_sql = f"lower({path_sql})"
+            root = root.lower()
+        sql += f" AND ({path_sql} = ? OR instr({path_sql}, ?) = 1)"
+        args += [root, root + "/"]
+    if tag.strip():
+        sql += " AND EXISTS (SELECT 1 FROM json_each(marks.tags) WHERE value = ?)"
+        args.append(_clean_tags([tag])[0])
     with _connect() as conn:
-        rows = [_row(row) for row in conn.execute(sql, args)]
-    if wanted_tag:
-        rows = [row for row in rows if wanted_tag in row["tags"]]  # type: ignore[operator]
-    return rows
+        conn.execute("BEGIN")
+        total = conn.execute("SELECT COUNT(*) " + sql, args).fetchone()[0]
+        page = "SELECT * " + sql + " ORDER BY updated_at DESC, path LIMIT ? OFFSET ?"
+        rows = [_row(row) for row in conn.execute(page, [*args, max(1, min(int(limit), 5000)), max(0, offset)])]
+    return rows, total
+
+
+def find_marked(owner: str, **filters) -> list[dict[str, object]]:
+    return marked_page(owner, **filters)[0]
 
 
 def all_tags(owner: str) -> list[dict[str, object]]:

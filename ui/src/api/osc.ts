@@ -12,3 +12,4 @@ export interface OscConfig {
 export const getOscConfig = () => getJson<OscConfig>("/integrations/osc");
 export const saveOscConfig = (patch: Partial<OscConfig>) => putJson<OscConfig>("/integrations/osc/settings", patch);
 export const sendOsc = (messages: OscMessage[]) => postJson<{ ok: boolean; sent: number }>("/integrations/osc/send", { messages });
+export const testOsc = () => postJson<{ sent: number; received: number }>("/integrations/osc/loopback", {});

@@ -382,10 +382,14 @@ export function usedSources(s: Session): Set<string> {
     if (t.instrument?.sample) used.add(t.instrument.sample);
   }
   if (s.video) used.add(s.video.sourceId);
+  return includeOriginals(s.sources, used);
+}
+
+export function includeOriginals(sources: Source[], used: Set<string>): Set<string> {
   // Follow each source back through its renders (stretch, warp, scripts, plugins) to the original.
   for (let grew = true; grew; ) {
     grew = false;
-    for (const x of s.sources) {
+    for (const x of sources) {
       if (!used.has(x.id)) continue;
       for (const from of [x.origin?.from, x.script?.from, x.plugins?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
     }

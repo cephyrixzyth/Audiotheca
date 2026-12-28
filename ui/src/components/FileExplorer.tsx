@@ -343,20 +343,27 @@ function ExplorerPane({
   const { apply: applyMarks, applyMany: applyManyMarks } = marksApi;
 
   const markRequest = useRef(0);
-  const openShelf = useCallback(async (view: ShelfView) => {
+  const [shelfPage, setShelfPage] = useState<{ total: number; next_offset: number | null } | null>(null);
+  const [locationsOpen, setLocationsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const openShelf = useCallback(async (view: ShelfView, offset = 0) => {
+    setLocationsOpen(false);
     setMarkView(view);
     setChecked([]);
     setMarkLoading(true);
     setSelectedEntry(null);
-    setPathQuery("");
+    if (!offset) setPathQuery("");
     // Opening another shelf while this one loads must not show this one's rows under its name.
     const request = ++markRequest.current;
     try {
-      const items = await view.load();
-      if (markRequest.current === request) setMarkItems(items);
+      const result = await view.load(offset);
+      if (markRequest.current !== request) return;
+      const items = Array.isArray(result) ? result : result.items;
+      setShelfPage(Array.isArray(result) ? null : { total: result.total, next_offset: result.next_offset });
+      setMarkItems(previous => offset ? [...previous, ...items] : items);
     } catch (err) {
       if (markRequest.current !== request) return;
-      setMarkItems([]);
+      if (!offset) { setMarkItems([]); setShelfPage(null); }
       toast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
     } finally {
       if (markRequest.current === request) setMarkLoading(false);
@@ -471,7 +478,7 @@ function ExplorerPane({
         key: "smart:" + search.id,
         label: search.name,
         empty: "Nothing matches this smart playlist yet.",
-        load: async () => (await findMarked({ ...filter, under })).items,
+        load: offset => findMarked({ ...filter, under }, offset),
       });
       return;
     }
@@ -788,7 +795,8 @@ function ExplorerPane({
     : [];
 
   return (
-    <div className="file-explorer-pane" data-pane={paneId}>
+    <div className="file-explorer-pane" data-pane={paneId}
+      data-locations={locationsOpen} data-filters={filtersOpen}>
       <nav className="file-explorer-breadcrumbs" aria-label="Current path">
         <Button
           variant="ghost"
@@ -815,6 +823,12 @@ function ExplorerPane({
         ))}
       </nav>
 
+      {workspace && (
+        <div className="library-mobile-tools">
+          {showTree && <Button size="sm" aria-expanded={locationsOpen} onClick={() => setLocationsOpen(open => !open)}>Locations &amp; collections</Button>}
+          <Button size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>Filters &amp; tools</Button>
+        </div>
+      )}
       <div className="file-explorer-body">
         {showTree && (
           <aside
@@ -829,6 +843,7 @@ function ExplorerPane({
               roots={treeRoots}
               selectedPath={currentPath}
               onSelect={(p) => {
+                setLocationsOpen(false);
                 setPathQuery("");
                 void loadDir(p);
               }}
@@ -953,6 +968,7 @@ function ExplorerPane({
               size="sm"
               aria-pressed={showMap}
               disabled={!currentPath || !!archiveEntries}
+              className="library-extra-tool"
               title="Show the sounds below this folder on a map where nearby points sound alike"
               onClick={() => {
                 setShowMap((on) => !on);
@@ -966,6 +982,7 @@ function ExplorerPane({
               variant="ghost"
               size="sm"
               disabled={pathQuery.trim().length < 2}
+              className="library-extra-tool"
               title='Rank indexed sounds by a description, such as "bright short punchy" or "dark long pad"'
               onClick={() => void searchBySound()}
             >
@@ -985,6 +1002,7 @@ function ExplorerPane({
               variant="ghost"
               size="sm"
               disabled={facetBusy || !currentPath}
+              className="library-extra-tool"
               title="Derive type/BPM/key facets for this folder"
               onClick={() => void loadFacets()}
             >
@@ -992,72 +1010,74 @@ function ExplorerPane({
             </Button>
           </div>
 
-          {workspace && !archiveEntries && (
-            <div className="library-kind-filter" aria-label="File types">
-              {(["all", "audio", "folder", "archive", "file"] as const).map(
-                (kind) => (
-                  <button
-                    type="button"
-                    key={kind}
-                    aria-pressed={kindFilter === kind}
-                    onClick={() => setKindFilter(kind)}
-                  >
-                    {
+          <div className="library-filter-groups">
+            {workspace && !archiveEntries && (
+              <div className="library-kind-filter" aria-label="File types">
+                {(["all", "audio", "folder", "archive", "file"] as const).map(
+                  (kind) => (
+                    <button
+                      type="button"
+                      key={kind}
+                      aria-pressed={kindFilter === kind}
+                      onClick={() => setKindFilter(kind)}
+                    >
                       {
-                        all: "All",
-                        audio: "Audio",
-                        folder: "Folders",
-                        archive: "Archives",
-                        file: "Other",
-                      }[kind]
-                    }
-                  </button>
-                ),
-              )}
-            </div>
-          )}
-          {workspace && !archiveEntries && !markView && (
-            <FilterChips
-              filter={markFilter}
-              onChange={setMarkFilter}
-              shown={filteredEntries.length}
-              total={listedEntries.filter((entry) => !entry.is_dir).length}
-              onSaveSmart={saveSmartPlaylist}
-            />
-          )}
-          {(facetBuckets.type.length > 0 ||
-            facetBuckets.bpm.length > 0 ||
-            facetBuckets.key.length > 0) && (
-            <div className="explorer-facet-groups">
-              <button
-                type="button"
-                className={`bucket-chip ${!facetType ? "active" : ""}`.trim()}
-                aria-pressed={!facetType}
-                onClick={() => setFacetType("")}
-              >
-                All facets
-              </button>
-              <FacetStrip
-                label="Sample type facets"
-                options={facetBuckets.type}
-                selected={facetType}
-                onSelect={setFacetType}
+                        {
+                          all: "All",
+                          audio: "Audio",
+                          folder: "Folders",
+                          archive: "Archives",
+                          file: "Other",
+                        }[kind]
+                      }
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+            {workspace && !archiveEntries && !markView && (
+              <FilterChips
+                filter={markFilter}
+                onChange={setMarkFilter}
+                shown={filteredEntries.length}
+                total={listedEntries.filter((entry) => !entry.is_dir).length}
+                onSaveSmart={saveSmartPlaylist}
               />
-              <FacetStrip
-                label="BPM facets"
-                options={facetBuckets.bpm}
-                selected={facetType}
-                onSelect={setFacetType}
-              />
-              <FacetStrip
-                label="Key facets"
-                options={facetBuckets.key}
-                selected={facetType}
-                onSelect={setFacetType}
-              />
-            </div>
-          )}
+            )}
+            {(facetBuckets.type.length > 0 ||
+              facetBuckets.bpm.length > 0 ||
+              facetBuckets.key.length > 0) && (
+              <div className="explorer-facet-groups">
+                <button
+                  type="button"
+                  className={`bucket-chip ${!facetType ? "active" : ""}`.trim()}
+                  aria-pressed={!facetType}
+                  onClick={() => setFacetType("")}
+                >
+                  All facets
+                </button>
+                <FacetStrip
+                  label="Sample type facets"
+                  options={facetBuckets.type}
+                  selected={facetType}
+                  onSelect={setFacetType}
+                />
+                <FacetStrip
+                  label="BPM facets"
+                  options={facetBuckets.bpm}
+                  selected={facetType}
+                  onSelect={setFacetType}
+                />
+                <FacetStrip
+                  label="Key facets"
+                  options={facetBuckets.key}
+                  selected={facetType}
+                  onSelect={setFacetType}
+                />
+              </div>
+            )}
 
+          </div>
           {loading && <LoadingStatus>Loading…</LoadingStatus>}
           {error && <div className="error">{error}</div>}
           {archiveError && <div className="error">{archiveError}</div>}
@@ -1167,6 +1187,14 @@ function ExplorerPane({
               collectionsChanged={() => setShelfRevision((n) => n + 1)}
               clear={() => setChecked([])}
             />
+          )}
+          {markView && !markLoading && shelfPage && (
+            <div className="explorer-page-controls">
+              <span role="status">{markItems.length} of {shelfPage.total} items</span>
+              {shelfPage.next_offset !== null && (
+                <Button size="sm" onClick={() => void openShelf(markView, shelfPage.next_offset!)}>Load more items</Button>
+              )}
+            </div>
           )}
           {markLoading && <LoadingStatus>Loading {markView?.label ?? "items"}…</LoadingStatus>}
           {showMap && !markView && !archiveEntries && !loading && (

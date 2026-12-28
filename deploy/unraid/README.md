@@ -186,9 +186,9 @@ Audiotheca can give each person their own sign-in, settings and Studio projects.
 - Until an account exists the web UI works as before (one shared workspace) and shows **Set up sign-in** in the top bar. Use it to create the admin account; your current settings move into it.
 - Once any account exists, everyone opening the web UI signs in first. Admins add people under the account menu → **People and access** (name, username, password, Member or Admin), can set a new password for someone, block their sign-in or delete them.
 - **Members** can browse, scan, preview and use the Studio. Live changes to the library (moves, deletes, quarantine, shred, live runs) and changing library folders need an **Admin**.
-- Each person's settings (theme, layouts, Studio preferences and the rest) follow them to any browser. In the Studio, **File → Save to your account** keeps a project on the server and **Open from your account** lists them; only that person can open them. Projects are stored in `appdata/accounts/projects/`, users and sessions in `appdata/accounts/accounts.sqlite3` (passwords hashed with scrypt, only hashes of session ids are stored). Upload limit per project: `AUDIOTHECA_MAX_PROJECT_MB` (default 2048).
+- Each person's settings (theme, layouts, Studio preferences and the rest) follow them to any browser. In the Studio, **File → Save to your account** keeps a project on the server and **Open from your account** lists them; only that person can open them. Projects are stored in `appdata/dedupe_reports/accounts/projects/`, users and sessions in `appdata/dedupe_reports/accounts/accounts.sqlite3` (passwords hashed with scrypt, only hashes of session ids are stored). The project limit is `AUDIOTHECA_MAX_PROJECT_MB` (default 2048 MiB). The bundled nginx allows up to 2048 MiB on project and bounce uploads and 32 MiB elsewhere. Check any upstream proxy for smaller request limits and timeouts. Uploads stream to disk. Allow space for the new file alongside the saved project.
 - To have the admin created on first start instead, set `AUDIOTHECA_ADMIN_USERNAME` and `AUDIOTHECA_ADMIN_PASSWORD` (only used while no account exists). `AUDIOTHECA_REQUIRE_LOGIN=1` makes the UI ask for sign-in even before then. If the instance is reachable from the internet, create the admin straight after upgrading, or use these variables.
-- **Setup code.** Until the first admin exists, creating it from a browser asks for a one-time code printed in the container log, so a stranger who reaches the page first cannot take the admin account: `docker logs audiotheca 2>&1 | grep -i "setup code"` (or the container's Logs view in Unraid). The code is kept in `appdata/accounts/setup-code` until the admin is created, then deleted. `AUDIOTHECA_SETUP_CODE` sets your own code; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns the check off. The desktop app never asks for it.
+- **Setup code.** Until the first admin exists, creating it from a browser asks for a one-time code printed in the container log, so a stranger who reaches the page first cannot take the admin account: `docker logs audiotheca 2>&1 | grep -i "setup code"` (or the container's Logs view in Unraid). The code is kept in `appdata/dedupe_reports/accounts/setup-code` until the admin is created, then deleted. `AUDIOTHECA_SETUP_CODE` sets your own code; `AUDIOTHECA_SETUP_CODE_REQUIRED=0` turns the check off. The desktop app never asks for it.
 - **Sign-in pauses.** After `AUDIOTHECA_LOGIN_ATTEMPTS` failed passwords (default 10) within `AUDIOTHECA_LOGIN_LOCKOUT_SECONDS` (default 300), sign-in to that account pauses until the oldest failures age out. Pauses are per account, so one person's typos never lock anyone else out; the sign-in form warns when three or fewer tries are left and says how long a pause lasts. A looser guard pauses one address after five times that many failures across any accounts. `AUDIOTHECA_LOGIN_LOCKOUT=0` turns pauses off.
 - **Behind Nginx Proxy Manager or another reverse proxy**, set `AUDIOTHECA_TRUSTED_PROXIES` to its address or network (for example `172.16.0.0/12` for Docker networks, or the NPM host's LAN address) so sign-in limits and the audit log see each visitor's own address instead of the proxy's.
 - Signed-in sessions last `AUDIOTHECA_SESSION_TTL_S` (default 30 days). Changing a password signs that account out everywhere else.
@@ -196,13 +196,32 @@ Audiotheca can give each person their own sign-in, settings and Studio projects.
 
 ## Backups
 
-Audiotheca backs up its own data automatically: accounts and sign-in data, settings, schedules, library marks, decisions, feedback, ledgers, Studio projects saved to accounts, job history and scan reports. The music library is never part of a backup.
+Audiotheca backs up its own data automatically: accounts and sign-in data, settings, schedules, library marks, decisions, feedback, ledgers, Studio projects saved to accounts, job history and scan reports. Backups do not traverse library roots. Account projects can embed audio and UCS undo data can include complete original WAV files. Protect these archives as carefully as the source material.
 
-- An admin sets it up under **System → Automation → Backups**: on or off, when to run (cron, same format as scheduled scans; default every night at 03:30), the folder and how many to keep (default 7; older ones are deleted). **Back up now** makes one on the spot, and each backup can be downloaded or deleted there. Members don't see the tab.
+- An admin sets it up under **System → Automation → Backups**: on or off, when to run (cron, same format as scheduled scans; default every night at 03:30 in the server’s time zone), the folder and how many to keep (default 7; older ones are deleted). **Back up now** makes one on the spot, and each backup can be downloaded or deleted there. Members don't see the tab.
 - Backups go to `/data/backups` (appdata) unless you choose another folder. A different disk is safer: map a share such as `/mnt/user/backups/audiotheca` to `/backups` and either type `/backups` as the folder or set `AUDIOTHECA_BACKUP_DIR=/backups`. The folder can't be inside the data folder or a library folder.
 - Each backup is one zip, readable only by its owner, because it holds password hashes, the API token and signing keys. Databases are copied with SQLite's own backup, so a backup taken while the app is busy is still whole. Caches that rebuild themselves are left out.
 - If a scheduled backup fails, a notification goes to your notification targets (can be turned off). The schedule needs the scheduler on (`AUDIOTHECA_SCHEDULER`, on by default).
-- **Restore:** `docker exec -u 99:100 audiotheca python -m audiotheca.backups restore --next-start /data/backups/<name>.zip`, then restart the container. The restore runs before the API starts, and the current data folder is first renamed `dedupe_reports.before-restore-<time>`, so it can be undone. Outside Docker, stop Audiotheca and run `python -m audiotheca.backups restore <file.zip>`. `python -m audiotheca.backups list` and `create` work from a shell too.
+- **Verify** in the Backups tab rehearses a restore to private temporary storage. It checks the manifest, file sizes, ZIP payloads and SQLite databases. Let the rehearsal finish and review component sizes and target paths. Only restore archives you trust. Legacy archives that report omissions are rejected.
+- **Restore** with the command for your installation below. Replace the example container name or Compose service if necessary. Set the archive path to its location inside the container. Keep enough free space beside each target for staging. Ensure external account and marks paths are mounted and writable.
+
+For the all-in-one container run
+
+```sh
+docker exec audiotheca run-as-user python -m audiotheca.backups restore --next-start /data/backups/NAME.zip
+docker restart audiotheca
+```
+
+For split Compose deployments run
+
+```sh
+docker compose exec api run-as-user python -m audiotheca.backups restore --next-start /data/backups/NAME.zip
+docker compose restart api
+```
+
+Both entrypoints check the queued archive before serving requests. The old data remains in dated `.before-restore-*` paths. Check `/data/restore-result.json` for the outcome. A failed request remains in `/data/restore-pending.json` and blocks startup. Correct the source archive or, with the container stopped, move the pending request aside to cancel it. If `restore-in-progress.json` exists, keep the service stopped and recover all the original paths recorded there before clearing the journal. Keep an independent copy during recovery.
+
+Outside Docker, use `python -m audiotheca.backups verify NAME.zip`, stop the application, then run `python -m audiotheca.backups restore NAME.zip`. The CLI also supports `list` and `create`.
 
 ## Security
 

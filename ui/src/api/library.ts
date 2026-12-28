@@ -61,14 +61,15 @@ export async function updateMarks(paths: string[], change: MarkChange): Promise<
 
 export const restoreMarks = (marks: LibraryMark[]) => putJson<{ restored: number }>("/library/marks/restore", { marks });
 
-export function findMarked(filter: { favorite?: boolean; minRating?: number; color?: string; tag?: string; under?: string }) {
+export function findMarked(filter: { favorite?: boolean; minRating?: number; color?: string; tag?: string; under?: string }, offset = 0) {
   const qs = new URLSearchParams();
   if (filter.favorite) qs.set("favorite", "true");
   if (filter.minRating) qs.set("min_rating", String(filter.minRating));
   if (filter.color) qs.set("color", filter.color);
   if (filter.tag) qs.set("tag", filter.tag);
   if (filter.under) qs.set("under", filter.under);
-  return getJson<{ items: MarkedItem[] }>(`/library/marked?${qs}`);
+  if (offset) qs.set("offset", String(offset));
+  return getJson<{ items: MarkedItem[]; total: number; next_offset: number | null }>(`/library/marked?${qs}`);
 }
 
 export const fetchMarkTags = () => getJson<{ tags: Array<{ tag: string; count: number }>; colors: MarkColor[] }>("/library/tags");

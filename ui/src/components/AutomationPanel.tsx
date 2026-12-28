@@ -25,6 +25,7 @@ import {
   previewCron,
   previewNamingTemplate,
   runBackupNow,
+  verifyBackup,
   runImportAuto,
   runScheduleNow,
   saveBackupSettings,
@@ -47,12 +48,13 @@ import {
 import { useAccount } from "../account/AccountContext";
 import { Button, Tabs } from "../ui";
 import { count } from "../utils/format";
-import { WorkIssue, WorkScope } from "./ReviewWorkbench";
+import { useReviewDecision, WorkIssue, WorkScope } from "./ReviewWorkbench";
 import { describeAutoRun, describeInterval } from "../utils/importAuto";
 import { NoctifluxView } from "./NoctifluxPanel";
 import { PathLink } from "./PathLink";
 import { SampleFinderView } from "./SampleFinder";
 import { SharedCatalogView } from "./SharedCatalog";
+import "./BackupsView.css";
 
 interface Props {
   stamp?: string;
@@ -239,6 +241,7 @@ function SchedulesView() {
 // ── Backups ──────────────────────────────────────────────────────────────────
 
 function megabytes(bytes: number): string {
+  if (bytes < 1024) return bytes + " B";
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
@@ -247,13 +250,14 @@ function BackupsView() {
   const [cron, setCron] = useState("");
   const [folder, setFolder] = useState("");
   const [keep, setKeep] = useState("7");
-  const [preview, setPreview] = useState<string[]>([]);
+  const [preview, setPreview] = useState<{ cron: string; runs: string[] } | null>(null);
+  const { ask, dialog } = useReviewDecision();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback((fill: boolean) => {
-    fetchBackups()
+    return fetchBackups()
       .then((d) => {
         setData(d);
         if (fill) {
@@ -273,8 +277,8 @@ function BackupsView() {
     let current = true;
     const handle = window.setTimeout(() => {
       previewCron(cron)
-        .then((r) => { if (current) setPreview(r.next_runs); })
-        .catch(() => { if (current) setPreview([]); });
+        .then((r) => { if (current) setPreview({ cron, runs: r.next_runs }); })
+        .catch(() => { if (current) setPreview({ cron, runs: [] }); });
     }, 300);
     return () => { current = false; window.clearTimeout(handle); };
   }, [cron]);
@@ -286,9 +290,10 @@ function BackupsView() {
     try {
       await fn();
       if (done) setMsg(done);
-      load(fill);
+      await load(fill);
     } catch (err) {
       setError(errorText(err));
+      await load(false);
     } finally {
       setBusy(false);
     }
@@ -298,11 +303,19 @@ function BackupsView() {
     act(() => saveBackupSettings({ cron: cron.trim(), folder: folder.trim(), keep: Number(keep) }), "Backup settings saved.", true);
 
   const last = data?.last_run;
+  const verified = data?.last_verification;
+  const restore = data?.last_restore;
+  const dirty = data && (data.cron !== cron.trim() || data.folder !== folder.trim() || data.keep !== Number(keep));
+  const scheduled = data?.scheduler_enabled && data.enabled;
+  const componentNames: Record<string, string> = {
+    dedupe_reports: "Reports and settings", accounts: "Accounts and projects", extensions: "Extensions", marks: "Library marks",
+  };
   return (
-    <section>
+    <section className="backup-view">
+      {dialog}
       <WorkScope
         title="Backups"
-        detail="Audiotheca backs up its own data on a schedule: accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports. Your music library is not included. A backup holds password hashes and keys, so only admins can see or download it. Put backups on a different disk than the app's data if you can."
+        detail="Backups include accounts, settings, library marks, extensions, decisions, schedules and scan history. Saved Studio projects can contain audio, and UCS undo files can include original recordings. Store these ZIPs on a separate, private disk because they also contain password hashes and keys."
       />
       {data && !data.scheduler_enabled && (
         <div className="banner dry">The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0), so backups only run when you start one.</div>
@@ -333,11 +346,12 @@ function BackupsView() {
             </label>
           </p>
           <p className="count-muted">
-            {data.enabled && data.next_run ? `Next backup: ${when(data.next_run)}.` : "No automatic backup is planned."}{" "}
+            {scheduled && data.next_run ? `Next backup: ${when(data.next_run)}.` : "No automatic backup is planned."}{" "}
             {last
               ? `Last backup: ${when(last.at)}, ${last.outcome === "ok" ? "done" : "failed"}${last.detail ? ` (${last.detail})` : ""}.`
               : "No backup has run yet."}
           </p>
+          <p className="count-muted">Schedules use server time ({data.server_zone}). Dates below use your device time.</p>
           <div className="form-grid">
             <label className="form-field">
               <span>When to back up</span>
@@ -351,59 +365,96 @@ function BackupsView() {
               <span>Backups to keep</span>
               <input className="field-input" type="number" min={1} max={365} value={keep} onChange={(e) => setKeep(e.target.value)} />
             </label>
-            <Button variant="primary" disabled={busy} onClick={() => void save()}>Save</Button>
+            <Button variant="primary" disabled={busy || !cron.trim()} onClick={() => void save()}>Save</Button>
           </div>
           <p className="count-muted">
-            Same format as scheduled scans: five-field cron or @daily, @weekly.{" "}
-            {preview.length > 0 ? `Next: ${preview.slice(0, 3).map((p) => new Date(p).toLocaleString()).join(" · ")}` : "Invalid expression."}{" "}
-            Leave the folder empty to use {data.default_folder}. Older backups past the number to keep are deleted.
+            {dirty && <strong>Unsaved settings. </strong>}
+            Use five cron fields or @daily, @weekly.{" "}
+            {preview?.cron === cron && (preview.runs.length
+              ? <>{!scheduled ? "If enabled" : dirty ? "If saved" : "Schedule preview"}: {preview.runs.slice(0, 3).map(when).join(" · ")}. </>
+              : "Invalid expression. ")}
+            Leave the folder empty to use {data.default_folder}. Only successful backups trigger retention.
           </p>
           <h3>Saved backups</h3>
+          <p className="count-muted">Active destination <code>{data.folder_in_use}</code> · Keep {data.keep}</p>
           <p>
             <Button disabled={busy} onClick={() => void act(async () => {
               const r = await runBackupNow();
               setMsg(`Saved ${r.name} (${megabytes(r.size)}, ${count(r.files, "file")}).`);
             })}>
               {busy ? "Working…" : "Back up now"}
-            </Button>{" "}
-            <span className="count-muted">In {data.folder_in_use}</span>
+            </Button>
           </p>
+          {verified && (
+            <article className="work-record">
+              <strong>Last successful rehearsal · {when(verified.at)}</strong>
+              <p><code>{verified.name}</code></p>
+              <p>
+                Manifest complete · {count(verified.files, "file")} ·{" "}
+                {verified.sqlite_checked ? `SQLite checks passed (${verified.sqlite_checked})` : "No SQLite databases in this archive"}
+              </p>
+              {Object.entries(verified.components).map(([key, item]) => (
+                <p key={key}>{componentNames[key] ?? key} · {megabytes(item.bytes)} · <code>{verified.destinations[key]}</code></p>
+              ))}
+            </article>
+          )}
           {data.backups.length === 0 ? (
             <p className="count-muted">No backups in this folder yet.</p>
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Backup</th>
-                  <th>Made</th>
-                  <th>Size</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.backups.map((b) => (
-                  <tr key={b.name}>
-                    <td><code>{b.name}</code></td>
-                    <td>{when(b.created_at)}</td>
-                    <td>{megabytes(b.size)}</td>
-                    <td className="u-nowrap">
-                      <Button size="sm" variant="ghost" onClick={() => void downloadBackup(b.name).catch((err) => setError(errorText(err)))}>
-                        Download
-                      </Button>
-                      <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(() => deleteBackup(b.name), `Deleted ${b.name}.`)}>
-                        Delete
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <>
+              <p className="count-muted">Verify extracts a temporary copy, checks the manifest and SQLite databases, and previews restore paths. Live files stay in place.</p>
+              <table className="data-table backup-list">
+                <thead>
+                  <tr><th>Backup</th><th>Made</th><th>Size</th><th>Actions</th><th aria-label="Remove" /></tr>
+                </thead>
+                <tbody>
+                  {data.backups.map((b) => (
+                    <tr key={b.name}>
+                      <td><code>{b.name}</code></td>
+                      <td>{when(b.created_at)}</td>
+                      <td>{megabytes(b.size)}</td>
+                      <td>
+                        <div className="backup-actions">
+                          <Button size="sm" variant="ghost" onClick={() => void downloadBackup(b.name).catch((err) => setError(errorText(err)))}>
+                            Download
+                          </Button>
+                          <Button size="sm" disabled={busy} onClick={() => void act(() => verifyBackup(b.name), "Backup verified.")}>Verify</Button>
+                        </div>
+                      </td>
+                      <td>
+                        <Button size="sm" variant="danger" disabled={busy} onClick={() => ask({
+                          title: "Delete backup?",
+                          detail: data.backups.length === 1 ? "This is the last backup in this folder. Deletion cannot be undone." : "Deletion cannot be undone.",
+                          scope: <code>{b.name}</code>,
+                          writesFiles: true,
+                          action: "Delete backup",
+                          accept: async () => {
+                            await deleteBackup(b.name);
+                            setMsg("Deleted " + b.name + ".");
+                            setError(null);
+                            await load(false);
+                          },
+                        })}>Delete</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
-          <p className="count-muted">
-            To restore, stop Audiotheca and run <code>python -m audiotheca.backups restore &lt;backup.zip&gt;</code>. In Docker, run{" "}
-            <code>docker exec -u 99:100 audiotheca python -m audiotheca.backups restore --next-start /data/backups/&lt;name&gt;</code>{" "}
-            and restart the container. The current data is moved aside first, so a restore can be undone.
-          </p>
+          {restore && <p>Last queued restore · {when(restore.at)} · {restore.outcome === "ok" ? "Succeeded" : "Failed"} · <code>{restore.restored_from}</code> {restore.detail}</p>}
+          <details className="work-disclosure u-mt-3">
+            <summary>How to restore a backup</summary>
+            <p>Choose a trusted ZIP from <code>{data.folder_in_use}</code>. Verify it first. Use its full path in place of <code>&lt;backup.zip&gt;</code>.</p>
+            {data.deployment === "split" ? (
+              <p>Run <code>docker compose exec api run-as-user python -m audiotheca.backups restore --next-start &quot;&lt;backup.zip&gt;&quot;</code> using the path inside the API container, then run <code>docker compose restart api</code>.</p>
+            ) : data.deployment === "all-in-one" ? (
+              <p>Use your container name and its internal ZIP path. Run <code>docker exec &lt;container&gt; run-as-user python -m audiotheca.backups restore --next-start &quot;&lt;backup.zip&gt;&quot;</code>, then restart that container.</p>
+            ) : (
+              <p>Stop Audiotheca, run <code>python -m audiotheca.backups restore &quot;&lt;backup.zip&gt;&quot;</code> with the same storage settings, then restart Audiotheca.</p>
+            )}
+            <p>Restore stages every component before moving the current files aside. Keep enough free space for both copies.</p>
+          </details>
         </>
       )}
     </section>
@@ -588,8 +639,16 @@ function AutoApplyStatus({ settings, busy, onRun }: {
   );
 }
 
+function importChoiceKey(item: ImportProposal) {
+  return JSON.stringify([item.path, item.revision, item.restored, item.destination, item.as_is_destination]);
+}
+
 function ImportView() {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchImport>> | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [failures, setFailures] = useState<Array<{ path: string; error?: string }>>([]);
+  const pageSize = 500;
+  const page = data?.items.slice(offset, offset + pageSize) ?? [];
   const [incoming, setIncoming] = useState("");
   const [libraryRoot, setLibraryRoot] = useState("");
   const [defaultBin, setDefaultBin] = useState("");
@@ -607,7 +666,11 @@ function ImportView() {
         setLibraryRoot(d.settings.library_root);
         setDefaultBin(d.settings.default_bin);
         setThreshold(d.settings.auto_apply_threshold == null ? "" : String(d.settings.auto_apply_threshold));
-        setChoices(Object.fromEntries(d.items.map((i) => [i.path, i.recommended])));
+        setOffset(0);
+        setChoices(previous => Object.fromEntries(d.items.map((i) => {
+          const key = importChoiceKey(i);
+          return [key, previous[key] ?? (i.restored ? "pending" : i.recommended)];
+        })));
       })
       .catch((err) => setError(errorText(err)));
   }, []);
@@ -660,13 +723,22 @@ function ImportView() {
     setBusy(true);
     setError(null);
     try {
-      const items = data.items.map((i) => ({ path: i.path, action: choices[i.path] || i.recommended }));
+      const items = page.filter(i => choices[importChoiceKey(i)] !== "pending").map((i) => {
+        const action = choices[importChoiceKey(i)] || i.recommended;
+        const destination = action === "as_is" ? i.as_is_destination : i.destination;
+        return { path: i.path, action, revision: i.revision, destination: action === "skip" ? undefined : destination };
+      });
+      const pending = data.items.length - items.length;
+      setFailures([]);
+      if (!items.length) {
+        setMsg(`No decisions selected. ${pending} pending.`);
+        return;
+      }
       const result = await applyImport(items, live);
-      const ok = result.results.filter((r) => r.ok).length;
-      const failed = result.results.filter((r) => !r.ok);
+      setFailures(result.results.filter((r) => !r.ok));
       setMsg(
-        `${live ? "Filed" : "Preview:"} ${ok} item${ok === 1 ? "" : "s"}` +
-          (failed.length ? `, ${failed.length} failed (${failed[0].error})` : "") +
+        (live ? `Filed ${result.moves}, skipped ${result.skipped}` : `Preview would file ${result.moves} and skip ${result.skipped}`) +
+          `, ${result.failed} failed, ${pending} pending` +
           (result.batch_id ? `. Undo from the audit log (batch ${result.batch_id}).` : "."),
       );
       if (live) reload();
@@ -699,15 +771,27 @@ function ImportView() {
         <Button onClick={() => void saveSettings()}>Save</Button>
       </div>
       {data && <AutoApplyStatus settings={data.settings} busy={busy} onRun={() => void runAutoNow()} />}
+      {failures.length > 0 && <details open>
+        <summary>Failed decisions ({failures.length})</summary>
+        <ul>{failures.map((row, i) => <li key={i}>{row.path} — {row.error}</li>)}</ul>
+      </details>}
       {data?.error && <WorkIssue message={data.error} />}
       {data && data.configured && data.items.length === 0 && !data.error && (
         <p className="empty">Nothing new in the Incoming folder.</p>
       )}
       {data && data.waiting.length > 0 && (
-        <p className="count-muted">Still downloading or recently changed: {data.waiting.join(", ")}</p>
+        <details>
+          <summary>Waiting for downloads ({data.waiting.length})</summary>
+          <ul>{data.waiting.map(name => <li key={name}>{name} — {data.waiting_reasons?.[name] ?? "Recently changed"}</li>)}</ul>
+        </details>
       )}
       {data && data.items.length > 0 && (
         <>
+          {data.items.length > pageSize && <div className="toolbar">
+            <Button disabled={busy || offset === 0} onClick={() => setOffset(offset - pageSize)}>Previous</Button>
+            <span>Only items {offset + 1}–{offset + page.length} of {data.items.length} are in this batch.</span>
+            <Button disabled={busy || offset + pageSize >= data.items.length} onClick={() => setOffset(offset + pageSize)}>Next</Button>
+          </div>}
           <table className="data-table">
             <thead>
               <tr>
@@ -719,10 +803,11 @@ function ImportView() {
               </tr>
             </thead>
             <tbody>
-              {data.items.map((item) => (
+              {page.map((item) => (
                 <tr key={item.path}>
                   <td>
                     {item.name}
+                    {item.restored && <div className="count-muted">Restored by undo. Choose an action to file it again.</div>}
                     <div className="count-muted">{item.size_mb.toLocaleString()} MB</div>
                   </td>
                   <td>
@@ -738,13 +823,15 @@ function ImportView() {
                     )}
                   </td>
                   <td>
-                    <code>{(choices[item.path] || item.recommended) === "as_is" ? item.as_is_destination : item.destination || "—"}</code>
+                    <code>{(choices[importChoiceKey(item)] || item.recommended) === "as_is" ? item.as_is_destination : item.destination || "—"}</code>
                   </td>
                   <td>
                     <select
-                      value={choices[item.path] || item.recommended}
-                      onChange={(e) => setChoices((prev) => ({ ...prev, [item.path]: e.target.value }))}
+                      aria-label={`Decision for ${item.name}`}
+                      value={choices[importChoiceKey(item)] || item.recommended}
+                      onChange={(e) => setChoices((prev) => ({ ...prev, [importChoiceKey(item)]: e.target.value }))}
                     >
+                      <option value="pending">Keep pending</option>
                       <option value="apply" disabled={!item.destination}>Apply</option>
                       <option value="as_is">As-is</option>
                       <option value="skip">Skip</option>
@@ -756,7 +843,7 @@ function ImportView() {
           </table>
           <div className="toolbar">
             <Button onClick={() => void run(false)} disabled={busy}>Preview</Button>
-            <Button variant="primary" onClick={() => void run(true)} disabled={busy}>File these items</Button>
+            <Button variant="primary" onClick={() => void run(true)} disabled={busy}>{data.items.length > pageSize ? "File this page" : "File these items"}</Button>
           </div>
         </>
       )}

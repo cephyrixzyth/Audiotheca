@@ -16,6 +16,7 @@ fetch('/api/status', { cache: 'no-store' }).then(response => {
   return response.json();
 }).then(status => {
   const setText = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value; };
+  setText('product-version', 'Audiotheca · Engine ' + status.versions.engine + ' · Web UI ' + status.versions.ui);
   setText('git-branch', status.branch);
   setText('git-commit', status.commit);
   setText('changed-files', status.changed_files === null ? 'Unavailable' : String(status.changed_files));

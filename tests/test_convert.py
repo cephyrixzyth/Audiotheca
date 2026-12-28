@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import shutil
 import struct
+import subprocess
 import wave
 from pathlib import Path
 
@@ -70,7 +71,7 @@ def test_api_previews_by_default_and_refuses_folders(client, library):
     res = client.post("/api/convert", json={"paths": [str(src)], "format": "mp3"})
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["dry_run"] is True and body["plan"][0]["target"].endswith("Converted/MP3/pad.mp3")
+    assert body["dry_run"] is True and Path(body["plan"][0]["target"]).as_posix().endswith("Converted/MP3/pad.mp3")
     assert not (library / "a" / "Converted").exists()
     assert client.post("/api/convert", json={"paths": [str(library / "b")]}).status_code == 400
     assert client.post("/api/convert", json={"paths": [str(src)], "format": "exe"}).status_code == 400
@@ -88,3 +89,25 @@ def test_api_converts_into_new_files(client, library):
     with wave.open(str(out)) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (22050, 1, 2)
     assert src.stat().st_size > 0  # the source is untouched
+
+
+@pytest.mark.parametrize("outcome", ["ok", "error", "timeout", "empty"])
+def test_conversion_never_adopts_or_removes_competing_output(library, monkeypatch, outcome):
+    source = _tone(library / "a" / "source.wav")
+    dst = library / "b" / "copy.wav"
+    monkeypatch.setattr(convert, "_ffmpeg", lambda: "ffmpeg")
+
+    def compete(cmd, **kwargs):
+        dst.write_bytes(b"owned by another process")
+        output = Path(cmd[-1])
+        if output != dst:
+            output.write_bytes(b"" if outcome == "empty" else b"encoded")
+        if outcome == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 1)
+        return subprocess.CompletedProcess(cmd, int(outcome == "error"), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", compete)
+    with pytest.raises((convert.ConvertError, subprocess.TimeoutExpired)):
+        convert.convert_one(source, dst, convert.clean_options({}))
+    assert dst.read_bytes() == b"owned by another process"
+    assert list(dst.parent.iterdir()) == [dst]

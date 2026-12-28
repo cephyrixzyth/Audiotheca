@@ -90,11 +90,13 @@ def marks_find(
     tag: str = Query(default="", max_length=64),
     under: str = Query(default=""),
     limit: int = Query(default=500, ge=1, le=5000),
+    offset: int = Query(default=0, ge=0),
 ) -> dict[str, object]:
     root = str(security.assert_library_path(under, label="under")) if under.strip() else ""
-    rows = _guard(lambda: library_marks.find_marked(
-        _owner(request), favorite=favorite or None, min_rating=min_rating, color=color, tag=tag, under=root, limit=limit))
-    return {"items": [{**_item(str(row["path"])), "mark": row} for row in rows]}
+    rows, total = _guard(lambda: library_marks.marked_page(
+        _owner(request), favorite=favorite or None, min_rating=min_rating, color=color, tag=tag, under=root, limit=limit, offset=offset))
+    return {"total": total, "next_offset": offset + len(rows) if offset + len(rows) < total else None,
+            "items": [{**_item(str(row["path"])), "mark": row} for row in rows]}
 
 
 @router.get("/api/library/tags")

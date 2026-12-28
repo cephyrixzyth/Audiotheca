@@ -373,7 +373,8 @@ class RoutingMixin:
                 return item
         return None
 
-    def safe_move(self, src: Path, dst: Path, *, expected_identity: str | None = None) -> bool:
+    def safe_move(self, src: Path, dst: Path, *, expected_identity: str | None = None,
+                  exact_destination: bool = False) -> bool:
         from audiotheca.transaction_ledger import guarded_move, new_batch_id
 
         if self.dry_run:
@@ -381,7 +382,7 @@ class RoutingMixin:
         batch_id = getattr(self, "_move_batch_id", None) or new_batch_id()
         self._move_batch_id = batch_id
         final_dst = Path(dst)
-        if final_dst.exists():
+        if not exact_destination and final_dst.exists():
             # Keep a file's extension when the name is taken: kit.zip -> kit_1.zip, not kit.zip_1.
             is_file = Path(src).is_file()
             stem = final_dst.stem if is_file else final_dst.name

@@ -19,7 +19,7 @@ test("checks a surround map and retains a bus patch across reload", async ({ pag
   await expect(page.getByText("Speaker routing applied and saved.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Play test tone on output 2" })).toBeEnabled();
   const saved = await page.getByRole("combobox", { name: "Speaker 1 source" }).inputValue();
-  await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible();
+  await expect(page.getByText("Autosaved on this device", { exact: true })).toBeVisible();
   await page.reload();
   await page.getByText("Audio setup", { exact: true }).click();
   await expect(layout).toHaveValue("headphones");

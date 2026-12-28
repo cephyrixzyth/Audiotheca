@@ -54,7 +54,7 @@ test("a studio edit reopens with its imported audio and renders a stereo file", 
   await page.getByRole("button", { name: "Remove track" }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(
-    page.getByText("Saved on this device", { exact: true }),
+    page.getByText("Autosaved on this device", { exact: true }),
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /^Piano take.wav ·/ }).click();

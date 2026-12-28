@@ -74,7 +74,11 @@ export function SkippedFiles({ stamp, runs }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const [skipped, setSkipped] = useState<SkippedItem[]>([]);
-  const [skippedTotal, setSkippedTotal] = useState(0);
+  const [total, setTotal] = useState(0);
+  const pageKey = JSON.stringify([view, stamp, query, reason]);
+  const [page, setPage] = useState({ key: "", offset: 0 });
+  const offset = page.key === pageKey ? page.offset : 0;
+  const limit = 500;
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   const [failures, setFailures] = useState<ScanFailureItem[]>([]);
@@ -94,22 +98,22 @@ export function SkippedFiles({ stamp, runs }: Props) {
     let current = true;
     setLoading(view !== "compare"); setLoadError(""); setSelected(new Set()); setMsg(null);
     async function load() {
-      const scope = { q: query || undefined, limit: 500 };
+      const scope = { q: query || undefined, limit, offset };
       if (view === "hub") {
         const [rows, impact] = await Promise.all([fetchSkippedItems(stamp, { ...scope, reason: reason || undefined }), fetchSkipImpact(stamp)]);
-        if (current) { setSkipped(rows.items); setSkippedTotal(rows.total); setCounts(rows.counts); setSkipImpact(impact.phases); }
-      } else if (view === "failures") { const data = await fetchScanFailures(stamp, scope); if (current) setFailures(data.items); }
-      else if (view === "coverage") { const data = await fetchCoverageGaps(stamp, scope); if (current) setGaps(data.items); }
-      else if (view === "cache") { const data = await fetchCacheHits(stamp, scope); if (current) setCacheHits(data.items); }
-      else if (view === "nested") { const data = await fetchNestedIssues(stamp, scope); if (current) setNested(data.items); }
-      else if (view === "coexistence") { const data = await fetchCoexistence(stamp, scope); if (current) setCoexistence(data.items); }
-      else if (view === "inventory") { const data = await fetchInventory(stamp, scope); if (current) setInventory(data.items); }
-      else if (view === "truncations") { const data = await fetchProbeTruncations(stamp, scope); if (current) setTruncations(data.items); }
+        if (current) { setSkipped(rows.items); setTotal(rows.total); setCounts(rows.counts); setSkipImpact(impact.phases); }
+      } else if (view === "failures") { const data = await fetchScanFailures(stamp, scope); if (current) { setTotal(data.total); setFailures(data.items); } }
+      else if (view === "coverage") { const data = await fetchCoverageGaps(stamp, scope); if (current) { setTotal(data.total); setGaps(data.items); } }
+      else if (view === "cache") { const data = await fetchCacheHits(stamp, scope); if (current) { setTotal(data.total); setCacheHits(data.items); } }
+      else if (view === "nested") { const data = await fetchNestedIssues(stamp, scope); if (current) { setTotal(data.total); setNested(data.items); } }
+      else if (view === "coexistence") { const data = await fetchCoexistence(stamp, scope); if (current) { setTotal(data.total); setCoexistence(data.items); } }
+      else if (view === "inventory") { const data = await fetchInventory(stamp, scope); if (current) { setTotal(data.total); setInventory(data.items); } }
+      else if (view === "truncations") { const data = await fetchProbeTruncations(stamp, scope); if (current) { setTotal(data.total); setTruncations(data.items); } }
     }
     void load().catch((cause: Error) => { if (current) setLoadError(cause.message); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [view, stamp, query, reason, revision]);
+  }, [view, stamp, query, reason, revision, offset]);
 
   function toggleSelect(path: string) {
     setSelected((prev) => {
@@ -143,10 +147,12 @@ export function SkippedFiles({ stamp, runs }: Props) {
     }
   }
 
-  async function handleCompare() {
+  async function handleCompare(start = 0) {
+    setMsg(null);
+    setComparison(null);
     setLoading(true);
     try {
-      const res = await compareRuns(compareA, compareB);
+      const res = await compareRuns(compareA, compareB, 50, start);
       setComparison(res);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Compare failed");
@@ -201,6 +207,16 @@ export function SkippedFiles({ stamp, runs }: Props) {
               ))}
             </select>
           )}
+          {!loading && !loadError && (
+            <span role="status">
+              {total > limit ? (offset + 1) + "–" + Math.min(offset + limit, total) + " of " : ""}
+              {total.toLocaleString()} items
+            </span>
+          )}
+          {(total > limit || offset > 0) && <>
+            <Button disabled={loading || offset === 0} onClick={() => setPage({ key: pageKey, offset: offset - limit })}>Previous</Button>
+            <Button disabled={loading || offset + limit >= total} onClick={() => setPage({ key: pageKey, offset: offset + limit })}>Next</Button>
+          </>}
           {selected.size > 0 && (
             <>
               <Button
@@ -246,7 +262,6 @@ export function SkippedFiles({ stamp, runs }: Props) {
 
       {!loadError && !loading && view === "hub" && (
         <>
-          <p className="count-muted">{skippedTotal.toLocaleString()} items</p>
           <VirtualTable
             items={skipped}
             colCount={6}
@@ -508,21 +523,21 @@ export function SkippedFiles({ stamp, runs }: Props) {
       {view === "compare" && (
         <div>
           <div className="toolbar">
-            <LabeledSelect label="Run A" value={compareA} onChange={(e) => { setCompareA(e.target.value); setComparison(null); }}>
+            <LabeledSelect disabled={loading} label="Run A" value={compareA} onChange={(e) => { setCompareA(e.target.value); setComparison(null); }}>
               {runs.map((r) => (
                 <option key={r.stamp} value={r.stamp}>
                   {r.stamp}
                 </option>
               ))}
             </LabeledSelect>
-            <LabeledSelect label="Run B" value={compareB} onChange={(e) => { setCompareB(e.target.value); setComparison(null); }}>
+            <LabeledSelect disabled={loading} label="Run B" value={compareB} onChange={(e) => { setCompareB(e.target.value); setComparison(null); }}>
               {runs.map((r) => (
                 <option key={r.stamp} value={r.stamp}>
                   {r.stamp}
                 </option>
               ))}
             </LabeledSelect>
-            <Button variant="primary" disabled={loading || !compareA || !compareB || compareA === compareB} onClick={handleCompare}>
+            <Button variant="primary" disabled={loading || !compareA || !compareB || compareA === compareB} onClick={() => void handleCompare()}>
               Compare
             </Button>
           </div>
@@ -533,9 +548,13 @@ export function SkippedFiles({ stamp, runs }: Props) {
                   <h3>Status changes</h3>
                 </header>
                 <div className="dash-panel-body">
-                  <p className="count-muted">{count(comparison.deltas.length, "delta")}</p>
+                  <p className="count-muted">{count(comparison.totals.deltas, "delta")}</p>
+                  {comparison.totals.deltas > 50 && <>
+                    <Button disabled={comparison.offset === 0} onClick={() => void handleCompare(comparison.offset - 50)}>Previous changes</Button>
+                    <Button disabled={comparison.offset + 50 >= comparison.totals.deltas} onClick={() => void handleCompare(comparison.offset + 50)}>Next changes</Button>
+                  </>}
                   <ul className="compact-list">
-                    {comparison.deltas.slice(0, 50).map((d) => (
+                    {comparison.deltas.map((d) => (
                       <li key={`${d.path}-${d.change_type}`}>
                         <code>{d.change_type}</code> {d.path.slice(-60)} — {d.old_value} → {d.new_value}
                       </li>
@@ -548,10 +567,10 @@ export function SkippedFiles({ stamp, runs }: Props) {
                   <h3>Failures &amp; cache</h3>
                 </header>
                 <div className="dash-panel-body">
-                  <p>New failures: {comparison.new_failures.length}</p>
-                  <p>Resolved failures: {comparison.resolved_failures.length}</p>
-                  <p>New cache hits: {comparison.new_cache_hits.length}</p>
-                  <p>Fresh scans (was cached): {comparison.fresh_scans.length}</p>
+                  <p>New failures: {comparison.totals.new_failures}</p>
+                  <p>Resolved failures: {comparison.totals.resolved_failures}</p>
+                  <p>New cache hits: {comparison.totals.new_cache_hits}</p>
+                  <p>Fresh scans (was cached): {comparison.totals.fresh_scans}</p>
                 </div>
               </section>
             </div>

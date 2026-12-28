@@ -3,6 +3,8 @@ import { fetchAuthState, setUpFirstAdmin, signIn, signOut as apiSignOut, type Au
 import { LOGIN_REQUIRED_EVENT } from "../api/http";
 import { isTauri } from "../platform";
 import { bootstrapTheme } from "../themes/themeEngine";
+import { applyLabelMode } from "../utils/labelMode";
+import { applyLookPrefs } from "../utils/lookPrefs";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { Button } from "../ui";
 import { AccountContext } from "./AccountContext";
@@ -49,6 +51,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       if (next.user) await hydrateAccount(next.user);
       bootstrapTheme();
+      applyLabelMode();
+      applyLookPrefs();
       setPhase("ready");
     } catch (e) {
       // No answer at all (service down, offline): open the app anyway, the way it

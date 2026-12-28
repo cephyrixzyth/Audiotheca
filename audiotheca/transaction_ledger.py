@@ -8,6 +8,7 @@ import errno
 import os
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -138,6 +139,12 @@ def _move(src: Path, dst: Path, identity: str, src_id: list[int], status: dict, 
     return transfer(src, dst, identity, src_id, record)
 
 
+def review_moves(op: str) -> list[dict]:
+    """Read the effective state of moves, including interrupted or completed undo."""
+    return [row for row in _load_entries() if row.get("op") == op and not row.get("dry_run")
+            and row.get("status") in {"committed", "reversing", "reversed"}]
+
+
 def committed_discards_by_revision(stamp: str) -> dict[str, dict[str, dict]]:
     """Committed duplicate stagings for a run, keyed by plan revision then source path.
 
@@ -235,6 +242,7 @@ def guarded_move(
     dry_run: bool = False,
     meta: dict[str, Any] | None = None,
     expected_identity: str | None = None,
+    pre_move: Callable[[], None] | None = None,
 ) -> tuple[bool, str | None]:
     """Log, move, and commit — central hook for execute modules and engine."""
     if dry_run:
@@ -247,6 +255,8 @@ def guarded_move(
             object_id = _object_id(src)
             if expected_identity is not None and identity != expected_identity:
                 raise ValueError("Source changed since approval")
+            if pre_move:
+                pre_move()
         except (OSError, ValueError) as exc:
             return False, str(exc)
         receipt = {**(meta or {}), "identity": identity, "object_id": object_id}

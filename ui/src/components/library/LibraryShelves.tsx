@@ -12,14 +12,14 @@ import { COLOR_LABELS } from "./MarkControls";
 export interface ShelfView {
   key: string;
   label: string;
-  load: () => Promise<BrowseEntry[]>;
+  load: (offset: number) => Promise<BrowseEntry[] | { items: BrowseEntry[]; total: number; next_offset: number | null }>;
   /** Shown when the view has no items. */
   empty?: string;
   collectionId?: string;
 }
 
 export function favoritesView(): ShelfView {
-  return { key: "favorites", label: "Favorites", load: async () => (await findMarked({ favorite: true })).items };
+  return { key: "favorites", label: "Favorites", load: offset => findMarked({ favorite: true }, offset) };
 }
 
 export function collectionView(collection: Pick<LibraryCollection, "id" | "name">): ShelfView {
@@ -132,23 +132,23 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
       <h4>Marked</h4>
       <ul>
         {item(favoritesView(), <span aria-hidden="true" className="shelf-icon">♥</span>)}
-        {item({ key: "rated:4", label: "Rated 4 stars or more", load: async () => (await findMarked({ minRating: 4 })).items },
+        {item({ key: "rated:4", label: "Rated 4 stars or more", load: offset => findMarked({ minRating: 4 }, offset) },
           <span aria-hidden="true" className="shelf-icon">★</span>)}
-        {item({ key: "rated:1", label: "Any rating", load: async () => (await findMarked({ minRating: 1 })).items },
+        {item({ key: "rated:1", label: "Any rating", load: offset => findMarked({ minRating: 1 }, offset) },
           <span aria-hidden="true" className="shelf-icon">☆</span>)}
       </ul>
       <div className="shelf-colors" role="group" aria-label="Color labels">
         {MARK_COLORS.map((color) => (
           <button key={color} type="button" className={`mark-color mark-color-${color}${active === "color:" + color ? " is-active" : ""}`}
             title={`${COLOR_LABELS[color]} label`} aria-label={`Show ${COLOR_LABELS[color]} labels`}
-            onClick={() => open({ key: "color:" + color, label: `${COLOR_LABELS[color]} label`, load: async () => (await findMarked({ color })).items })} />
+            onClick={() => open({ key: "color:" + color, label: `${COLOR_LABELS[color]} label`, load: offset => findMarked({ color }, offset) })} />
         ))}
       </div>
       {tags.length > 0 && (
         <div className="shelf-tags" aria-label="Tags">
           {tags.slice(0, 18).map(({ tag, count }) => (
             <button key={tag} type="button" className={`bucket-chip${active === "tag:" + tag ? " active" : ""}`}
-              onClick={() => open({ key: "tag:" + tag, label: `Tag: ${tag}`, load: async () => (await findMarked({ tag })).items })}>
+              onClick={() => open({ key: "tag:" + tag, label: `Tag: ${tag}`, load: offset => findMarked({ tag }, offset) })}>
               {tag} <small>{count}</small>
             </button>
           ))}
