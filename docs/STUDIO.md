@@ -95,6 +95,40 @@ The **Chord track** panel holds chords along the timeline: add one at a bar, set
 
 **Randomize** gives an instrument, an insert effect or a MIDI effect new random settings; **Mutate** nudges every setting a little. Levels and mix stay where they are, and each press is one undo step.
 
+### More instruments
+
+Five more built-in instruments sit beside the synth, sampler and granular:
+
+- **Wavetable**: morphs through a table of waveforms (nine built-in tables, or frames cut from a session sample) with a position that can sweep or follow an LFO, unison voices with detune, and stereo width.
+- **FM**: four operators in 9 routings (algorithms), each with its own ratio, level and envelope, and velocity to brightness.
+- **Duo FM**: two operators that modulate each other (cross-mod), with a noise mix and a stereo width control.
+- **Noise**: eight noise colors (white, pink, brown, blue, violet, velvet, crackle and sample-and-hold) through a key-tracked filter and an optional pitched resonator, for hats, wind, breaths and drones.
+- **Vocal**: a vocal tract with tongue height, tongue front and lip controls that bend the formants, so the vowel moves as you play.
+
+Every instrument shares the same parameter names for pitch, tone and envelope, so an automation lane or a MIDI mapping for pitch, cutoff or release keeps working when you change the instrument. The granular instrument has speed, size, pitch, transpose, smoothness and regularity controls, and the sampler has start, end and slices.
+
+### Per-note expression
+
+Each note can carry its own **bend** (up to ±48 semitones), **pressure** and **timbre** curves. In the piano roll, switch the lower lane from **Velocity** to one of them and draw the curve for the selected notes, or press a shape (scoop, fall, bend up a tone, vibrato, swell, fade, open, close). Bends show over the notes in the grid. Notes recorded from a per-note expressive (MPE) controller keep their bend, pressure and timbre (CC 74); a normal keyboard's pitch wheel bends ±2 semitones.
+
+### Score
+
+The **Score** panel shows the selected MIDI clip as a grand staff with its key (guessed, or chosen), a grid to read rhythms at, and split point between the staves. **Export MusicXML** opens in notation programs, **Export SVG** and **Print** save the page, and clicking a bar moves the playhead there.
+
+### Clip settings for MIDI
+
+MIDI clips have their own **Clip pan** and **Clip transpose** in the inspector, on top of the clip gain, so the same part can sit in two places or two keys. An automation lane's **Range** button sets the lowest and highest value the lane can reach; existing points are rescaled into the new range.
+
+**Play from the keyboard:** tick it on an audio clip in the inspector and a MIDI keyboard plays that clip's window like a sampler, pitched from middle C.
+
+### Texture field
+
+The **Texture field** panel (in the **Sound design** layout) is a square of sound nodes (tones, voices, grains from a session sample, and noise). Nearby nodes bend each other's pitch and level: the closer they are, the stronger. Drag nodes, click one to switch it off, **Freeze** stops them drifting, **Randomize** starts a new field from a new seed, and a key and scale keep the tones in tune. **Preview** plays it, **Add to timeline** renders it to a new track. The same seed renders the same field again.
+
+### Sample kits
+
+The **Sample kits** panel slices the selected audio clip at its hits (with a sensitivity), into equal parts, or on the beat grid, with slice points moved to zero crossings. **Split clip at slices** cuts the clip on the timeline, and **Slice sampler track** makes a MIDI track that plays one slice per key. Slices, or any project sounds, go into a kit of pads with names and loop points, and **Export kit** writes a ZIP in one of these layouts: an SFZ instrument, a Decent Sampler preset, a plain WAV folder, numbered drum folders, single-file sample chains, or the sample rate, bit depth and channel count that common hardware samplers load without converting.
+
 **MIDI keyboards:** press **Connect MIDI keyboard** in the Recording panel (Chrome, Edge, Firefox and the desktop app; Safari has no Web MIDI). Notes play on the armed MIDI track, or the selected one. Record onto an armed MIDI track with **● Record**; notes recorded while looping are merged into one clip.
 
 ## Editing
@@ -303,6 +337,16 @@ Open **Sound designer** (folded under the timeline in the default layout, or the
 - Select a clip made here and the designer shows its settings again; **Update selected clip** renders it with your changes.
 
 Each sound is the same every time for the same settings and take, so projects open the same everywhere. Sounds are peak-normalised to -3 dBFS.
+
+## Clip launcher and setlists
+
+The **Clip launcher** (in the **Live** layout) is a grid of slots, one column per track and one row per scene. Put the selected clip in a slot, then click a slot to start it on the next beat, half bar, bar, 2 bars or 4 bars (**Launch quantize**), or start a whole row with its scene button. Each slot has a launch mode (trigger, toggle, or gate while held), a loop switch, and a **follow action** after a number of bars: keep looping, stop, play again, the next or previous slot, the first or last, any slot, or any other slot. Stop buttons stop one track or everything. The launcher plays alongside the arrangement and is saved with the project.
+
+The **Setlist** panel keeps an ordered list of Studio projects for a show. Make, rename and delete setlists; add this project or a recent one; reorder songs; and give each one stage notes. **Next** and **Previous** load the songs in order, **Autoplay** starts a song when it loads, and **Advance at the end** loads the next song when the current one finishes. Setlists are kept in this browser.
+
+## Generate sounds
+
+The **Generate sounds** panel makes music or a sound effect from a written description, and re-voices the selected audio clip (**Voice conversion**). Audiotheca ships no generative model: both need an extension that you add (see [Extensions](EXTENSIONS.md)), so you choose the model and where it runs. Results are saved under `Generated` in the first library root and placed on a new track at the playhead. Without an extension, the panel says what to add.
 
 ## Automation
 
@@ -547,7 +591,11 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 
 ### Not yet included
 
-Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo-synced delays follow the starting tempo, and MIDI notes keep their place in seconds when the tempo changes.
+Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. A browser cannot load VST3, AU or CLAP plugins, so live plugin playback would need a native audio host.
+
+Tempo sync with other apps over a local network: that needs UDP multicast, which a browser cannot open. Studio sends MIDI clock and time code instead (see [Sync out](#sync-out-midi-clock-time-code-and-marker-notes)).
+
+The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips. Tempo-synced delays follow the starting tempo, and MIDI notes keep their place in seconds when the tempo changes.
 
 ### Saved audio and server limits
 
