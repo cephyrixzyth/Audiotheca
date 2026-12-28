@@ -2191,3 +2191,99 @@
 }
 .daw-sfx-variations input { width: 4rem; }
 .daw-rack-save, .daw-rack-remove { margin-top: 4px; }
+
+/* Insert extras: sidechain, impulse response, regions, A/B compare, spectrum */
+.daw-fx-extras {
+  display: grid;
+  gap: 0.6rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+}
+.daw-fx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.daw-fx-row input[type="number"] {
+  width: 6.5em;
+}
+.daw-fx-regions,
+.daw-fx-compare {
+  display: grid;
+  gap: 0.35rem;
+}
+.daw-fx-found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.daw-spectrum {
+  width: 100%;
+  height: 96px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-deep, rgba(0, 0, 0, 0.25));
+}
+
+/* Timeline blocks panel */
+.daw-blocks {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.6rem;
+}
+.daw-block-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.daw-block {
+  border: 1px solid var(--border-bright);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  display: grid;
+  gap: 0.35rem;
+  background: var(--bg-panel);
+  color: var(--accent);
+}
+.daw-block[data-kind="automation"] {
+  border-left-color: oklch(from var(--accent) l c calc(h + 120));
+  color: oklch(from var(--accent) l c calc(h + 120));
+}
+.daw-block[data-kind="send"] {
+  border-left-color: oklch(from var(--accent) l c calc(h + 240));
+  color: oklch(from var(--accent) l c calc(h + 240));
+}
+.daw-block-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+}
+.daw-block-head small {
+  flex: 1;
+  color: var(--text-dim);
+}
+.daw-block-trace {
+  width: 100%;
+  height: 30px;
+  display: block;
+}
+.daw-block-body {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--text);
+}
+.daw-block-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}

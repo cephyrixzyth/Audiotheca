@@ -43,7 +43,11 @@ type Strip = {
 };
 
 /** A point in the live Studio mix that can be sent outside it. */
-export type StudioTapSource = "master" | "monitor" | { readonly track: string; readonly point: "pre" | "post" };
+export type StudioTapSource =
+  | "master"
+  | "monitor"
+  | { readonly track: string; readonly point: "pre" | "post" }
+  | { readonly track: string; readonly point: "fx"; readonly fx: string };
 
 export type GraphOptions = {
   panningModel?: PanningModelType;
@@ -622,8 +626,9 @@ export class MixGraph {
   /** The node a track tap listens to: a track or bus after its fader and pan, or before its fader. */
   tapNode(source: StudioTapSource): AudioNode | null {
     if (typeof source === "string") return null;
-    const s = this.strips.get(source.track);
+    const s = source.track === MASTER ? this.master : this.strips.get(source.track);
     if (!s) return null;
+    if (source.point === "fx") return s.fx.find((f) => f.id === source.fx)?.output ?? null;
     return source.point === "pre" ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out;
   }
 
