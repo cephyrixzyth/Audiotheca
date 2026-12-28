@@ -27,6 +27,7 @@ from api.routers import (
     auth_health,
     automation,
     discovery,
+    dj,
     library_marks,
     library_ops,
     plugin_ledger,
@@ -196,6 +197,7 @@ app.include_router(library_ops.router)
 app.include_router(library_marks.router)
 app.include_router(discovery.router)
 app.include_router(studio.router)
+app.include_router(dj.router)
 app.include_router(integrations.router)
 
 
