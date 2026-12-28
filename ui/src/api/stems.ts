@@ -1,7 +1,7 @@
 import { getJson, postJson } from "./http";
 
 export interface StemMode {
-  id: "two" | "four";
+  id: "two" | "four" | "six";
   label: string;
   stems: string[];
 }
