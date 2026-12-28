@@ -108,6 +108,7 @@ import { findGearSkin, resolveGear } from "../themes/gear";
 import { randomId } from "../utils/randomId";
 import { ExportPanel, bounce, bounceStems, zipFiles } from "./studio/ExportPanel";
 import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
+import type { ExportTags } from "../studio/tags";
 import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
@@ -227,6 +228,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [swapping, setSwapping] = useState<string | null>(null);
   const [showWaveforms, setShowWaveforms] = useState(initialPrefs.showWaveforms);
   const [bounceSettings, setBounceSettings] = useState<BounceSettings>(initialPrefs.bounce);
+  const [cover, setCover] = useState<ExportTags["cover"]>();
   const [pps, setPps] = useState(60);
   const [metronome, setMetronome] = useState(false);
   const [countIn, setCountIn] = useState(true);
@@ -1894,7 +1896,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const snapshot = current.current,
       o = bounceSettings;
     void task(o.stems ? "Bouncing stems…" : "Bouncing mix…", async () => {
-      const results = o.stems ? await bounceStems(snapshot, bank.current, o) : [await bounce(snapshot, bank.current, o)];
+      const results = o.stems ? await bounceStems(snapshot, bank.current, o, cover) : [await bounce(snapshot, bank.current, o, undefined, "", cover)];
       if (!mounted.current) return;
       const blob = o.stems ? await zipFiles(results.map((r) => ({ name: r.name, blob: r.blob }))) : results[0].blob;
       const name = o.stems ? sessionFilename(snapshot) + " stems.zip" : results[0].name;
@@ -3181,7 +3183,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         export: (
           <ExportPanel settings={bounceSettings} set={setBounceSettings} run={runBounce}
             busy={!!busy || !ready || !duration} last={lastBounce}
-            hasLoop={session.loop.end > session.loop.start} save={saveBounce} saved={savedBounce} />
+            hasLoop={session.loop.end > session.loop.start} save={saveBounce} saved={savedBounce}
+            session={session} change={change} cover={cover} setCover={setCover} />
         ),
         keys: <KeyBindings overrides={keyOverrides} set={(next) => {
           setKeyOverrides(next);

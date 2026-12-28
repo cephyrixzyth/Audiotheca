@@ -22,6 +22,8 @@ import type { RepairChain } from "./restore";
 import type { SfxSpec } from "./sfx";
 
 export type { Point, Voice };
+export type { SpatialRole } from "./surround";
+import type { SpatialRole } from "./surround";
 export { clamp };
 
 export type FadeShape = "linear" | "equalPower" | "exponential" | "sCurve";
@@ -164,6 +166,8 @@ export type Track = {
   showTakes?: boolean;
   /** Row height in the arrange view, in px, when someone dragged it to a size; unset follows the Track height setting. */
   height?: number;
+  /** Surround and ambisonic exports: part of the bed, or an object placed by its 3D position. Unset follows the pan mode. */
+  spatial?: SpatialRole;
 };
 
 /** Bounds for a track row someone sized by hand. */
@@ -213,7 +217,11 @@ export type Session = {
   tempoMap?: TempoChange[];
   /** How the mixer's strips are grouped and stacked; unset shows one row in track order. */
   mixerLayout?: SurfaceLayout;
+  /** Title, artist and the other tags written into exported files. */
+  meta?: SessionMeta;
 };
+
+export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
 
 /** A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar. */
 export type TempoChange = { bar: number; tempo: number; meter: [number, number] };
