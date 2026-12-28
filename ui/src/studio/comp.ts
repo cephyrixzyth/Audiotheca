@@ -133,6 +133,20 @@ export function passesFromRecording(
 }
 
 /**
+ * Punch in/out: only the part of each pass inside the punch range is kept,
+ * with short fades at the punch points so the join does not click.
+ */
+export function punchPasses(passes: Clip[], punch: { start: number; end: number } | null): Clip[] {
+  if (!punch || punch.end - punch.start < MIN_CLIP) return passes;
+  return passes.flatMap((p) => {
+    const cut = sliceClip(p, punch.start, punch.end, p.id);
+    if (!cut) return [];
+    const fade = Math.min(COMP_FADE * 2, cut.length / 2);
+    return [{ ...cut, fadeIn: Math.abs(cut.start - punch.start) < 1e-6 ? fade : cut.fadeIn, fadeOut: Math.abs(clipEnd(cut) - punch.end) < 1e-6 ? fade : cut.fadeOut }];
+  });
+}
+
+/**
  * Lands a recording on a track. Each pass becomes a take and the last full
  * pass becomes the comp over its range. What the comp held there before is
  * kept as a take too, so nothing is lost.
@@ -144,8 +158,10 @@ export function landRecording(
   loop: { start: number; end: number } | null,
   newId: IdFactory,
   name: (n: number) => string,
+  punch: { start: number; end: number } | null = null,
 ): { session: Session; comp: string[] } {
-  const passes = passesFromRecording(recorded, loop, newId);
+  const passes = punchPasses(passesFromRecording(recorded, loop, newId), punch);
+  if (!passes.length) return { session: s, comp: [] };
   const comp: string[] = [];
   const session = mapTrack(s, trackId, (t) => {
     const takes: Take[] = [...(t.takes ?? [])];
