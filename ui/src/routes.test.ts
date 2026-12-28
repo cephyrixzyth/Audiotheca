@@ -27,6 +27,7 @@ const ALL_TABS: TabId[] = [
   "skipped",
   "space-recovery",
   "library-health",
+  "library-tools",
   "plugins",
   "automation",
   "security",

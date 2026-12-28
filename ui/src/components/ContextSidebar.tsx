@@ -176,6 +176,7 @@ const TAB_HINTS: Partial<Record<TabId, string>> = {
   "space-recovery": "Use Space Recovery panel filters.",
   plugins: "Use the Plugin Ledger filters.",
   "library-health": "Library health uses in-panel filters.",
+  "library-tools": "Library tools use in-panel folders and filters.",
   automation: "Automation uses in-panel controls.",
 };
 

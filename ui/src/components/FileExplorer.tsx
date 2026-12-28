@@ -46,6 +46,9 @@ import { useLibraryMarks, type LibraryMarksApi } from "./library/useLibraryMarks
 import { RowMarks, markChangeForKey } from "./library/MarkControls";
 import { LibraryShelves, type ShelfView } from "./library/LibraryShelves";
 import { MarkEditor } from "./library/MarkEditor";
+import { MidiRoll, NotesMarkers } from "./libraryTools/FileViews";
+import { MusicAnalysisCard } from "./libraryTools/TaggingViews";
+import "./LibraryToolsPanel.css";
 import { BulkMarksBar } from "./library/BulkMarks";
 import { SpectrogramView } from "./library/Spectrogram";
 import { BeatsView } from "./library/BeatsView";
@@ -246,6 +249,8 @@ function ExplorerPane({
   const [stemsOpen, setStemsOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
   const [beatsOpen, setBeatsOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [archiveEntries, setArchiveEntries] = useState<string[] | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -1324,6 +1329,10 @@ function ExplorerPane({
                       <summary>Tempo and beats</summary>
                       {beatsOpen && <BeatsView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
                     </details>
+                    <details className="library-spectrogram-toggle library-tools" onToggle={(e) => setAnalysisOpen(e.currentTarget.open)} open={analysisOpen}>
+                      <summary>Key, chords and sections</summary>
+                      {analysisOpen && <MusicAnalysisCard key={selectedEntry.path} path={selectedEntry.path} auto />}
+                    </details>
                     <Button
                       variant="primary"
                       onClick={() => {
@@ -1397,6 +1406,17 @@ function ExplorerPane({
                 <Button onClick={() => void openEntry(selectedEntry)}>
                   List archive
                 </Button>
+              )}
+              {!selectedEntry.is_dir && /\.(mid|midi|rmi|smf)$/i.test(selectedEntry.name) && (
+                <div className="library-tools">
+                  <MidiRoll key={selectedEntry.path} path={selectedEntry.path} />
+                </div>
+              )}
+              {!selectedEntry.is_dir && (
+                <details className="library-location-details library-tools" onToggle={(e) => setNotesOpen(e.currentTarget.open)} open={notesOpen}>
+                  <summary>Notes and markers</summary>
+                  {notesOpen && <NotesMarkers key={selectedEntry.path} path={selectedEntry.path} />}
+                </details>
               )}
               {!selectedEntry.is_dir && (
                 <MarkEditor

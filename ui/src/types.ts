@@ -519,6 +519,7 @@ export type TabId =
   | "skipped"
   | "vendors"
   | "library-health"
+  | "library-tools"
   | "space-recovery"
   | "plugins"
   | "automation"
