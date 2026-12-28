@@ -41,6 +41,7 @@ import { TempoMap } from "./studio/TempoMap";
 import { RestorePanel } from "./studio/RestorePanel";
 import { SoundDesigner } from "./studio/SoundDesigner";
 import { StepSequencer } from "./studio/StepSequencer";
+import { ScoreView } from "./studio/ScoreView";
 import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
@@ -3053,6 +3054,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
           }} />
         ) : null,
+        score: ready ? <ScoreView api={{ session, track, clip: midiClip, cursor, seek }} /> : null,
         chords: ready ? (
           <ChordTrack api={{
             session, cursor, change, select, seek,
