@@ -1,6 +1,8 @@
 /** Web Audio implementations of the built-in effects. */
 import { DELAY_SYNC, EFFECTS } from "./effects";
 import type { Effect } from "./effects";
+import { defaultGraph, targetEffect } from "./effectGraph";
+import type { GraphMacroTarget, GraphTarget } from "./effectGraph";
 
 const db = (v: number) => 10 ** (v / 20);
 
@@ -108,6 +110,17 @@ function gateCurve(rangeDb: number, points = 1025) {
   return curve;
 }
 
+/** De-esser: shelf cut in dB from the envelope (1/8 of the range is the threshold), 3:4 over it. */
+function deessCurve(rangeDb: number, points = 2049) {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) {
+    const r = Math.abs((i / (points - 1)) * 2 - 1) * 8;
+    const over = r > 1 ? 20 * Math.log10(r) : 0;
+    curve[i] = -Math.min(rangeDb, over * 0.75);
+  }
+  return curve;
+}
+
 /** Rounds each sample to the given bit depth. */
 export function crushCurve(bits: number, points = 8193) {
   const steps = 2 ** (Math.round(bits) - 1);
@@ -152,6 +165,8 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
   wetSwitch.connect(output);
   const owned: AudioNode[] = [input, output, dry, wetSwitch];
   const scheduled: AudioScheduledSourceNode[] = [];
+  /** Inserts inside an effect-builder graph, disposed with it. */
+  const children: FxNode[] = [];
   const make = <N extends AudioNode>(n: N) => {
     owned.push(n);
     return n;
@@ -416,6 +431,284 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       };
       break;
     }
+    case "deesser": {
+      // A high shelf whose gain follows the sibilant band's level.
+      const shelf = make(new BiquadFilterNode(ctx, { type: "highshelf", gain: 0 }));
+      const band = make(new BiquadFilterNode(ctx, { type: "highpass", Q: Math.SQRT1_2 }));
+      const rect = make(new WaveShaperNode(ctx, { curve: ABS }));
+      const smooth = make(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 40, Q: 0.5 }));
+      const scale = make(ctx.createGain());
+      const amount = make(new WaveShaperNode(ctx));
+      input.connect(shelf).connect(wetSwitch);
+      input.connect(band).connect(rect).connect(smooth).connect(scale).connect(amount).connect(shelf.gain);
+      targets = (key, value) => {
+        if (key === "frequency") return [{ param: band.frequency, value }, { param: shelf.frequency, value: value * 0.8 }];
+        // The envelope reaches 1/8 of the shaper's range at the threshold.
+        if (key === "threshold") return [{ param: scale.gain, value: 0.125 / db(value) }];
+        return [];
+      };
+      let range = NaN;
+      apply = (e) => {
+        if (e.params.range === range) return;
+        range = e.params.range;
+        amount.curve = deessCurve(range);
+      };
+      break;
+    }
+    case "humfilter": {
+      const notches = Array.from({ length: 8 }, () => make(new BiquadFilterNode(ctx, { type: "notch" })));
+      let at: AudioNode = input;
+      for (const n of notches) at = at.connect(n);
+      at.connect(wetSwitch);
+      targets = (key, value) => {
+        if (key === "frequency") return notches.map((n, i) => ({ param: n.frequency, value: Math.min(ctx.sampleRate * 0.45, value * (i + 1)) }));
+        if (key === "q") return notches.map((n) => ({ param: n.Q, value }));
+        return [];
+      };
+      apply = (e) => {
+        const count = Math.round(e.params.harmonics ?? 5);
+        // Harmonics past the count pass everything (a flat bell).
+        notches.forEach((n, i) => {
+          n.type = i < count ? "notch" : "peaking";
+          if (i >= count) n.gain.value = 0;
+        });
+      };
+      break;
+    }
+    case "multiband": {
+      const lr = (type: BiquadFilterType) => [make(new BiquadFilterNode(ctx, { type, Q: Math.SQRT1_2 })), make(new BiquadFilterNode(ctx, { type, Q: Math.SQRT1_2 }))];
+      const lowLp = lr("lowpass"), midHp = lr("highpass"), midLp = lr("lowpass"), highHp = lr("highpass");
+      const comps = [0, 1, 2].map(() => make(new DynamicsCompressorNode(ctx, { knee: 6 })));
+      const gains = [0, 1, 2].map(() => make(ctx.createGain()));
+      const chain = (filters: BiquadFilterNode[], i: number) => {
+        let at: AudioNode = input;
+        for (const f of filters) at = at.connect(f);
+        at.connect(comps[i]).connect(gains[i]).connect(wetSwitch);
+      };
+      chain(lowLp, 0);
+      chain([...midHp, ...midLp], 1);
+      chain(highHp, 2);
+      targets = (key, value) => {
+        if (key === "lowCross") return [...lowLp, ...midHp].map((f) => ({ param: f.frequency, value }));
+        if (key === "highCross") return [...midLp, ...highHp].map((f) => ({ param: f.frequency, value }));
+        const band = ["low", "mid", "high"].findIndex((b) => key.startsWith(b));
+        if (band >= 0 && key.endsWith("Threshold")) return [{ param: comps[band].threshold, value }];
+        if (band >= 0 && key.endsWith("Gain")) return [{ param: gains[band].gain, value: db(value) }];
+        if (key === "ratio" || key === "attack" || key === "release") return comps.map((c) => ({ param: c[key], value }));
+        return [];
+      };
+      break;
+    }
+    case "phaser": {
+      const { direct, wet } = mixer();
+      const stages = Array.from({ length: 6 }, () => make(new BiquadFilterNode(ctx, { type: "allpass" })));
+      const lfo = make(new OscillatorNode(ctx, { type: "sine" }));
+      const depth = make(ctx.createGain());
+      lfo.connect(depth);
+      let at: AudioNode = input;
+      for (const st of stages) {
+        depth.connect(st.detune);
+        at = at.connect(st);
+      }
+      at.connect(wet);
+      lfo.start(0);
+      scheduled.push(lfo);
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "rate") return [{ param: lfo.frequency, value }];
+        if (key === "depth") return [{ param: depth.gain, value: value * 600 }];
+        if (key === "frequency") return stages.map((st, i) => ({ param: st.frequency, value: value * 1.35 ** (i - 2.5) }));
+        if (key === "resonance") return stages.map((st) => ({ param: st.Q, value }));
+        return [];
+      };
+      break;
+    }
+    case "flanger": {
+      const { direct, wet } = mixer();
+      const line = make(new DelayNode(ctx, { maxDelayTime: 0.05 }));
+      const fb = make(ctx.createGain());
+      const lfo = make(new OscillatorNode(ctx, { type: "triangle" }));
+      const depth = make(ctx.createGain());
+      lfo.connect(depth).connect(line.delayTime);
+      input.connect(line).connect(wet);
+      line.connect(fb).connect(line);
+      lfo.start(0);
+      scheduled.push(lfo);
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: wet.gain, value }, { param: direct.gain, value: 1 - value }];
+        if (key === "rate") return [{ param: lfo.frequency, value }];
+        if (key === "depth") return [{ param: depth.gain, value }];
+        if (key === "delay") return [{ param: line.delayTime, value }];
+        if (key === "feedback") return [{ param: fb.gain, value }];
+        return [];
+      };
+      break;
+    }
+    case "tremolo": {
+      const vca = make(ctx.createGain());
+      const pan = make(new StereoPannerNode(ctx));
+      const lfo = make(new OscillatorNode(ctx, { type: "sine" }));
+      const toGain = make(ctx.createGain()), toPan = make(ctx.createGain());
+      lfo.connect(toGain).connect(vca.gain);
+      lfo.connect(toPan).connect(pan.pan);
+      input.connect(vca).connect(pan).connect(wetSwitch);
+      lfo.start(0);
+      scheduled.push(lfo);
+      let mode = 0;
+      targets = (key, value) => {
+        if (key === "rate") return [{ param: lfo.frequency, value }];
+        // Tremolo swings the level between 1 and 1 - depth; auto-pan swings left and right.
+        if (key === "depth")
+          return mode === 0
+            ? [{ param: toGain.gain, value: value / 2 }, { param: vca.gain, value: 1 - value / 2 }, { param: toPan.gain, value: 0 }]
+            : [{ param: toPan.gain, value }, { param: toGain.gain, value: 0 }, { param: vca.gain, value: 1 }];
+        return [];
+      };
+      apply = (e) => {
+        mode = Math.round(e.params.mode ?? 0);
+        lfo.type = (["sine", "square", "sawtooth"] as const)[Math.round(e.params.shape ?? 0)] ?? "sine";
+      };
+      break;
+    }
+    case "exciter": {
+      const { direct, wet } = mixer();
+      direct.gain.value = 1;
+      const hp = make(new BiquadFilterNode(ctx, { type: "highpass", Q: Math.SQRT1_2 }));
+      const shaper = make(new WaveShaperNode(ctx, { oversample: "4x" }));
+      const clean = make(new BiquadFilterNode(ctx, { type: "highpass", Q: Math.SQRT1_2 }));
+      input.connect(hp).connect(shaper).connect(clean).connect(wet);
+      let drive = NaN;
+      targets = (key, value) => {
+        if (key === "frequency") return [{ param: hp.frequency, value }, { param: clean.frequency, value }];
+        if (key === "amount") return [{ param: wet.gain, value }];
+        return [];
+      };
+      apply = (e) => {
+        if (e.params.drive !== drive) {
+          drive = e.params.drive;
+          shaper.curve = tanhCurve(drive);
+        }
+      };
+      break;
+    }
+    case "width": {
+      const split = make(ctx.createChannelSplitter(2));
+      const merge = make(ctx.createChannelMerger(2));
+      const mid = make(ctx.createGain()), side = make(ctx.createGain()), sideInv = make(ctx.createGain());
+      const lIn = make(ctx.createGain()), rIn = make(ctx.createGain()), rNeg = make(ctx.createGain());
+      const out = make(ctx.createGain());
+      input.connect(split);
+      // Mid = (L + R) / 2, side = (L - R) / 2, then L = M + wS, R = M - wS.
+      split.connect(lIn, 0);
+      split.connect(rIn, 1);
+      lIn.gain.value = 0.5;
+      rIn.gain.value = 0.5;
+      rNeg.gain.value = -1;
+      lIn.connect(mid);
+      rIn.connect(mid);
+      lIn.connect(side);
+      rIn.connect(rNeg).connect(side);
+      sideInv.gain.value = -1;
+      mid.connect(merge, 0, 0);
+      mid.connect(merge, 0, 1);
+      side.connect(merge, 0, 0);
+      side.connect(sideInv).connect(merge, 0, 1);
+      merge.connect(out).connect(wetSwitch);
+      targets = (key, value) => {
+        if (key === "width") return [{ param: side.gain, value }];
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        return [];
+      };
+      break;
+    }
+    case "graph": {
+      const graph = effect.graph ?? defaultGraph();
+      const { direct, wet } = mixer();
+      const out = make(ctx.createGain());
+      out.connect(wet);
+      // Each lane is a chain of ordinary inserts, summed after its own level and pan.
+      const lanes = graph.lanes.map((lane) => {
+        let tail: AudioNode = input;
+        const nodes = lane.effects
+          .filter((e) => e.type !== "graph")
+          .map((e) => {
+            const node = createEffect(ctx, e, tempo);
+            children.push(node);
+            tail.connect(node.input);
+            tail = node.output;
+            return node;
+          });
+        const level = make(ctx.createGain());
+        level.gain.value = lane.mute ? 0 : db(lane.level);
+        const pan = make(new StereoPannerNode(ctx, { pan: lane.pan }));
+        tail.connect(level).connect(pan).connect(out);
+        return nodes;
+      });
+      const nodeAt = (t: GraphTarget) => {
+        const e = targetEffect(graph, t);
+        const node = lanes[t.lane]?.[t.slot];
+        return e && node ? { e, node } : null;
+      };
+      // LFOs add a swing around each control's set value.
+      graph.mods.forEach((m, i) => {
+        const hit = nodeAt(m);
+        const spec = hit && EFFECTS[hit.e.type].params.find((x) => x.key === m.param && x.automatable !== false);
+        if (!hit || !spec) return;
+        const base = hit.e.params[m.param] ?? spec.value;
+        const span = ((spec.max - spec.min) / 2) * m.depth;
+        const lo = hit.node.targets(m.param, Math.max(spec.min, base - span));
+        const hi = hit.node.targets(m.param, Math.min(spec.max, base + span));
+        let lfo: AudioScheduledSourceNode;
+        if (m.shape === 4) {
+          // Random steps: a looped buffer of held random values.
+          const steps = 32, rnd = noise(977 + i * 131);
+          const len = Math.max(steps, Math.round((ctx.sampleRate * steps) / m.rate));
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          let v = 0;
+          for (let k = 0; k < len; k++) {
+            if (k % Math.floor(len / steps) === 0) v = rnd();
+            data[k] = v;
+          }
+          const src = new AudioBufferSourceNode(ctx, { buffer: buf, loop: true });
+          lfo = src;
+        } else lfo = new OscillatorNode(ctx, { type: (["sine", "triangle", "square", "sawtooth"] as const)[m.shape] ?? "sine", frequency: m.rate });
+        make(lfo);
+        lo.forEach((t, k) => {
+          const amp = make(ctx.createGain());
+          amp.gain.value = ((hi[k]?.value ?? t.value) - t.value) / 2;
+          lfo.connect(amp).connect(t.param);
+        });
+        lfo.start();
+        scheduled.push(lfo);
+      });
+      const macroValue = (t: GraphMacroTarget, v: number) => t.min + (t.max - t.min) * v;
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: direct.gain, value: 1 - value }, { param: wet.gain, value }];
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        const macro = /^m(\d)$/.exec(key);
+        if (!macro) return [];
+        const list: Target[] = [];
+        for (const t of graph.macros[Number(macro[1]) - 1]?.targets ?? []) {
+          const hit = nodeAt(t);
+          if (hit) list.push(...hit.node.targets(t.param, macroValue(t, value)));
+        }
+        return list;
+      };
+      // Controls that rebuild a curve or buffer follow a macro when it is set, not sample by sample.
+      apply = (e) => {
+        const g = e.graph ?? graph;
+        g.macros.forEach((m, i) => {
+          for (const t of m.targets) {
+            const hit = nodeAt(t);
+            const spec = hit && EFFECTS[hit.e.type].params.find((x) => x.key === t.param);
+            if (!hit || !spec || spec.automatable !== false) continue;
+            hit.node.apply({ ...hit.e, params: { ...hit.e.params, [t.param]: macroValue(t, e.params[`m${i + 1}`] ?? 0.5) } }, tempo);
+          }
+        });
+      };
+      break;
+    }
   }
 
   const setBypass = (bypass: boolean) => {
@@ -444,6 +737,7 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
         }
       }
       for (const n of owned) n.disconnect();
+      for (const c of children) c.dispose();
     },
   };
   node.apply(effect, tempo);
