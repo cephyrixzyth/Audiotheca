@@ -264,6 +264,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
   const auditionNode = useRef<AudioBufferSourceNode | null>(null);
+  const keyClipRef = useRef<{ trackId: string; clipId: string } | null>(null);
+  const [keyClip, setKeyClip] = useState<{ trackId: string; clipId: string } | null>(null);
   const held = useRef(new Map<string, { voice: ExpressiveVoice | null; trackId: string; channel: number; pitch: number }>());
   const startingTake = useRef(false);
   const revision = useRef(0),
@@ -963,6 +965,14 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       rec.capture.event({ ...e, on: false }, player.cursor, source);
     }
     if (!e.on || !activeRef.current) return;
+    // A keyboard locked onto an audio clip plays that clip, pitched, instead of the MIDI track.
+    const locked = source === "midi" && !trackId ? keyClipRef.current : null;
+    if (locked && findClip(current.current, locked.clipId)) {
+      void player.context.resume();
+      const v = player.clipNote(current.current, locked.trackId, locked.clipId, e.pitch, e.velocity);
+      held.current.set(key, { voice: v, trackId: locked.trackId, channel: e.channel ?? 0, pitch: e.pitch });
+      return;
+    }
     const targetId = trackId || liveTrack()?.id;
     if (!targetId) return;
     void player.context.resume();
@@ -3096,6 +3106,13 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   instrument: renderInstrument,
                   bounceThrough: (chain) => bounceTrack(chain),
                   busy: !!busy,
+                  keyClip: keyClip?.clipId,
+                  setKeyClip: (clipId) => {
+                    const owner = clipId ? findClip(current.current, clipId) : null;
+                    const next = owner && clipId ? { trackId: owner.track.id, clipId } : null;
+                    keyClipRef.current = next;
+                    setKeyClip(next);
+                  },
                 }}
               />
           </section>

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { patternNotes } from "../../studio/sequencer";
 import { NameDialog } from "./NameDialog";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
-import { automatableParams, lane as findLane, setPoints, muteShown, staticValue, valueAt } from "../../studio/automation";
+import { automatableParams, lane as findLane, laneRange, setLaneRange, setPoints, muteShown, staticValue, valueAt } from "../../studio/automation";
 import type { ParamInfo } from "../../studio/automation";
 import type { ControlPhase } from "./Mixer";
 import { moveClips, shape, trimEnd, trimStart } from "../../studio/edit";
@@ -535,13 +535,18 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
   const l = findLane(track, info.param);
   const points = l?.points ?? [];
   const h = LANE_ROW - 8;
-  const y = (v: number) => 4 + (1 - (v - info.min) / (info.max - info.min)) * h;
-  const v = (py: number) => clamp(info.min + (1 - (py - 4) / h) * (info.max - info.min), info.min, info.max);
+  // The lane is drawn across its own range when it has one.
+  const r = laneRange(info, l);
+  const y = (v: number) => 4 + (1 - (clamp(v, r.min, r.max) - r.min) / (r.max - r.min)) * h;
+  const v = (py: number) => clamp(r.min + (1 - (py - 4) / h) * (r.max - r.min), r.min, r.max);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const setRange = (range: { min: number; max: number } | undefined, rescale: boolean) =>
+    api.change(mapStripAutomation(s, strip.id, (t) => ({ ...t, automation: setLaneRange(t.automation, info.param, info, range, rescale) })), "Automation lane range");
   const drag = useRef<{ index: number; origin: Session } | null>(null);
   const write = (base: Session, pts: { time: number; value: number }[], label: string, gesture: boolean) => {
     const next = mapStripAutomation(base, strip.id, (t) => ({
       ...t,
-      automation: setPoints(t.automation, info.param, pts, randomId(), info.min, info.max),
+      automation: setPoints(t.automation, info.param, pts, randomId(), r.min, r.max),
     }));
     if (gesture) api.preview(next, label);
     else api.change(next, label);
@@ -609,8 +614,23 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
           >
             Clear
           </button>
+          {!info.step && (
+            <button
+              type="button"
+              className={"daw-mini" + (l?.range ? " is-on" : "")}
+              aria-expanded={rangeOpen}
+              disabled={!l}
+              onClick={() => setRangeOpen((o) => !o)}
+              title="Set the lowest and highest value this lane uses"
+            >
+              Range
+            </button>
+          )}
         </div>
-        <small>{info.format(points.length ? valueAt(points, api.cursor, info.step) : fallback)}</small>
+        <small>{info.format(points.length ? clamp(valueAt(points, api.cursor, info.step), r.min, r.max) : fallback)}</small>
+        {rangeOpen && l && (
+          <LaneRange info={info} range={r} set={setRange} close={() => setRangeOpen(false)} />
+        )}
       </div>
       <svg
         className="daw-lane"
@@ -667,6 +687,49 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
           </circle>
         ))}
       </svg>
+    </div>
+  );
+}
+
+/** The lowest and highest value an automation lane uses, typed in the parameter's own units. */
+function LaneRange({ info, range, set, close }: {
+  info: ParamInfo;
+  range: { min: number; max: number };
+  set: (range: { min: number; max: number } | undefined, rescale: boolean) => void;
+  close: () => void;
+}) {
+  const [lo, setLo] = useState(range.min);
+  const [hi, setHi] = useState(range.max);
+  const [rescale, setRescale] = useState(true);
+  const valid = hi > lo;
+  const step = (info.max - info.min) / 1000;
+  return (
+    <div className="daw-lane-range" role="dialog" aria-label={info.label + " lane range"}>
+      <label>
+        <span>Lowest</span>
+        <input type="number" aria-label="Lane lowest value" value={+lo.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setLo(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
+        <small>{info.format(lo)}</small>
+      </label>
+      <label>
+        <span>Highest</span>
+        <input type="number" aria-label="Lane highest value" value={+hi.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setHi(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
+        <small>{info.format(hi)}</small>
+      </label>
+      <label className="daw-check">
+        <input type="checkbox" checked={rescale} onChange={(e) => setRescale(e.currentTarget.checked)} />
+        Fit the curve into the new range
+      </label>
+      <div>
+        <button type="button" className="daw-mini" disabled={!valid} onClick={() => { set({ min: lo, max: hi }, rescale); close(); }}>
+          Apply
+        </button>
+        <button type="button" className="daw-mini" onClick={() => { set(undefined, rescale); close(); }}>
+          Full range
+        </button>
+        <button type="button" className="daw-mini" onClick={close}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

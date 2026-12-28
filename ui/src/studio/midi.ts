@@ -63,18 +63,19 @@ export const transpose = (notes: Note[], semitones: number) =>
 export function clipNotes(
   c: Clip,
   map: { tempo: number; meter: [number, number]; tempoMap?: TempoChange[] } = { tempo: 120, meter: [4, 4] },
-): { pitch: number; velocity: number; start: number; length: number; expr?: NoteExpression }[] {
+): { pitch: number; velocity: number; start: number; length: number; expr?: NoteExpression; pan?: number }[] {
   const out = [];
   const end = c.offset + c.length;
   const notes = c.pattern ? [...(c.notes ?? []), ...patternNotes(c.pattern, c, map)] : (c.notes ?? []);
   for (const n of notes) {
     if (n.time < c.offset - 1e-9 || n.time >= end) continue;
     out.push({
-      pitch: n.pitch,
+      pitch: c.pitch ? clamp(n.pitch + c.pitch, 0, 127) : n.pitch,
       velocity: clamp(n.velocity * c.gain * envelopeAt(c.envelope, n.time), 0, 1),
       start: c.start + (n.time - c.offset),
       length: Math.min(n.length, end - n.time),
       ...(n.expr ? { expr: n.expr } : {}),
+      ...(c.pan ? { pan: c.pan } : {}),
     });
   }
   return out;

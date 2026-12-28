@@ -84,6 +84,10 @@ export type Clip = {
   notes?: Note[];
   /** MIDI clips: a step-sequencer pattern that plays (looping) alongside the notes. */
   pattern?: StepPattern;
+  /** Clip pan offset, -1 (left) to 1 (right), on top of the track's pan. */
+  pan?: number;
+  /** MIDI clips: semitones added to every note the clip plays. */
+  pitch?: number;
 };
 
 export const isMidi = (c: Clip) => Array.isArray(c.notes);
@@ -134,6 +138,8 @@ export type AutomationLane = {
   param: string;
   points: AutomationPoint[];
   show: boolean;
+  /** A narrower range for this lane: the lane is drawn across it and plays inside it. */
+  range?: { min: number; max: number };
 };
 export type AutomationMode = "off" | "read" | "touch" | "latch" | "write";
 export const AUTOMATION_MODES: AutomationMode[] = [

@@ -72,6 +72,11 @@ function lanes(v: unknown): AutomationLane[] {
           return { time: num(q.time, 0, MAX_TIME), value: num(q.value, -1e6, 1e6) };
         })
         .sort((a, b) => a.time - b.time),
+      ...(() => {
+        const r = l.range && typeof l.range === "object" ? obj(l.range) : null;
+        if (!r || typeof r.min !== "number" || typeof r.max !== "number" || !(r.max > r.min)) return {};
+        return { range: { min: num(r.min, -1e6, 1e6), max: num(r.max, -1e6, 1e6) } };
+      })(),
     };
   });
 }
@@ -244,6 +249,7 @@ export function parseSession(raw: unknown): Session {
         fadeOutShape: fade(c.fadeOutShape),
         ...(c.mute === true ? { mute: true } : {}),
         ...(c.reverse === true ? { reverse: true } : {}),
+        ...(typeof c.pan === "number" && c.pan ? { pan: num(c.pan, -1, 1) } : {}),
         ...link(c.link),
         ...envelope(c.envelope),
       },
@@ -277,6 +283,8 @@ export function parseSession(raw: unknown): Session {
       fadeOutShape: "equalPower",
       notes,
       ...(c.mute === true ? { mute: true } : {}),
+      ...(typeof c.pan === "number" && c.pan ? { pan: num(c.pan, -1, 1) } : {}),
+      ...(typeof c.pitch === "number" && Math.round(c.pitch) ? { pitch: Math.round(num(c.pitch, -48, 48)) } : {}),
       ...link(c.link),
       ...envelope(c.envelope),
       ...(c.pattern ? (() => { const pattern = cleanPattern(c.pattern); return pattern ? { pattern } : {}; })() : {}),
