@@ -58,6 +58,15 @@ class Decoded:
     frames_read: int = 0
     blocks: Iterator[Any] | None = None
 
+    @property
+    def seconds(self) -> float | None:
+        """Length the container declares, from seconds or frames, before decoding."""
+        if self.declared_seconds:
+            return self.declared_seconds
+        if self.declared_frames and self.sample_rate:
+            return self.declared_frames / self.sample_rate
+        return None
+
     def summary(self) -> dict[str, Any]:
         return {
             "decoder": self.decoder,

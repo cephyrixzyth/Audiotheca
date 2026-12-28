@@ -57,7 +57,7 @@ def _mono(path: Path, max_seconds: float) -> tuple[np.ndarray, int, float]:
     signal = np.concatenate(parts)[:limit] if parts else np.zeros(0, np.float32)
     if decoded.integer:
         signal = signal / float(2 ** 31)
-    full = decoded.declared_seconds or len(signal) / decoded.sample_rate
+    full = decoded.seconds or len(signal) / decoded.sample_rate
     return signal, decoded.sample_rate, float(full)
 
 
