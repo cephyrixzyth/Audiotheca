@@ -2012,3 +2012,182 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Restore and clean */
+.daw-restore {
+  display: grid;
+  gap: 8px;
+  font-size: var(--ui-fs-caption);
+}
+.daw-restore-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.daw-restore-head > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.daw-restore-head small {
+  color: var(--text-muted);
+}
+.daw-restore-health {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--bg-panel);
+  display: grid;
+  gap: 6px;
+}
+.daw-restore-health ul,
+.daw-restore-report {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+.daw-restore-health li {
+  border-left: 3px solid var(--border-bright);
+  padding-left: 6px;
+}
+.daw-restore-health li.is-ok { border-color: var(--success); }
+.daw-restore-health li.is-info { border-color: var(--accent); }
+.daw-restore-health li.is-warn { border-color: var(--warning); }
+.daw-restore-health li.is-bad { border-color: var(--danger); }
+.daw-restore-health li .daw-mini { margin-left: 6px; }
+.daw-restore-health small,
+.daw-restore-report { color: var(--text-muted); }
+.daw-restore-chain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.daw-restore-chain > li {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.daw-restore-chain > li.is-off .daw-restore-name { opacity: 0.55; text-decoration: line-through; }
+.daw-restore-chain > li.is-open { border-color: var(--accent); }
+.daw-restore-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+}
+.daw-restore-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daw-restore-name small { font-weight: 400; color: var(--text-muted); }
+.daw-restore-params {
+  padding: 4px 8px 8px;
+  display: grid;
+  gap: 4px;
+}
+.daw-restore-params .daw-hint { margin: 0; }
+.daw-restore-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.daw-restore-actions small { color: var(--text-muted); }
+.daw-spectral summary { cursor: pointer; font-weight: 600; }
+.daw-spectral-view {
+  position: relative;
+  height: 220px;
+  margin: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #08061a;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.daw-spectral-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+.daw-spectral-sel,
+.daw-spectral-done {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.daw-spectral-sel {
+  border: 1.5px solid #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.daw-spectral-done {
+  border: 1px dashed rgba(120, 220, 255, 0.9);
+  background: rgba(40, 160, 255, 0.12);
+}
+.daw-spectral-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ccc;
+}
+
+/* Sound designer */
+.daw-sfx {
+  display: grid;
+  gap: 8px;
+  font-size: var(--ui-fs-caption);
+}
+.daw-sfx-recipes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.daw-sfx-recipes fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.daw-sfx-recipes legend {
+  float: left;
+  width: 100%;
+  color: var(--text-muted);
+  font-size: var(--ui-fs-xs);
+  margin-bottom: 2px;
+}
+.daw-sfx .daw-chip {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+.daw-sfx .daw-chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.daw-sfx-variations input { width: 4rem; }
+.daw-rack-save, .daw-rack-remove { margin-top: 4px; }

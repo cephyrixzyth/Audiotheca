@@ -15,6 +15,8 @@ export const STUDIO_PANELS = {
   markers: "Markers",
   meters: "Meters",
   history: "History",
+  restore: "Restore and clean",
+  sounds: "Sound designer",
 };
 
 export const STUDIO_DOCKS = { left: "Left", center: "Center", right: "Right", bottom: "Bottom" };
@@ -41,8 +43,8 @@ const views = ["arrange", "mix", "room"] as const;
 const panelIds = Object.keys(STUDIO_PANELS) as PanelId[];
 export const studioDocks = Object.keys(STUDIO_DOCKS) as Dock[];
 
-function layout(docks: Partial<Record<Dock, readonly PanelId[]>>): StudioLayout {
-  const placed = studioDocks.flatMap((dock) => (docks[dock] ?? []).map((id) => ({ id, dock })));
+function layout(docks: Partial<Record<Dock, readonly PanelId[]>>, folded: readonly PanelId[] = []): StudioLayout {
+  const placed = studioDocks.flatMap((dock) => (docks[dock] ?? []).map((id): PanelPlacement => (folded.includes(id) ? { id, dock, folded: true } : { id, dock })));
   return [
     ...placed,
     ...panelIds.filter((id) => !placed.some((panel) => panel.id === id))
@@ -52,7 +54,7 @@ function layout(docks: Partial<Record<Dock, readonly PanelId[]>>): StudioLayout 
 
 const bottom = ["export", "keys"] as const;
 export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
-  arrange: layout({ center: ["arrangement", "library", "piano", "tempo"], right: ["video", "inspector", "recording"], bottom }),
+  arrange: layout({ center: ["arrangement", "library", "piano", "tempo", "restore", "sounds"], right: ["video", "inspector", "recording"], bottom }, ["restore", "sounds"]),
   mix: layout({ center: ["mixer"], bottom }),
   room: layout({ center: ["room"], bottom }),
 };
@@ -60,11 +62,12 @@ export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
 export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; panels: StudioLayout }[] = [
   { id: "default", label: "Default", view: "arrange", panels: DEFAULT_LAYOUTS.arrange },
   { id: "tracking", label: "Tracking", view: "arrange", panels: layout({ center: ["arrangement", "piano"], right: ["recording", "meters", "inspector"], bottom: ["mixer"] }) },
-  { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo"], left: ["history"], right: ["video", "inspector", "markers"], bottom }) },
+  { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo", "restore"], left: ["history"], right: ["video", "inspector", "markers"], bottom }, ["restore"]) },
+  { id: "restoration", label: "Restoration", view: "arrange", panels: layout({ center: ["arrangement", "restore"], left: ["history"], right: ["inspector", "meters", "markers"], bottom: ["export"] }) },
   { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement"], right: ["meters", "inspector"], bottom }) },
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "export"], right: ["meters", "history"] }) },
-  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
-  { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }) },
+  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
+  { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "restore"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }, ["restore"]) },
   { id: "live", label: "Live", view: "mix", panels: layout({ center: ["mixer"], left: ["markers"], right: ["meters", "recording"] }) },
 ];
 

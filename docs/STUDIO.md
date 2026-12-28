@@ -176,8 +176,71 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Ring modulator | Frequency, mix |
 | Resonator | Pitch, resonance, output, mix. Rings at the pitch and its first four harmonics |
 | Wavefolder | Fold, output, mix |
+| De-esser | Frequency, threshold, most reduction. A high shelf that dips only while sibilance is loud |
+| Hum filter | Hum frequency (40 to 70 Hz), harmonics (1 to 8 notches), narrowness |
+| Multiband compressor | Two crossovers, a threshold and gain per band (low, mid, high), shared ratio, attack and release |
+| Phaser | Rate, depth in octaves, centre, resonance, mix |
+| Flanger | Rate, depth, delay, feedback (negative for a hollow sound), mix |
+| Tremolo / auto-pan | Mode, shape (smooth, square, ramp), rate, depth |
+| Exciter | Above (frequency), drive, amount. Adds harmonics to the highs only |
+| Stereo width | Width (0 is mono, 1 unchanged, 2 twice as wide), output |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
+
+**Effect racks** keep a whole insert chain. Press **Save as rack** under a strip's inserts and name it; the rack, with every effect's settings and bypass, then appears under **Effect racks** in every strip's **+ Insert…** list, marked ★. Choosing a rack adds its effects after the strip's own (up to ten inserts). A rack saved under an existing name replaces it, and **Remove a rack…** deletes one. Racks are kept in this browser. Built-in racks to start from: Vocal chain, Podcast voice, Lo-fi tape, Space echo, Master bus and Psychedelic guitar.
+
+## Restore and clean
+
+Open **Restore and clean** (folded under the timeline in the default layout, or choose the **Restoration** layout) and select an audio clip.
+
+1. **Check audio** listens to the clip and lists what it finds: clipping, clicks and pops, crackle, mains hum, DC offset, rumble, background noise or hiss, a channel out of time or upside down, mono saved as stereo, very quiet audio and uneven level. **Add fix** puts the module that fixes one finding in the chain; **Add all suggested fixes** adds them all in a sensible order (repairs first, level last).
+2. Or **Start from a preset**: Vinyl record, 78 rpm and shellac, Cassette and tape, Dialogue clean-up, Podcast or video call, Voice enhance, Mains hum, Clipped recording, Live gig from the crowd.
+3. Adjust each module (click its name), turn it off with its tick box, reorder or remove it, and add more from **+ Add module…**.
+4. **Preview** plays a few seconds (or the spectral selection) through the chain; **Original** plays the same stretch untouched; **What is removed** plays only the difference, so you can hear whether the chain takes out noise and not the music.
+5. **Apply to clip** renders the chain. With several clips selected on a track, **Apply to N clips** treats each one. The original is kept: **Apply again** after a change starts from the original, and **Remove restoration** goes back to it. The chain is saved with the project.
+
+| Module | What it does |
+| --- | --- |
+| De-click | Finds clicks, pops and digital ticks and rebuilds the samples from the audio on both sides. *Protect attacks* leaves the starts of notes alone |
+| De-crackle | The same for the dense, tiny clicks of worn records and cylinders |
+| De-clip | Redraws the tops of clipped waveforms. It finds the clip level itself, or set it; *Make room for peaks* lowers the result so the rebuilt peaks fit |
+| De-thump | Takes out low thumps: mic bumps, plosives, stand knocks |
+| De-hum | Notches mains hum at 50 or 60 Hz (or detected to 0.1 Hz) and its harmonics |
+| Noise reduction | Lowers steady noise (fans, air conditioning, room tone, hiss). *Automatic* learns the noise from the quietest moments; **Learn noise from loop range** or **Learn from selection** uses a stretch with only noise in it |
+| De-hiss | Noise reduction for the high frequencies only |
+| De-reverb | Reduces the room's reverb tail. Set *Room decay* near the room's reverb time |
+| De-ess | Softens harsh s, sh and t sounds |
+| Breath control | Turns breaths between phrases down without cutting them |
+| Tone match | Gives the clip the tonal balance of another clip you pick, for dialogue from different mics or days |
+| Noise gate | Turns the gaps between phrases down |
+| Leveler | Rides the level towards a target so quiet and loud passages even out |
+| Stereo repair | Lines up channels that arrive at different times, flips a reversed channel, or keeps one channel, both summed, or swaps them |
+| DC offset and rumble | Centres the waveform and filters out sub-sonic rumble |
+| Normalize | Sets the finished level by peak or loudness (LUFS), never above -0.5 dBFS |
+| Spectral edit | Works on one area of the spectrogram (see below) |
+
+### Spectral editor
+
+The spectral editor under the chain shows the clip as a spectrogram: time runs left to right, low notes at the bottom, louder is brighter. Drag a box around an unwanted sound and choose:
+
+- **Turn down**: lower that area (by 24 dB to start; change it in the chain).
+- **Repair**: fill it in from the sound just before and after, never louder than it was. Best for coughs, clicks, chair squeaks and short whistles.
+- **Remove**: take that area out completely.
+- **Keep only**: keep only those frequencies for that stretch of time.
+
+Each edit becomes a **Spectral edit** module, drawn as a dashed box, and can be changed, turned off or removed like any other. After applying, tick **Show the restored audio** to see the result.
+
+All restoration runs in the background in the browser, the Docker and Unraid web UI and the desktop app.
+
+## Sound designer
+
+Open **Sound designer** (folded under the timeline in the default layout, or the **Sound design** layout). Pick a sound: whoosh, riser, downlifter, sci-fi door, impact, sub drop, explosion, thunder, wind, rain, ocean waves, fire, bubbles, laser, electric zap, coin pickup, power-up, glitch, UI blip, UI click, chime, alarm, engine, radio static, drone, heartbeat or footsteps. Then shape it with **Length**, **Pitch**, **Brightness**, **Intensity**, **Motion**, **Stereo width** and **Space** (a small room around it).
+
+- **Preview** plays it; **New take** keeps the settings with a new random take; **Vary** nudges every control a little.
+- **Add at playhead** puts it on a new track. **Add variations** puts several takes side by side on one track (set how many and how different with **Spread**), handy for footsteps, impacts or a set of UI sounds.
+- Select a clip made here and the designer shows its settings again; **Update selected clip** renders it with your changes.
+
+Each sound is the same every time for the same settings and take, so projects open the same everywhere. Sounds are peak-normalised to -3 dBFS.
 
 ## Automation
 
@@ -409,6 +472,9 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `validate.ts`, `projectFile.ts`, `store.ts` | Session checks, portable files and browser storage |
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
 | `plugins.ts` | Plugin chains on sources, and the desktop bridge to the plugin host (scan, edit, render) |
+| `restore.ts`, `restoreDsp.ts` | Repair modules, presets, the health check and spectrogram pictures; the STFT, AR interpolation and zero-phase filters under them |
+| `restoreWorker.ts`, `restoreClient.ts` | Runs restoration, checks and spectrograms in a worker |
+| `sfx.ts` | Sound designer recipes and their renderer |
 | `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
 
 The optional `onControls` callback on `DjMode` receives a `DjControlDispatch` while DJ mode is active. Use this dispatcher for another surface so the same engine and state handle transport, seeking, cues, loops, tempo, crossfader and master level. Cue slots are numbered 1 through 4. The callback receives `null` when DJ mode is deactivated.

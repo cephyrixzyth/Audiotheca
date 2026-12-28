@@ -18,6 +18,8 @@ import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
 import type { EnvPoint, Warp } from "./shape";
 import type { PluginRender } from "./plugins";
+import type { RepairChain } from "./restore";
+import type { SfxSpec } from "./sfx";
 
 export type { Point, Voice };
 export { clamp };
@@ -86,6 +88,10 @@ export type Source = {
   script?: { from: string; name: string; code: string };
   /** Audio rendered through third-party plugins: another source's audio, or a MIDI clip's notes. */
   plugins?: PluginRender;
+  /** Audio restored or cleaned from another source by a chain of repair modules. */
+  repair?: RepairChain;
+  /** A sound effect made in the sound designer (no source underneath). */
+  sfx?: SfxSpec;
 };
 
 /** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
@@ -386,12 +392,12 @@ export function usedSources(s: Session): Set<string> {
 }
 
 export function includeOriginals(sources: Source[], used: Set<string>): Set<string> {
-  // Follow each source back through its renders (stretch, warp, scripts, plugins) to the original.
+  // Follow each source back through its renders (stretch, warp, scripts, plugins, repairs) to the original.
   for (let grew = true; grew; ) {
     grew = false;
     for (const x of sources) {
       if (!used.has(x.id)) continue;
-      for (const from of [x.origin?.from, x.script?.from, x.plugins?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
+      for (const from of [x.origin?.from, x.script?.from, x.plugins?.from, x.repair?.from]) if (from && !used.has(from)) used.add(from), (grew = true);
     }
   }
   return used;
