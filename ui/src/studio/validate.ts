@@ -17,6 +17,9 @@ import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, TRACK_ROW_
 import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
+import { cleanPattern } from "./sequencer";
+import { cleanChord, cleanGroove, cleanMidiFx, sortChords } from "./midiFx";
+import type { ChordEvent, Groove, MidiFx } from "./midiFx";
 import { MAX_SCRIPT } from "./clipScript";
 import { MAX_RENDER_NOTES, cleanChain } from "./plugins";
 import type { PluginRender } from "./plugins";
@@ -274,6 +277,7 @@ export function parseSession(raw: unknown): Session {
       ...(c.mute === true ? { mute: true } : {}),
       ...link(c.link),
       ...envelope(c.envelope),
+      ...(c.pattern ? (() => { const pattern = cleanPattern(c.pattern); return pattern ? { pattern } : {}; })() : {}),
     });
   };
   const ids = new Set<string>();
@@ -322,6 +326,9 @@ export function parseSession(raw: unknown): Session {
       automation: lanes(t.automation),
       automationMode: mode(t.automationMode),
       ...(instrument ? { instrument } : {}),
+      ...(kind === "midi" && Array.isArray(t.midiFx) && t.midiFx.length
+        ? { midiFx: t.midiFx.slice(0, 16).map((x, i) => cleanMidiFx(x, id + "-fx" + i)).filter((x): x is MidiFx => !!x) }
+        : {}),
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
       ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),
@@ -366,6 +373,7 @@ export function parseSession(raw: unknown): Session {
       bar: Math.round(num(c.bar, 1, 100000)),
       tempo: num(c.tempo, 20, 300),
       meter: [Math.round(num(m[0] ?? 4, 1, 32)), [2, 4, 8, 16].includes(m[1] as number) ? (m[1] as number) : 4] as [number, number],
+      ...(c.ramp === true ? { ramp: true } : {}),
     };
   });
   tempoMap.sort((a, b) => a.bar - b.bar);
@@ -387,6 +395,12 @@ export function parseSession(raw: unknown): Session {
     loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
+    ...(Array.isArray(d.chords) && d.chords.length
+      ? { chords: sortChords(d.chords.slice(0, 4000).map((x, i) => cleanChord(x, "chord" + i)).filter((x): x is ChordEvent => !!x)) }
+      : {}),
+    ...(Array.isArray(d.grooves) && d.grooves.length
+      ? { grooves: d.grooves.slice(0, 200).map(cleanGroove).filter((x): x is Groove => !!x) }
+      : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };

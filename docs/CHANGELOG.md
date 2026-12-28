@@ -11,6 +11,11 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: Sound designer**. Twenty-seven procedural sound effects (whooshes, risers, impacts, explosions, weather, machines, UI sounds, foley and more) with shared controls, new takes, variations side by side, and clips that can be reopened and rendered again.
 - **Studio: new live effects and effect racks**. De-esser, hum filter, multiband compressor, phaser, flanger, tremolo and auto-pan, exciter and stereo width inserts, all automatable. Save any insert chain as a rack and add it to another strip in one step; six built-in racks to start from.
 
+- **Studio: step sequencer**. Drum grids and melodic step lanes on MIDI clips with per-step probability, trig conditions, ratchets, nudge, gate, pitch offset, swing, polymeter rows, Euclidean and random fills, starter beats, and conversion to and from notes.
+- **Studio: MIDI effects**. Arpeggiator (13 modes, live from a keyboard too), chord, scale lock, follow chord track, groove, humanize, velocity, transpose, note echo, random and note length, in a chain per MIDI track. Bounces and MIDI export include them.
+- **Studio: grooves and chord track**. Swing and feel templates, grooves extracted from MIDI or audio clips, a chord track with progressions and chord detection, and parts generated from it.
+- **Studio: tempo ramps** between tempo changes, and **Randomize** and **Mutate** for instruments, insert effects and MIDI effects.
+
 ## v1.12.0
 
 - **Backups and recovery**. Admins can rehearse a restore in temporary storage and inspect file sizes and database checks. Incomplete backups no longer displace good copies. Both Docker layouts check queued restores before startup and stop if recovery needs attention.

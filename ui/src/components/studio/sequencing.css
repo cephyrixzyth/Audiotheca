@@ -1,0 +1,45 @@
+/* Step sequencer, chord track and MIDI effects. */
+.daw-steps { display: grid; gap: 8px; padding: 8px; }
+.daw-steps-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.daw-steps-top input[type="number"] { width: 4.5em; }
+.daw-steps-lanes { display: flex; flex-wrap: wrap; gap: 4px; }
+.daw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--ui-fs-xs); color: var(--text-muted); cursor: pointer; }
+.daw-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.daw-chip.is-on { border-color: var(--accent); color: var(--text); }
+.daw-chip:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.daw-steps-grid { display: grid; gap: 3px; overflow-x: auto; }
+.daw-steps-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px; align-items: center; }
+.daw-steps-row.is-muted .daw-steps-cells { opacity: 0.4; }
+.daw-steps-head { display: flex; gap: 3px; align-items: center; }
+.daw-steps-head input[type="number"] { width: 4.2em; min-width: 4.2em; font-size: var(--ui-fs-xs); }
+.daw-steps-name { min-width: 84px; text-align: left; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 2px 6px; font-size: var(--ui-fs-xs); cursor: pointer; }
+.daw-steps-cells { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(18px, 1fr); gap: 2px; }
+.daw-step { position: relative; height: 26px; border: 1px solid var(--border); background: var(--bg); border-radius: 3px; padding: 0; cursor: pointer; overflow: hidden; }
+.daw-step.is-beat { background: var(--bg-panel); border-color: var(--border-bright); }
+.daw-step.is-on { border-color: var(--accent); }
+.daw-step i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); opacity: 0.85; }
+.daw-step.is-chance i { opacity: 0.5; background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(0, 0, 0, 0.35) 3px 5px); }
+.daw-step small { position: absolute; top: 0; right: 2px; font-size: var(--ui-fs-2xs); color: var(--text); font-family: var(--mono); }
+.daw-step.is-picked { outline: 2px solid var(--warning); outline-offset: -1px; }
+.daw-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.daw-step-editor { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
+.daw-step-editor strong { grid-column: 1 / -1; font-size: var(--ui-fs-caption); }
+
+.daw-chords { display: grid; gap: 8px; padding: 8px; }
+.daw-chord-lane { position: relative; height: 34px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); overflow: hidden; }
+.daw-chord-block { position: absolute; top: 3px; bottom: 3px; border: 1px solid var(--accent); background: var(--bg-elevated); color: var(--text); border-radius: 3px; font-size: var(--ui-fs-xs); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 0 4px; text-align: left; }
+.daw-chord-block.is-now { background: var(--accent); color: var(--bg); }
+.daw-chord-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warning); pointer-events: none; }
+.daw-chord-table { border-collapse: collapse; font-size: var(--ui-fs-xs); }
+.daw-chord-table td, .daw-chord-table th { padding: 2px 6px; text-align: left; }
+.daw-chord-table tr.is-now td { background: var(--bg-elevated); }
+
+.daw-midi-fx { display: grid; gap: 6px; }
+.daw-midi-fx-item { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; background: var(--bg-panel); }
+.daw-midi-fx-item summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; font-size: var(--ui-fs-caption); }
+.daw-midi-fx-item summary .is-off { color: var(--text-muted); text-decoration: line-through; }
+.daw-midi-fx-tools { display: inline-flex; gap: 2px; align-items: center; }
+.daw-grooves summary { cursor: pointer; font-size: var(--ui-fs-caption); }
+.daw-steps-name.is-picked { border-color: var(--warning); }
+.daw-row-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.daw-row-tools input[type="number"] { width: 4.5em; }

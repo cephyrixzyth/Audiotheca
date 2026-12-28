@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { patternNotes } from "../../studio/sequencer";
 import { NameDialog } from "./NameDialog";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { automatableParams, lane as findLane, setPoints, muteShown, staticValue, valueAt } from "../../studio/automation";
@@ -164,8 +165,9 @@ function ClipWave({ clip, buffer, color, width, rowHeight }: { clip: Clip; buffe
 }
 
 /** Mini piano-roll drawing for a MIDI clip on the timeline. */
-function ClipNotes({ clip, width }: { clip: Clip; width: number }) {
-  const notes = (clip.notes ?? []).filter((n) => n.time + n.length > clip.offset && n.time < clip.offset + clip.length);
+function ClipNotes({ clip, width, session }: { clip: Clip; width: number; session: Session }) {
+  const all = clip.pattern ? [...(clip.notes ?? []), ...patternNotes(clip.pattern, clip, session).slice(0, 4000)] : (clip.notes ?? []);
+  const notes = all.filter((n) => n.time + n.length > clip.offset && n.time < clip.offset + clip.length);
   if (!notes.length) return <span className="daw-clip-empty">Empty · double-click to edit</span>;
   const lo = Math.min(...notes.map((n) => n.pitch)),
     hi = Math.max(...notes.map((n) => n.pitch));
@@ -471,7 +473,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
         api.menu(e, { kind: "clip", track: track.id, clip: clip.id, time });
       }}
     >
-      {midi ? <ClipNotes clip={clip} width={width} /> : api.showWaveforms &&
+      {midi ? <ClipNotes session={api.session} clip={clip} width={width} /> : api.showWaveforms &&
         <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} rowHeight={api.rowHeight} />}
       {path && (
         <svg className="daw-clip-fades" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden="true">

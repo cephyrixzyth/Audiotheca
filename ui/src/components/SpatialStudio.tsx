@@ -39,6 +39,8 @@ import { KeyBindings } from "./studio/KeyBindings";
 import { TempoMap } from "./studio/TempoMap";
 import { RestorePanel } from "./studio/RestorePanel";
 import { SoundDesigner } from "./studio/SoundDesigner";
+import { StepSequencer } from "./studio/StepSequencer";
+import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
 import { SFX_RECIPES } from "../studio/sfx";
@@ -50,7 +52,7 @@ import type { Warp } from "../studio/shape";
 import type { AudioBank } from "../studio/engine";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
-import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
+import { MAX_RENDER_NOTES, chainLabel, renderChain } from "../studio/plugins";
 import type { PluginSlot } from "../studio/plugins";
 import { History } from "../studio/history";
 import { releaseUnusedMedia } from "../studio/mediaRetention";
@@ -133,8 +135,8 @@ import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
 import { OscOutPanel } from "./studio/OscOutPanel";
-import { studioQuarters } from "../studio/syncOut";
-import { faderGroups, groupStripId, sectionAt as tempoSectionAt, stripOf, tempoSections } from "../studio/model";
+import { playedClipNotes } from "../studio/midiFx";
+import { faderGroups, groupStripId, quartersAt, sectionAt as tempoSectionAt, stripOf } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import { STUDIO_PRESETS, type StudioView as View } from "../studio/layout";
@@ -1440,7 +1442,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const owner = s0.tracks.find((t) => t.id === sel.current.track);
     const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
     if (!owner || !c) return "Select a MIDI clip first.";
-    const notes = notesForRender(c.notes ?? [], c.offset, c.length);
+    const notes = playedClipNotes(s0, owner, c).slice(0, MAX_RENDER_NOTES);
     if (!notes.length) return "This clip has no notes to play.";
     let failure = "";
     await task("Rendering instrument…", async (player) => {
@@ -1917,9 +1919,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const t = s.tracks.find((x) => x.id === sel.current.track);
     const c = t?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
     if (!t || !c) return;
-    const notes = (c.notes ?? [])
-      .filter((n) => n.time >= c.offset && n.time < c.offset + c.length)
-      .map((n) => ({ ...n, time: n.time - c.offset, length: Math.min(n.length, c.offset + c.length - n.time) }));
+    // Exports what the clip plays: its notes, its step pattern and the track's MIDI effects.
+    const notes = playedClipNotes(s, t, c);
     const bytes = writeMidiFile(notes, s.tempo, s.meter, c.name, t.instrument?.type === "drums" ? 9 : 0);
     download(new Blob([bytes], { type: "audio/midi" }), (c.name.replace(/[^\p{L}\p{N} ._-]/gu, "_") || "clip") + ".mid");
   }
@@ -2543,8 +2544,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const seconds = t?.cursor ?? 0;
     const sec = tempoSectionAt(session, seconds);
     return {
-      playing: !!t?.playing, seconds, bpm: sec.tempo,
-      quarter: studioQuarters(tempoSections(session), seconds),
+      playing: !!t?.playing, seconds, bpm: tempoAt(session, seconds),
+      quarter: quartersAt(session, seconds),
       barQuarters: (sec.meter[0] * 4) / sec.meter[1],
     };
   };
@@ -3030,6 +3031,27 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           />
         ) : null,
         tempo: ready ? <TempoMap session={session} cursor={cursor} change={change} /> : null,
+        steps: ready ? (
+          <StepSequencer api={{
+            session, cursor, change, select,
+            track: track?.kind === "midi" ? track : undefined,
+            clip: midiClip,
+            audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
+          }} />
+        ) : null,
+        chords: ready ? (
+          <ChordTrack api={{
+            session, cursor, change, select, seek,
+            track,
+            clip: midiClip,
+            audition: (pitches) => {
+              const target = track?.kind === "midi" ? track.id : session.tracks.find((t) => t.kind === "midi")?.id;
+              if (!target) return;
+              for (const pitch of pitches) noteEvent({ on: true, pitch, velocity: 0.7 }, target, "chord-track");
+              window.setTimeout(() => { for (const pitch of pitches) noteEvent({ on: false, pitch, velocity: 0 }, target, "chord-track"); }, 700);
+            },
+          }} />
+        ) : null,
         video: ready && session.video && videoUrl
           ? <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />
           : null,
