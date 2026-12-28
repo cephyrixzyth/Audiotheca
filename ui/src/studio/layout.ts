@@ -19,6 +19,7 @@ export const STUDIO_PANELS = {
   sounds: "Sound designer",
   steps: "Step sequencer",
   chords: "Chord track",
+  score: "Score",
 };
 
 export const STUDIO_DOCKS = { left: "Left", center: "Center", right: "Right", bottom: "Bottom" };
@@ -56,7 +57,7 @@ function layout(docks: Partial<Record<Dock, readonly PanelId[]>>, folded: readon
 
 const bottom = ["export", "keys"] as const;
 export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
-  arrange: layout({ center: ["arrangement", "library", "piano", "steps", "chords", "tempo", "restore", "sounds"], right: ["video", "inspector", "recording"], bottom }, ["steps", "chords", "restore", "sounds"]),
+  arrange: layout({ center: ["arrangement", "library", "piano", "steps", "chords", "score", "tempo", "restore", "sounds"], right: ["video", "inspector", "recording"], bottom }, ["steps", "chords", "score", "restore", "sounds"]),
   mix: layout({ center: ["mixer"], bottom }),
   room: layout({ center: ["room"], bottom }),
 };
@@ -70,7 +71,7 @@ export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; pane
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "export"], right: ["meters", "history"] }) },
   { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
   { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "restore"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }, ["restore"]) },
-  { id: "beats", label: "Beats and sequencing", view: "arrange", panels: layout({ center: ["arrangement", "steps", "piano", "chords"], left: ["library"], right: ["inspector", "recording"], bottom: ["mixer"] }) },
+  { id: "beats", label: "Beats and sequencing", view: "arrange", panels: layout({ center: ["arrangement", "steps", "piano", "chords", "score"], left: ["library"], right: ["inspector", "recording"], bottom: ["mixer"] }) },
   { id: "live", label: "Live", view: "mix", panels: layout({ center: ["mixer"], left: ["markers"], right: ["meters", "recording"] }) },
 ];
 

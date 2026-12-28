@@ -554,7 +554,7 @@ export function groupControls(s: Pick<Session, "mixerLayout">): Map<string, Grou
 
 /* ---- Tempo and grid ---- */
 
-type TempoSource = Pick<Session, "tempo" | "meter" | "tempoMap">;
+export type TempoSource = Pick<Session, "tempo" | "meter" | "tempoMap">;
 
 /** Length of a beat at the session's starting tempo. */
 export const beatSeconds = (s: Pick<Session, "tempo" | "meter">) =>

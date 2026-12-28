@@ -43,3 +43,80 @@
 .daw-steps-name.is-picked { border-color: var(--warning); }
 .daw-row-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .daw-row-tools input[type="number"] { width: 4.5em; }
+
+/* ---------- Score ---------- */
+.score-panel { display: grid; gap: 8px; padding: 8px; }
+.score-panel .seq-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.score-panel .seq-bar small { color: var(--text-muted); align-self: center; }
+.score-scroll {
+  overflow: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 70vh;
+}
+.score-svg {
+  display: block;
+}
+.score-svg text {
+  fill: var(--text);
+  font-family: "Bravura Text", "Noto Music", "Segoe UI Symbol", "Apple Symbols", serif;
+}
+.score-title {
+  font-size: 15px;
+  text-anchor: middle;
+}
+.score-number {
+  font-size: 9px;
+  opacity: 0.7;
+}
+.score-line,
+.score-bar {
+  stroke: var(--text);
+  stroke-width: 1;
+  opacity: 0.75;
+}
+.score-final {
+  stroke-width: 3;
+}
+.score-stroke,
+.score-flag,
+.score-tie {
+  stroke: var(--text);
+  fill: none;
+  stroke-width: 1.2;
+}
+.score-svg ellipse,
+.score-svg circle,
+.score-rest rect {
+  fill: var(--text);
+}
+.score-svg .score-open {
+  fill: var(--bg-panel);
+  stroke: var(--text);
+  stroke-width: 1.3;
+}
+.score-clef {
+  font-size: 34px;
+}
+.score-clef-f {
+  font-size: 26px;
+}
+.score-acc {
+  font-size: 13px;
+}
+.score-time {
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.score-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.score-measure:hover .score-hit {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.score-measure.is-current .score-hit {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
