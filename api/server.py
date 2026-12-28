@@ -39,6 +39,7 @@ from api.routers import (
     security_routes,
     studio,
     system,
+    tag_tools,
     tools,
     vendors,
 )
@@ -199,6 +200,7 @@ app.include_router(discovery.router)
 app.include_router(studio.router)
 app.include_router(integrations.router)
 app.include_router(library_health.router)
+app.include_router(tag_tools.router)
 
 
 def main() -> None:
