@@ -108,7 +108,8 @@ describe("MIDI clips", () => {
   });
 
   it("decodes keyboard messages and captures notes against the timeline", () => {
-    expect(decodeMessage([0x90, 60, 127])).toEqual({ on: true, pitch: 60, velocity: 1 });
+    expect(decodeMessage([0x90, 60, 127])).toEqual({ on: true, pitch: 60, velocity: 1, channel: 0 });
+    expect(decodeMessage([0x93, 60, 127])?.channel).toBe(3);
     expect(decodeMessage([0x90, 60, 0])?.on).toBe(false);
     expect(decodeMessage([0x80, 60, 40])?.on).toBe(false);
     expect(decodeMessage([0xb0, 7, 100])).toBeNull();
