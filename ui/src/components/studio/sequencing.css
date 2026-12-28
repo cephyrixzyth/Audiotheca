@@ -134,3 +134,19 @@
 .field-controls { display: grid; gap: 6px; flex: 1 1 240px; min-width: 220px; }
 .field-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .field-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+
+/* ---------- Sample kits ---------- */
+.kit-panel { display: grid; gap: 8px; padding: 8px; }
+.kit-panel .seq-bar, .kit-pads .seq-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.kit-wave { width: 100%; height: 96px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: crosshair; }
+.kit-peaks { stroke: var(--clip-color, var(--accent)); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.kit-cut { stroke: var(--warning); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.kit-cut-label { fill: var(--warning); font-size: 10px; font-family: var(--mono); }
+.kit-slices { display: flex; flex-wrap: wrap; gap: 3px; }
+.kit-pads { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.kit-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+.kit-pad { width: 100%; min-height: 48px; display: grid; align-content: start; gap: 2px; text-align: left; padding: 4px 6px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: var(--ui-fs-xs); cursor: pointer; overflow: hidden; }
+.kit-pad small { color: var(--text-muted); font-family: var(--mono); }
+.kit-pad.is-picked { border-color: var(--accent); }
+.kit-pad.is-loop { box-shadow: inset 0 -3px 0 var(--ok, #4caf50); }
+.kit-pad-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
