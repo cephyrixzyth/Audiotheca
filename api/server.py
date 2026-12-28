@@ -25,10 +25,14 @@ from api.service import API_VERSION
 from api.routers import (
     accounts_routes,
     auth_health,
+    cast as cast_routes,
     automation,
     discovery,
     library_marks,
     library_ops,
+    listen,
+    share_public,
+    subsonic,
     plugin_ledger,
     browse,
     environment,
@@ -87,7 +91,17 @@ async def lifespan(app: FastAPI):
 
     if scheduler_enabled():
         _scheduler_task = asyncio.create_task(scheduler_loop())
+    from api import dlna, listen_auth
+
+    if listen_auth.load_config().get("dlna_enabled"):
+        dlna.start()
+    from audiotheca import osc_in
+
+    if osc_in.load_config()["enabled"]:
+        osc_in.start()
     yield
+    dlna.stop()
+    osc_in.stop()
     if _scheduler_task is not None:
         _scheduler_task.cancel()
         try:
@@ -197,6 +211,10 @@ app.include_router(library_marks.router)
 app.include_router(discovery.router)
 app.include_router(studio.router)
 app.include_router(integrations.router)
+app.include_router(listen.router)
+app.include_router(subsonic.router)
+app.include_router(share_public.router)
+app.include_router(cast_routes.router)
 
 
 def main() -> None:

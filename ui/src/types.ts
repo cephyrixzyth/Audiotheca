@@ -506,6 +506,7 @@ export interface RunComparison {
 
 export type TabId =
   | "library"
+  | "listen"
   | "studio"
   | "dashboard"
   | "scan"

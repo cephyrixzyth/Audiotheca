@@ -9,6 +9,7 @@ export interface TabDef {
 export const ALL_TABS: TabDef[] = [
   { id: "dashboard", label: "Dashboard", title: "Run KPIs, trends, and quick links to other tabs" },
   { id: "library", label: "Library", title: "Find, audition and open sounds from your library" },
+  { id: "listen", label: "Listen", title: "Play albums, playlists and podcasts, stream to phones and speakers" },
   { id: "studio", label: "Studio", title: "Edit clips and mix in a spatial room" },
   { id: "scan", label: "Scan", title: "Start scans, configure pipeline phases, and watch live progress" },
   { id: "investigation", label: "Investigation", title: "Items the engine could not confidently route — set vendor or bucket" },
@@ -45,7 +46,7 @@ export const REVIEW_TAB_IDS: TabId[] = [
 
 export const SYSTEM_TAB_IDS: TabId[] = ["space-recovery", "plugins", "automation", "security", "environment", "vendors"];
 
-export type PrimaryNavId = "library" | "studio" | "dashboard" | "scan" | "review" | "system" | "help";
+export type PrimaryNavId = "library" | "listen" | "studio" | "dashboard" | "scan" | "review" | "system" | "help";
 
 const TAB_BY_ID = new Map(ALL_TABS.map((t) => [t.id, t]));
 
@@ -60,6 +61,7 @@ export function tabDef(id: TabId): TabDef {
 export function primaryNavId(tab: TabId): PrimaryNavId {
   switch (tab) {
     case "library":
+    case "listen":
     case "studio":
       return tab;
     case "dashboard":
@@ -103,6 +105,7 @@ export function asSystemTabId(value: string): TabId | null {
 export function tabForPrimaryNav(primary: PrimaryNavId, current: TabId): TabId {
   switch (primary) {
     case "library":
+    case "listen":
     case "studio":
     case "dashboard":
     case "scan":
