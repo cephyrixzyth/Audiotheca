@@ -44,7 +44,7 @@ function clickTrack(bpm: number, seconds = 8, rate = 22050): Buffer {
 test("hears the tempo of a sound in the Library and sets the Studio tempo from a clip", async ({ page }) => {
   await page.goto("/#/library");
   await expect(page.getByRole("status").filter({ hasText: /\d+ of \d+ items/ })).toBeVisible();
-  const root = (await page.getByTitle(/\/library$/).first().getAttribute("title")) ?? "";
+  const root = (await page.getByTitle(/[\\/]library$/).first().getAttribute("title")) ?? "";
   const folder = join(root, "zz-beats");
   mkdirSync(folder, { recursive: true });
   const file = join(folder, "groove loop.wav");

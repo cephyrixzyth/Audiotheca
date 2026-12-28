@@ -16,6 +16,7 @@ import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import type {
   FeedbackApplyEstimate,
   QualityScorecard,
+  RunComparison,
   RunListItem,
   RunSummary,
   SystemMetrics,
@@ -142,7 +143,9 @@ function DashboardRun({
   const [executeHistory, setExecuteHistory] = useState<FeedbackExecuteHistory | null>(null);
   const [harvestPending, setHarvestPending] = useState(0);
   const [compareStamp, setCompareStamp] = useState("");
-  const [compareResult, setCompareResult] = useState<Record<string, unknown> | null>(null);
+  const [compareResult, setCompareResult] = useState<RunComparison | null>(null);
+  const [compareError, setCompareError] = useState("");
+  const [compareRetry, setCompareRetry] = useState(0);
   const [scorecard, setScorecard] = useState<QualityScorecard | null>(null);
   const [findings, setFindings] = useState<VerificationFinding[]>([]);
 
@@ -163,16 +166,17 @@ function DashboardRun({
   }, [summary.stamp]);
 
   useEffect(() => {
+    setCompareError("");
+    setCompareResult(null);
     if (!compareStamp || compareStamp === summary.stamp) {
-      setCompareResult(null);
       return;
     }
     let current = true;
-    compareRuns(compareStamp, summary.stamp)
-      .then((res) => { if (current) setCompareResult(res as unknown as Record<string, unknown>); })
-      .catch(() => { if (current) setCompareResult(null); });
+    compareRuns(compareStamp, summary.stamp, 0)
+      .then((res) => { if (current) setCompareResult(res); })
+      .catch((e) => { if (current) setCompareError(e instanceof Error ? e.message : "Comparison failed"); });
     return () => { current = false; };
-  }, [compareStamp, summary.stamp]);
+  }, [compareStamp, summary.stamp, compareRetry]);
 
   usePolling((isCurrent) => {
     // A reply for the run that was open before a switch must not land on this one.
@@ -323,9 +327,12 @@ function DashboardRun({
                 </option>
               ))}
             </LabeledSelect>
+            {compareError && (
+              <div role="alert">{compareError} <Button size="sm" onClick={() => setCompareRetry(n => n + 1)}>Retry</Button></div>
+            )}
             {compareResult?.metrics ? (
               <div className="stat-grid compact u-mt-3" >
-                {Object.entries((compareResult.delta as Record<string, number>) ?? {}).map(([key, val]) => (
+                {Object.entries(compareResult.metrics.delta).map(([key, val]) => (
                   <StatTile
                     key={key}
                     label={key.replace(/_/g, " ")}
@@ -341,10 +348,10 @@ function DashboardRun({
                 ))}
               </div>
             ) : null}
-            {compareResult?.bucket_delta &&
-            Object.keys(compareResult.bucket_delta as Record<string, number>).length > 0 ? (
+            {compareResult?.metrics.bucket_delta &&
+            Object.keys(compareResult.metrics.bucket_delta).length > 0 ? (
               <BarChart
-                data={Object.entries(compareResult.bucket_delta as Record<string, number>).map(
+                data={Object.entries(compareResult.metrics.bucket_delta).map(
                   ([label, value]) => ({
                     label: `${label} Δ`,
                     value: Math.abs(value),
@@ -830,6 +837,7 @@ function DashboardRun({
       activeJob,
       bucketData,
       compareResult,
+      compareError,
       compareStamp,
       executeHistory,
       feedback,

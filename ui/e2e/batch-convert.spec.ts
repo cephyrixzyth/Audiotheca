@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 test("previews where converted copies go, then converts them without touching the originals", async ({ page }) => {
   await page.goto("/#/library");
   await expect(page.getByRole("status").filter({ hasText: /\d+ of \d+ items/ })).toBeVisible();
-  const root = (await page.getByTitle(/\/library$/).first().getAttribute("title")) ?? "";
+  const root = (await page.getByTitle(/[\\/]library$/).first().getAttribute("title")) ?? "";
   const folder = join(root, "zz-convert");
   mkdirSync(folder, { recursive: true });
   const source = join(root, "a", "AcmeAudio", "SynthOne", "kick_120bpm_C.wav");

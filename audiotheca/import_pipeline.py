@@ -20,13 +20,16 @@ modified in the last two minutes are left alone.
 
 from __future__ import annotations
 
+import hashlib
 import os
+import stat
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from api.paths import report_dir
+from audiotheca.file_integrity import content_identity
 from audiotheca.local_storage import locked, read_json, write_json
 
 CONFIG_PATH = report_dir() / "import_pipeline.json"
@@ -145,47 +148,71 @@ def _resolve_incoming(config: dict[str, Any]) -> Path | None:
     return Path(raw) if raw else None
 
 
-def _settled(path: Path, now: float) -> bool:
-    try:
-        newest = path.stat().st_mtime
-        if path.is_dir():
-            for root, _dirs, files in os.walk(path):
-                for name in files[:500]:
-                    try:
-                        newest = max(newest, os.stat(os.path.join(root, name)).st_mtime)
-                    except OSError:
-                        continue
-    except OSError:
-        return False
-    return now - newest >= SETTLE_SECONDS
+def _inspect(path: Path, now: float) -> tuple[str, float]:
+    """Check the entire tree. Return a listing revision and size, or a reason to wait."""
+    digest = hashlib.sha256()
+    total = 0
+
+    def visit(item: Path) -> None:
+        nonlocal total
+        info = item.lstat()
+        if item.name.lower().endswith(PARTIAL_SUFFIXES):
+            raise ValueError(f"Unfinished download: {item.name}")
+        if now - info.st_mtime < SETTLE_SECONDS:
+            raise ValueError(f"Recently changed: {item.name}")
+        digest.update(repr((str(item), info.st_dev, info.st_ino, info.st_mtime_ns,
+                            info.st_ctime_ns, info.st_size)).encode("utf-8", "surrogatepass"))
+        if stat.S_ISDIR(info.st_mode) and not getattr(item, "is_junction", lambda: False)():
+            for child in sorted(item.iterdir(), key=lambda p: p.name):
+                visit(child)
+        elif stat.S_ISREG(info.st_mode):
+            with item.open("rb"):
+                total += info.st_size
+        else:
+            raise ValueError(f"Link or special file: {item.name}")
+
+    visit(path)
+    return digest.hexdigest(), round(total / (1024 * 1024), 2)
 
 
-def _size_mb(path: Path) -> float:
-    try:
-        if path.is_file():
-            return round(path.stat().st_size / (1024 * 1024), 2)
-        total = 0
-        for root, _dirs, files in os.walk(path):
-            for name in files:
-                try:
-                    total += os.stat(os.path.join(root, name)).st_size
-                except OSError:
-                    continue
-        return round(total / (1024 * 1024), 2)
-    except OSError:
-        return 0.0
+class ScanIndex:
+    """Read the latest report and group its rows once for the whole batch."""
+
+    def __init__(self):
+        from audiotheca.plugin_ledger import product_key, squash
+        from audiotheca.run_items import latest_stamp, load_items
+
+        self.stamp = latest_stamp()
+        self.products: dict[tuple[str, str], list[dict]] = {}
+        self.bins: dict[str, dict[str, int]] = {}
+        for item in load_items(self.stamp) if self.stamp else []:
+            vendor = item.get("vendor", "")
+            key = squash(vendor)
+            product = product_key(item.get("item_name", ""), vendor)
+            self.products.setdefault((key, product), []).append(item)
+            section = item.get("section")
+            if section:
+                counts = self.bins.setdefault(key, {})
+                counts[section] = counts.get(section, 0) + 1
+
+    def vendor_bin(self, vendor: str) -> str:
+        from audiotheca.plugin_ledger import squash
+
+        counts = self.bins.get(squash(vendor), {})
+        return max(counts, key=counts.__getitem__, default="")
 
 
-def _compare_with_library(name: str, vendor: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+def _compare_with_library(name: str, vendor: str, index: ScanIndex) -> dict[str, Any]:
     from audiotheca.plugin_ledger import parse_version, product_key, squash, version_str
 
     product = product_key(name, vendor)
     version = parse_version(name)
     vsq = squash(vendor)
     best: dict[str, Any] | None = None
-    for item in items:
-        if vsq and squash(item.get("vendor", "")) not in {vsq, ""}:
-            continue
+    # A row without an identified vendor may still include it in the product name.
+    candidates = [*index.products.get((vsq, product), []), *index.products.get(("", product), []),
+                  *index.products.get(("", vsq + product), [])]
+    for item in candidates:
         other = product_key(item.get("item_name", ""), item.get("vendor", "") or vendor)
         if len(product) < 4 or other != product:
             continue
@@ -209,24 +236,13 @@ def _compare_with_library(name: str, vendor: str, items: list[dict[str, Any]]) -
     return {"library_status": status, "match": best}
 
 
-def _vendor_bin(vendor: str, items: list[dict[str, Any]]) -> str:
-    """The bin that already holds most of this vendor's items."""
-    from audiotheca.plugin_ledger import squash
-
-    counts: dict[str, int] = {}
-    for item in items:
-        if squash(item.get("vendor", "")) == squash(vendor) and item.get("section"):
-            counts[item["section"]] = counts.get(item["section"], 0) + 1
-    return max(counts, key=counts.get) if counts else ""
-
-
-def propose(path: Path, items: list[dict[str, Any]], config: dict[str, Any]) -> dict[str, Any]:
+def propose(path: Path, index: ScanIndex, config: dict[str, Any]) -> dict[str, Any]:
     from audiotheca.naming_template import DEFAULT_TEMPLATE, active_template, fields_for, render
 
     ident = identify_name(path.name, path)
-    compare = _compare_with_library(path.name, ident["vendor"], items) if ident["vendor"] else \
+    compare = _compare_with_library(path.name, ident["vendor"], index) if ident["vendor"] else \
         {"library_status": "unidentified", "match": None}
-    bin_name = (compare.get("match") or {}).get("section") or _vendor_bin(ident["vendor"], items) or \
+    bin_name = (compare.get("match") or {}).get("section") or index.vendor_bin(ident["vendor"]) or \
         config.get("default_bin", "")
     destination = ""
     as_is = "/".join(p for p in (bin_name, path.name) if p)
@@ -237,7 +253,6 @@ def propose(path: Path, items: list[dict[str, Any]], config: dict[str, Any]) -> 
         "name": path.name,
         "path": str(path),
         "is_dir": path.is_dir(),
-        "size_mb": _size_mb(path),
         **ident,
         **compare,
         "bin": bin_name,
@@ -248,8 +263,8 @@ def propose(path: Path, items: list[dict[str, Any]], config: dict[str, Any]) -> 
     }
 
 
-def list_incoming(*, now: float | None = None) -> dict[str, Any]:
-    from audiotheca.run_items import latest_stamp, load_items
+def list_incoming(*, now: float | None = None, index: ScanIndex | None = None) -> dict[str, Any]:
+    from audiotheca.transaction_ledger import review_moves
 
     config = load_config()
     incoming = _resolve_incoming(config)
@@ -258,22 +273,31 @@ def list_incoming(*, now: float | None = None) -> dict[str, Any]:
     if not incoming.is_dir():
         return {"configured": True, "incoming": str(incoming), "error": "Incoming folder not found", "items": [],
                 "waiting": []}
-    stamp = latest_stamp()
-    items = load_items(stamp) if stamp else []
-    now = now or time.time()
+    index = index or ScanIndex()
+    latest_moves = {row["src"]: row for row in review_moves("import")}
+    now = time.time() if now is None else now
     proposals: list[dict[str, Any]] = []
-    waiting: list[str] = []
+    waiting: dict[str, str] = {}
     for entry in sorted(incoming.iterdir(), key=lambda p: p.name.lower()):
         lower = entry.name.lower()
-        if lower.startswith(".") or lower.endswith(PARTIAL_SUFFIXES) or lower in {"thumbs.db", "desktop.ini"}:
+        if lower.startswith(".") or lower in {"thumbs.db", "desktop.ini"}:
             continue
-        if str(entry) in config["decisions"]:
+        decision = config["decisions"].get(str(entry), {})
+        move = latest_moves.get(str(entry), {})
+        undone = move.get("status") in {"reversed", "reversing"}
+        skipped = decision.get("action") == "skip"
+        try:
+            revision, size_mb = _inspect(entry, now)
+            identity = content_identity(entry) if skipped or undone else None
+            if skipped and identity == decision.get("identity"):
+                continue
+        except (OSError, ValueError) as exc:
+            waiting[entry.name] = str(exc)
             continue
-        if not _settled(entry, now):
-            waiting.append(entry.name)
-            continue
-        proposals.append(propose(entry, items, config))
-    return {"configured": True, "incoming": str(incoming), "stamp": stamp, "items": proposals, "waiting": waiting,
+        proposals.append({**propose(entry, index, config), "size_mb": size_mb, "revision": revision,
+                          "restored": undone and identity == move.get("identity")})
+    return {"configured": True, "incoming": str(incoming), "stamp": index.stamp, "items": proposals,
+            "waiting": list(waiting), "waiting_reasons": waiting,
             "auto_apply_threshold": config.get("auto_apply_threshold")}
 
 
@@ -292,7 +316,8 @@ def _record(path: str, action: str, **extra: Any) -> None:
 
 
 def apply(path: str, action: str, *, library_root: Path, dry_run: bool = True, destination: str | None = None,
-          batch_id: str | None = None) -> dict[str, Any]:
+          batch_id: str | None = None, index: ScanIndex | None = None,
+          revision: str | None = None) -> dict[str, Any]:
     """Run one decision. ``library_root`` must already be validated by the caller."""
     from api import security
     from audiotheca import transaction_ledger as ledger
@@ -306,15 +331,24 @@ def apply(path: str, action: str, *, library_root: Path, dry_run: bool = True, d
         raise ValueError("Item is not in the configured Incoming folder")
     if not os.path.lexists(src):
         raise FileNotFoundError(f"{src.name} is no longer in the Incoming folder")
+    current, _ = _inspect(src, time.time())
+    if revision is not None and revision != current:
+        raise ValueError("Incoming item changed — refresh and review again")
+
+    def recheck() -> None:
+        if _inspect(src, time.time())[0] != current:
+            raise ValueError("Incoming item changed during verification — review again")
+
     if action == "skip":
         if not dry_run:
-            _record(str(src), "skip")
+            identity = content_identity(src)
+            recheck()
+            _record(str(src), "skip", identity=identity)
         return {"ok": True, "action": "skip", "path": str(src), "dry_run": dry_run}
-    from audiotheca.run_items import latest_stamp, load_items
-
-    stamp = latest_stamp()
-    proposal = propose(src, load_items(stamp) if stamp else [], config)
-    relative = destination or (proposal["destination"] if action == "apply" else proposal["as_is_destination"])
+    relative = destination
+    if not relative:
+        proposal = propose(src, index or ScanIndex(), config)
+        relative = proposal["destination"] if action == "apply" else proposal["as_is_destination"]
     if not relative:
         raise ValueError("No destination: the vendor is unknown. Use as-is or set a destination")
     relative = security._sanitize_relative_dest(relative, library_root)
@@ -326,7 +360,7 @@ def apply(path: str, action: str, *, library_root: Path, dry_run: bool = True, d
     if dry_run:
         return {"ok": True, "action": action, "path": str(src), "destination": str(dst), "dry_run": True}
     batch = batch_id or ledger.new_batch_id()
-    ok, error = ledger.guarded_move(src, dst, batch_id=batch, op="import",
+    ok, error = ledger.guarded_move(src, dst, batch_id=batch, op="import", pre_move=recheck,
                                     meta={"source": "import_pipeline", "action": action})
     if not ok:
         raise OSError(error or "Move failed")
@@ -341,19 +375,26 @@ def auto_apply(*, library_root: Path) -> dict[str, Any]:
     threshold = config.get("auto_apply_threshold")
     if threshold is None:
         return {"applied": 0, "skipped": "auto-apply is off"}
-    listing = list_incoming()
+    index = ScanIndex()
+    listing = list_incoming(index=index)
+    from audiotheca.transaction_ledger import new_batch_id
+
+    batch = new_batch_id()
     applied: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for item in listing.get("items", []):
         if item["confidence"] < float(threshold) or item["library_status"] not in {"new", "newer_version"}:
             continue
-        if not item["destination"]:
+        if item["restored"] or not item["destination"]:
             continue
         try:
-            applied.append(apply(item["path"], "apply", library_root=library_root, dry_run=False))
+            applied.append(apply(item["path"], "apply", library_root=library_root, dry_run=False,
+                                 index=index, destination=item["destination"], revision=item["revision"],
+                                 batch_id=batch))
         except (OSError, ValueError) as exc:
             errors.append({"path": item["path"], "error": str(exc)})
-    result = {"applied": len(applied), "results": applied, "errors": errors}
+    result = {"applied": len(applied), "results": applied, "errors": errors,
+              "waiting_reasons": listing.get("waiting_reasons", {})}
     record_auto_run(result)
     return result
 

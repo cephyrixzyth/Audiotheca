@@ -57,6 +57,14 @@ server {
         proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
+
+        # Keep the small default elsewhere. Stream uploads to the API, which
+        # checks the per-account limit as each chunk arrives.
+        location ~ ^/api/(me/projects(/[A-Za-z0-9_-]+)?|studio/bounces)$ {
+            client_max_body_size 2048m;
+            proxy_request_buffering off;
+            proxy_pass http://$audiotheca_api;
+        }
     }
 
     location / {

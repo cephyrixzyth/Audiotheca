@@ -704,3 +704,28 @@ dialog.file-explorer-dock {
   height: auto;
   background: transparent;
 }
+
+.library-mobile-tools { display: none; }
+.library-filter-groups { display: contents; }
+
+@media (max-width: 720px) {
+  .library-workspace .library-mobile-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.4rem;
+  }
+  .library-workspace .file-explorer-pane[data-locations="false"] .library-location-rail,
+  .library-workspace .file-explorer-pane[data-filters="false"] :is(.library-filter-groups, .library-extra-tool) {
+    display: none;
+  }
+  .library-workspace .library-location-rail {
+    max-height: 45dvh;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .library-workspace .library-drop-block {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .library-workspace .file-explorer-toolbar { flex-wrap: wrap; }
+}

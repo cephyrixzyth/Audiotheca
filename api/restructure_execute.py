@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from api import report_loader
-from api.duplicate_execute import infer_library_root
+from api import report_loader, security
 from api.execute_paths import validate_execute_path
 from api.paths import report_dir
 from audiotheca.local_storage import locked
+from audiotheca.move_approval import reviewed_identity
 from audiotheca.transaction_ledger import guarded_move, new_batch_id
 from audiotheca import restructure_feedback as rst_fb
+
+
 def execute_approved_sections(
     stamp: str,
     *,
@@ -23,7 +25,8 @@ def execute_approved_sections(
 
 
 def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
-    approved = rst_fb.get_section_approvals(stamp)
+    store = rst_fb.load_store()
+    approved = rst_fb.get_section_approvals(stamp, store)
     if not approved:
         return {
             "ok": False,
@@ -31,7 +34,6 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
             "results": [],
         }
 
-    store = rst_fb.load_store()
     items, _total = report_loader.load_restructure(stamp, limit=None, offset=0)
     targets = [row for row in items if row.section in approved and row.status == "READY"]
 
@@ -63,30 +65,21 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
             })
             continue
 
-        if library_root is None:
-            library_root = infer_library_root(src)
-
-        if library_root is None:
-            results.append({
-                "path": row.current_path,
-                "section": row.section,
-                "ok": False,
-                "error": "could not infer library root",
-            })
-            continue
+        if not root:
+            library_root = next(r for r in security.library_roots() if security.is_path_under(src, r))
 
         dest_path = Path(row.planned_destination)
         try:
             rel = str(dest_path.relative_to(library_root)).replace("\\", "/")
         except ValueError:
             rel = row.planned_destination
-        dest, rel = rst_fb.apply_override_to_paths(
-            library_root,
-            row.current_path,
-            dest_path,
-            rel,
-            store,
-        )
+        try:
+            dest, rel = rst_fb.apply_override_to_paths(
+                library_root, row.current_path, dest_path, rel, store,
+            )
+        except (OSError, ValueError) as exc:
+            results.append({"path": row.current_path, "section": row.section, "ok": False, "error": str(exc)})
+            continue
 
         _, dest_err = validate_execute_path(str(dest), must_exist=False, label="destination")
         if dest_err:
@@ -107,6 +100,14 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
             })
             continue
 
+        review = store.reviewed_moves.get(stamp, {}).get(row.section, {}).get(row.current_path, {})
+        try:
+            identity = reviewed_identity(review, src, dest, preview=dry_run)
+        except (ValueError, OSError) as exc:
+            results.append({"path": row.current_path, "section": row.section,
+                            "ok": False, "error": str(exc), "destination": str(dest)})
+            continue
+
         if src == dest:
             results.append({
                 "path": row.current_path,
@@ -116,16 +117,6 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
                 "destination": str(dest),
                 "relative_dest": rel,
                 "already_in_place": True,
-            })
-            continue
-
-        if dest.exists():
-            results.append({
-                "path": row.current_path,
-                "section": row.section,
-                "ok": False,
-                "error": "destination already exists",
-                "destination": str(dest),
             })
             continue
 
@@ -145,6 +136,7 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
             dest,
             batch_id=batch_id,
             op="restructure",
+            expected_identity=identity,
             dry_run=False,
             meta={"section": row.section, "stamp": stamp},
         )
@@ -166,6 +158,9 @@ def _execute(stamp: str, *, dry_run: bool, root: str | None) -> dict:
                 "error": move_err or "move failed",
             })
 
+    for result in results:
+        if not result["ok"]:
+            result["error"] += " — review again and reapprove this section"
     ok_count = sum(1 for row in results if row.get("ok"))
     fail_count = len(results) - ok_count
     return {

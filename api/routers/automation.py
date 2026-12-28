@@ -97,11 +97,11 @@ def preview_cron(body: dict = Body(...)) -> dict[str, object]:
             nxt = scheduler.next_run(expr, when)
             if nxt is None:
                 break
-            runs.append(nxt.isoformat(timespec="minutes"))
+            runs.append(nxt.astimezone().isoformat(timespec="minutes"))
             when = nxt
     except ValueError as exc:
         raise _bad(exc) from exc
-    return {"cron": expr, "next_runs": runs}
+    return {"cron": expr, "next_runs": runs, "server_zone": datetime.now().astimezone().tzname()}
 
 
 # ── Notifications ───────────────────────────────────────────────────────────
@@ -227,23 +227,34 @@ def apply_import(body: dict = Body(...)) -> dict[str, object]:
     decisions = body.get("items")
     if not isinstance(decisions, list) or not decisions:
         raise HTTPException(status_code=400, detail="items must be a list of {path, action, destination?}")
+    if len(decisions) > 500:
+        raise HTTPException(status_code=400, detail="At most 500 import decisions per batch. No items were processed.")
+    if not all(isinstance(row, dict) for row in decisions):
+        raise HTTPException(status_code=400, detail="Every import decision must be an object")
     root = _import_root(body)
     from audiotheca import transaction_ledger as ledger
 
     batch = ledger.new_batch_id()
     results = []
-    for row in decisions[:500]:
+    needs_index = any(row.get("action") != "skip" and not row.get("destination") for row in decisions)
+    index = import_pipeline.ScanIndex() if needs_index else None
+    for row in decisions:
         try:
             results.append(import_pipeline.apply(
                 str(row.get("path") or ""), str(row.get("action") or ""), library_root=root, dry_run=dry_run,
                 destination=(str(row["destination"]) if row.get("destination") else None), batch_id=batch,
+                index=index, revision=row.get("revision"),
             ))
         except Exception as exc:  # noqa: BLE001 - report per item
-            results.append({"ok": False, "path": row.get("path"),
+            results.append({"ok": False, "path": row.get("path"), "action": row.get("action"),
                             "error": str(getattr(exc, "detail", None) or exc)})
+    skipped = sum(1 for r in results if r["ok"] and r["action"] == "skip")
+    failed = sum(1 for r in results if not r["ok"])
+    moves = len(results) - failed - skipped
     if not dry_run:
-        security.audit("import_apply", batch_id=batch, count=sum(1 for r in results if r.get("ok")))
-    return {"dry_run": dry_run, "batch_id": None if dry_run else batch, "results": results}
+        security.audit("import_apply", batch_id=batch, count=moves, skipped=skipped, failed=failed)
+    return {"dry_run": dry_run, "batch_id": None if dry_run or not moves else batch,
+            "moves": moves, "skipped": skipped, "failed": failed, "results": results}
 
 
 @router.post("/api/import/auto")
@@ -368,7 +379,7 @@ def put_backup_settings(body: dict = Body(...)) -> dict[str, object]:
     _backup_admin("change backup settings")
     try:
         result = backups.save_settings(body)
-    except ValueError as exc:
+    except (ValueError, backups.BackupError) as exc:
         raise _bad(exc) from exc
     security.audit("backup_settings", enabled=result["enabled"], cron=result["cron"], keep=result["keep"],
                    folder=result["folder_in_use"])
@@ -393,6 +404,16 @@ def _backup_file(name: str) -> Path:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Backup not found") from exc
+
+
+@router.post("/api/backups/{name}/verify")
+async def verify_backup(name: str) -> dict[str, object]:
+    _backup_admin("verify a backup")
+    path = _backup_file(name)
+    try:
+        return await asyncio.to_thread(backups.verify_backup, path)
+    except backups.BACKUP_ERRORS as exc:
+        raise _bad(exc) from exc
 
 
 @router.get("/api/backups/{name}/download")

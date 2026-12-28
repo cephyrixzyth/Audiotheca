@@ -27,75 +27,82 @@ export function fetchSkippedItems(
 
 export function fetchScanFailures(
   stamp: string,
-  params: { q?: string; limit?: number } = {},
+  params: { q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").ScanFailureItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/scan-failures?${qs}`);
 }
 
 export function fetchNestedIssues(
   stamp: string,
-  params: { issue_type?: string; q?: string; limit?: number } = {},
+  params: { issue_type?: string; q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").NestedIssueItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.issue_type) qs.set("issue_type", params.issue_type);
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/nested-issues?${qs}`);
 }
 
 export function fetchCoexistence(
   stamp: string,
-  params: { issue_type?: string; q?: string; limit?: number } = {},
+  params: { issue_type?: string; q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").CoexistenceItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.issue_type) qs.set("issue_type", params.issue_type);
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/coexistence?${qs}`);
 }
 
 export function fetchInventory(
   stamp: string,
-  params: { vendor?: string; q?: string; limit?: number } = {},
+  params: { vendor?: string; q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").InventoryItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.vendor) qs.set("vendor", params.vendor);
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/inventory?${qs}`);
 }
 
 export function fetchCacheHits(
   stamp: string,
-  params: { q?: string; limit?: number } = {},
+  params: { q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").CacheHitItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/cache-hits?${qs}`);
 }
 
 export function fetchCoverageGaps(
   stamp: string,
-  params: { reason?: string; q?: string; limit?: number } = {},
+  params: { reason?: string; q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").CoverageGapItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.reason) qs.set("reason", params.reason);
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/coverage-gaps?${qs}`);
 }
 
 export function fetchProbeTruncations(
   stamp: string,
-  params: { kind?: string; q?: string; limit?: number } = {},
+  params: { kind?: string; q?: string; limit?: number; offset?: number } = {},
 ): Promise<{ items: import("../types").ProbeTruncationItem[]; total: number }> {
   const qs = new URLSearchParams();
   if (params.kind) qs.set("kind", params.kind);
   if (params.q) qs.set("q", params.q);
+  if (params.offset) qs.set("offset", String(params.offset));
   if (params.limit) qs.set("limit", String(params.limit));
   return getJson(`/runs/${stamp}/probe-truncations?${qs}`);
 }
@@ -136,8 +143,10 @@ export function fetchVerification(
 export function compareRuns(
   stampA: string,
   stampB: string,
+  limit = 50,
+  offset = 0,
 ): Promise<import("../types").RunComparison> {
-  return getJson(`/runs/compare?stamp_a=${encodeURIComponent(stampA)}&stamp_b=${encodeURIComponent(stampB)}`);
+  return getJson(`/runs/compare?stamp_a=${encodeURIComponent(stampA)}&stamp_b=${encodeURIComponent(stampB)}&limit=${limit}&offset=${offset}`);
 }
 
 export function invalidateCache(paths: string[]): Promise<{ ok: boolean; removed: string[] }> {

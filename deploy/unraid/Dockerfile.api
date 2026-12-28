@@ -36,6 +36,7 @@ LABEL org.opencontainers.image.title="Audiotheca API" \
     audiotheca.engine.version="${ENGINE_VERSION}"
 
 ENV PYTHONUNBUFFERED=1 \
+    AUDIOTHECA_DEPLOYMENT=split \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     AUDIOTHECA_HOME=/data \
@@ -53,4 +54,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD curl -f http://127.0.0.1:8787/api/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/run-as-user"]
-CMD ["python", "-m", "api.server"]
+CMD ["sh", "-ec", "python -m audiotheca.backups apply-pending && exec python -m api.server"]

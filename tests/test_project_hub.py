@@ -50,7 +50,9 @@ class ProjectHubTests(unittest.TestCase):
 
     def test_status_summary_does_not_include_file_names_or_paths(self) -> None:
         status = server.project_status()
-        self.assertEqual(set(status), {"branch", "commit", "changed_files", "checked_at"})
+        self.assertEqual(set(status), {"branch", "commit", "changed_files", "checked_at", "versions"})
+        from api.service import API_VERSION, ENGINE_VERSION
+        self.assertEqual(status["versions"], {"ui": API_VERSION, "engine": ENGINE_VERSION})
         self.assertNotIn("root", status)
         self.assertNotIn("files", status)
 

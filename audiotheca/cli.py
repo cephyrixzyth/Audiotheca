@@ -101,28 +101,38 @@ def _cmd_execute(args: argparse.Namespace) -> int:
         print("No run stamp found. Pass --stamp or --job latest.", file=sys.stderr)
         return 1
 
-    if args.plan:
-        plan_path = Path(args.plan)
-        if not plan_path.is_file():
-            print(f"Approved plan not found: {plan_path}", file=sys.stderr)
+    from audiotheca.run_identity import STAMP_RE
+
+    if not STAMP_RE.fullmatch(stamp):
+        print("Invalid run stamp", file=sys.stderr)
+        return 1
+    plan = None
+    if args.plan or args.import_plan:
+        try:
+            data = json.loads(Path(args.plan or args.import_plan).read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("stamp", stamp) != stamp:
+                raise ValueError("Imported plan is invalid or belongs to another run")
+            rows = [decisions.DuplicateDecision(**row) for row in data["duplicate_decisions"]]
+            for row in rows:
+                if (not isinstance(row.discard_paths, list) or not row.discard_paths
+                        or not all(isinstance(p, str) and p for p in [row.dedup_key, row.keeper_path, *row.discard_paths])
+                        or not isinstance(row.identities, dict)
+                        or not all(isinstance(v, list) and len(v) == 3 and isinstance(v[2], str) and v[2]
+                                   for v in row.identities.values())):
+                    raise ValueError("Invalid duplicate decision")
+            plan = decisions.ApprovedPlan(stamp, data.get("created", ""), rows)
+        except (OSError, TypeError, KeyError, ValueError) as exc:
+            print(f"Could not read approved plan: {exc}", file=sys.stderr)
             return 1
-        data = json.loads(plan_path.read_text(encoding="utf-8"))
-        plan_stamp = str(data.get("stamp", stamp))
-        if plan_stamp != stamp:
-            print("Imported plan belongs to another run", file=sys.stderr)
-            return 1
-        plan = decisions.ApprovedPlan(
-            stamp=plan_stamp,
-            created=data.get("created", ""),
-            duplicate_decisions=[
-                decisions.DuplicateDecision(**row) for row in data.get("duplicate_decisions", [])
-            ],
-        )
-        decisions.save_plan(plan)
-        stamp = plan_stamp
 
     dry_run = DRY_RUN if args.dry_run is None else args.dry_run
-    result = stage_approved_duplicates(stamp, dry_run=dry_run, root=args.root)
+    if args.import_plan and args.dry_run is not None:
+        print("--import-plan only validates and saves. Use --plan with --dry-run or --live.", file=sys.stderr)
+        return 1
+    result = stage_approved_duplicates(stamp, dry_run=dry_run or bool(args.import_plan),
+                                       root=args.root, candidate=plan)
+    if args.import_plan and plan and result.get("ok"):
+        result["imported"] = str(decisions.save_plan(plan))
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 
@@ -167,7 +177,9 @@ def build_parser() -> argparse.ArgumentParser:
     execute = sub.add_parser("execute", help="Execute an approved duplicate staging plan")
     execute.add_argument("--stamp", help="Run ID shown in the report list")
     execute.add_argument("--job", choices=["latest"], help="Use latest job or run summary")
-    execute.add_argument("--plan", help="Path to approved plan JSON (default: decisions/approved_{stamp}.json)")
+    plans = execute.add_mutually_exclusive_group()
+    plans.add_argument("--plan", help="Use a plan JSON for this invocation only. Defaults to the saved plan.")
+    plans.add_argument("--import-plan", help="Validate and save a plan JSON without staging files.")
     _add_root_and_mode(execute)
     execute.set_defaults(handler=_cmd_execute)
 

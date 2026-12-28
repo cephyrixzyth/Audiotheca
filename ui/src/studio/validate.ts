@@ -36,8 +36,8 @@ const str = (v: unknown, max = 200) =>
 const num = (v: unknown, lo: number, hi: number) =>
   typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : fail("Malformed number.");
 const bool = (v: unknown) => v === true;
-const list = (v: unknown, max = 10000) =>
-  Array.isArray(v) && v.length <= max ? v : fail("Malformed list.");
+const list = (v: unknown, max = 10000, label = "items") =>
+  !Array.isArray(v) ? fail("Malformed list.") : v.length <= max ? v : fail(`The limit is ${max} ${label}. Found ${v.length}.`);
 const color = (v: unknown) => (typeof v === "string" && /^#[\da-f]{6}$/i.test(v) ? v : "#a8b6ff");
 
 function effect(v: unknown): Effect {
@@ -119,6 +119,17 @@ function pluginRender(raw: unknown): PluginRender | null {
 }
 
 const MAX_LIBRARY_PATH = 4096;
+export const MAX_TRACKS = 256;
+export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+
+/** The reader's limits apply before a merge, file write or device autosave. */
+export function encodeManifest(session: Session, sizes: number[]) {
+  if (session.tracks.length > MAX_TRACKS) throw new Error(`Studio supports up to ${MAX_TRACKS} tracks per project. This project would have ${session.tracks.length}.`);
+  const manifest = new TextEncoder().encode(JSON.stringify({ ...session, sizes }));
+  if (manifest.byteLength > MAX_MANIFEST_BYTES) throw new Error("The project manifest exceeds the 16 MiB limit. Reduce project data before saving.");
+  parseSession(session);
+  return manifest;
+}
 
 export function parseSession(raw: unknown): Session {
   const d = obj(raw);
@@ -220,7 +231,7 @@ export function parseSession(raw: unknown): Session {
     });
   };
   const ids = new Set<string>();
-  const tracks: Track[] = list(d.tracks, 256).map((x) => {
+  const tracks: Track[] = list(d.tracks, MAX_TRACKS, "tracks").map((x) => {
     const t = obj(x);
     const id = str(t.id, 80);
     if (ids.has(id) || id === MASTER) fail("Duplicate track.");
@@ -277,7 +288,7 @@ export function parseSession(raw: unknown): Session {
     t.sends = t.sends.filter((s) => busses.has(s.target) && s.target !== t.id);
   }
   const m = d.master ? obj(d.master) : {};
-  const markers: Marker[] = list(d.markers ?? [], 1000).map((x) => {
+  const markers: Marker[] = list(d.markers ?? [], 1000, "markers").map((x) => {
     const k = obj(x);
     return { id: str(k.id, 80), time: num(k.time, 0, MAX_TIME), name: typeof k.name === "string" ? k.name.slice(0, 100) : "" };
   });
@@ -292,7 +303,7 @@ export function parseSession(raw: unknown): Session {
     if (sources.find((x) => x.id === id)?.kind !== "video") fail("The video track has no video.");
     video = { sourceId: id, start: num(v.start ?? 0, 0, MAX_TIME) };
   }
-  const midiMap: MidiMapping[] = list(d.midiMap ?? [], 512).map((x) => {
+  const midiMap: MidiMapping[] = list(d.midiMap ?? [], 512, "MIDI mappings").map((x) => {
     const m = obj(x);
     return {
       id: str(m.id, 80),

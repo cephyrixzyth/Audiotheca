@@ -9,11 +9,13 @@ before sending: plain OSC addresses, at most a few numbers or short strings.
 
 from __future__ import annotations
 
+import atexit
 import ipaddress
 import os
 import re
 import socket
 import struct
+import threading
 import time
 from typing import Any
 
@@ -181,13 +183,77 @@ def _resolve(host: str, port: int, *, local_only: bool) -> tuple[Any, ...]:
     raise OscError("Air-gap mode only sends OSC to this computer or the local network.")
 
 
+class _Sender:
+    """Keep a source port for the active destination. Never interleave batches."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.sock: socket.socket | None = None
+        self.target: tuple | None = None
+        self.next_send = 0.0
+
+    def close(self) -> None:
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+
+    def transmit(self, family: int, address: tuple, packets: list[bytes]) -> None:
+        # The Windows loopback path can lose the start of a burst on a new
+        # source port. Allow one warm-up interval after its first datagram.
+        # This never delays the first message or adds work to remote sends.
+        pace = os.name == "nt" and ipaddress.ip_address(address[0]).is_loopback
+        with self.lock:
+            try:
+                if self.sock is None or self.target != (family, address):
+                    self.close()
+                    self.sock = socket.socket(family, socket.SOCK_DGRAM)
+                    if pace:
+                        self.sock.bind(("::1" if family == socket.AF_INET6 else "127.0.0.1", 0))
+                    self.sock.connect(address)
+                    self.target = family, address
+                    self.next_send = 0.0
+                for packet in packets:
+                    if pace:
+                        wait = self.next_send - time.monotonic()
+                        if wait > 0:
+                            time.sleep(wait)
+                    self.sock.send(packet)
+                    if pace:
+                        self.next_send = time.monotonic() + (0.001 if self.next_send else 0.050)
+            except OSError as exc:
+                self.close()
+                raise OscError(f"OSC send failed: {exc}") from exc
+
+
+_sender = _Sender()
+atexit.register(_sender.close)
+
+
+def loopback_test() -> dict[str, int]:
+    """Check the server's UDP stack without contacting a configured receiver."""
+    sender = _Sender()
+    packets = [encode("/audiotheca/test", [i]) for i in range(5)]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.settimeout(0.5)
+            sender.transmit(socket.AF_INET, listener.getsockname(), packets)
+            received = set()
+            for _ in packets:
+                try:
+                    received.add(listener.recv(512))
+                except TimeoutError:
+                    break
+            return {"sent": len(packets), "received": len(received.intersection(packets))}
+    finally:
+        sender.close()
+
+
 def send(messages: Any, *, local_only: bool = False, config: dict[str, Any] | None = None) -> dict[str, Any]:
     config = config or load_config()
     if not config["enabled"] or not config["host"]:
         raise OscError("Set an OSC host and turn OSC out on first.")
     checked = check_messages(messages)
     family, address = _resolve(config["host"], int(config["port"]), local_only=local_only)
-    with socket.socket(family, socket.SOCK_DGRAM) as sock:
-        for path, args in checked:
-            sock.sendto(encode(path, args), address)
+    _sender.transmit(family, address, [encode(path, args) for path, args in checked])
     return {"ok": True, "sent": len(checked)}

@@ -73,7 +73,8 @@ test("the boot screen opens in the chosen theme instead of flashing the default"
   await selectTheme(page, "Paper Archive");
   await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
   // Hold the app bundle back so only the pre-paint boot screen is on the page.
-  await page.route("**/src/main.tsx", (route) => route.abort());
+  // Vite can add a cache-busting query parameter after a source update.
+  await page.route(url => url.pathname === "/src/main.tsx", route => route.abort());
   await page.reload();
   const bootScreen = page.getByRole("status").filter({ hasText: "Opening workspace" });
   await expect(bootScreen).toBeVisible();

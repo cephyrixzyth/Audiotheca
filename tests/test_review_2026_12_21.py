@@ -197,12 +197,11 @@ def _restructure(monkeypatch, tmp_path, rows):
     monkeypatch.setenv("AUDIOTHECA_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("AUDIOTHECA_LIBRARY_ROOTS", str(tmp_path / "lib"))
     monkeypatch.setattr(transaction_ledger, "LEDGER_PATH", tmp_path / "ledger.jsonl")
-    monkeypatch.setattr(restructure_execute.rst_fb, "get_section_approvals", lambda stamp: {"drums"})
-    monkeypatch.setattr(restructure_execute.rst_fb, "load_store", lambda: None)
-    monkeypatch.setattr(restructure_execute.rst_fb, "apply_override_to_paths",
-                        lambda root, current, dest, rel, store: (dest, rel))
+    monkeypatch.setattr(restructure_execute.rst_fb, "GLOBAL_PATH", tmp_path / "restructure.json")
+    monkeypatch.setattr(restructure_execute.rst_fb, "HINTS_PATH", tmp_path / "hints.json")
     monkeypatch.setattr(restructure_execute.report_loader, "load_restructure",
                         lambda stamp, limit=None, offset=0: (rows, len(rows)))
+    restructure_execute.rst_fb.approve_section(stamp="20261221_000000", section="drums")
     return restructure_execute.execute_approved_sections("20261221_000000", dry_run=False, root=str(tmp_path / "lib"))
 
 

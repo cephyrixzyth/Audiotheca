@@ -116,6 +116,7 @@ class SceneStore:
     name_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
     rejected_paths: dict[str, dict[str, str]] = field(default_factory=dict)
     approved_renames: dict[str, list[str]] = field(default_factory=dict)
+    reviewed_moves: dict[str, dict[str, dict]] = field(default_factory=dict)
     missing_part01: dict[str, dict[str, str]] = field(default_factory=dict)
     executed_renames: dict[str, dict[str, str]] = field(default_factory=dict)
     active_approval_stamp: str = ""
@@ -126,6 +127,7 @@ class SceneStore:
             "version": self.version,
             "updated": self.updated,
             "name_overrides": self.name_overrides,
+            "reviewed_moves": self.reviewed_moves,
             "rejected_paths": self.rejected_paths,
             "approved_renames": {
                 stamp: [normalize_path(p) for p in paths]
@@ -141,9 +143,9 @@ class SceneStore:
 
 
 def load_store() -> SceneStore:
-    if not GLOBAL_PATH.is_file():
-        return SceneStore()
-    data = json.loads(GLOBAL_PATH.read_text(encoding="utf-8"))
+    from audiotheca.transaction_ledger import review_moves
+
+    data = json.loads(GLOBAL_PATH.read_text(encoding="utf-8")) if GLOBAL_PATH.is_file() else {}
     approved_raw = data.get("approved_renames", {})
     approved = {
         str(stamp): [normalize_path(p) for p in paths]
@@ -156,12 +158,25 @@ def load_store() -> SceneStore:
         for path, meta in executed_raw.items()
         if isinstance(meta, dict)
     }
+    # A completed rename hides its CSV row only while that move is active.
+    # Reconstruct this view even after a restart between moving and saving feedback.
+    for move in review_moves("scene_rename"):
+        path = normalize_path(move["src"])
+        stamp = move.get("stamp", "")
+        if move["status"] == "reversed":
+            if executed.get(path, {}).get("stamp") == stamp:
+                executed.pop(path)
+        else:
+            executed[path] = {"stamp": stamp, "destination": move["dst"],
+                              "scene_id": move.get("scene_id", ""), "executed_at": move["ts"]}
+            approved[stamp] = [p for p in approved.get(stamp, []) if p != path]
     return SceneStore(
         version=int(data.get("version", FEEDBACK_VERSION)),
         updated=data.get("updated", ""),
         name_overrides=_migrate_stamp_map(data.get("name_overrides", {})),
         rejected_paths=_migrate_stamp_map(data.get("rejected_paths", {})),
         approved_renames=approved,
+        reviewed_moves=data.get("reviewed_moves", {}),
         missing_part01=_migrate_stamp_map(data.get("missing_part01", {})),
         executed_renames=executed,
         active_approval_stamp=data.get("active_approval_stamp", ""),
@@ -217,10 +232,22 @@ def get_approved_paths(stamp: str | None = None, store: SceneStore | None = None
 
 @serialized_store(lambda: GLOBAL_PATH)
 def approve_rename(*, stamp: str, source_path: str, scene_id: str = "") -> SceneStore:
+    from api import report_loader
+    from audiotheca.move_approval import capture_move
+
     store = load_store()
     norm = normalize_path(source_path)
     if is_rejected(norm, store, stamp=stamp):
         raise ValueError("Rename was rejected — clear rejection before approving")
+    reviews = store.reviewed_moves.setdefault(stamp, {})
+    reviews.pop(norm, None)
+    for row in report_loader.load_scene_renames(stamp):
+        if normalize_path(row.source_path) == norm:
+            proposed = get_proposed_name(row.source_path, row.proposed_name, store, stamp=stamp)
+            if not is_plain_name(proposed):
+                raise ValueError("Invalid destination name")
+            reviews[norm] = capture_move(row.source_path, Path(row.source_path).parent / proposed)
+            break
     paths = store.approved_renames.setdefault(stamp, [])
     if norm not in paths:
         paths.append(norm)
@@ -244,6 +271,7 @@ def approve_rename(*, stamp: str, source_path: str, scene_id: str = "") -> Scene
 def clear_approval(*, stamp: str, source_path: str) -> SceneStore:
     store = load_store()
     norm = normalize_path(source_path)
+    store.reviewed_moves.get(stamp, {}).pop(norm, None)
     paths = store.approved_renames.get(stamp, [])
     store.approved_renames[stamp] = [path for path in paths if path != norm]
     save_store(store)
@@ -281,12 +309,12 @@ def reject_rename(
     return store
 
 
-@serialized_store(lambda: GLOBAL_PATH)
 def is_plain_name(name: str) -> bool:
     """A rename keeps the item in its folder, so the new name must be one path part."""
     return bool(name) and name not in {".", ".."} and not any(ch in name for ch in "/\\\0")
 
 
+@serialized_store(lambda: GLOBAL_PATH)
 def override_name(
     *,
     source_path: str,
@@ -318,11 +346,14 @@ def override_name(
     return store
 
 
+@serialized_store(lambda: GLOBAL_PATH)
 def flag_missing_part01(*, source_path: str, stamp: str = "", scene_id: str = "") -> SceneStore:
     store = load_store()
     norm = normalize_path(source_path)
     _set_stamp_value(store.missing_part01, stamp, norm, stamp or _now_iso())
     _set_stamp_value(store.rejected_paths, stamp, norm, "missing_part01")
+    store.reviewed_moves.get(stamp, {}).pop(norm, None)
+    store.approved_renames[stamp] = [p for p in store.approved_renames.get(stamp, []) if p != norm]
     store.corrections.append(
         SceneCorrection(
             path=norm,
@@ -364,6 +395,7 @@ def get_executed_paths(stamp: str | None = None, store: SceneStore | None = None
     return executed
 
 
+@serialized_store(lambda: GLOBAL_PATH)
 def mark_executed(
     *,
     stamp: str,
@@ -379,6 +411,7 @@ def mark_executed(
         "scene_id": scene_id,
         "executed_at": _now_iso(),
     }
+    store.reviewed_moves.get(stamp, {}).pop(norm, None)
     paths = store.approved_renames.get(stamp, [])
     store.approved_renames[stamp] = [path for path in paths if path != norm]
     _pop_stamp_value(store.rejected_paths, stamp, norm)

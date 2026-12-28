@@ -98,3 +98,24 @@ def test_routes(client, home, listener):
     assert res.json() == {"ok": True, "sent": 1}
     assert _parse(listener.recv(512)) == ("/prism/cue/2", [1])
     assert client.post("/api/integrations/osc/send", json={"messages": [{"address": "bad"}]}).status_code == 400
+
+
+def test_loopback_without_target(client, home):
+    result = client.post("/api/integrations/osc/loopback", json={}).json()
+    assert result["sent"] == 5
+    assert 0 < result["received"] <= result["sent"]
+    assert not osc_out.load_config()["enabled"]
+
+
+def test_loopback_reports_packet_loss_and_does_not_retry_beats(monkeypatch):
+    transmit = osc_out._Sender.transmit
+    calls = []
+
+    def drop_last(self, family, address, packets):
+        calls.append(len(packets))
+        transmit(self, family, address, packets[:-1])
+
+    monkeypatch.setattr(osc_out._Sender, "transmit", drop_last)
+    result = osc_out.loopback_test()
+    assert calls == [5]
+    assert result["sent"] == 5 and result["received"] <= 4

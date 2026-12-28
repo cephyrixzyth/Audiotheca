@@ -9,12 +9,14 @@ Separation runs locally and is optional. It uses, in order:
    finds a GPU.
 
 Nothing is downloaded or installed by Audiotheca itself. Results are written
-as WAV files to ``<first library root>/Stems/<song name>/``.
+as versioned sets under ``<first library root>/Stems/``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -90,23 +92,40 @@ def output_dir(source: Path, roots: list[Path]) -> Path:
     if not roots:
         raise StemError("Set a library root first; stems are saved under it.")
     name = "".join(ch if ch.isalnum() or ch in " -_()." else "_" for ch in source.stem).strip() or "song"
-    return roots[0] / STEM_FOLDER / name[:120]
+    key = hashlib.sha256(os.fsencode(os.path.normcase(source.resolve()))).hexdigest()[:24]
+    return roots[0] / STEM_FOLDER / f"{name[:60]}-{key}"
 
 
-STEM_ORDER = ["drums", "bass", "vocals", "other", "no_vocals"]
+def _revision(source: Path) -> str:
+    with source.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _ordered(folder: Path, paths: list[Path], mode: str) -> list[Path]:
+    wanted = MODES[mode]["stems"]
+    by_name = {p.stem: p for p in paths}
+    if len(paths) != len(wanted) or set(by_name) != set(wanted) or any(
+        p.parent != folder or p.suffix.lower() not in {".wav", ".flac"}
+        or p.is_symlink() or not p.is_file() or not p.stat().st_size for p in paths
+    ):
+        raise StemError("The separator did not write the requested set of stems.")
+    return [by_name[name] for name in wanted]
 
 
 def existing(source: Path, roots: list[Path]) -> list[Path]:
     """Stems already separated for *source*, in a steady order (drums, bass, vocals, ...)."""
     try:
         folder = output_dir(source, roots)
-    except StemError:
+        if folder.is_symlink():
+            return []
+        record = json.loads((folder / "current.json").read_text(encoding="utf8"))
+        mode = record["mode"]
+        active = folder / f"{mode}-{uuid.UUID(record['id']).hex}"
+        if mode not in MODES or active.is_symlink() or record["revision"] != _revision(source):
+            return []
+        return _ordered(active, [active / name for name in record["files"]], mode)
+    except (StemError, OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
-    if not folder.is_dir():
-        return []
-    found = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".wav", ".flac"}]
-    rank = {name: i for i, name in enumerate(STEM_ORDER)}
-    return sorted(found, key=lambda p: (rank.get(p.stem.lower(), len(rank)), p.name.lower()))[:8]
 
 
 def _run_demucs(source: Path, out_dir: Path, mode: str) -> list[Path]:
@@ -132,9 +151,31 @@ def _run_demucs(source: Path, out_dir: Path, mode: str) -> list[Path]:
 
 
 def separate(source: Path, out_dir: Path, mode: str = "four") -> list[Path]:
-    """Separates *source* into stems in *out_dir* and returns the stem files."""
+    """Publish the complete set with one pointer swap. Open decks keep their old paths."""
     if mode not in MODES:
         raise StemError("Choose two or four stems.")
+    revision = _revision(source)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    generation = uuid.uuid4().hex
+    target = out_dir / f"{mode}-{generation}"
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix=".render-") as work:
+        stage = Path(work) / "audio"
+        files = _ordered(stage, _render(source, stage, mode), mode)
+        if _revision(source) != revision:
+            raise StemError("The source changed during separation. Select it again.")
+        pointer = Path(work) / "current.json"
+        pointer.write_text(json.dumps({"mode": mode, "id": generation, "revision": revision,
+                                       "files": [p.name for p in files]}), encoding="utf8")
+        stage.rename(target)
+        try:
+            pointer.replace(out_dir / "current.json")
+        except OSError:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+    return [target / p.name for p in files]
+
+
+def _render(source: Path, out_dir: Path, mode: str) -> list[Path]:
     hook = _extension_hook()
     if hook:
         out_dir.mkdir(parents=True, exist_ok=True)

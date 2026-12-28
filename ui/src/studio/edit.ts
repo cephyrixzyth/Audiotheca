@@ -1,7 +1,7 @@
 /** Clip editing operations. Each takes a session and returns a new one (pure). */
 import { shiftAutomation } from "./automation";
-import type { Clip, Session, Track } from "./model";
-import { MAX_TIME, MIN_CLIP, clamp, clipEnd, holdsClips, isMidi, normalizeClip, sourceOf, usedSources } from "./model";
+import type { Clip, Session, Source, Track } from "./model";
+import { MAX_TIME, MIN_CLIP, clamp, clipEnd, holdsClips, includeOriginals, isMidi, normalizeClip, sourceOf, usedSources } from "./model";
 
 export type IdFactory = () => string;
 
@@ -168,7 +168,7 @@ export function duplicateClips(s: Session, ids: string[], newId: IdFactory) {
   return { session, created };
 }
 
-export type Clipboard = { items: { lane: number; clip: Clip }[]; span: number };
+export type Clipboard = { items: { lane: number; clip: Clip }[]; span: number; sources: Source[] };
 
 export function copyClips(s: Session, ids: string[]): Clipboard | null {
   const audio = s.tracks.filter(holdsClips);
@@ -176,7 +176,9 @@ export function copyClips(s: Session, ids: string[]): Clipboard | null {
   if (!items.length) return null;
   const first = Math.min(...items.map((x) => x.clip.start));
   const topLane = Math.min(...items.map((x) => x.lane));
+  const needed = includeOriginals(s.sources, new Set(items.map(({ clip }) => clip.sourceId)));
   return {
+    sources: s.sources.filter((source) => needed.has(source.id)),
     span: Math.max(...items.map((x) => clipEnd(x.clip))) - first,
     items: items.map(({ lane, clip }) => ({ lane: lane - topLane, clip: { ...clip, start: clip.start - first } })),
   };
@@ -199,7 +201,7 @@ export function pasteClips(
     const track = lanes[base + lane];
     // MIDI clips only land on MIDI tracks and audio clips on audio tracks.
     if (!track || track.kind !== (isMidi(clip) ? "midi" : "audio")) continue;
-    if (!isMidi(clip) && !sourceOf(s, clip.sourceId)) continue;
+    if (!isMidi(clip) && !board.sources.some((source) => source.id === clip.sourceId)) continue;
     const target = track.id;
     const c = { ...unlinked(clip), id: newId(), start: time + clip.start };
     created.push(c.id);
@@ -207,6 +209,7 @@ export function pasteClips(
   }
   const session = {
     ...s,
+    sources: [...s.sources, ...board.sources.filter((source) => !sourceOf(s, source.id))],
     tracks: s.tracks.map((t) => {
       const add = byTrack.get(t.id);
       if (!add) return t;

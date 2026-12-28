@@ -134,6 +134,8 @@ test("sends Studio tempo and beats as OSC through the server", async ({ page }) 
     await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
     const panel = page.getByLabel("Studio", { exact: true }).locator("details").filter({ hasText: "OSC out" });
     await panel.getByText("OSC out", { exact: true }).click();
+    await panel.getByRole("button", { name: "Test server loopback" }).click();
+    await expect(panel.getByText(/Server loopback received \d of 5 messages/)).toBeVisible();
     await panel.getByRole("textbox", { name: "OSC host" }).fill("127.0.0.1");
     await panel.getByRole("textbox", { name: "OSC port" }).fill(String(socket.address().port));
     await panel.getByRole("button", { name: "Save target" }).click();

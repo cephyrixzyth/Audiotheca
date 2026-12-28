@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import threading
 import time
@@ -615,6 +616,8 @@ def max_project_bytes() -> int:
         mb = max(1, int(raw))
     except ValueError:
         mb = 2048
+    if os.environ.get("AUDIOTHECA_DEPLOYMENT") in {"split", "all-in-one"}:
+        mb = min(mb, 2048)
     return mb * 1024 * 1024
 
 
@@ -664,45 +667,85 @@ def project_file(identity: Identity, project_id: str) -> tuple[Path, dict[str, o
 
 def save_project(identity: Identity, project_id: str | None, name: str | None, chunks: Iterator[bytes]) -> dict[str, object]:
     """Store a project file. Without an id a new project is made; with one it is replaced."""
-    folder = projects_dir(identity.storage_key)
-    folder.mkdir(parents=True, exist_ok=True)
-    limit = max_project_bytes()
-    tmp = folder / f".upload-{secrets.token_hex(8)}"
-    size = 0
+    tmp = new_upload(identity)
     try:
-        with open(tmp, "wb") as handle:
+        with tmp.open("xb") as handle:
+            size = 0
             for chunk in chunks:
                 size += len(chunk)
-                if size > limit:
-                    raise AccountError(f"Projects can be up to {limit // (1024 * 1024)} MB.", status=413)
+                if size > max_project_bytes():
+                    raise AccountError("This project is larger than the upload limit.", status=413)
                 handle.write(chunk)
-        if size == 0:
-            raise AccountError("The project file is empty.")
-        now = _now()
-        with _write_lock, _connect() as conn:
-            if project_id:
-                row = _owned_project(conn, identity, project_id)
-                final_name = _clean_project_name(name) if name else row["name"]
-                conn.execute(
-                    "UPDATE projects SET name = ?, size = ?, updated_at = ? WHERE id = ?",
-                    (final_name, size, now, row["id"]),
-                )
-                pid = row["id"]
-            else:
-                pid = secrets.token_urlsafe(12)
-                conn.execute(
-                    "INSERT INTO projects (id, storage_key, name, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (pid, identity.storage_key, _clean_project_name(name), size, now, now),
-                )
-            os.replace(tmp, folder / f"{pid}.audiotheca")
-            row = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
-        return _project_row(row)
+        return publish_project(identity, project_id, name, tmp)
     finally:
-        if tmp.exists():
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
+        tmp.unlink(missing_ok=True)
+
+
+def new_upload(identity: Identity) -> Path:
+    folder = projects_dir(identity.storage_key)
+    folder.mkdir(parents=True, exist_ok=True)
+    # Backups ignore .partial files. A disconnected upload is never a project.
+    return folder / f".upload-{secrets.token_hex(16)}.partial"
+
+
+@contextmanager
+def _publish_with_index(tmp: Path, target: Path) -> Iterator[sqlite3.Connection]:
+    """Keep the previous bytes until the metadata commit has succeeded."""
+    previous = tmp.with_suffix(".previous.partial")
+    published = False
+    try:
+        with _connect() as conn:
+            yield conn
+            if target.is_file():
+                try:
+                    os.link(target, previous)
+                except OSError:
+                    # Filesystems such as FAT cannot hard-link the old version.
+                    shutil.copyfile(target, previous)
+            os.replace(tmp, target)
+            published = True
+    except BaseException:
+        if published:
+            if previous.exists():
+                os.replace(previous, target)
+            else:
+                target.unlink(missing_ok=True)
+        else:
+            previous.unlink(missing_ok=True)
+        raise
+    else:
+        previous.unlink(missing_ok=True)
+
+
+def publish_project(identity: Identity, project_id: str | None, name: str | None, tmp: Path) -> dict[str, object]:
+    """Publish only a complete, closed upload from this account's project directory."""
+    folder = projects_dir(identity.storage_key)
+    if tmp.parent != folder or not tmp.name.startswith(".upload-"):
+        raise AccountError("Invalid upload location.")
+    size = tmp.stat().st_size
+    if size > max_project_bytes():
+        raise AccountError("This project is larger than the upload limit.", status=413)
+    if size == 0:
+        raise AccountError("The project file is empty.")
+    now = _now()
+    if project_id and not PROJECT_ID_RE.fullmatch(project_id):
+        raise AccountError("No such project.", status=404)
+    pid = project_id or secrets.token_urlsafe(12)
+    with _write_lock, _publish_with_index(tmp, folder / f"{pid}.audiotheca") as conn:
+        if project_id:
+            row = _owned_project(conn, identity, project_id)
+            final_name = _clean_project_name(name) if name else row["name"]
+            conn.execute(
+                "UPDATE projects SET name = ?, size = ?, updated_at = ? WHERE id = ?",
+                (final_name, size, now, row["id"]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO projects (id, storage_key, name, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (pid, identity.storage_key, _clean_project_name(name), size, now, now),
+            )
+        row = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+    return _project_row(row)
 
 
 def rename_project(identity: Identity, project_id: str, name: str) -> dict[str, object]:

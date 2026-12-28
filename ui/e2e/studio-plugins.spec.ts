@@ -62,6 +62,10 @@ async function openWithFakeHost(page: Page) {
 }
 
 type Render = { chain: { name: string; state: string; bypass: boolean }[]; notes?: unknown[]; bytes: number };
+test.afterEach(async ({ page }) => {
+  // Let in-flight desktop proxy requests finish before Playwright closes the page.
+  await page.unrouteAll({ behavior: "wait" });
+});
 const renders = (page: Page) => page.evaluate(() => (window as unknown as { __pluginRenders: Render[] }).__pluginRenders);
 
 test("plugin chains render MIDI and audio clips through the desktop plugin host", async ({ page }) => {

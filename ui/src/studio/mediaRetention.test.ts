@@ -1,0 +1,36 @@
+import { expect, it } from "vitest";
+import { copyClips, pasteClips } from "./edit";
+import { History } from "./history";
+import { releaseUnusedMedia } from "./mediaRetention";
+import { emptySession, newClip, newTrack, type Session } from "./model";
+import { packProject, unpackProject } from "./projectFile";
+
+it("keeps clipboard render dependencies, redo, active gestures and in-flight bounces until released", async () => {
+  const src = (id: string) => ({ id, name: id, duration: 1 });
+  const doc = (...ids: string[]) => ({ ...emptySession(), sources: ids.map(src) });
+  const rendered: Session = doc("original", "render", "unrelated");
+  rendered.sources[1].origin = { from: "original", speed: 2, semitones: 0 };
+  const track = newTrack("lane", "Lane", 0);
+  track.clips = [newClip("clip", rendered.sources[1], 0)];
+  rendered.tracks = [track];
+  const clipboard = copyClips(rendered, ["clip"])!;
+  const now = doc("live");
+  const h = new History<Session>(1);
+  h.record(rendered, "Cut");
+  h.record(now, "Open project", {});
+  h.undo(doc("future"));
+  h.begin(doc("gesture"), "Drag");
+  const bank = new Map<string, AudioBuffer>();
+  const assets = new Map(["original", "render", "unrelated", "live", "future", "gesture", "bounce"].map((id) => [id, new Blob([id])]));
+  releaseUnusedMedia(bank, assets, now, h, clipboard, doc("bounce"));
+  expect([...assets.keys()]).toEqual(["original", "render", "live", "future", "gesture", "bounce"]);
+  const clean = { ...emptySession(), tracks: [newTrack("new", "New", 0)] };
+  const pasted = pasteClips(clean, clipboard, "new", 1, () => "copy").session;
+  const imported = await unpackProject(packProject(pasted, assets));
+  expect(imported.session.sources).toHaveLength(2);
+  expect(imported.session.tracks[0].clips).toHaveLength(1);
+  h.cancel();
+  h.record(now, "New edit");
+  releaseUnusedMedia(bank, assets, now, h, null, null);
+  expect([...assets.keys()]).toEqual(["live"]);
+});

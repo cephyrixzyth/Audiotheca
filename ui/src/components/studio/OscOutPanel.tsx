@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
-import { getOscConfig, saveOscConfig, sendOsc, type OscConfig } from "../../api/osc";
+import { getOscConfig, saveOscConfig, sendOsc, testOsc, type OscConfig } from "../../api/osc";
 import { MACRO_CCS, OscFollower, type OscMessage, type OscOptions } from "../../studio/oscOut";
 import type { ClockReading, MirroredControl } from "../../studio/syncOut";
 import "./eidolarium.css";
@@ -106,6 +106,16 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
     };
   }, [on]);
 
+  async function checkLoopback() {
+    setMessage("Testing UDP on the server…");
+    try {
+      const { received, sent } = await testOsc();
+      setMessage("Server loopback received " + received + " of " + sent + " messages. This checks local UDP only.");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  }
+
   async function saveTarget() {
     const n = Number(port);
     if (!host.trim()) return setMessage("Enter the host name or IP address of the computer running Eidolarium.");
@@ -172,7 +182,8 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
           onClick={() => { setMessage(""); setSent(0); setOn(!on); }}>
           {on ? "Stop OSC" : "Send OSC"}
         </Button>
-        {on && <span className="eidolarium-muted" role="status">{sent} messages sent</span>}
+        <Button size="sm" variant="secondary" onClick={() => void checkLoopback()}>Test server loopback</Button>
+        {on && <span className="eidolarium-muted" role="status">{sent} messages accepted locally · UDP delivery unconfirmed</span>}
       </div>
       <p className="eidolarium-muted">
         Sends /bpm when the tempo changes and /beat 1 to 4 on each beat

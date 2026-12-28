@@ -690,7 +690,10 @@ def tools_rolling_hash(body: dict = Body(default_factory=dict)) -> dict[str, obj
     if not path:
         raise HTTPException(status_code=400, detail="path required")
     target = str(security.assert_library_path(str(path), must_exist=True, label="path"))
-    return rolling_hash_file(target)
+    algorithm = str(body.get("algorithm", "md5")).lower()
+    if algorithm not in {"md5", "sha256"}:
+        raise HTTPException(status_code=400, detail="algorithm must be md5 or sha256")
+    return rolling_hash_file(target, algorithm=algorithm)
 
 @router.post("/api/tools/parallel-walk")
 def tools_parallel_walk(body: dict = Body(default_factory=dict)) -> dict[str, object]:
@@ -700,7 +703,10 @@ def tools_parallel_walk(body: dict = Body(default_factory=dict)) -> dict[str, ob
     if not root:
         raise HTTPException(status_code=400, detail="root required")
     target = str(security.assert_library_path(str(root), must_exist=True, label="root"))
-    return parallel_walk(target, max_depth=int(body.get("max_depth") or 8))
+    depth = body.get("max_depth", 8)
+    if type(depth) is not int or depth < 0:
+        raise HTTPException(status_code=400, detail="max_depth must be a nonnegative integer")
+    return parallel_walk(target, max_depth=depth)
 
 @router.get("/api/scan-extensions/hash")
 def scan_extension_hash(path: str = Query(..., description="File to hash")) -> dict[str, object]:

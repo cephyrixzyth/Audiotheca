@@ -888,7 +888,8 @@ def test_import_pipeline_proposes_and_files(stores, tmp_path, monkeypatch, clien
     listing = client.get("/api/import").json()
     by_name = {i["name"]: i for i in listing["items"]}
     assert set(by_name) == {newer.name, same.name}
-    assert listing["waiting"] == [fresh.name]
+    assert set(listing["waiting"]) == {fresh.name, partial.name}
+    assert "Unfinished" in listing["waiting_reasons"][partial.name]
     assert by_name[newer.name]["library_status"] == "newer_version"
     assert by_name[newer.name]["vendor"] == "Native Instruments"
     assert by_name[newer.name]["destination"] == "b/Native Instruments/Native Instruments Kontakt 7.10.zip"

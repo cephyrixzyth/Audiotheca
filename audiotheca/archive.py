@@ -11,6 +11,7 @@ from audiotheca.archive_peek import (
     sibling_groups_from_coexistence,
 )
 from audiotheca import scene_feedback as scene_fb
+from audiotheca.move_approval import reviewed_identity
 from audiotheca.progress import PhaseProgress
 
 from audiotheca.config import *  # noqa: F403
@@ -186,10 +187,20 @@ class ArchiveMixin:
             src = Path(plan["source_path"])
             if scene_fb.is_rejected(plan["source_path"]):
                 return
-            ui_approved = scene_fb.get_approved_paths()
-            if ui_approved and scene_fb.normalize_path(plan["source_path"]) not in ui_approved:
-                return
+            store = scene_fb.load_store()
+            ui_approved = scene_fb.get_approved_paths(store=store)
             dest = Path(plan["destination_path"])
+            expected = None
+            if ui_approved:
+                key = scene_fb.normalize_path(plan["source_path"])
+                if key not in ui_approved:
+                    return
+                review = store.reviewed_moves.get(store.active_approval_stamp, {}).get(key, {})
+                try:
+                    expected = reviewed_identity(review, src, dest, preview=dry_run)
+                except (OSError, ValueError) as exc:
+                    self.logger.warning("Scene rename skipped — review again: %s", exc)
+                    return
             status = "[DRY RUN] Would rename scene folder" if dry_run else "Renamed scene folder"
             note = f"{plan['scene_id']} -> {plan['proposed_name']}"
             csv_writer.writerow([status, plan["scene_id"], src.parent.name, str(dest.parent / plan["proposed_name"]), note, ""])
@@ -198,7 +209,7 @@ class ArchiveMixin:
             if dest.exists():
                 self.logger.warning("Scene rename skipped — destination exists: %s", dest)
                 return
-            if self.safe_move(src, dest):
+            if self.safe_move(src, dest, expected_identity=expected, exact_destination=True):
                 for item in all_items:
                     if item["path"] == src:
                         item["path"] = dest

@@ -23,7 +23,8 @@ fn hash_file(path: &PathBuf) -> Result<(String, u64), String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let size = file.metadata().map_err(|e| e.to_string())?.len();
     let mut context = Context::new();
-    let mut buffer = [0u8; 1024 * 1024];
+    // A 1 MiB local array can exhaust the Windows main thread stack.
+    let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -37,10 +38,21 @@ fn hash_file(path: &PathBuf) -> Result<(String, u64), String> {
 fn main() {
     let args: Vec<String> = env::args().collect();
     let json_mode = args.iter().any(|a| a == "--json");
+    if let Some(i) = args.iter().position(|a| a == "--algo") {
+        if !args
+            .get(i + 1)
+            .is_some_and(|algo| algo.eq_ignore_ascii_case("md5"))
+        {
+            eprintln!("Only md5 is supported by this helper");
+            process::exit(2);
+        }
+    }
     let path = args
         .iter()
+        .enumerate()
         .skip(1)
-        .find(|a| !a.starts_with('-'))
+        .find(|(i, a)| !a.starts_with('-') && args[*i - 1] != "--algo")
+        .map(|(_, a)| a)
         .map(PathBuf::from);
 
     let result = match path {
@@ -85,7 +97,10 @@ fn main() {
     };
 
     if json_mode {
-        println!("{}", serde_json::to_string(&result).unwrap_or_else(|_| "{}".into()));
+        println!(
+            "{}",
+            serde_json::to_string(&result).unwrap_or_else(|_| "{}".into())
+        );
     } else if result.ok {
         println!("{}", result.hash.unwrap_or_default());
     } else {

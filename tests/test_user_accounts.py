@@ -232,6 +232,65 @@ def test_projects_are_private_to_each_user():
     assert sam.get("/api/me/projects").json()["projects"] == []
 
 
+def test_project_stream_limits_and_interruption(monkeypatch):
+    import asyncio
+    from starlette.requests import ClientDisconnect, Request
+    from api.routers.accounts_routes import _store_project
+
+    user = web()
+    setup_admin(user)
+    monkeypatch.setenv("AUDIOTHECA_MAX_PROJECT_MB", "34")
+    body = b"a" * (33 * 1024 * 1024)
+    response = user.post("/api/me/projects", content=body)
+    assert response.status_code == 200, response.text
+    path = "/api/me/projects/" + response.json()["id"]
+    assert user.get("/api/me/projects").json()["max_bytes"] == 34 * 1024 * 1024
+    monkeypatch.setenv("AUDIOTHECA_MAX_PROJECT_MB", "1")
+    assert user.put(path, content=b"b" * (1024 * 1024 + 1)).status_code == 413
+    assert user.put(path, content=iter([b"b" * 1048576, b"x"])).status_code == 413
+    assert user.get(path + "/file").content == body
+
+    # A real ASGI disconnect while receiving a replacement must remove staging
+    # and leave the previous file and metadata intact.
+    owner = accounts.LOCAL_OWNER
+    saved = accounts.save_project(owner, None, "Keep", iter([b"original"]))
+    events = iter([{"type": "http.request", "body": b"partial", "more_body": True}, {"type": "http.disconnect"}])
+
+    async def receive():
+        return next(events)
+
+    request = Request({"type": "http", "headers": [], "query_string": b"", "state": {"identity": owner}}, receive)
+    with pytest.raises(ClientDisconnect):
+        asyncio.run(_store_project(request, str(saved["id"])))
+    original, meta = accounts.project_file(owner, str(saved["id"]))
+    assert meta == saved and original.read_bytes() == b"original"
+    assert not list(original.parent.glob(".upload-*"))
+
+
+def test_project_commit_failure_preserves_previous_file_and_index(monkeypatch):
+    from contextlib import contextmanager
+    from sqlite3 import OperationalError
+
+    owner = accounts.LOCAL_OWNER
+    saved = accounts.save_project(owner, None, "Original", iter([b"old"]))
+    connect = accounts._connect
+
+    @contextmanager
+    def failed_commit():
+        with connect() as conn:
+            yield conn
+            raise OperationalError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "_connect", failed_commit)
+        with pytest.raises(OperationalError):
+            accounts.save_project(owner, saved["id"], "Changed", iter([b"new data"]))
+    current, meta = accounts.project_file(owner, saved["id"])
+    assert meta == saved
+    assert current.read_bytes() == b"old"
+    assert list(current.parent.iterdir()) == [current]
+
+
 def test_project_upload_limit(monkeypatch):
     admin = web()
     setup_admin(admin)

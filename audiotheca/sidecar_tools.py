@@ -14,11 +14,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SIDECAR_DIR = ROOT / "sidecars" / "bin"
 ROLLING_HASH_TIMEOUT_S = 120
 PARALLEL_WALK_TIMEOUT_S = 300
+_LAST_FALLBACK: dict[str, str] = {}
 
 
 def _sidecar_binary(name: str) -> Path | None:
-    env_key = f"AUDIOTHECA_{name.upper()}_PATH"
-    env = os.environ.get(env_key, "").strip()
+    env_key = name.upper().replace("-", "_") + "_PATH"
+    env = (os.environ.get(env_key) or os.environ.get(f"AUDIOTHECA_{name.upper()}_PATH", "")).strip()
     if env:
         candidate = Path(env)
         if candidate.is_file():
@@ -32,40 +33,56 @@ def _sidecar_binary(name: str) -> Path | None:
     return Path(found) if found else None
 
 
+def helper_status(name: str) -> tuple[Path | None, str]:
+    """Last API-process fallback, without exposing input paths in diagnostics."""
+    binary = _sidecar_binary(name)
+    return binary, _LAST_FALLBACK.get(name, "") if binary else "Native helper not installed"
+
+
+def _run_helper(name: str, args: list[str], timeout: int) -> tuple[dict | None, str]:
+    binary = _sidecar_binary(name)
+    if not binary:
+        return None, "Native helper not installed"
+    try:
+        proc = subprocess.run([str(binary), "--json", *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout, check=False, shell=False)
+        if proc.returncode:
+            return None, f"Native helper exited with code {proc.returncode}"
+        data = json.loads(proc.stdout)
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            return None, "Native helper reported failure"
+        return data, ""
+    except subprocess.TimeoutExpired:
+        return None, "Native helper timed out"
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, f"Native helper failed ({type(exc).__name__})"
+
+
 def rolling_hash_file(path: str | Path, *, algorithm: str = "md5") -> dict[str, Any]:
     """Hash a file via Rust sidecar or Python fallback."""
     target = Path(path)
     if not target.is_file():
         return {"ok": False, "error": "not a file", "path": str(target)}
 
-    binary = _sidecar_binary("audiotheca-rolling-hash")
-    if binary:
-        try:
-            proc = subprocess.run(
-                [str(binary), "--json", str(target), "--algo", algorithm],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=ROLLING_HASH_TIMEOUT_S,
-                check=False,
-                shell=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                payload = json.loads(proc.stdout)
-                if payload.get("ok"):
-                    return payload
-        except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError):
-            pass
-
-    return _rolling_hash_python(target, algorithm=algorithm)
+    name = "audiotheca-rolling-hash"
+    algorithm = algorithm.lower()
+    reason = "Native helper only supports MD5"
+    if algorithm == "md5":
+        payload, reason = _run_helper(name, [str(target), "--algo", algorithm], ROLLING_HASH_TIMEOUT_S)
+        if payload:
+            if payload.get("algorithm") == algorithm and payload.get("hash"):
+                _LAST_FALLBACK.pop(name, None)
+                return payload
+            reason = "Native helper returned a mismatched algorithm or missing digest"
+    _LAST_FALLBACK[name] = reason
+    return {**_rolling_hash_python(target, algorithm=algorithm), "fallback_reason": reason}
 
 
 def _rolling_hash_python(path: Path, *, algorithm: str = "md5") -> dict[str, Any]:
     import hashlib
 
-    hasher = hashlib.new(algorithm)
     try:
+        hasher = hashlib.new(algorithm, usedforsecurity=False)
         size = path.stat().st_size
         with path.open("rb") as handle:
             while True:
@@ -81,7 +98,7 @@ def _rolling_hash_python(path: Path, *, algorithm: str = "md5") -> dict[str, Any
             "algorithm": algorithm,
             "backend": "python",
         }
-    except OSError as exc:
+    except (OSError, ValueError, TypeError) as exc:
         return {"ok": False, "error": str(exc), "path": str(path)}
 
 
@@ -91,39 +108,23 @@ def parallel_walk(
     max_depth: int = 8,
     follow_symlinks: bool = False,
 ) -> dict[str, Any]:
-    """Walk a directory tree via Rust sidecar or Python fallback."""
+    """Return files with depth at most max_depth. The root is 0 and its files are 1."""
     target = Path(root)
     if not target.is_dir():
         return {"ok": False, "error": "not a directory", "root": str(target)}
 
-    binary = _sidecar_binary("audiotheca-parallel-walk")
-    if binary:
-        try:
-            proc = subprocess.run(
-                [
-                    str(binary),
-                    "--json",
-                    str(target),
-                    "--max-depth",
-                    str(max_depth),
-                    "--follow-symlinks" if follow_symlinks else "--no-follow-symlinks",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=PARALLEL_WALK_TIMEOUT_S,
-                check=False,
-                shell=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                payload = json.loads(proc.stdout)
-                if payload.get("ok"):
-                    return payload
-        except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError):
-            pass
-
-    return _parallel_walk_python(target, max_depth=max_depth, follow_symlinks=follow_symlinks)
+    if max_depth < 0:
+        return {"ok": False, "error": "max_depth must be nonnegative", "root": str(target)}
+    name = "audiotheca-parallel-walk"
+    payload, reason = _run_helper(name, [str(target), "--max-depth", str(max_depth),
+                                        "--follow-symlinks" if follow_symlinks else "--no-follow-symlinks"],
+                                  PARALLEL_WALK_TIMEOUT_S)
+    if payload:
+        _LAST_FALLBACK.pop(name, None)
+        return payload
+    _LAST_FALLBACK[name] = reason
+    return {**_parallel_walk_python(target, max_depth=max_depth, follow_symlinks=follow_symlinks),
+            "fallback_reason": reason}
 
 
 def _parallel_walk_python(
@@ -166,7 +167,7 @@ def _parallel_walk_python(
         except OSError:
             return
 
-    _scan_dir(root, 0)
+    _scan_dir(root, 1)
     return {
         "ok": True,
         "root": str(root),

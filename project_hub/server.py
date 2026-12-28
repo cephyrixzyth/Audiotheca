@@ -1,6 +1,7 @@
 """Serve the read-only Audiotheca project hub on loopback."""
 from __future__ import annotations
 
+import ast
 import json
 import mimetypes
 import subprocess
@@ -40,33 +41,41 @@ DOC_FILES = {
 }
 
 
+def project_versions() -> dict[str, str]:
+    """Read release inputs without importing the application or touching its data."""
+    try:
+        config = ast.parse((ROOT / "audiotheca/config.py").read_text(encoding="utf-8"))
+        engine = next(ast.literal_eval(node.value) for node in config.body
+                      if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                      and node.targets[0].id == "ENGINE_VERSION")
+        ui = json.loads((ROOT / "ui/package.json").read_text(encoding="utf-8"))["version"]
+        return {"engine": str(engine), "ui": str(ui)}
+    except (OSError, KeyError, SyntaxError, StopIteration, ValueError, TypeError):
+        return {"engine": "unavailable", "ui": "unavailable"}
+
+
 def project_status() -> dict[str, object]:
     """Return a small status summary without exposing filenames or environment data."""
     result: dict[str, object] = {
+        "versions": project_versions(),
         "branch": "unavailable",
         "commit": "unavailable",
         "changed_files": None,
         "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     try:
-        branch = subprocess.run(
-            ["git", "-C", str(ROOT), "branch", "--show-current"],
-            capture_output=True, text=True, timeout=2, check=False,
-        )
-        head = subprocess.run(
-            ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, timeout=2, check=False,
-        )
         status = subprocess.run(
-            ["git", "-C", str(ROOT), "status", "--porcelain"],
-            capture_output=True, text=True, timeout=3, check=False,
+            ["git", "-C", str(ROOT), "status", "--porcelain=v2", "--branch"],
+            capture_output=True, text=True, timeout=1.25, check=False,
         )
-        if branch.returncode == head.returncode == status.returncode == 0:
-            result.update({
-                "branch": branch.stdout.strip() or "detached",
-                "commit": head.stdout.strip(),
-                "changed_files": sum(bool(line.strip()) for line in status.stdout.splitlines()),
-            })
+        if status.returncode == 0:
+            lines = status.stdout.splitlines()
+            for line in lines:
+                if line.startswith("# branch.head "):
+                    result["branch"] = line.removeprefix("# branch.head ")
+                if line.startswith("# branch.oid "):
+                    result["commit"] = line.removeprefix("# branch.oid ")[:8]
+            result["changed_files"] = sum(not line.startswith("# ") for line in lines)
     except (OSError, subprocess.SubprocessError):
         pass
     return result

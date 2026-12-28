@@ -94,3 +94,23 @@ jobs:
         env:
           AUDIOTHECA_PLUGIN_HOST_BUILD: build/plugin-host
         run: python -m pytest tests/test_plugin_host.py -q
+
+  windows-regressions:
+    runs-on: windows-latest
+    env:
+      AUDIOTHECA_API_TOKEN: ci-test-token-fixed
+      AUDIOTHECA_TEST_NATIVE_PROFILE: debug
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Prepare native helpers and test dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          cargo build --locked --manifest-path sidecars/rolling_hash/Cargo.toml
+          cargo build --locked --manifest-path sidecars/parallel_walk/Cargo.toml
+      - name: Exercise Windows paths, storage, UDP and native helpers
+        run: |
+          $env:AUDIOTHECA_HOME = Join-Path $env:RUNNER_TEMP 'audiotheca-home'
+          python -m pytest -q tests/test_backups.py tests/test_convert.py tests/test_library_marks.py tests/test_osc_out.py tests/test_stems.py tests/test_native_helpers.py

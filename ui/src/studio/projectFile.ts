@@ -1,7 +1,7 @@
 import { DEMO_DURATION } from "./session";
 import { migrateLegacy, usedSources } from "./model";
 import type { Session } from "./model";
-import { parseSession, remapSources } from "./validate";
+import { encodeManifest, MAX_MANIFEST_BYTES, parseSession, remapSources } from "./validate";
 import { randomId } from "../utils/randomId";
 import type { Track } from "./session";
 
@@ -19,11 +19,11 @@ export function packProject(session: Session, assets: Map<string, Blob>) {
   const sources = session.sources.filter((x) => used.has(x.id));
   for (const source of sources) {
     const asset = assets.get(source.id);
-    if (!source.voice && !asset) throw new Error("Missing audio for " + source.name);
+    if (!source.voice && !asset?.size) throw new Error("Missing audio for " + source.name);
     sizes.push(source.voice ? 0 : asset!.size);
     if (!source.voice) data.push(asset!);
   }
-  const manifest = new TextEncoder().encode(JSON.stringify({ ...session, sources, sizes }));
+  const manifest = encodeManifest({ ...session, sources }, sizes);
   const size = new DataView(new ArrayBuffer(4));
   size.setUint32(0, manifest.byteLength, true);
   return new Blob([signature, size, manifest, ...data], {
@@ -77,7 +77,8 @@ export async function unpackProject(
     invalid("Unrecognized file format.");
   const size = new DataView(prefix.buffer).getUint32(signature.length, true);
   let offset = prefix.length + size;
-  if (offset > file.size || size > 16 * 1024 * 1024)
+  if (size > MAX_MANIFEST_BYTES) invalid("The project manifest exceeds the 16 MiB limit.");
+  if (offset > file.size)
     invalid("Invalid manifest length.");
   let data: {
     name?: unknown;

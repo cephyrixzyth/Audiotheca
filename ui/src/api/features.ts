@@ -184,6 +184,16 @@ export interface BackupFile {
   created_at: string;
 }
 
+export interface BackupVerification {
+  name: string;
+  at: string;
+  manifest_complete: boolean;
+  components: Record<string, { files: number; bytes: number }>;
+  destinations: Record<string, string>;
+  sqlite_checked: number;
+  files: number;
+}
+
 export interface BackupStatus {
   enabled: boolean;
   cron: string;
@@ -194,6 +204,10 @@ export interface BackupStatus {
   default_folder: string;
   next_run: string | null;
   scheduler_enabled: boolean;
+  server_zone: string;
+  deployment: string;
+  last_restore: { at: string; outcome: string; restored_from: string; detail?: string } | null;
+  last_verification: BackupVerification | null;
   last_run: { at: string; outcome: string; trigger: string; name?: string; size?: number; detail: string } | null;
   backups: BackupFile[];
 }
@@ -203,6 +217,7 @@ export type BackupSettings = Pick<BackupStatus, "enabled" | "cron" | "folder" | 
 export const fetchBackups = () => getJson<BackupStatus>("/backups");
 export const saveBackupSettings = (body: Partial<BackupSettings>) => putJson<BackupStatus>("/backups/settings", body);
 export const runBackupNow = () => postJson<{ name: string; size: number; files: number; removed: string[] }>("/backups/run", {});
+export const verifyBackup = (name: string) => postJson<BackupVerification>(`/backups/${encodeURIComponent(name)}/verify`, {});
 export const deleteBackup = (name: string) => deleteJson<{ ok: boolean }>(`/backups/${encodeURIComponent(name)}`);
 export const downloadBackup = (name: string) =>
   downloadAuthenticated(`/backups/${encodeURIComponent(name)}/download`, name);
@@ -243,6 +258,8 @@ export const testNotifications = (target_ids?: string[]) =>
 // ── Import pipeline ──────────────────────────────────────────────────────────
 
 export interface ImportProposal {
+  revision: string;
+  restored: boolean;
   name: string;
   path: string;
   is_dir: boolean;
@@ -284,16 +301,16 @@ export const runImportAuto = () =>
   postJson<{ applied: number; skipped?: string; errors?: Array<{ path: string; error: string }> }>("/import/auto", {});
 
 export const fetchImport = () =>
-  getJson<{ settings: ImportSettings; configured: boolean; incoming?: string; error?: string; items: ImportProposal[]; waiting: string[] }>(
+  getJson<{ settings: ImportSettings; configured: boolean; incoming?: string; error?: string; items: ImportProposal[]; waiting: string[]; waiting_reasons?: Record<string, string> }>(
     "/import",
   );
 export const saveImportSettings = (body: Partial<ImportSettings> & { confirm_live?: boolean }) =>
   putJson<ImportSettings>("/import/settings", body);
 export const applyImport = (
-  items: Array<{ path: string; action: string; destination?: string }>,
+  items: Array<{ path: string; action: string; destination?: string; revision?: string }>,
   live: boolean,
 ) =>
-  postJson<{ dry_run: boolean; batch_id: string | null; results: Array<{ ok: boolean; path: string; destination?: string; error?: string }> }>(
+  postJson<{ dry_run: boolean; batch_id: string | null; moves: number; skipped: number; failed: number; results: Array<{ ok: boolean; path: string; action: string; destination?: string; error?: string }> }>(
     "/import/apply",
     { items, dry_run: !live, confirm_live: live || undefined },
   );

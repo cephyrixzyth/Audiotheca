@@ -33,7 +33,7 @@ fn walk(root: &Path, max_depth: usize, follow_symlinks: bool) -> Result<Vec<File
         .par_bridge()
         .filter_map(|entry| {
             let entry = entry.ok()?;
-            if entry.file_type().is_dir() {
+            if !entry.file_type().is_file() {
                 return None;
             }
             let meta = entry.metadata().ok()?;
@@ -60,8 +60,10 @@ fn main() {
         .unwrap_or(8);
     let path = args
         .iter()
+        .enumerate()
         .skip(1)
-        .find(|a| !a.starts_with('-') && *a != "true" && *a != "false")
+        .find(|(i, a)| !a.starts_with('-') && args[*i - 1] != "--max-depth")
+        .map(|(_, a)| a)
         .map(PathBuf::from);
 
     let result = match path {
@@ -102,7 +104,10 @@ fn main() {
     };
 
     if json_mode {
-        println!("{}", serde_json::to_string(&result).unwrap_or_else(|_| "{}".into()));
+        println!(
+            "{}",
+            serde_json::to_string(&result).unwrap_or_else(|_| "{}".into())
+        );
     } else if !result.ok {
         eprintln!("{}", result.error.unwrap_or_else(|| "error".into()));
         process::exit(1);

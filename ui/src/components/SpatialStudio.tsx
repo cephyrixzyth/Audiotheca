@@ -47,6 +47,7 @@ import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
 import type { PluginSlot } from "../studio/plugins";
 import { History } from "../studio/history";
+import { releaseUnusedMedia } from "../studio/mediaRetention";
 import {
   GRID_SIZES,
   MASTER,
@@ -95,6 +96,7 @@ import { applyRoomPatch, roomBuffer, roomProject } from "../studio/roomAdapter";
 import { applyRoomGearEdit, ROOM_CONSOLE_IDS, roomMixStrips, type RoomGearEdit } from "../studio/roomGear";
 import type { RoomGearActions } from "../studio/roomGearMesh";
 import { StudioStore } from "../studio/store";
+import { encodeManifest, MAX_TRACKS } from "../studio/validate";
 import { useTheme } from "../contexts/ThemeContext";
 import { findGearSkin, resolveGear } from "../themes/gear";
 import { randomId } from "../utils/randomId";
@@ -226,7 +228,6 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [inputId, setInputId] = useState(initialPrefs.inputId);
   const [, updateHistory] = useState(0);
-  const [projectFile, setProjectFile] = useState<ProjectTarget | undefined>();
   const importInput = useRef<HTMLInputElement>(null);
   const [dawImport, setDawImport] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -262,7 +263,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const current = useRef(session),
     sel = useRef(selection);
   const history = useRef(new History<Session>(200)).current;
+  const projectFile = history.project.target;
   const clipboard = useRef<Clipboard | null>(null);
+  const rendering = useRef<Session | null>(null);
   const passes = useRef(new Map<string, Pass>());
   const take = useRef<{ trackId?: string; midiTrackId?: string; capture?: NoteCapture; startCursor: number; when: number; captureAt: number } | null>(null);
   const mounted = useRef(false);
@@ -331,18 +334,22 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     if (!t || t.id !== s.track || clips.length !== s.clips.length) select(t?.id ?? "", t && t.id !== s.track ? (t.clips[0] ? [t.clips[0].id] : []) : clips);
     transport.current?.update(next);
   }
+  function releaseMedia() {
+    releaseUnusedMedia(bank.current, assets.current, current.current, history, clipboard.current, rendering.current);
+  }
   function persist(next: Session) {
+    releaseMedia();
     const db = store.current;
     if (!db) {
       setSaveNote("Session is in memory only");
       return;
     }
     const step = ++revision.current;
-    setSaveNote("Saving session…");
+    setSaveNote("Autosaving on this device…");
     void db
       .save(next, assets.current)
       .then(() => {
-        if (mounted.current && step === revision.current) setSaveNote("Saved on this device");
+        if (mounted.current && step === revision.current) setSaveNote("Autosaved on this device");
       })
       .catch((e) => {
         if (mounted.current && step === revision.current) {
@@ -351,11 +358,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         }
       });
   }
-  function change(next: Session, label: string) {
+  function change(next: Session, label: string, opened?: { target?: ProjectTarget }) {
     if (next === current.current) return;
+    if (next.tracks.length > MAX_TRACKS) {
+      setError(`Studio supports up to ${MAX_TRACKS} tracks per project.`);
+      return;
+    }
     if (history.inGesture) history.commit(current.current);
-    history.record(current.current, label);
-    const pruned = pruneSources(propagateLinks(current.current, next));
+    history.record(current.current, label, opened);
+    const pruned = pruneSources(opened ? next : propagateLinks(current.current, next));
     apply(pruned);
     persist(pruned);
     updateHistory((n) => n + 1);
@@ -699,6 +710,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         const board = copyClips(s, ids);
         if (!board) return;
         clipboard.current = board;
+        releaseMedia();
         if (name === "cut") {
           change(deleteClips(s, ids, shuffle), "Cut");
           select(sel.current.track, []);
@@ -1331,6 +1343,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const player = transport.current;
     if (!player || locked.current) return;
     locked.current = true;
+    rendering.current = current.current;
     setBusy(label);
     setError("");
     try {
@@ -1338,6 +1351,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     } catch (e) {
       if (mounted.current) setError(message(e));
     } finally {
+      rendering.current = null;
+      releaseMedia();
       locked.current = false;
       if (mounted.current) setBusy("");
     }
@@ -1770,13 +1785,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const bytes = writeMidiFile(notes, s.tempo, s.meter, c.name, t.instrument?.type === "drums" ? 9 : 0);
     download(new Blob([bytes], { type: "audio/midi" }), (c.name.replace(/[^\p{L}\p{N} ._-]/gu, "_") || "clip") + ".mid");
   }
-  /** Where a project lives now: shows in the File menu, and Save writes back to it. */
-  function rememberFile(target: ProjectTarget | undefined, note: string) {
-    setProjectFile(target);
-    if (target) void rememberRecent(target);
-    setSaveNote(note);
-  }
   function saveFile(as = false) {
+    const project = history.project;
     let blob: Blob;
     try {
       blob = packProject(current.current, assets.current);
@@ -1785,14 +1795,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       return;
     }
     void task(as ? "Saving a copy…" : "Saving project…", async () => {
-      const where = await writeProject(blob, sessionFilename(current.current) + PROJECT_EXTENSION, as ? undefined : projectFile);
+      const where = await writeProject(blob, sessionFilename(current.current) + PROJECT_EXTENSION, as ? undefined : project.target);
       if (!mounted.current || !where) return;
-      if (where === "downloaded") setSaveNote("Project file downloaded");
-      else rememberFile(where, "Saved to " + where.name);
+      // An Undo during the write may have already switched projects.
+      if (where !== "downloaded") {
+        project.target = where;
+        void rememberRecent(where);
+      }
+      if (history.project === project) setSaveNote(where === "downloaded" ? "Project file downloaded" : "Saved to " + where.name);
     });
   }
   /** Saves to the signed-in account on the server (over the same project when it came from there). */
   function saveToAccountFile() {
+    const project = history.project;
     let blob: Blob;
     try {
       blob = packProject(current.current, assets.current);
@@ -1801,18 +1816,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       return;
     }
     void task("Saving to " + accountLabel + "…", async () => {
-      const where = await saveToAccount(blob, sessionFilename(current.current), projectFile?.kind === "account" ? projectFile.id : undefined);
+      const where = await saveToAccount(blob, sessionFilename(current.current), project.target?.kind === "account" ? project.target.id : undefined);
       if (!mounted.current) return;
-      rememberFile(where, "Saved to " + accountLabel + " as " + where.name);
+      project.target = where;
+      void rememberRecent(where);
+      if (history.project === project) setSaveNote("Saved to " + accountLabel + " as " + where.name);
     });
   }
   /** Decodes a project's audio so it can play. */
-  async function decodeProject(opened: Session, blobs: Map<string, Blob>, player: Transport) {
+  async function decodeProject(opened: Session, blobs: Map<string, Blob>, context: AudioContext) {
     const decoded = new Map<string, AudioBuffer>();
     for (const source of opened.sources) {
       const raw = blobs.get(source.id);
       if (source.kind === "video") continue;
-      const audio = source.voice ? synthesize(player.context, source.voice) : await player.context.decodeAudioData(await raw!.arrayBuffer());
+      const audio = source.voice ? synthesize(context, source.voice) : await context.decodeAudioData(await raw!.arrayBuffer());
       if (Math.abs(audio.duration - source.duration) > 0.15) throw new Error("Audio duration differs for " + source.name);
       decoded.set(source.id, audio);
     }
@@ -1821,29 +1838,32 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   function openFile(file: Blob, target?: ProjectTarget) {
     void task("Opening project…", async (player) => {
       const { session: opened, assets: blobs } = await unpackProject(file);
-      const decoded = await decodeProject(opened, blobs, player);
+      encodeManifest(opened, opened.sources.map((s) => blobs.get(s.id)?.size ?? 0));
+      const decoded = await decodeProject(opened, blobs, player.context);
       if (!mounted.current || transport.current !== player) return;
+      // Finish automation in the old session before installing the new media.
+      stop();
       for (const [id, blob] of blobs) assets.current.set(id, blob);
       for (const [id, audio] of decoded) bank.current.set(id, audio);
-      stop();
       player.seek(0, opened);
       setCursor(0);
-      change(opened, "Open project");
+      change(opened, "Open project", { target });
       const first = opened.tracks[0];
       select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
-      rememberFile(target, target ? "Opened " + target.name : "Opened project");
+      if (target) void rememberRecent(target);
+      setSaveNote(target ? "Opened " + target.name : "Opened project");
     });
   }
   /** Adds another project's tracks, sources and markers to this session at `at` (the playhead by default). */
   function importProject(file: Blob, name: string, at?: number) {
     void task("Importing " + name + "…", async (player) => {
       const { session: incoming, assets: blobs } = await unpackProject(file);
-      const decoded = await decodeProject(incoming, blobs, player);
+      const decoded = await decodeProject(incoming, blobs, player.context);
       if (!mounted.current || transport.current !== player) return;
+      const merged = mergeSession(current.current, incoming, at ?? player.cursor, newId, new Map([...assets.current, ...blobs]));
+      if (!merged.tracks.length) throw new Error(name + " has no tracks.");
       for (const [id, blob] of blobs) assets.current.set(id, blob);
       for (const [id, audio] of decoded) bank.current.set(id, audio);
-      const merged = mergeSession(current.current, incoming, at ?? player.cursor, newId);
-      if (!merged.tracks.length) throw new Error(name + " has no tracks.");
       change(merged.session, "Import project");
       const first = merged.session.tracks.find((t) => t.id === merged.tracks[0])!;
       select(first.id, first.clips[0] ? [first.clips[0].id] : []);
@@ -1854,8 +1874,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     stop();
     transport.current?.seek(0, current.current);
     setCursor(0);
-    change({ ...emptySession(), tempo: current.current.tempo, meter: current.current.meter }, "New project");
-    setProjectFile(undefined);
+    change({ ...emptySession(), tempo: current.current.tempo, meter: current.current.meter }, "New project", {});
     setSaveNote("New project · Undo brings the previous session back");
   }
   async function chooseProject(then: (file: Blob, name: string, target?: ProjectTarget) => void, fallback: HTMLInputElement | null) {
@@ -1897,20 +1916,24 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       const report = [...built.report];
       if (failed.length) report.push({ level: "skipped", text: `${failed.length} audio file${failed.length === 1 ? "" : "s"} could not be decoded: ${failed.slice(0, 6).join(", ")}` });
       if (!mounted.current || transport.current !== player) return report;
+      const combined = new Map(assets.current);
+      for (const d of decoded.values()) combined.set(d.source.id, d.blob);
+      const merged = mode === "open" ? null : mergeSession(current.current, built.session, player.cursor, newId, combined);
+      if (!merged) {
+        encodeManifest(built.session, built.session.sources.map((s) => combined.get(s.id)?.size ?? 0));
+        stop();
+      }
       for (const d of decoded.values()) {
         assets.current.set(d.source.id, d.blob);
         bank.current.set(d.source.id, d.buffer);
       }
-      if (mode === "open") {
-        stop();
+      if (!merged) {
         player.seek(0, built.session);
         setCursor(0);
-        change(built.session, "Import " + p.format);
-        setProjectFile(undefined);
+        change(built.session, "Import " + p.format, {});
         const first = built.session.tracks[0];
         select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
       } else {
-        const merged = mergeSession(current.current, built.session, player.cursor, newId);
         change(merged.session, "Import " + p.format);
         if (p.tempo && Math.abs(p.tempo - current.current.tempo) > 0.01)
           report.push({ level: "info", text: `This session keeps its tempo (${current.current.tempo} BPM); the project was at ${p.tempo} BPM.` });
@@ -1920,6 +1943,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       report.unshift({ level: "ok", text: `Studio now has ${n} new track${n === 1 ? "" : "s"} with ${clipCount} clip${clipCount === 1 ? "" : "s"}.` });
       return report;
     } finally {
+      releaseMedia();
       locked.current = false;
       if (mounted.current) setBusy("");
     }
@@ -2204,6 +2228,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         let initial = demoSession(),
           note = "Demo session · edits save on this device";
         let saved = new Map<string, Blob>();
+        let decoded: AudioBank | undefined;
+        const context = ctx;
         try {
           db = await StudioStore.open();
         } catch {
@@ -2214,21 +2240,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           return;
         }
         if (db) {
-          const read = await db.read();
+          const read = await db.read(async (doc, blobs) => {
+            decoded = await decodeProject(doc, blobs, context);
+          });
+          if (cancelled) return;
           saved = read.assets;
           if (read.session) {
             initial = read.session;
-            note = "Saved on this device";
+            note = read.warning ? "Recovered device autosave" : "Autosaved on this device";
+            if (read.warning) setError(read.warning);
           }
         }
         if (cancelled) return;
-        const decoded: AudioBank = new Map();
-        for (const source of initial.sources) {
-          const asset = saved.get(source.id);
-          if (source.kind === "video") continue;
-          if (source.voice) decoded.set(source.id, synthesize(ctx, source.voice));
-          else if (asset) decoded.set(source.id, await ctx.decodeAudioData(await asset.arrayBuffer()));
-        }
+        decoded ??= await decodeProject(initial, saved, context);
         if (cancelled) return;
         assets.current = saved;
         bank.current = decoded;
@@ -2544,6 +2568,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             importMidi: (file) => void importSources([{ name: file.name, read: async () => file }]),
           }}
         />
+        <span className="studio-save-target" title={projectFile?.kind === "path" ? projectFile.path : projectFile?.name}>
+          {projectFile ? (projectFile.kind === "account" ? "Account · " : "File · ") + projectFile.name : "No save target"}
+        </span>
         <Button size="sm" disabled={!ready || !!busy} onClick={() => saveFile()} title={projectFile ? "Save to " + projectFile.name + " (Ctrl+S)" : "Save a portable .audiotheca file (Ctrl+S)"}>
           Save
         </Button>

@@ -454,9 +454,9 @@ mod tests {
         let home =
             std::env::temp_dir().join(format!("audiotheca-host-gone-{}", std::process::id()));
         // A program that exits at once stands in for a host that crashed on start.
-        let quick_exit = if cfg!(windows) { "cmd" } else { "true" };
-        let binary = which(quick_exit);
-        let Some(binary) = binary else { return };
+        // cmd.exe reads stdin and stays alive. where.exe without a pattern exits immediately.
+        let quick_exit = if cfg!(windows) { "where" } else { "true" };
+        let binary = which(quick_exit).expect("missing quick-exit fixture");
         let host = PluginHost::new(Some(binary), &home);
         let sink: EventSink = Arc::new(|_| {});
         let started = std::time::Instant::now();

@@ -1,6 +1,6 @@
 # Studio
 
-Studio is Audiotheca's built-in digital audio workstation. It runs in the browser, in the Docker/Unraid web UI and in the desktop app, and keeps everything on your device: sessions save to browser storage as you work, and **Save** writes a portable `.audiotheca` project file with the audio inside (see [Project files](#project-files)).
+Studio is Audiotheca's built-in digital audio workstation. It runs in the browser, in the Docker/Unraid web UI and in the desktop app. Studio autosaves locally as you work. Use **Save** to write to the active file or server account project (see [Project files](#project-files)).
 
 ## Views
 
@@ -245,11 +245,17 @@ Studio projects are `.audiotheca` files: the whole session with its audio inside
 | **New project** | Starts an empty session with the same tempo and meter. Undo brings the previous session back |
 | **Open project…** (Ctrl+O) | Opens a project in place of this session (also undoable) |
 | **Import project into this session…** | Adds another project's tracks, busses, clips, effects, automation and markers at the playhead. This session keeps its tempo, master strip and video |
-| **Save** (Ctrl+S) | Saves to the file the project came from, or asks where the first time |
+| **Save** (Ctrl+S) | Saves to the file or account project shown beside Save. With no destination, Studio offers a file picker or a download |
 | **Save as…** (Ctrl+Shift+S) | Saves a copy under a new name; later saves go to the copy |
 | **Recent projects** | Reopens a project you opened or saved before |
 
 Drop a `.audiotheca` file onto the arrangement to import it at the drop point, or anywhere else in Studio to open it.
+
+**Undo** and **Redo** restore the save destination along with the project when you switch projects. Undoing an ordinary edit keeps the current destination, including a destination chosen with **Save as**.
+
+**Autosaved on this device** means the browser stored a local revision. Use **Save** to update a file or account project. The browser keeps the current and previous revisions together with their media. If the latest revision cannot open, Studio tries the previous one and shows a recovery message. Check the recovered session and save a copy before clearing browser storage. A reopened device autosave starts without a file or account destination.
+
+Studio accepts up to 256 tracks per project, including busses. The project manifest (session data and media sizes) can occupy up to 16 MiB. Audio and video bytes are counted separately. If an import would exceed either limit, the open session stays unchanged.
 
 Where Save writes depends on where Studio runs. The desktop app saves straight to the file and remembers its path. Chrome and Edge do the same once you allow access to the file. Other browsers download the project instead (Save downloads a fresh copy each time) and do not list recent projects.
 
@@ -412,3 +418,11 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 ### Not yet included
 
 Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+
+### Saved audio and server limits
+
+DJ mode uses the last complete set of stems for the selected source path and audio content. Changing separation mode publishes a new set. Previously rendered sets remain available on disk for existing projects. Older folders without a source manifest stay untouched. Separate the track again to use it in DJ mode.
+
+The bundled Docker proxy streams project saves and bounces up to 2048 MiB. The account project list shows the configured server limit. Other proxies can enforce a smaller limit. On upload failure, keep a local project copy until the server accepts the replacement.
+
+**Test server loopback** in OSC out checks how many test messages arrive at a temporary UDP listener on the server. The live count reports local acceptance only. For a remote stage receiver, check the receiver’s own input monitor.

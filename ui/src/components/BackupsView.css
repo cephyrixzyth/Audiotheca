@@ -1,0 +1,61 @@
+.backup-view {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.backup-view .form-field,
+.backup-view .field-input {
+  min-width: 0;
+}
+
+.backup-view code {
+  white-space: normal;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+@container (max-width: 52rem) {
+  .backup-view .backup-list,
+  .backup-view .backup-list tbody {
+    display: grid;
+    gap: .7rem;
+  }
+
+  .backup-view .backup-list thead {
+    display: none;
+  }
+
+  .backup-view .backup-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .6rem;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface);
+    padding: .75rem;
+  }
+
+  .backup-view .backup-list tr td {
+    border: none;
+    padding: 0;
+  }
+
+  .backup-view .backup-list td:first-child {
+    grid-column: 1 / -1;
+    font-size: var(--ui-fs-xs);
+  }
+
+  .backup-view .backup-list td:nth-child(3) {
+    text-align: right;
+  }
+
+  .backup-view .backup-list td:last-child {
+    border-inline-start: 1px solid var(--ui-line);
+    padding-inline-start: .6rem;
+  }
+}

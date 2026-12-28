@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -144,12 +145,22 @@ def convert_one(src: Path, dst: Path, options: dict[str, Any]) -> None:
     if not ffmpeg:
         raise ConvertError("ffmpeg is not installed.")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(command(ffmpeg, src, dst, options), capture_output=True, text=True,
-                          timeout=TIMEOUT_SECONDS, check=False)
-    if proc.returncode != 0 or not dst.is_file():
-        dst.unlink(missing_ok=True)
-        tail = (proc.stderr or "").strip().splitlines()[-2:]
-        raise ConvertError(" ".join(tail) or "ffmpeg could not convert this file.")
+    # FFmpeg can exit successfully after declining to overwrite an existing
+    # output. Only it may create this private path, even on a timeout.
+    with tempfile.TemporaryDirectory(dir=dst.parent, prefix=".convert-") as work:
+        encoded = Path(work) / ("audio" + dst.suffix)
+        proc = subprocess.run(command(ffmpeg, src, encoded, options), capture_output=True, text=True,
+                              errors="replace", timeout=TIMEOUT_SECONDS, check=False)
+        if proc.returncode or not encoded.is_file() or not encoded.stat().st_size:
+            tail = (proc.stderr or "").strip().splitlines()[-2:]
+            raise ConvertError(" ".join(tail) or "ffmpeg could not convert this file.")
+        try:
+            if os.name == "nt":
+                encoded.rename(dst)  # Windows rename never replaces a file
+            else:
+                os.link(encoded, dst)  # atomic create, fail closed without hard links
+        except FileExistsError as exc:
+            raise ConvertError("Another file took this name. Preview the conversion again.") from exc
 
 
 # --------------------------------------------------------------------------- background jobs

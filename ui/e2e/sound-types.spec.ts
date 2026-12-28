@@ -35,7 +35,7 @@ function kickWav(): Buffer {
 test("suggests a sound-type tag heard in the audio and adds it on click", async ({ page }) => {
   await page.goto("/#/library");
   await expect(page.getByRole("status").filter({ hasText: /\d+ of \d+ items/ })).toBeVisible();
-  const root = (await page.getByTitle(/\/library$/).first().getAttribute("title")) ?? "";
+  const root = (await page.getByTitle(/[\\/]library$/).first().getAttribute("title")) ?? "";
   expect(root).toMatch(/library$/);
   const folder = join(root, "zz-sound-types");
   mkdirSync(folder, { recursive: true });
