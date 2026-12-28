@@ -1,4 +1,5 @@
-"""Background loop that starts scheduled dry-run scans, backups and checksum checks, and files confident imports."""
+"""Background loop that starts scheduled dry-run scans, backups, checksum checks, offsite copies and update checks,
+and files confident imports."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from audiotheca import backups, integrity_watch, scheduler
+from audiotheca import backups, integrity_watch, offsite_sync, product_updates, scheduler
 
 TICK_S = float(os.environ.get("AUDIOTHECA_SCHEDULER_TICK_S", "30"))
 log = logging.getLogger("audiotheca.scheduler")
@@ -138,6 +139,18 @@ async def scheduler_loop() -> None:
                 log.info("Scheduled checksum check: %s %s", result.get("outcome"), result.get("detail") or "")
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             log.warning("Scheduled checksum check failed: %s", exc)
+        try:
+            for started in await asyncio.to_thread(offsite_sync.scheduled_pass, last_tick, now):
+                log.info("Scheduled offsite copy %s: %s", started.get("name") or started.get("target"),
+                         started.get("state"))
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            log.warning("Scheduled offsite copy failed: %s", exc)
+        try:
+            if await asyncio.to_thread(product_updates.is_due, last_tick, now):
+                result = await asyncio.to_thread(product_updates.scheduled_pass)
+                log.info("Scheduled update check: %s product(s), %s update(s)", result["checked"], result["updates"])
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            log.warning("Scheduled update check failed: %s", exc)
         last_tick = now
         try:
             await asyncio.to_thread(noctiflux_pass)

@@ -53,8 +53,10 @@ class LookupError_(Exception):
 
 
 def _http(url: str, headers: dict[str, str]) -> bytes:
+    from api.security import open_outbound_url
+
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - fixed https hosts
+    with open_outbound_url(req, timeout=TIMEOUT_S) as resp:  # https only, redirects re-checked
         return resp.read(MAX_COVER_BYTES + 1)
 
 
