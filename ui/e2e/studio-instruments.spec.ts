@@ -56,3 +56,29 @@ test("the shared pitch lane transposes a MIDI track's instrument", async ({ page
   expect(ratio).toBeGreaterThan(1.8);
   expect(ratio).toBeLessThan(2.2);
 });
+
+test("a note's own pitch-bend curve moves only that note", async ({ page }) => {
+  await page.goto("/");
+  const ratio = await page.evaluate(async () => {
+    const model = await import("/src/studio/model.ts");
+    const midi = await import("/src/studio/midi.ts");
+    const instruments = await import("/src/studio/instrument.ts");
+    const engine = await import("/src/studio/engine.ts");
+    const crossings = async (bend: number | null) => {
+      const s = model.emptySession();
+      const t = model.newTrack("t", "T", 0, "midi");
+      t.instrument = instruments.instrumentFromPreset("Sub bass");
+      const c = midi.newMidiClip("c", 0, 1);
+      c.notes = [{ pitch: 45, velocity: 0.9, time: 0, length: 1, ...(bend === null ? {} : { expr: { bend: [{ t: 0, v: bend }] } }) }];
+      t.clips = [c];
+      s.tracks = [t];
+      const d = (await engine.renderSession(s, new Map(), { sampleRate: 22050 })).getChannelData(0);
+      let n = 0;
+      for (let i = 4000; i < 18000; i++) if (d[i - 1] < 0 && d[i] >= 0) n++;
+      return n;
+    };
+    return (await crossings(12)) / (await crossings(null));
+  });
+  expect(ratio).toBeGreaterThan(1.8);
+  expect(ratio).toBeLessThan(2.2);
+});

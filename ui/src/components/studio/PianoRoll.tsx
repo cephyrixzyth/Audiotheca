@@ -3,7 +3,9 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { DRUM_NAMES, isBlackKey, noteName } from "../../studio/instrument";
 import { MIN_NOTE, cleanNote, quantize, sortNotes, transpose } from "../../studio/midi";
 import { beatGrid, beatSecondsAt, clamp, editClip, formatBars } from "../../studio/model";
-import type { Clip, Note, Session, Track } from "../../studio/model";
+import type { Clip, ExprPoint, Note, Session, Track } from "../../studio/model";
+import { EXPR_KINDS, EXPR_SHAPES, exprShape, withExpression } from "../../studio/expression";
+import type { ExprKind } from "../../studio/expression";
 
 export type PianoRollApi = {
   session: Session;
@@ -28,8 +30,24 @@ const KEYS = 52;
 const VEL = 56;
 const key = (n: Note) => n.pitch + ":" + n.time.toFixed(5);
 
+/** The bend lane shows plus or minus this many semitones; recorded bends past it are drawn at the edge. */
+const BEND_VIEW = 12;
+const laneRange = (kind: ExprKind) => (kind === "bend" ? { min: -BEND_VIEW, max: BEND_VIEW } : { min: 0, max: 1 });
+const laneY = (kind: ExprKind, v: number) => {
+  const { min, max } = laneRange(kind);
+  return 2 + (1 - (clamp(v, min, max) - min) / (max - min)) * (VEL - 4);
+};
+const laneValue = (kind: ExprKind, y: number) => {
+  const { min, max } = laneRange(kind);
+  const v = min + (1 - clamp((y - 2) / (VEL - 4), 0, 1)) * (max - min);
+  return kind === "bend" ? Math.round(v * 4) / 4 : v;
+};
+
 type Drag = {
-  mode: "move" | "resize" | "velocity";
+  mode: "move" | "resize" | "velocity" | "expr";
+  /** For "expr": the note and point being dragged. */
+  exprNote?: string;
+  exprIndex?: number;
   x: number;
   y: number;
   origin: Note[];
@@ -45,6 +63,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
   const [pps, setPps] = useState(120);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [scrollX, setScrollX] = useState(0);
+  const [lane, setLane] = useState<"velocity" | ExprKind>("velocity");
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const drums = t.instrument?.type === "drums";
@@ -176,6 +195,68 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
     setSelected(new Set(moved.filter((_, i) => d.picked.has(key(d.origin[i]))).map((n) => key(cleanNote(n)))));
   }
 
+  /** Expression lane: click adds a point to the note under the pointer (a picked note first), drag moves it, Alt-click removes it. */
+  function exprDown(e: ReactPointerEvent<SVGSVGElement>) {
+    if (lane === "velocity" || e.button !== 0) return;
+    const kind = lane;
+    const r = e.currentTarget.getBoundingClientRect();
+    const time = (e.clientX - r.left) / pps;
+    const y = e.clientY - r.top;
+    const under = notes.filter((n) => time >= n.time - 1e-6 && time <= n.time + n.length + 1e-6);
+    const note = under.find((n) => selected.has(key(n))) ?? under[0];
+    if (!note) return;
+    const k = key(note);
+    const points: ExprPoint[] = note.expr?.[kind] ?? [];
+    const near = points.findIndex((p) => Math.abs((note.time + p.t - time) * pps) < 6 && Math.abs(laneY(kind, p.v) - y) < 8);
+    if (e.altKey) {
+      if (near >= 0) write(s, notes.map((n) => (n === note ? withExpression(n, kind, points.filter((_, i) => i !== near)) : n)), "Remove expression point", false);
+      return;
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    let next = points;
+    let index = near;
+    if (index < 0) {
+      next = [...points, { t: clamp(time - note.time, 0, note.length), v: laneValue(kind, y) }].sort((a, b) => a.t - b.t);
+      index = next.findIndex((p) => p.t === clamp(time - note.time, 0, note.length));
+    }
+    const origin = notes.map((n) => (n === note ? withExpression(n, kind, next) : n));
+    write(s, origin, "Note expression", true);
+    setSelected(new Set([k]));
+    drag.current = { mode: "expr", x: e.clientX, y: e.clientY, origin, picked: new Set([k]), base: s, moved: true, exprNote: k, exprIndex: index };
+  }
+
+  function exprMove(e: ReactPointerEvent<SVGSVGElement>) {
+    const d = drag.current;
+    if (!d || d.mode !== "expr" || lane === "velocity") return;
+    if (e.buttons === 0) return up();
+    const kind = lane;
+    const r = e.currentTarget.getBoundingClientRect();
+    const time = (e.clientX - r.left) / pps;
+    const v = laneValue(kind, e.clientY - r.top);
+    write(
+      d.base,
+      d.origin.map((n) => {
+        if (key(n) !== d.exprNote) return n;
+        const points = [...(n.expr?.[kind] ?? [])];
+        const i = d.exprIndex ?? -1;
+        if (!points[i]) return n;
+        const lo = i > 0 ? points[i - 1].t : 0;
+        const hi = i < points.length - 1 ? points[i + 1].t : n.length;
+        points[i] = { t: clamp(time - n.time, lo, hi), v };
+        return withExpression(n, kind, points);
+      }),
+      "Note expression",
+      true,
+    );
+  }
+
+  function applyShape(id: (typeof EXPR_SHAPES)[number]["id"]) {
+    replaceTargets((list) => list.map((n) => {
+      const shape = exprShape(id, n.length);
+      return withExpression(n, shape.kind, shape.points);
+    }), "Expression shape");
+  }
+
   function up() {
     const d = drag.current;
     drag.current = null;
@@ -251,6 +332,27 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
               onKeyUp={api.commit}
             />
           </label>
+          <label className="daw-field">
+            <span>Lane</span>
+            <select aria-label="Note lane" value={lane} onChange={(e) => setLane(e.currentTarget.value as typeof lane)}>
+              <option value="velocity">Velocity</option>
+              {EXPR_KINDS.map((k) => (
+                <option key={k.id} value={k.id}>{k.label}</option>
+              ))}
+            </select>
+          </label>
+          {lane !== "velocity" && (
+            <>
+              {EXPR_SHAPES.filter((x) => x.kind === lane).map((x) => (
+                <button key={x.id} type="button" className="daw-button" disabled={!sel.length} title={`Write a ${x.label.toLowerCase()} curve on the ${selected.size ? "selected" : ""} notes`} onClick={() => applyShape(x.id)}>
+                  {x.label}
+                </button>
+              ))}
+              <button type="button" className="daw-button" disabled={!sel.some((n) => n.expr?.[lane])} onClick={() => replaceTargets((list) => list.map((n) => withExpression(n, lane, undefined)), "Clear expression")}>
+                Clear {EXPR_KINDS.find((k) => k.id === lane)!.label.toLowerCase()}
+              </button>
+            </>
+          )}
           <button type="button" className="daw-button" onClick={() => setSelected(new Set(notes.map(key)))}>
             Select all
           </button>
@@ -316,11 +418,49 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
                 <title>{`${(drums && DRUM_NAMES[n.pitch]) || noteName(n.pitch)} · velocity ${Math.round(n.velocity * 127)}`}</title>
               </rect>
             ))}
+            {notes.filter((n) => n.expr?.bend?.length).map((n) => (
+              <polyline
+                key={"bend-" + key(n)}
+                className="daw-roll-bend"
+                points={[{ t: 0, v: n.expr!.bend![0].v }, ...n.expr!.bend!, { t: n.length, v: n.expr!.bend![n.expr!.bend!.length - 1].v }]
+                  .filter((p) => p.t <= n.length)
+                  .map((p) => `${(n.time + p.t) * pps},${(127 - n.pitch) * ROW + ROW / 2 - p.v * ROW}`)
+                  .join(" ")}
+              />
+            ))}
             {playhead >= 0 && playhead <= width && <line x1={playhead} x2={playhead} y1={0} y2={height} className="daw-roll-playhead" />}
           </svg>
         </div>
       </div>
       <div className="daw-roll-velocity-lane" style={{ marginLeft: KEYS }}>
+        {lane !== "velocity" ? (
+          <svg
+            width={width}
+            height={VEL}
+            style={{ transform: `translateX(${-scrollX}px)` }}
+            aria-label={EXPR_KINDS.find((k) => k.id === lane)!.label + " lane"}
+            className="daw-roll-expr-lane"
+            onPointerDown={exprDown}
+            onPointerMove={exprMove}
+            onPointerUp={up}
+            onPointerCancel={up}
+          >
+            {lane === "bend" && <line x1={0} x2={width} y1={laneY("bend", 0)} y2={laneY("bend", 0)} className="daw-roll-beat" />}
+            {notes.map((n) => {
+              const pts = n.expr?.[lane] ?? [];
+              const neutral = EXPR_KINDS.find((k) => k.id === lane)!.neutral;
+              const line = pts.length ? [{ t: 0, v: pts[0].v }, ...pts, { t: n.length, v: pts[pts.length - 1].v }] : [{ t: 0, v: neutral }, { t: n.length, v: neutral }];
+              const picked = selected.has(key(n));
+              return (
+                <g key={key(n)} className={"daw-roll-expr" + (picked ? " is-selected" : "") + (pts.length ? "" : " is-empty")}>
+                  <rect x={n.time * pps} y={0} width={Math.max(2, n.length * pps)} height={VEL} className="daw-roll-expr-span" />
+                  <polyline points={line.filter((p) => p.t <= n.length + 1e-9).map((p) => `${(n.time + p.t) * pps},${laneY(lane, p.v)}`).join(" ")} />
+                  {pts.length < 40 && pts.map((p, i) => <circle key={i} cx={(n.time + p.t) * pps} cy={laneY(lane, p.v)} r={3} />)}
+                </g>
+              );
+            })}
+          </svg>
+        ) : (
         <svg width={width} height={VEL} style={{ transform: `translateX(${-scrollX}px)` }} aria-label="Velocity lane" role="img">
           {notes.map((n) => (
             <rect
@@ -344,8 +484,9 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
             />
           ))}
         </svg>
+        )}
       </div>
-      <p className="daw-hint">Click the grid to add a note and drag to set its length. Drag notes to move them, their right edge to resize. Alt-click deletes. Arrow keys transpose and nudge, Q quantizes. Drag a bar in the velocity lane up or down.</p>
+      <p className="daw-hint">Click the grid to add a note and drag to set its length. Drag notes to move them, their right edge to resize. Alt-click deletes. Arrow keys transpose and nudge, Q quantizes. Drag a bar in the velocity lane up or down. Pick a pitch bend, pressure or timbre lane to draw per-note expression: click a note's span to add a point, drag to move it, Alt-click to remove it.</p>
     </section>
   );
 }

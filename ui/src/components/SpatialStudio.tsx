@@ -30,7 +30,8 @@ import { duplicateLinked, propagateLinks, unlinkClips } from "../studio/link";
 import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
 import { runScriptInWorker } from "../studio/clipScript";
 import { INSTRUMENT_PRESETS, instrumentFromPreset, usesSample } from "../studio/instrument";
-import type { Voice } from "../studio/instrument";
+import type { ExpressiveVoice } from "../studio/engine";
+import type { ExpressionEvent } from "../studio/expression";
 import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
 import type { ControlEvent, NoteEvent } from "../studio/midiInput";
 import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
@@ -262,7 +263,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
   const auditionNode = useRef<AudioBufferSourceNode | null>(null);
-  const held = useRef(new Map<string, { voice: Voice | null; trackId: string }>());
+  const held = useRef(new Map<string, { voice: ExpressiveVoice | null; trackId: string; channel: number; pitch: number }>());
   const startingTake = useRef(false);
   const revision = useRef(0),
     sequence = useRef(0),
@@ -286,6 +287,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     palette: (_action: string) => {},
     note: (_e: NoteEvent) => {},
     control: (_e: ControlEvent) => {},
+    expression: (_e: ExpressionEvent) => {},
   });
   const [keyOverrides, setKeyOverrides] = useState(readOverrides);
   const [learning, setLearning] = useState<{ strip: string; param: string } | null>(null);
@@ -963,8 +965,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const targetId = trackId || liveTrack()?.id;
     if (!targetId) return;
     void player.context.resume();
-    const voice = player.liveNote(current.current, targetId, e.pitch, e.velocity);
-    held.current.set(key, { voice, trackId: targetId });
+    const voice = player.liveNote(current.current, targetId, e.pitch, e.velocity, source === "midi");
+    held.current.set(key, { voice, trackId: targetId, channel: e.channel ?? 0, pitch: e.pitch });
     if (rec?.capture && rec.midiTrackId === targetId && player.playing) rec.capture.event(e, player.cursor, source);
   }
 
@@ -1015,6 +1017,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       roomMidi.current = target === "room";
       midiIn.current.listener = (e) => handlers.current.note(e);
       midiIn.current.control = (e) => { if (activeRef.current) handlers.current.control(e); };
+      midiIn.current.expression = (e) => handlers.current.expression(e);
       setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
     } catch (e) {
       setMidiNote("");
@@ -1030,6 +1033,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
 
   /** A controller knob moved: learn it, or drive the controls it is mapped to. */
+  /** Per-note expression from a controller: moves the held notes on that channel and records it while recording. */
+  function expressionEvent(e: ExpressionEvent) {
+    if (!activeRef.current) return;
+    for (const [key, h] of held.current) {
+      if (!key.startsWith("midi:") || h.channel !== e.channel || (e.pitch !== undefined && e.pitch !== h.pitch)) continue;
+      h.voice?.express?.(e.kind, e.value);
+    }
+    const player = transport.current;
+    if (take.current?.capture && player?.playing) take.current.capture.expression(e, player.cursor);
+  }
+
   function controlEvent(e: ControlEvent) {
     const s = current.current;
     const target = learnRef.current;
@@ -2280,7 +2294,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       editCommand(action);
     }
   }
-  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
+  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e), expression: (e) => expressionEvent(e) };
   gearActions.current = {
     edit: editRoomGear,
     select: setRoomStripId,

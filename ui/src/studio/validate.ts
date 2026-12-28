@@ -1,5 +1,6 @@
 import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
+import { cleanExpression } from "./expression";
 import { EFFECTS, clampParam } from "./effects";
 import type { Effect, EffectType } from "./effects";
 import type {
@@ -258,6 +259,7 @@ export function parseSession(raw: unknown): Session {
         velocity: num(n.velocity, 0, 1),
         time: num(n.time, 0, MAX_TIME),
         length: num(n.length, 0.001, MAX_TIME),
+        ...(n.expr && cleanExpression(n.expr) ? { expr: cleanExpression(n.expr) } : {}),
       };
     });
     notes.sort((a, b) => a.time - b.time || a.pitch - b.pitch);
