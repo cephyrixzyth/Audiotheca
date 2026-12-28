@@ -2,6 +2,8 @@ import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
 import { EFFECTS, IR_TYPES, SIDECHAIN_TYPES, clampParam } from "./effects";
 import { MAX_BLOCKS, blockParamRange, emptyBlocks } from "./blocks";
+import { LFO_SHAPES, MAX_MODULATORS, MAX_MOD_TARGETS, MOD_KINDS, MOD_SYNCS } from "./modulators";
+import type { LfoShape, Modulator, ModulatorKind } from "./modulators";
 import type { BlockScope, TimelineBlocks } from "./blocks";
 import type { Effect, EffectType } from "./effects";
 import type {
@@ -82,6 +84,36 @@ function scope(r: Record<string, unknown>, ids: Set<string>): BlockScope | null 
     return tracks.length ? { scope: "tracks", tracks } : null;
   }
   return typeof r.under === "string" && ids.has(r.under) ? { scope: "above", under: r.under } : null;
+}
+
+function modulators(v: unknown, tracks: Track[]): { modulators?: Modulator[] } {
+  if (!Array.isArray(v)) return {};
+  const strips = new Set([MASTER, ...tracks.map((t) => t.id)]);
+  const out = list(v, MAX_MODULATORS, "modulators").map((x): Modulator => {
+    const m = obj(x);
+    const kind = (Object.keys(MOD_KINDS) as ModulatorKind[]).includes(m.kind as ModulatorKind) ? (m.kind as ModulatorKind) : "lfo";
+    const shape = (Object.keys(LFO_SHAPES) as LfoShape[]).includes(m.shape as LfoShape) ? (m.shape as LfoShape) : "sine";
+    const targets = list(m.targets ?? [], MAX_MOD_TARGETS, "modulator targets").map((y) => {
+      const t = obj(y);
+      return { strip: str(t.strip, 80), param: str(t.param, 200), depth: num(t.depth ?? 0.5, -1, 1) };
+    }).filter((t) => strips.has(t.strip) && /^(volume|pan|send:.+|fx:[^:]+:[^:]+)$/.test(t.param));
+    return {
+      id: str(m.id, 80),
+      name: typeof m.name === "string" ? m.name.slice(0, 100) : MOD_KINDS[kind],
+      kind,
+      rate: num(m.rate ?? 1, 0.01, 40),
+      sync: (MOD_SYNCS as readonly number[]).includes(m.sync as number) ? (m.sync as number) : 0,
+      shape,
+      smooth: num(m.smooth ?? 0, 0, 1),
+      ...(typeof m.source === "string" && tracks.some((t) => t.id === m.source) ? { source: m.source } : {}),
+      attack: num(m.attack ?? 0.01, 0.001, 2),
+      release: num(m.release ?? 0.2, 0.005, 5),
+      value: num(m.value ?? 0, 0, 1),
+      bypass: bool(m.bypass),
+      targets,
+    };
+  });
+  return out.length ? { modulators: out } : {};
 }
 
 function timelineBlocks(v: unknown, tracks: Track[]): { blocks?: TimelineBlocks } {
@@ -494,6 +526,7 @@ export function parseSession(raw: unknown): Session {
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
     ...meta(d.meta),
     ...timelineBlocks(d.blocks, tracks),
+    ...modulators(d.modulators, tracks),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };
 }

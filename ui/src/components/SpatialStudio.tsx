@@ -50,6 +50,7 @@ import type { Warp } from "../studio/shape";
 import type { AudioBank, StudioTapSource } from "../studio/engine";
 import type { Effect } from "../studio/effects";
 import { BlocksPanel } from "./studio/BlocksPanel";
+import { ModulatorsPanel } from "./studio/ModulatorsPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
@@ -3242,6 +3243,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }} />
           );
         })() : null,
+        modulators: <ModulatorsPanel api={{ session, change, preview, commit, newId }} />,
         blocks: ready ? (
           <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />
         ) : null,

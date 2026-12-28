@@ -24,6 +24,7 @@ import type { SfxSpec } from "./sfx";
 export type { Point, Voice };
 export type { SpatialRole } from "./surround";
 import type { TimelineBlocks } from "./blocks";
+import type { Modulator } from "./modulators";
 import type { SpatialRole } from "./surround";
 export { clamp };
 
@@ -228,6 +229,8 @@ export type Session = {
   meta?: SessionMeta;
   /** Effects, automation and sends placed on the timeline over a stretch of tracks. */
   blocks?: TimelineBlocks;
+  /** LFOs, random steps, envelope followers and macro knobs that move controls on any track. */
+  modulators?: Modulator[];
 };
 
 export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;

@@ -175,3 +175,34 @@ describe("new effect catalog", () => {
     expect(f[11]).toBeGreaterThan(2000);
   });
 });
+
+describe("modulators", () => {
+  it("draws each LFO shape over one cycle", async () => {
+    const { shapeAt, modRate, randomSteps } = await import("./modulators");
+    expect(shapeAt("sine", 0.25)).toBeCloseTo(1);
+    expect(shapeAt("triangle", 0.75)).toBeCloseTo(-1);
+    expect(shapeAt("square", 0.6)).toBe(-1);
+    expect(shapeAt("ramp", 0.75)).toBeCloseTo(0.5);
+    expect(shapeAt("sawtooth", 0.75)).toBeCloseTo(-0.5);
+    expect(modRate({ rate: 3, sync: 0 }, 120)).toBe(3);
+    expect(modRate({ rate: 3, sync: 1 }, 120)).toBe(2);
+    expect(randomSteps(8, "a")).toEqual(randomSteps(8, "a"));
+    expect(randomSteps(8, "a")).not.toEqual(randomSteps(8, "b"));
+    for (const v of randomSteps(64, "x")) expect(Math.abs(v)).toBeLessThanOrEqual(1);
+  });
+
+  it("validates modulators and drops targets on missing tracks", async () => {
+    const { newModulator } = await import("./modulators");
+    const s = session();
+    const m = newModulator("m1", "envelope", 0);
+    m.source = "a";
+    m.targets = [{ strip: "b", param: "volume", depth: 3 }, { strip: "gone", param: "pan", depth: 0.5 }, { strip: "b", param: "mute", depth: 1 }];
+    s.modulators = [m, { ...newModulator("m2", "lfo", 1), shape: "weird" as never, sync: 3 }];
+    const p = parseSession(JSON.parse(JSON.stringify(s)));
+    expect(p.modulators![0].targets).toEqual([{ strip: "b", param: "volume", depth: 1 }]);
+    expect(p.modulators![0].source).toBe("a");
+    expect(p.modulators![1].shape).toBe("sine");
+    expect(p.modulators![1].sync).toBe(0);
+    expect(structureKey(p)).not.toBe(structureKey({ ...p, modulators: undefined }));
+  });
+});
