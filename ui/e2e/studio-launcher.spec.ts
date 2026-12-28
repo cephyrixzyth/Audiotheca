@@ -30,3 +30,18 @@ test("clip launcher takes the selected clip, launches it and stops it", async ({
   await launcher.locator(".launch-play").first().click();
   await expect(launcher.locator(".launch-slot.is-playing")).toHaveCount(0);
 });
+
+test("setlists are made, named and kept in the browser", async ({ page }) => {
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.getByLabel("Studio layout preset").selectOption({ label: "Live" });
+  const setlist = page.locator('[data-studio-panel="setlist"]');
+  await expect(setlist).toBeVisible();
+  await setlist.getByRole("button", { name: "New setlist" }).click();
+  await setlist.getByLabel("Setlist name").fill("Friday gig");
+  await expect(setlist.getByRole("button", { name: "Add this project" })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
+  await page.getByText("Layouts", { exact: true }).click();
+  await page.getByLabel("Studio layout preset").selectOption({ label: "Live" });
+  await expect(page.locator('[data-studio-panel="setlist"]').getByLabel("Choose setlist")).toContainText("Friday gig");
+});

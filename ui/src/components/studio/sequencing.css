@@ -175,3 +175,14 @@
 .launch-scene { margin-right: 2px; }
 .launch-stop { width: 100%; }
 .launch-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
+
+/* ---------- Setlist ---------- */
+.setlist-panel { display: grid; gap: 8px; padding: 8px; }
+.setlist-panel .seq-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.setlist-songs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.setlist-songs li { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elevated); }
+.setlist-songs li.is-now { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.setlist-songs small { color: var(--text-muted); overflow-wrap: anywhere; }
+.setlist-song-head { display: flex; gap: 4px; align-items: center; }
+.setlist-song-head input { flex: 1; min-width: 0; }
+.setlist-songs textarea { width: 100%; resize: vertical; font: inherit; font-size: var(--ui-fs-xs); }
