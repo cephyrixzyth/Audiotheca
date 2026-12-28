@@ -55,6 +55,25 @@ function effect(v: unknown): Effect {
   return { id: str(e.id, 80), type, bypass: bool(e.bypass), params };
 }
 
+const META_KEYS = ["title", "artist", "album", "albumArtist", "year", "genre", "track", "composer", "comment", "copyright", "isrc"] as const;
+function meta(v: unknown): { meta?: Session["meta"] } {
+  if (!v || typeof v !== "object") return {};
+  const out: NonNullable<Session["meta"]> = {};
+  for (const k of META_KEYS) {
+    const x = (v as Record<string, unknown>)[k];
+    if (typeof x === "string" && x.trim()) out[k] = x.slice(0, 500);
+  }
+  return Object.keys(out).length ? { meta: out } : {};
+}
+
+function spatial(v: unknown): { spatial?: Track["spatial"] } {
+  if (!v || typeof v !== "object") return {};
+  const r = v as { role?: unknown; bed?: unknown };
+  if (r.role === "object") return { spatial: { role: "object" } };
+  if (r.role === "bed" && ["front", "center", "rear", "wide", "lfe"].includes(r.bed as string)) return { spatial: { role: "bed", bed: r.bed as "front" } };
+  return {};
+}
+
 function lanes(v: unknown): AutomationLane[] {
   return list(v ?? [], 500).map((x) => {
     const l = obj(x);
@@ -325,6 +344,7 @@ export function parseSession(raw: unknown): Session {
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
       ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),
+      ...spatial(t.spatial),
     };
   });
   // Routing must point at busses that exist; anything else goes to the master.
@@ -388,6 +408,7 @@ export function parseSession(raw: unknown): Session {
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
+    ...meta(d.meta),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };
 }

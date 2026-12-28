@@ -829,6 +829,8 @@ export type RenderOptions = {
   bypassMaster?: boolean;
   /** Extra seconds rendered after the end for reverb and delay tails. */
   tail?: number;
+  /** "HRTF" renders 3D tracks binaurally (headphones); the default is plain equal-power stereo. */
+  panningModel?: PanningModelType;
 };
 
 export async function renderSession(session: Session, bank: AudioBank, o: RenderOptions = {}) {
@@ -842,7 +844,7 @@ export async function renderSession(session: Session, bank: AudioBank, o: Render
   const ctx = new OfflineAudioContext(2, frames, rate);
   // A conventional stereo render that does not wait for a browser HRTF database.
   const graph = new MixGraph(ctx, session, bank, {
-    panningModel: "equalpower",
+    panningModel: o.panningModel ?? "equalpower",
     only: o.only,
     bypassMaster: o.bypassMaster,
     meters: false,
