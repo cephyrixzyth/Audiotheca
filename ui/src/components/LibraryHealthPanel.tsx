@@ -39,7 +39,7 @@ import { errorText } from "../api/features";
 import { useAccount } from "../account/AccountContext";
 import { Badge, Button, Tabs, type BadgeTone } from "../ui";
 import { count } from "../utils/format";
-import { FolderPicker } from "./FolderPicker";
+import { FolderField } from "./FolderField";
 import { PathLink } from "./PathLink";
 import { useConfirm, WorkIssue, WorkScope } from "./ReviewWorkbench";
 import "./LibraryHealthPanel.css";
@@ -105,21 +105,6 @@ function usePoll<T extends { status: string }>(fetcher: (id: string) => Promise<
   }, [fetcher]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   return { job, follow };
-}
-
-function FolderField({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="form-field health-folder">
-      <span>{label}</span>
-      <div className="health-folder-row">
-        <input className="field-input" value={value} placeholder={placeholder ?? "All library folders"} onChange={(e) => onChange(e.target.value)} />
-        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Choose…</Button>
-        {value && <Button size="sm" variant="ghost" onClick={() => onChange("")}>Clear</Button>}
-      </div>
-      <FolderPicker open={open} onOpenChange={setOpen} title={label} initialPath={value} onSelect={(path) => { onChange(path); setOpen(false); }} />
-    </div>
-  );
 }
 
 export function LibraryHealthPanel() {

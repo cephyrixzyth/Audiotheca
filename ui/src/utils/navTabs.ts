@@ -25,6 +25,7 @@ export const ALL_TABS: TabDef[] = [
   { id: "skipped", label: "Skipped", title: "Failures, loose archives, cache hits, and rescan targets" },
   { id: "space-recovery", label: "Space recovery", title: "Clone dedup, bloat detection and the space map" },
   { id: "library-health", label: "Library health", title: "Damaged, clipped and fake-lossless files, loudness reports, volume tags and checksum checks" },
+  { id: "library-tools", label: "Library tools", title: "Album lookup, tempo and key, rename from tags, CUE splitting, UCS editing, sample packs, MIDI and presets, listening and offsite copies" },
   { id: "plugins", label: "Plugin ledger", title: "Installed plugins, their installers in the library, and licenses" },
   { id: "automation", label: "Automation", title: "Scheduled scans, backups, notifications, import, naming, the wanted list, sample finder and shared catalog" },
   { id: "security", label: "Security", title: "Malware heuristics, quarantine, hash lookup" },
@@ -44,7 +45,7 @@ export const REVIEW_TAB_IDS: TabId[] = [
   "skipped",
 ];
 
-export const SYSTEM_TAB_IDS: TabId[] = ["space-recovery", "library-health", "plugins", "automation", "security", "environment", "vendors"];
+export const SYSTEM_TAB_IDS: TabId[] = ["space-recovery", "library-health", "library-tools", "plugins", "automation", "security", "environment", "vendors"];
 
 export type PrimaryNavId = "library" | "studio" | "dashboard" | "scan" | "review" | "system" | "help";
 
@@ -85,6 +86,7 @@ export function primaryNavId(tab: TabId): PrimaryNavId {
     case "environment":
     case "vendors":
     case "library-health":
+    case "library-tools":
       return "system";
     default: {
       const _exhaustive: never = tab;
