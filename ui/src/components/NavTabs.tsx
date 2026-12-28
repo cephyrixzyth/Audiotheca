@@ -10,6 +10,7 @@ export { ALL_TABS, REVIEW_TAB_IDS, SYSTEM_TAB_IDS } from "../utils/navTabs";
 
 const sections: Array<{ id: PrimaryNavId; label: string }> = [
   { id: "dashboard", label: "Dashboard" }, { id: "library", label: "Library" },
+  { id: "listen", label: "Listen" },
   { id: "scan", label: "Scan" }, { id: "review", label: "Review" },
   { id: "studio", label: "Studio" }, { id: "system", label: "System" }, { id: "help", label: "Help" },
 ];

@@ -6,6 +6,17 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- **Listen**: a music player over the library, with albums, artists, genres, folders, playlists, loved songs, audiobooks, podcasts and internet radio. Gapless playback or crossfade, ReplayGain, a 10-band equalizer with presets, synced lyrics with an editor, chapters, sleep timer, speed and output device. See [Listening](LISTENING.md).
+- **Player apps**: a Subsonic / OpenSubsonic API at `/rest/` with revocable app passwords and API keys, per-account roles and sign-in pauses, streaming with transcoding, playlists, play queue, bookmarks and lyrics.
+- **Share links** for songs, albums and playlists, with expiry, optional password, download switch and play limit.
+- **Speakers and rooms**: Chromecast and AirPlay from the browser, UPnP / DLNA speakers with transport and volume, a LAN-only DLNA media server, and Snapcast multi-room playback with per-room volume, delay and groups.
+- **Room and headphone correction**: measure with a microphone sweep, fit a correction EQ to a target curve, load or save Equalizer APO, AutoEq and REW filter files, speaker delay and level, and crossfeed.
+- **Events**: signed webhooks, MQTT and Home Assistant discovery for plays, scans, backups, podcasts and share links; extensions can receive events too.
+- **Extensions catalog**: install built-in or online-catalog extensions (checked by SHA-256), switch each on or off, remove catalog installs.
+- **Installable web app** with an offline start screen.
+- **Control surfaces** in Studio: Mackie Control and HUI over MIDI (motor faders, encoders, buttons, scribble strips, banks) and OSC from tablet controller apps.
+- **AI models** page: installed packages, GPU check, model downloads and sizes, default separation and speech models; six-stem separation.
+
 ## v1.12.0
 
 - **Backups and recovery**. Admins can rehearse a restore in temporary storage and inspect file sizes and database checks. Incomplete backups no longer displace good copies. Both Docker layouts check queued restores before startup and stop if recovery needs attention.

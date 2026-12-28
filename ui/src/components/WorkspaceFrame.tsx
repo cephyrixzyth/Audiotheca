@@ -10,13 +10,13 @@ import { NAV_MODE_EVENT, readLastVisible, readNavMode, storeNavMode, type NavMod
 import type { TabId } from "../types";
 
 export const pageTitles: Partial<Record<TabId, string>> = {
-  dashboard: "Library workspace", library: "Sound library", scan: "Scan library", studio: "Studio",
+  dashboard: "Library workspace", library: "Sound library", listen: "Listening room", scan: "Scan library", studio: "Studio",
   investigation: "Investigation inbox", duplicates: "Duplicate review", restructure: "Restructure plan",
   archives: "Archive review", "scene-renames": "Scene renames", "deep-identify": "Deep identification",
   "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", plugins: "Plugin ledger", automation: "Automation", security: "Security",
   environment: "Environment", vendors: "Vendor research", help: "Field guide",
 };
-const familyNames = { dashboard: "Workspace", scan: "Workspace", library: "Workspace", studio: "Production", review: "Review", system: "System", help: "Reference" };
+const familyNames = { dashboard: "Workspace", scan: "Workspace", library: "Workspace", listen: "Listening", studio: "Production", review: "Review", system: "System", help: "Reference" };
 
 interface Props { tab: TabId; scanActive: boolean; version: string; root: string; children: ReactNode }
 
