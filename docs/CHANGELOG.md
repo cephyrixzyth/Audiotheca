@@ -17,6 +17,15 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: MIDI effects**. Arpeggiator (13 modes, live from a keyboard too), chord, scale lock, follow chord track, groove, humanize, velocity, transpose, note echo, random and note length, in a chain per MIDI track. Bounces and MIDI export include them.
 - **Studio: grooves and chord track**. Swing and feel templates, grooves extracted from MIDI or audio clips, a chord track with progressions and chord detection, and parts generated from it.
 - **Studio: tempo ramps** between tempo changes, and **Randomize** and **Mutate** for instruments, insert effects and MIDI effects.
+- **Studio: new instruments**. Wavetable, FM, duo FM (cross-mod, noise and width), noise and vocal tract instruments, with shared pitch, tone and envelope parameters so lanes and mappings carry across instruments. Granular speed, transpose, smoothness and regularity; sampler end and slices.
+- **Studio: per-note expression**. Bend, pressure and timbre curves on each note, drawn in the piano roll or recorded from an MPE controller, with eight ready shapes.
+- **Studio: score**. A grand-staff view of MIDI clips with key detection, MusicXML and SVG export and printing.
+- **Studio: clip pan and transpose** for MIDI clips, **value ranges** for automation lanes, and **Play from the keyboard** for audio clips.
+- **Studio: texture field**. A field of drifting sound nodes that bend each other by distance, with freeze, randomize and render to the timeline.
+- **Studio: sample kits**. Slice by hits, equal parts or the grid, split clips, make a slice sampler track, and export kits as SFZ, Decent Sampler, WAV folders, sample chains and hardware-ready formats.
+- **Studio: clip launcher**. Slots and scenes with launch quantize, trigger, toggle and gate modes, and follow actions.
+- **Studio: setlists**. Ordered lists of projects with stage notes, autoplay and advance at the end of a song.
+- **Studio: generate sounds**. Music and sound effects from a description, and voice conversion, through new `generate_audio` and `convert_voice` extension hooks.
 
 ## v1.12.0
 
