@@ -162,12 +162,14 @@ export class DjBooth {
       this.labels.set("play" + id, button(x - 0.185, y - 0.385, 0.32, "Play " + id, command({ type: "toggle-play", deck: id }),
         deck?.play ?? "#446255", deck?.playText));
       button(x + 0.18, y - 0.385, 0.29, "Loop", command({ type: "toggle-loop", deck: id }), deck?.key, deck?.keyText);
+      // Eight hot cues in two rows of four: shorter keys under a platter, larger ones on the pads surface.
       for (const [i, slot] of CUE_SLOTS.entries()) {
         const large = surface === "performance-pads";
-        button(x + (large ? i % 2 - 0.5 : i - 1.5) * (large ? 0.29 : 0.185),
-          y + (large ? 0.193 - Math.floor(i / 2) * 0.18 : -0.225), large ? 0.268 : 0.163,
+        const row = Math.floor(i / 4);
+        button(x + (i % 4 - 1.5) * (large ? 0.2 : 0.185),
+          y + (large ? 0.193 - row * 0.18 : -0.19 - row * 0.07), large ? 0.185 : 0.163,
           "Cue " + slot, command({ type: "hot-cue", deck: id, slot }),
-          pads?.colors[i % 4] ?? deck?.cue, pads?.text[i % 4] ?? deck?.cueText);
+          pads?.colors[i % 4] ?? deck?.cue, pads?.text[i % 4] ?? deck?.cueText, large ? 0.089 : 0.06);
       }
     }
   }
