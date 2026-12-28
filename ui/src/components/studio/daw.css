@@ -2350,3 +2350,119 @@
 .daw-builder-mods, .daw-builder-macros { border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: grid; gap: 6px; }
 .daw-builder-macro { display: grid; gap: 4px; }
 .daw-builder-macro > input[type="text"] { max-width: 12rem; font-weight: 600; }
+
+/* Mastering assistant */
+.daw-mastering {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.6rem;
+}
+.daw-mastering fieldset {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.daw-plan ul {
+  margin: 0.3rem 0;
+  padding-left: 1.2rem;
+}
+.daw-tonal {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 0.25rem;
+  height: 110px;
+  align-items: end;
+}
+.daw-tonal-band {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  position: relative;
+  padding-bottom: 1.1rem;
+}
+.daw-tonal-band small {
+  position: absolute;
+  bottom: 0;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+.daw-tonal-bar {
+  width: 6px;
+  border-radius: 2px 2px 0 0;
+  background: currentColor;
+}
+.daw-tonal .is-mix {
+  color: var(--accent);
+}
+.daw-tonal .is-target {
+  color: var(--text-dim);
+}
+.daw-tonal .is-ref {
+  color: oklch(from var(--accent) l c calc(h + 150));
+}
+.daw-tonal-key {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.8rem;
+  font-size: 0.75rem;
+}
+
+/* Analyser */
+.daw-analyser {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  color: var(--accent);
+}
+.daw-analyser-row {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.daw-vectorscope {
+  width: 140px;
+  height: 140px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #000;
+}
+.daw-readouts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.2rem 0.8rem;
+  margin: 0;
+  color: var(--text);
+}
+.daw-readouts dt {
+  color: var(--text-dim);
+}
+.daw-readouts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.daw-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.daw-checks .is-ok {
+  color: var(--success);
+}
+.daw-checks .is-fail {
+  color: var(--danger);
+}
+.daw-error {
+  color: var(--danger);
+  margin: 0;
+}
+.daw-busy {
+  color: var(--text-dim);
+  margin: 0;
+}

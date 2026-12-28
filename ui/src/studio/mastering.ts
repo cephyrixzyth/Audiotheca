@@ -71,6 +71,13 @@ function blockPowers(weighted: Float32Array[], rate: number, seconds: number, st
   return out;
 }
 
+/** K-weighted loudness (LUFS) over sliding windows of `seconds`, one value every `step` seconds. */
+export function loudnessCurve(channels: Float32Array[], rate: number, seconds = 1, step = 0.25): number[] {
+  const [shelf, hp] = kWeighting(rate);
+  const weighted = channels.slice(0, 2).map((c) => biquadRun(biquadRun(c, shelf.b, shelf.a), hp.b, hp.a));
+  return blockPowers(weighted, rate, seconds, step).map(lufsOf);
+}
+
 export function loudnessStats(channels: Float32Array[], rate: number): LoudnessStats {
   const n = channels[0]?.length ?? 0;
   const [shelf, hp] = kWeighting(rate);
@@ -330,7 +337,7 @@ export const BAND_LABELS = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "
  * averaged spectrum of the mid signal. Quiet frames (more than 30 dB below the
  * loudest) are skipped so silence does not flatten the curve.
  */
-export function tonalBalance(channels: Float32Array[], rate: number): number[] {
+export function tonalBalance(channels: Float32Array[], rate: number, normalize = true): number[] {
   const n = channels[0]?.length ?? 0;
   const size = 4096, hop = 2048;
   const w = sqrtHann(size);
@@ -354,7 +361,7 @@ export function tonalBalance(channels: Float32Array[], rate: number): number[] {
     for (let k = 0; k <= size / 2; k++) spec[k] = re[k] * re[k] + im[k] * im[k];
     frames.push({ energy, spec });
   }
-  if (!frames.length) return BANDS.map(() => 0);
+  if (!frames.length) return BANDS.map(() => (normalize ? 0 : -200));
   const loud = Math.max(...frames.map((f) => f.energy));
   for (const f of frames) if (f.energy > loud * 1e-3) for (let k = 0; k < sum.length; k++) sum[k] += f.spec[k];
   const levels = BANDS.map((centre) => {
@@ -363,6 +370,7 @@ export function tonalBalance(channels: Float32Array[], rate: number): number[] {
     for (let k = Math.max(1, Math.floor((lo * size) / rate)); k <= Math.min(sum.length - 1, Math.ceil((hi * size) / rate)); k++) p += sum[k];
     return 10 * Math.log10(p + 1e-20);
   });
+  if (!normalize) return levels;
   const avg = levels.reduce((a, b) => a + b, 0) / levels.length;
   return levels.map((l) => l - avg);
 }

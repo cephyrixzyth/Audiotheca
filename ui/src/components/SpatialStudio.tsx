@@ -47,10 +47,12 @@ import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
 import type { Warp } from "../studio/shape";
-import type { AudioBank, StudioTapSource } from "../studio/engine";
+import type { AudioBank, ListenMode, StudioTapSource } from "../studio/engine";
 import type { Effect } from "../studio/effects";
 import { BlocksPanel } from "./studio/BlocksPanel";
 import { ModulatorsPanel } from "./studio/ModulatorsPanel";
+import { MasteringPanel } from "./studio/MasteringPanel";
+import { AnalyserPanel } from "./studio/AnalyserPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
@@ -2538,6 +2540,24 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   const level = useCallback((id: string): [number, number] => transport.current?.level(id) ?? [0, 0], []);
   const tapMix = useCallback((source: StudioTapSource, target: AudioNode) => transport.current?.tap(source, target) ?? (() => undefined), []);
+  const audioContext = ready ? transport.current?.context : undefined;
+  const analyserApi = useMemo(() => ({ tap: tapMix, audioContext, listen: (m: ListenMode) => transport.current?.setListenMode(m) }), [tapMix, audioContext]);
+  /** Adds a reference track for A/B listening; it is kept with the project but never mixed. */
+  const addReference = (file: File) =>
+    void task("Loading reference…", async (player) => {
+      const buffer = await player.context.decodeAudioData(await file.arrayBuffer());
+      const source: Source = { id: newId(), name: file.name, duration: buffer.duration };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, file);
+      const s = current.current;
+      change({ ...s, sources: [...s.sources, source], references: [...(s.references ?? []), source.id] }, "Add reference track");
+    });
+  /** Adds rendered audio (a printed mix, bus or track) on a new track. */
+  const printAudio = (buffer: AudioBuffer, name: string, at: number) => {
+    const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const source: Source = { id: newId(), name, duration: buffer.duration };
+    placeSource(source, buffer, new Blob([encodeWav(chans, buffer.sampleRate, 24)], { type: "audio/wav" }), at);
+  };
   /** Decodes a file as an impulse response, adds it as a source and sets it on the insert. */
   const loadIr = (stripId: string, effectId: string, file: File) =>
     void task("Loading impulse response…", async (player) => {
@@ -3243,6 +3263,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }} />
           );
         })() : null,
+        mastering: ready ? (
+          <MasteringPanel api={{
+            session,
+            change,
+            newId,
+            render: (snap, o) => renderSession(snap, bank.current, { tail: releaseTail(snap), sampleRate: transport.current?.context.sampleRate, ...o }),
+            audio: (id) => bank.current.get(id),
+            addReference,
+            reference: (buffer, gainDb, active) => transport.current?.setReference(buffer, gainDb, active),
+            print: printAudio,
+          }} />
+        ) : null,
+        analyser: <AnalyserPanel api={analyserApi} />,
         modulators: <ModulatorsPanel api={{ session, change, preview, commit, newId }} />,
         blocks: ready ? (
           <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />
