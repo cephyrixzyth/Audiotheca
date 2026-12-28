@@ -303,7 +303,7 @@ describe("master strip and portable files", () => {
     const next = mapStripAutomation(s, MASTER, (m) => ({ ...m, automationMode: "touch", automation: [{ id: "l", param: "volume", points: [{ time: 1, value: 0.5 }], show: true }] }));
     expect(next.master.automationMode).toBe("touch");
     expect(stripOf(next, MASTER)!.automation[0].points).toHaveLength(1);
-    expect(automatableParams(stripOf(next, MASTER)!, next, true).map((p) => p.param)).toEqual(["volume"]);
+    expect(automatableParams(stripOf(next, MASTER)!, next, true).map((p) => p.param)).toEqual(["volume", "shared:pitch", "shared:tone"]);
   });
 
   it("validates MIDI tracks, takes, stretched sources and the video", () => {

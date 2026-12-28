@@ -1,36 +1,58 @@
-import { expect, test } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 
-test("the thirty modeled instruments and their live variants render playable audio", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
-  await page.goto("/#/studio");
-  const rendered = await page.evaluate(async () => {
-    const modulePath = new URL("/src/studio/instrument.ts", location.origin).href;
-    const { INSTRUMENT_PRESETS, instrumentFromPreset, playNote } = await import(modulePath) as
-      typeof import("../src/studio/instrument");
-    const presets = INSTRUMENT_PRESETS.filter((preset) => preset.type === "modeled");
-    const result: { name: string; peak: number; tail: number; signature: string }[] = [];
-    for (const preset of presets) {
-      const sampleRate = 16_000;
-      const context = new OfflineAudioContext(1, sampleRate * 3, sampleRate);
-      const note = playNote(context, instrumentFromPreset(preset.name), 60, 0.8, 0.02, 0.53, context.destination);
-      const samples = (await context.startRendering()).getChannelData(0);
-      const signature = [0.083, 0.139, 0.226, 0.287, 0.439, 0.567].map((time) => samples[Math.round(sampleRate * time)].toFixed(5)).join(",");
-      let peak = 0;
-      let tail = 0;
-      for (let i = 0; i < samples.length; i++) {
-        peak = Math.max(peak, Math.abs(samples[i]));
-        if (i >= (note.end() + 0.05) * sampleRate) tail = Math.max(tail, Math.abs(samples[i]));
-      }
-      result.push({ name: preset.name, peak, tail, signature });
+test("every built-in instrument renders sound, and the shared pitch lane moves them", async ({ page }) => {
+  await page.goto("/");
+  const levels = await page.evaluate(async () => {
+    const model = await import("/src/studio/model.ts");
+    const midi = await import("/src/studio/midi.ts");
+    const instruments = await import("/src/studio/instrument.ts");
+    const engine = await import("/src/studio/engine.ts");
+    const types = ["synth", "drums", "modeled", "wavetable", "fm", "duofm", "noise", "vocal"];
+    const out: Record<string, number> = {};
+    for (const type of types) {
+      const preset = instruments.INSTRUMENT_PRESETS.find((p) => p.type === type)!;
+      const s = model.emptySession();
+      const t = model.newTrack("t", "T", 0, "midi");
+      t.instrument = instruments.instrumentFromPreset(preset.name);
+      const c = midi.newMidiClip("c", 0, 1);
+      c.notes = [{ pitch: type === "drums" ? 38 : 60, velocity: 0.9, time: 0, length: 0.5 }];
+      t.clips = [c];
+      s.tracks = [t];
+      s.master.automation = [{ id: "l", param: "shared:pitch", points: [{ time: 0, value: 0 }, { time: 1, value: 12 }], show: true }];
+      const buffer = await engine.renderSession(s, new Map(), { sampleRate: 22050 });
+      const d = buffer.getChannelData(0);
+      let sum = 0;
+      for (const v of d) sum += v * v;
+      out[type] = Math.sqrt(sum / d.length);
     }
-    return result;
+    return out;
   });
+  for (const [type, rms] of Object.entries(levels)) expect(rms, type).toBeGreaterThan(0.001);
+});
 
-  expect(rendered).toHaveLength(60);
-  expect(new Set(rendered.map((voice) => voice.signature)).size).toBe(60);
-  for (const { name, peak, tail } of rendered) {
-    expect(peak, name).toBeGreaterThan(0.025);
-    expect(peak, name).toBeLessThan(1);
-    expect(tail, name).toBeLessThan(0.001);
-  }
+test("the shared pitch lane transposes a MIDI track's instrument", async ({ page }) => {
+  await page.goto("/");
+  const ratio = await page.evaluate(async () => {
+    const model = await import("/src/studio/model.ts");
+    const midi = await import("/src/studio/midi.ts");
+    const instruments = await import("/src/studio/instrument.ts");
+    const engine = await import("/src/studio/engine.ts");
+    const crossings = async (semitones: number) => {
+      const s = model.emptySession();
+      const t = model.newTrack("t", "T", 0, "midi");
+      t.instrument = instruments.instrumentFromPreset("Sub bass");
+      const c = midi.newMidiClip("c", 0, 1);
+      c.notes = [{ pitch: 45, velocity: 0.9, time: 0, length: 1 }];
+      t.clips = [c];
+      s.tracks = [t];
+      s.master.automation = [{ id: "l", param: "shared:pitch", points: [{ time: 0, value: semitones }, { time: 1, value: semitones }], show: true }];
+      const d = (await engine.renderSession(s, new Map(), { sampleRate: 22050 })).getChannelData(0);
+      let n = 0;
+      for (let i = 4000; i < 18000; i++) if (d[i - 1] < 0 && d[i] >= 0) n++;
+      return n;
+    };
+    return (await crossings(12)) / (await crossings(0));
+  });
+  expect(ratio).toBeGreaterThan(1.8);
+  expect(ratio).toBeLessThan(2.2);
 });

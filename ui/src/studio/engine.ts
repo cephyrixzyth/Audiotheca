@@ -38,7 +38,19 @@ type Strip = {
   sends: Map<string, GainNode>;
   meters: [AnalyserNode, AnalyserNode];
   splitter: ChannelSplitterNode;
+  /** MIDI tracks: the instrument's shared pitch (cents) and tone stages, the track's own and the session's shared lane. */
+  inst?: InstStage;
 };
+
+type InstStage = { pitch: ConstantSourceNode; shared: ConstantSourceNode; tone: [BiquadFilterNode, BiquadFilterNode]; sharedTone: [BiquadFilterNode, BiquadFilterNode] };
+
+/** Tone -1..1: below 0 a low-pass closes down to about 150 Hz; above 0 a high shelf lifts up to 12 dB. */
+function toneTargets([lp, hs]: [BiquadFilterNode, BiquadFilterNode], value: number): Target[] {
+  return [
+    { param: lp.frequency, value: value < 0 ? 20000 * 2 ** (value * 7) : 20000 },
+    { param: hs.gain, value: value > 0 ? value * 12 : 0 },
+  ];
+}
 
 /** A point in the live Studio mix that can be sent outside it. */
 export type StudioTapSource = "master" | "monitor" | { readonly track: string; readonly point: "pre" | "post" };
@@ -158,8 +170,11 @@ export class MixGraph {
     this.clipIn = ctx.createGain();
     this.clipper = new WaveShaperNode(ctx);
     this.master.out.connect(this.clipIn).connect(this.clipper).connect(destination);
-    for (const t of session.tracks)
-      this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, session.tempo));
+    for (const t of session.tracks) {
+      const strip = this.strip(t.id, t.inserts, t.panMode, session.tempo);
+      if (t.kind === "midi") strip.inst = this.instStage(strip);
+      this.strips.set(t.id, strip);
+    }
     for (const t of session.tracks) {
       const s = this.strips.get(t.id)!;
       const target = this.strips.get(t.output) ?? this.master;
@@ -218,6 +233,26 @@ export class MixGraph {
     return { id, input, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
   }
 
+  private instStage(s: Strip): InstStage {
+    const ctx = this.ctx;
+    const filters = () => [new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.5 }), new BiquadFilterNode(ctx, { type: "highshelf", frequency: 3000, gain: 0 })] as [BiquadFilterNode, BiquadFilterNode];
+    const tone = filters(), sharedTone = filters();
+    s.input.disconnect();
+    s.input.connect(tone[0]).connect(tone[1]).connect(sharedTone[0]).connect(sharedTone[1]).connect(s.phase);
+    const pitch = new ConstantSourceNode(ctx, { offset: 0 });
+    const shared = new ConstantSourceNode(ctx, { offset: 0 });
+    pitch.start();
+    shared.start();
+    return { pitch, shared, tone, sharedTone };
+  }
+
+  /** Pitch modulation a note on this strip follows. */
+  private modFor(s: Strip, extra?: AudioNode) {
+    const detune: AudioNode[] = s.inst ? [s.inst.pitch, s.inst.shared] : [];
+    if (extra) detune.push(extra);
+    return detune.length ? { detune } : undefined;
+  }
+
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
   update(session: Session) {
     this.session = session;
@@ -247,6 +282,14 @@ export class MixGraph {
         s.pan.positionZ.value = t.position[2];
       }
       this.applyStatic(s, t, set);
+      if (s.inst) {
+        const p = t.instrument?.params ?? {};
+        if (!this.follows(t, "inst:pitch", t.id)) set(s.inst.pitch.offset, (p.pitch ?? 0) * 100);
+        if (!this.follows(t, "inst:tone", t.id)) for (const x of toneTargets(s.inst.tone, p.tone ?? 0)) set(x.param, x.value);
+        const sharedOn = !t.ignoreShared;
+        if (!sharedOn || !this.follows(session.master, "shared:pitch", MASTER)) set(s.inst.shared.offset, 0);
+        if (!sharedOn || !this.follows(session.master, "shared:tone", MASTER)) for (const x of toneTargets(s.inst.sharedTone, 0)) set(x.param, x.value);
+      }
       for (const send of t.sends) {
         const g = s.sends.get(send.id);
         if (!g) continue;
@@ -286,6 +329,18 @@ export class MixGraph {
   /** AudioParams an automation lane drives on a strip. */
   private laneTargets(s: Strip, t: Strippable, param: string, value: number): Target[] {
     if (param === "volume") return [{ param: s.fader.gain, value }];
+    if (param === "inst:pitch") return s.inst ? [{ param: s.inst.pitch.offset, value: value * 100 }] : [];
+    if (param === "inst:tone") return s.inst ? toneTargets(s.inst.tone, value) : [];
+    if (param === "shared:pitch" || param === "shared:tone") {
+      const out: Target[] = [];
+      for (const t of this.session.tracks) {
+        const strip = this.strips.get(t.id);
+        if (!strip?.inst || t.ignoreShared) continue;
+        if (param === "shared:pitch") out.push({ param: strip.inst.shared.offset, value: value * 100 });
+        else out.push(...toneTargets(strip.inst.sharedTone, value));
+      }
+      return out;
+    }
     if (param === "mute") return [{ param: s.autoMute.gain, value: value >= 0.5 ? 0 : 1 }];
     if (param === "pan") return s.pan instanceof StereoPannerNode ? [{ param: s.pan.pan, value }] : [];
     if (param.startsWith("send:")) {
@@ -443,7 +498,7 @@ export class MixGraph {
     const s = this.strips.get(n.track);
     if (!t || !s) return;
     const inst = t.instrument ?? defaultInstrument();
-    this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst)));
+    this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst), this.modFor(s)));
   }
 
   private sampleFor(inst: Instrument) {
@@ -466,7 +521,7 @@ export class MixGraph {
     const shaped = liveNotes(pitch, velocity, timeline, before, this.session);
     if (arp) return this.arpHold(t.id, arp.id, shaped);
     const at = this.ctx.currentTime + 0.005;
-    const voices = shaped.map((n) => startVoice(this.ctx, inst, n.pitch, n.velocity, at + Math.max(0, n.start - timeline), s.input, this.sampleFor(inst)));
+    const voices = shaped.map((n) => startVoice(this.ctx, inst, n.pitch, n.velocity, at + Math.max(0, n.start - timeline), s.input, this.sampleFor(inst), this.modFor(s)));
     this.notes.push(...voices);
     if (!voices.length) return null;
     return voices.length === 1 ? voices[0] : {
@@ -530,7 +585,7 @@ export class MixGraph {
       const after = t.midiFx!.slice(t.midiFx!.indexOf(fx) + 1);
       for (const n of liveArpStep(held, fx, a.step, a.walk))
         for (const m of liveNotes(n.pitch, n.velocity, 0, after, this.session))
-          this.notes.push(playNote(this.ctx, inst, m.pitch, m.velocity, at, step * (fx.params.gate ?? 0.6), s.input, this.sampleFor(inst)));
+          this.notes.push(playNote(this.ctx, inst, m.pitch, m.velocity, at, step * (fx.params.gate ?? 0.6), s.input, this.sampleFor(inst), this.modFor(s)));
       a.step++;
       a.next += step;
     }
@@ -659,6 +714,13 @@ export class MixGraph {
         n.disconnect();
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());
+      if (s.inst) {
+        for (const c of [s.inst.pitch, s.inst.shared]) {
+          c.stop();
+          c.disconnect();
+        }
+        for (const f of [...s.inst.tone, ...s.inst.sharedTone]) f.disconnect();
+      }
     }
     this.clipIn.disconnect();
     this.clipper.disconnect();

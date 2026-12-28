@@ -100,9 +100,9 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
           const next = instrumentFromPreset(preset);
           // Switching between sample presets keeps the chosen sample.
           const sample = inst.sample ?? firstAudio;
-          set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
+          set((usesSample(next) || next.type === "wavetable") && sample ? { ...next, sample } : next, "Instrument preset");
         }} />
-      {usesSample(inst) && (
+      {(usesSample(inst) || inst.type === "wavetable") && (
         <label className="daw-field">
           <span>Sample</span>
           <select aria-label="Instrument sample" value={inst.sample ?? ""} onChange={(e) => set({ ...inst, sample: e.target.value || undefined }, "Instrument sample")}>
@@ -116,6 +116,10 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
         </label>
       )}
       {usesSample(inst) && !inst.sample && <p className="daw-hint">Choose a sample, or use "Play on a sampler" on any audio clip.</p>}
+      <label className="daw-check" title="The master's Shared pitch and Shared tone automation lanes move every MIDI track's instrument together">
+        <input type="checkbox" checked={!track.ignoreShared} onChange={(e) => api.change(editTrack(s, track.id, { ignoreShared: e.target.checked ? undefined : true }), "Follow shared lanes")} />
+        Follow the shared pitch and tone lanes
+      </label>
       <div className="studio-switches">
         <Button size="sm" title="New random settings for this instrument (its level stays)"
           onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 1, freshSeed()) }, "Randomize instrument")}>

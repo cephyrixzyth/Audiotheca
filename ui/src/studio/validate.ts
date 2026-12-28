@@ -329,6 +329,7 @@ export function parseSession(raw: unknown): Session {
       ...(kind === "midi" && Array.isArray(t.midiFx) && t.midiFx.length
         ? { midiFx: t.midiFx.slice(0, 16).map((x, i) => cleanMidiFx(x, id + "-fx" + i)).filter((x): x is MidiFx => !!x) }
         : {}),
+      ...(kind === "midi" && t.ignoreShared === true ? { ignoreShared: true } : {}),
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
       ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),

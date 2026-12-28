@@ -9,8 +9,13 @@
  */
 
 import { instrumentProfile, instrumentWave, INSTRUMENT_PROFILES, modeledPresets } from "./instrumentCatalog";
+import {
+  DUO_FM_PARAMS, EXTRA_PRESETS, FM_PARAMS, NOISE_PARAMS, VOCAL_PARAMS, WAVETABLE_PARAMS, duoFmVoice, fmVoice, noiseVoice, applyMod, vocalTractVoice, wavetableVoice,
+} from "./synthVoices";
+import type { VoiceMod } from "./synthVoices";
+export type { VoiceMod };
 
-export type InstrumentType = "synth" | "drums" | "sampler" | "granular" | "modeled";
+export type InstrumentType = "synth" | "drums" | "sampler" | "granular" | "modeled" | "wavetable" | "fm" | "duofm" | "noise" | "vocal";
 export type Instrument = {
   type: InstrumentType;
   preset: string;
@@ -20,6 +25,8 @@ export type Instrument = {
 };
 export const SAMPLE_INSTRUMENTS: InstrumentType[] = ["sampler", "granular"];
 export const usesSample = (inst?: Pick<Instrument, "type">) => !!inst && SAMPLE_INSTRUMENTS.includes(inst.type);
+/** Instruments that can use a sample but play without one (the wavetable reads its frames from it). */
+export const takesSample = (inst?: Pick<Instrument, "type" | "params">) => usesSample(inst) || (inst?.type === "wavetable" && Math.round(inst.params?.table ?? 0) === 9);
 
 export type InstrumentParam = {
   key: string;
@@ -48,7 +55,18 @@ const SYNTH_PARAMETERS: InstrumentParam[] = [
     { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.5, unit: "%" },
 ];
 
-export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
+/**
+ * Parameters every instrument has, under the same names, so one automation
+ * lane (on the track, or the session's shared lane on the master) can move
+ * the pitch or tone of a synth and a sampler together.
+ */
+export const SHARED_PARAMS: InstrumentParam[] = [
+  { key: "pitch", label: "Pitch", min: -24, max: 24, step: 0.01, value: 0, unit: "st" },
+  { key: "tone", label: "Tone", min: -1, max: 1, step: 0.01, value: 0, unit: "" },
+];
+export const SHARED_KEYS = SHARED_PARAMS.map((p) => p.key);
+
+const OWN_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
   synth: SYNTH_PARAMETERS,
   modeled: [
     { key: "profile", label: "Voice", min: 0, max: INSTRUMENT_PROFILES.length - 1, step: 1, value: 0, unit: "",
@@ -80,7 +98,16 @@ export const INSTRUMENT_PARAMS: Record<InstrumentType, InstrumentParam[]> = {
     { key: "release", label: "Release", min: 0.01, max: 6, step: 0.01, value: 0.8, unit: "s", log: true },
     { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.6, unit: "%" },
   ],
+  wavetable: WAVETABLE_PARAMS,
+  fm: FM_PARAMS,
+  duofm: DUO_FM_PARAMS,
+  noise: NOISE_PARAMS,
+  vocal: VOCAL_PARAMS,
 };
+
+export const INSTRUMENT_PARAMS = Object.fromEntries(
+  Object.entries(OWN_PARAMS).map(([type, list]) => [type, [...list, ...SHARED_PARAMS]]),
+) as Record<InstrumentType, InstrumentParam[]>;
 
 type Preset = { name: string; type: InstrumentType; params: Record<string, number>; group?: string };
 
@@ -100,6 +127,7 @@ export const INSTRUMENT_PRESETS: Preset[] = [
   { name: "Granular shimmer", type: "granular", params: { spray: 0.4, grain: 0.18, density: 40, jitter: 30, width: 1, attack: 0.6, release: 2.5, gain: 0.5 } },
   { name: "Granular stutter", type: "granular", params: { spray: 0, grain: 0.03, density: 12, jitter: 0, width: 0.2, attack: 0.002, release: 0.1, gain: 0.7 } },
   ...modeledPresets(),
+  ...EXTRA_PRESETS,
 ];
 
 export function instrumentFromPreset(name: string): Instrument {
@@ -119,7 +147,7 @@ export function clampInstrument(raw: Partial<Instrument> | undefined): Instrumen
     params[spec.key] = typeof v === "number" && Number.isFinite(v) ? Math.min(spec.max, Math.max(spec.min, v)) : spec.value;
   }
   const preset = typeof raw?.preset === "string" ? raw.preset.slice(0, 80) : "";
-  const sample = usesSample({ type }) && typeof raw?.sample === "string" && raw.sample ? { sample: raw.sample.slice(0, 80) } : {};
+  const sample = (usesSample({ type }) || type === "wavetable") && typeof raw?.sample === "string" && raw.sample ? { sample: raw.sample.slice(0, 80) } : {};
   return { type, preset, params, ...sample };
 }
 
@@ -167,7 +195,7 @@ function noise(ctx: BaseAudioContext) {
   return b;
 }
 
-/** Starts a note at context time `at`. Call stop() for the note-off. */
+/** Starts a note at context time `at`. Call stop() for the note-off. `mod` carries the track's shared pitch and a note's pitch bend. */
 export function startVoice(
   ctx: BaseAudioContext,
   inst: Instrument,
@@ -176,11 +204,19 @@ export function startVoice(
   at: number,
   dest: AudioNode,
   sample?: AudioBuffer,
+  mod?: VoiceMod,
 ): Voice {
-  if (inst.type === "drums") return drumVoice(ctx, inst, pitch, velocity, at, dest);
-  if (inst.type === "sampler") return samplerVoice(ctx, inst, pitch, velocity, at, dest, sample);
-  if (inst.type === "granular") return granularVoice(ctx, inst, pitch, velocity, at, dest, sample);
-  return synthVoice(ctx, inst, pitch, velocity, at, dest);
+  switch (inst.type) {
+    case "drums": return drumVoice(ctx, inst, pitch, velocity, at, dest, mod);
+    case "sampler": return samplerVoice(ctx, inst, pitch, velocity, at, dest, sample, mod);
+    case "granular": return granularVoice(ctx, inst, pitch, velocity, at, dest, sample, mod);
+    case "wavetable": return wavetableVoice(ctx, inst, pitch, velocity, at, dest, sample, mod);
+    case "fm": return fmVoice(ctx, inst, pitch, velocity, at, dest, mod);
+    case "duofm": return duoFmVoice(ctx, inst, pitch, velocity, at, dest, mod);
+    case "noise": return noiseVoice(ctx, inst, pitch, velocity, at, dest, mod);
+    case "vocal": return vocalTractVoice(ctx, inst, pitch, velocity, at, dest, mod);
+    default: return synthVoice(ctx, inst, pitch, velocity, at, dest, mod);
+  }
 }
 
 /** Plays a note of known length (scheduled playback and bounces). */
@@ -193,8 +229,9 @@ export function playNote(
   length: number,
   dest: AudioNode,
   sample?: AudioBuffer,
+  mod?: VoiceMod,
 ): Voice {
-  const v = startVoice(ctx, inst, pitch, velocity, at, dest, sample);
+  const v = startVoice(ctx, inst, pitch, velocity, at, dest, sample, mod);
   v.stop(at + Math.max(0.005, length));
   return v;
 }
@@ -204,10 +241,11 @@ export function releaseTime(inst: Instrument) {
   if (inst.type === "drums") return 1.6 * (inst.params.decay ?? 1);
   // A grain that starts during the release still plays out its length.
   if (inst.type === "granular") return (inst.params.release ?? 0.8) + (inst.params.grain ?? 0.08);
-  return inst.params.release ?? 0.25;
+  if (inst.type === "noise" && (inst.params.resonator ?? 0) > 0) return (inst.params.release ?? 0.3) + 2;
+  return (inst.params.release ?? 0.25) * 1.6;
 }
 
-function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode): Voice {
+function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, mod?: VoiceMod): Voice {
   const p = inst.params;
   const hz = midiToHz(pitch);
   const wave = WAVES[Math.round(p.wave ?? 2)] ?? "sawtooth";
@@ -259,6 +297,7 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
   filter.frequency.linearRampToValueAtTime(top, at + attack);
   filter.frequency.setTargetAtTime(cutoff + (top - cutoff) * sustain * 0.3, at + attack, decay / 3);
   for (const o of oscs) {
+    applyMod(mod, o);
     o.connect(filter);
     o.start(at);
   }
@@ -298,7 +337,7 @@ function synthVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velo
   };
 }
 
-function drumVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode): Voice {
+function drumVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, mod?: VoiceMod): Voice {
   const tone = inst.params.tone ?? 0.5;
   const decayScale = inst.params.decay ?? 1;
   const level = (inst.params.gain ?? 0.7) * (0.2 + 0.8 * velocity);
@@ -322,6 +361,7 @@ function drumVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, veloc
     const o = new OscillatorNode(ctx, { type, frequency: from });
     o.frequency.setValueAtTime(from, at);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, to), at + sweep);
+    applyMod(mod, o);
     sources.push(o);
     return o;
   };
@@ -418,7 +458,7 @@ function ampEnvelope(ctx: BaseAudioContext, peak: number, attack: number, at: nu
   return { amp, release };
 }
 
-function samplerVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer): Voice {
+function samplerVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer, mod?: VoiceMod): Voice {
   if (!sample) return silent;
   const p = inst.params;
   const attack = Math.max(0.001, p.attack ?? 0.002);
@@ -432,6 +472,7 @@ function samplerVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, ve
   }
   const { amp, release } = ampEnvelope(ctx, (p.gain ?? 0.7) * (0.2 + 0.8 * velocity), attack, at);
   src.connect(amp).connect(dest);
+  applyMod(mod, src);
   src.start(at, offset);
   let ends = p.loop ? Infinity : at + (sample.duration - offset) / src.playbackRate.value + 0.01;
   let disposed = false;
@@ -477,7 +518,7 @@ const WINDOW = (() => {
   return w;
 })();
 
-function granularVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer): Voice {
+function granularVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, velocity: number, at: number, dest: AudioNode, sample?: AudioBuffer, mod?: VoiceMod): Voice {
   if (!sample) return silent;
   const p = inst.params;
   const rand = seeded(Math.round(at * 1000) * 131 + pitch);
@@ -504,6 +545,7 @@ function granularVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, v
       const src = new AudioBufferSourceNode(ctx, { buffer: sample, playbackRate: rate * 2 ** (((rand() * 2 - 1) * (p.jitter ?? 0)) / 1200) });
       const pos = Math.min(span - 0.001, Math.max(0, centre + (rand() * 2 - 1) * spray));
       src.connect(g).connect(pan).connect(amp);
+      applyMod(mod, src);
       g.gain.setValueCurveAtTime(WINDOW, next, grain);
       src.start(next, pos, grain * src.playbackRate.value);
       src.stop(next + grain + 0.005);

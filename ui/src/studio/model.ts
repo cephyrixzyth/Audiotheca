@@ -163,6 +163,8 @@ export type Track = {
   instrument?: Instrument;
   /** MIDI tracks: MIDI effects (arpeggiator, chord, scale lock and so on) the notes pass through before the instrument. */
   midiFx?: MidiFx[];
+  /** MIDI tracks: set to leave the session's shared pitch and tone lanes (on the master) out of this track. */
+  ignoreShared?: boolean;
   /** Choke: each clip (or MIDI note) stops when the next starts, fading over this many seconds. */
   choke?: number;
   /** Recorded passes for comping (audio tracks). */
