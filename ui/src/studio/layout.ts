@@ -21,6 +21,7 @@ export const STUDIO_PANELS = {
   modulators: "Modulators",
   mastering: "Mastering assistant",
   analyser: "Analyser",
+  snapshots: "Snapshots and templates",
 };
 
 export const STUDIO_DOCKS = { left: "Left", center: "Center", right: "Right", bottom: "Bottom" };
@@ -68,7 +69,7 @@ export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; pane
   { id: "tracking", label: "Tracking", view: "arrange", panels: layout({ center: ["arrangement", "piano"], right: ["recording", "meters", "inspector"], bottom: ["mixer"] }) },
   { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo", "restore"], left: ["history"], right: ["video", "inspector", "markers"], bottom }, ["restore"]) },
   { id: "restoration", label: "Restoration", view: "arrange", panels: layout({ center: ["arrangement", "restore"], left: ["history"], right: ["inspector", "meters", "markers"], bottom: ["export"] }) },
-  { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement", "blocks"], right: ["meters", "inspector", "modulators"], bottom }, ["blocks", "modulators"]) },
+  { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement", "blocks"], right: ["meters", "inspector", "modulators", "snapshots"], bottom }, ["blocks", "modulators", "snapshots"]) },
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "mastering", "export"], right: ["analyser", "meters", "history"] }) },
   { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
   { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "restore"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }, ["restore"]) },

@@ -53,6 +53,7 @@ import { BlocksPanel } from "./studio/BlocksPanel";
 import { ModulatorsPanel } from "./studio/ModulatorsPanel";
 import { MasteringPanel } from "./studio/MasteringPanel";
 import { AnalyserPanel } from "./studio/AnalyserPanel";
+import { SnapshotsPanel } from "./studio/SnapshotsPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
@@ -3276,6 +3277,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           }} />
         ) : null,
         analyser: <AnalyserPanel api={analyserApi} />,
+        snapshots: (
+          <SnapshotsPanel api={{
+            session,
+            track: selection.track,
+            change,
+            preview,
+            commit,
+            newId,
+            select: (id) => select(id, []),
+          }} />
+        ),
         modulators: <ModulatorsPanel api={{ session, change, preview, commit, newId }} />,
         blocks: ready ? (
           <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />

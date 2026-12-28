@@ -3,6 +3,8 @@ import { normalizeLayout } from "./surfaceLayout";
 import { EFFECTS, IR_TYPES, SIDECHAIN_TYPES, clampParam, graphEffectId } from "./effects";
 import { cleanGraph } from "./effectGraph";
 import { MAX_BLOCKS, blockParamRange, emptyBlocks } from "./blocks";
+import { MAX_SNAPSHOTS } from "./mixSnapshots";
+import type { MixSnapshot } from "./mixSnapshots";
 import { LFO_SHAPES, MAX_MODULATORS, MAX_MOD_TARGETS, MOD_KINDS, MOD_SYNCS } from "./modulators";
 import type { LfoShape, Modulator, ModulatorKind } from "./modulators";
 import type { BlockScope, TimelineBlocks } from "./blocks";
@@ -116,6 +118,30 @@ function modulators(v: unknown, tracks: Track[]): { modulators?: Modulator[] } {
     };
   });
   return out.length ? { modulators: out } : {};
+}
+
+function snapshots(v: unknown): { snapshots?: MixSnapshot[] } {
+  if (!Array.isArray(v)) return {};
+  const out = list(v, MAX_SNAPSHOTS, "snapshots").map((x): MixSnapshot => {
+    const m = obj(x);
+    const raw = m.strips && typeof m.strips === "object" ? (m.strips as Record<string, unknown>) : {};
+    const strips: MixSnapshot["strips"] = {};
+    for (const [id, value] of Object.entries(raw).slice(0, 1000)) {
+      const st = obj(value);
+      strips[id.slice(0, 80)] = {
+        volume: num(st.volume ?? 1, 0, MAX_VOLUME),
+        ...(typeof st.pan === "number" ? { pan: num(st.pan, -1, 1) } : {}),
+        ...(typeof st.mute === "boolean" ? { mute: st.mute } : {}),
+        inserts: list(st.inserts ?? [], 16).map(effect).map(({ id: eid, type, bypass, params }) => ({ id: eid, type, bypass, params })),
+        sends: list(st.sends ?? [], 32).map((y) => {
+          const k = obj(y);
+          return { id: str(k.id, 80), level: num(k.level, 0, MAX_VOLUME), ...(k.mute === true ? { mute: true } : {}) };
+        }),
+      };
+    }
+    return { id: str(m.id, 80), name: typeof m.name === "string" ? m.name.slice(0, 100) : "Snapshot", strips };
+  });
+  return out.length ? { snapshots: out } : {};
 }
 
 function timelineBlocks(v: unknown, tracks: Track[]): { blocks?: TimelineBlocks } {
@@ -532,6 +558,7 @@ export function parseSession(raw: unknown): Session {
     ...meta(d.meta),
     ...timelineBlocks(d.blocks, tracks),
     ...modulators(d.modulators, tracks),
+    ...snapshots(d.snapshots),
     ...(Array.isArray(d.references) && d.references.some((r) => sources.some((x) => x.id === r))
       ? { references: [...new Set(d.references.filter((r): r is string => typeof r === "string" && sources.some((x) => x.id === r)))].slice(0, 16) }
       : {}),
