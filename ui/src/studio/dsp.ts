@@ -3,6 +3,8 @@ import { DELAY_SYNC, EFFECTS, SIDECHAIN_TYPES } from "./effects";
 import { buildExtra, sidechainCompressor } from "./dspMore";
 import type { FxEnv } from "./dspMore";
 import type { Effect } from "./effects";
+import { defaultGraph, targetEffect } from "./effectGraph";
+import type { GraphMacroTarget, GraphTarget } from "./effectGraph";
 
 const db = (v: number) => 10 ** (v / 20);
 
@@ -170,6 +172,8 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
   wetSwitch.connect(output);
   const owned: AudioNode[] = [input, output, dry, wetSwitch];
   const scheduled: AudioScheduledSourceNode[] = [];
+  /** Inserts inside an effect-builder graph, disposed with it. */
+  const children: FxNode[] = [];
   const make = <N extends AudioNode>(n: N) => {
     owned.push(n);
     return n;
@@ -631,6 +635,94 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
       };
       break;
     }
+    case "graph": {
+      const graph = effect.graph ?? defaultGraph();
+      const { direct, wet } = mixer();
+      const out = make(ctx.createGain());
+      out.connect(wet);
+      // Each lane is a chain of ordinary inserts, summed after its own level and pan.
+      const lanes = graph.lanes.map((lane) => {
+        let tail: AudioNode = input;
+        const nodes = lane.effects
+          .filter((e) => e.type !== "graph")
+          .map((e) => {
+            const node = createEffect(ctx, e, tempo, env);
+            children.push(node);
+            tail.connect(node.input);
+            tail = node.output;
+            return node;
+          });
+        const level = make(ctx.createGain());
+        level.gain.value = lane.mute ? 0 : db(lane.level);
+        const pan = make(new StereoPannerNode(ctx, { pan: lane.pan }));
+        tail.connect(level).connect(pan).connect(out);
+        return nodes;
+      });
+      const nodeAt = (t: GraphTarget) => {
+        const e = targetEffect(graph, t);
+        const node = lanes[t.lane]?.[t.slot];
+        return e && node ? { e, node } : null;
+      };
+      // LFOs add a swing around each control's set value.
+      graph.mods.forEach((m, i) => {
+        const hit = nodeAt(m);
+        const spec = hit && EFFECTS[hit.e.type].params.find((x) => x.key === m.param && x.automatable !== false);
+        if (!hit || !spec) return;
+        const base = hit.e.params[m.param] ?? spec.value;
+        const span = ((spec.max - spec.min) / 2) * m.depth;
+        const lo = hit.node.targets(m.param, Math.max(spec.min, base - span));
+        const hi = hit.node.targets(m.param, Math.min(spec.max, base + span));
+        let lfo: AudioScheduledSourceNode;
+        if (m.shape === 4) {
+          // Random steps: a looped buffer of held random values.
+          const steps = 32, rnd = noise(977 + i * 131);
+          const len = Math.max(steps, Math.round((ctx.sampleRate * steps) / m.rate));
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          let v = 0;
+          for (let k = 0; k < len; k++) {
+            if (k % Math.floor(len / steps) === 0) v = rnd();
+            data[k] = v;
+          }
+          const src = new AudioBufferSourceNode(ctx, { buffer: buf, loop: true });
+          lfo = src;
+        } else lfo = new OscillatorNode(ctx, { type: (["sine", "triangle", "square", "sawtooth"] as const)[m.shape] ?? "sine", frequency: m.rate });
+        make(lfo);
+        lo.forEach((t, k) => {
+          const amp = make(ctx.createGain());
+          amp.gain.value = ((hi[k]?.value ?? t.value) - t.value) / 2;
+          lfo.connect(amp).connect(t.param);
+        });
+        lfo.start();
+        scheduled.push(lfo);
+      });
+      const macroValue = (t: GraphMacroTarget, v: number) => t.min + (t.max - t.min) * v;
+      targets = (key, value) => {
+        if (key === "mix") return [{ param: direct.gain, value: 1 - value }, { param: wet.gain, value }];
+        if (key === "output") return [{ param: out.gain, value: db(value) }];
+        const macro = /^m(\d)$/.exec(key);
+        if (!macro) return [];
+        const list: Target[] = [];
+        for (const t of graph.macros[Number(macro[1]) - 1]?.targets ?? []) {
+          const hit = nodeAt(t);
+          if (hit) list.push(...hit.node.targets(t.param, macroValue(t, value)));
+        }
+        return list;
+      };
+      // Controls that rebuild a curve or buffer follow a macro when it is set, not sample by sample.
+      apply = (e) => {
+        const g = e.graph ?? graph;
+        g.macros.forEach((m, i) => {
+          for (const t of m.targets) {
+            const hit = nodeAt(t);
+            const spec = hit && EFFECTS[hit.e.type].params.find((x) => x.key === t.param);
+            if (!hit || !spec || spec.automatable !== false) continue;
+            hit.node.apply({ ...hit.e, params: { ...hit.e.params, [t.param]: macroValue(t, e.params[`m${i + 1}`] ?? 0.5) } }, tempo);
+          }
+        });
+      };
+      break;
+    }
     default: {
       const built = buildExtra({ ctx, input, wet: wetSwitch, key, env, make, mixer, start: (n) => { n.start(0); scheduled.push(n); } }, effect);
       if (built) {
@@ -669,6 +761,7 @@ export function createEffect(ctx: BaseAudioContext, effect: Effect, tempo: numbe
         }
       }
       for (const n of owned) n.disconnect();
+      for (const c of children) c.dispose();
     },
   };
   node.apply(effect, tempo);

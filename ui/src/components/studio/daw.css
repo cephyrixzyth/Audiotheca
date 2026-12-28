@@ -2176,7 +2176,9 @@
   font-size: var(--ui-fs-xs);
   margin-bottom: 2px;
 }
-.daw-sfx .daw-chip {
+.daw-sfx .daw-chip,
+.daw-spectral .daw-chip,
+.daw-builder .daw-chip {
   border: 1px solid var(--border);
   background: var(--bg);
   color: inherit;
@@ -2185,7 +2187,9 @@
   font: inherit;
   cursor: pointer;
 }
-.daw-sfx .daw-chip.is-on {
+.daw-sfx .daw-chip.is-on,
+.daw-spectral .daw-chip.is-on,
+.daw-builder .daw-chip[aria-expanded="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
@@ -2294,3 +2298,55 @@
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+/* Waveform pencil and batch restore */
+.daw-pencil {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+  margin: 6px 0;
+}
+.daw-pencil svg {
+  width: 100%;
+  height: 160px;
+  background: var(--bg);
+  touch-action: none;
+  cursor: crosshair;
+}
+.daw-pencil-axis { stroke: var(--border); stroke-width: 1; }
+.daw-pencil-original { fill: none; stroke: var(--text-muted); stroke-width: 1; opacity: 0.6; vector-effect: non-scaling-stroke; }
+.daw-pencil-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.daw-batch { margin-top: 8px; }
+.daw-batch-folder input { min-width: 16rem; }
+.daw-batch-list {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 4px 0;
+  padding-left: 1.4rem;
+  font-size: var(--ui-fs-xs);
+}
+.daw-batch-list .is-done small { color: var(--ok, #4caf50); }
+.daw-batch-list .is-failed small { color: var(--danger, #e5484d); }
+.daw-batch-list .is-working small { color: var(--accent); }
+
+/* Effect builder */
+.daw-builder { display: grid; gap: 8px; margin-top: 8px; }
+.daw-builder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.daw-builder-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 8px; align-items: start; }
+.daw-builder-lane {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+  display: grid;
+  gap: 4px;
+}
+.daw-builder-lane.is-off { opacity: 0.55; }
+.daw-builder-lane header { display: flex; align-items: center; gap: 6px; }
+.daw-builder-lane header strong { flex: 1; }
+.daw-builder-chain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.daw-builder-chain .is-off .daw-chip { text-decoration: line-through; }
+.daw-builder-fx { display: flex; align-items: center; gap: 4px; }
+.daw-builder-params { display: grid; gap: 2px; padding: 4px 0 4px 8px; border-left: 2px solid var(--accent-soft); }
+.daw-builder-add { align-self: center; justify-self: start; }
+.daw-builder-mods, .daw-builder-macros { border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: grid; gap: 6px; }
+.daw-builder-macro { display: grid; gap: 4px; }
+.daw-builder-macro > input[type="text"] { max-width: 12rem; font-weight: 600; }
