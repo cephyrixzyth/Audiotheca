@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui";
 import type { DjControlDispatch } from "../../studio/dj/controls";
 import type { DeckId } from "../../studio/dj/decks";
@@ -46,11 +46,11 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
     setMappings(bindings.mappings);
   }
 
-  function disconnect() {
+  const disconnect = useCallback(() => {
     input.current?.close();
     input.current = null;
     bindings.retainPorts([]);
-  }
+  }, [bindings]);
 
   useEffect(() => {
     if (!active) {
@@ -61,7 +61,7 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
       setError("");
     }
     return disconnect;
-  }, [active, bindings]);
+  }, [active, disconnect]);
 
   async function connect() {
     if (input.current || !activeNow.current) return;

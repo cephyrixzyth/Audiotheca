@@ -61,8 +61,13 @@ class Host:
         try:
             self.call("quit")
         finally:
-            self.proc.stdin.close()
-            self.proc.wait(timeout=20)
+            # Drain any final events and close both protocol pipes.
+            try:
+                self.proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.communicate()
+                raise
 
 
 def _plugin_dirs() -> list[str]:

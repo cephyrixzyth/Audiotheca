@@ -91,6 +91,8 @@ export function CommandPalette() {
   );
 
   const commands = useMemo<Command[]>(() => {
+    // Saved Studio layouts can change while the palette is closed.
+    if (!open) return [];
     const list: Command[] = ALL_TABS.map((t) => ({
       id: `tab-${t.id}`,
       label: t.label,

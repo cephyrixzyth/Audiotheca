@@ -1,0 +1,28 @@
+# Used by scripts/test_plugin_host_docker.py with an allowlisted source context.
+FROM ubuntu:22.04
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    cmake ninja-build g++ git xvfb xauth pkg-config ca-certificates python3-pip \
+    libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
+    libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY plugins/plugin_host plugins/plugin_host
+ARG JOBS=4
+ENV CMAKE_BUILD_PARALLEL_LEVEL=${JOBS} CMAKE_GENERATOR=Ninja
+# Fetch JUCE and CLAP at the versions selected by the host's CMake project.
+RUN cmake -S plugins/plugin_host -B build/plugin-host -DCMAKE_BUILD_TYPE=Release -DPLUGIN_HOST_TESTS=ON \
+    && cmake --build build/plugin-host --parallel "$JOBS"
+
+COPY requirements.txt .
+# The unprivileged test user cannot follow interpreter symlinks into /root.
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN pip3 install uv && uv venv --python 3.13 /opt/venv \
+    && uv pip install --python /opt/venv/bin/python -r requirements.txt pytest
+COPY api api
+COPY audiotheca audiotheca
+COPY tests tests
+ENV AUDIOTHECA_PLUGIN_HOST_BUILD=/src/build/plugin-host AUDIOTHECA_HOME=/tmp/appdata HOME=/tmp
+USER 65534:65534
+CMD ["/opt/venv/bin/python", "-m", "pytest", "tests/test_plugin_host.py", "-q", "-p", "no:cacheprovider", "-ra", "-W", "error"]

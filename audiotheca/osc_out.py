@@ -143,10 +143,10 @@ def check_messages(raw: Any) -> list[tuple[str, list[Any]]]:
                     raise OscError("Whole numbers must fit in 32 bits.")
                 clean.append(arg)
             elif isinstance(arg, float):
-                if arg != arg or arg in (float("inf"), float("-inf")):
-                    raise OscError("Numbers must be finite.")
+                if not -3.4028234663852886e38 <= arg <= 3.4028234663852886e38:
+                    raise OscError("Numbers must be finite and fit in a 32-bit float.")
                 clean.append(arg)
-            elif isinstance(arg, str) and len(arg) <= MAX_STRING:
+            elif isinstance(arg, str) and len(arg) <= MAX_STRING and "\0" not in arg:
                 clean.append(arg)
             else:
                 raise OscError("Arguments must be numbers or short text.")
@@ -183,6 +183,45 @@ def _resolve(host: str, port: int, *, local_only: bool) -> tuple[Any, ...]:
     raise OscError("Air-gap mode only sends OSC to this computer or the local network.")
 
 
+def _prepare_loopback(probe: socket.socket) -> float:
+    """Wait for consecutive private UDP probes before sending live OSC on Windows.
+
+    On cold start Windows can accept the first send, then drop the next
+    burst for over 100 ms. A fixed delay before the first send doesn't help.
+    Probe a separate ephemeral listener so no probes or retries reach the show.
+    """
+    with socket.socket(probe.family, socket.SOCK_DGRAM) as listener:
+        listener.bind((probe.getsockname()[0], 0))
+        destination = listener.getsockname()
+        listener.connect(probe.getsockname())
+        listener.settimeout(0.015)
+        consecutive = 0
+        started = time.monotonic()
+        deadline = started + 2.0
+        sequence = 0
+        while time.monotonic() < deadline:
+            sequence += 1
+            payload = struct.pack(">I", sequence)
+            probe.sendto(payload, destination)
+            # A late response to an earlier probe must not leave the
+            # receive queue permanently one packet behind.
+            matched = False
+            while time.monotonic() < deadline:
+                try:
+                    if listener.recv(8) == payload:
+                        matched = True
+                        break
+                except TimeoutError:
+                    break
+            consecutive = consecutive + 1 if matched else 0
+            if consecutive == 3:
+                # A new destination also needs a short gap after its first
+                # datagram. Allow longer for slow starts under contention.
+                return min(0.25, max(0.075, (time.monotonic() - started) / 3))
+            time.sleep(0.002)
+    raise OscError("Local UDP did not become ready. Check server loopback before starting OSC.")
+
+
 class _Sender:
     """Keep a source port for the active destination. Never interleave batches."""
 
@@ -191,6 +230,7 @@ class _Sender:
         self.sock: socket.socket | None = None
         self.target: tuple | None = None
         self.next_send = 0.0
+        self.first_gap = 0.0
 
     def close(self) -> None:
         if self.sock is not None:
@@ -198,9 +238,8 @@ class _Sender:
             self.sock = None
 
     def transmit(self, family: int, address: tuple, packets: list[bytes]) -> None:
-        # The Windows loopback path can lose the start of a burst on a new
-        # source port. Allow one warm-up interval after its first datagram.
-        # This never delays the first message or adds work to remote sends.
+        # Only pace Windows loopback. New source ports can reorder the
+        # first pair even when the process's UDP path is already warm.
         pace = os.name == "nt" and ipaddress.ip_address(address[0]).is_loopback
         with self.lock:
             try:
@@ -209,6 +248,7 @@ class _Sender:
                     self.sock = socket.socket(family, socket.SOCK_DGRAM)
                     if pace:
                         self.sock.bind(("::1" if family == socket.AF_INET6 else "127.0.0.1", 0))
+                        self.first_gap = _prepare_loopback(self.sock)
                     self.sock.connect(address)
                     self.target = family, address
                     self.next_send = 0.0
@@ -219,7 +259,10 @@ class _Sender:
                             time.sleep(wait)
                     self.sock.send(packet)
                     if pace:
-                        self.next_send = time.monotonic() + (0.001 if self.next_send else 0.050)
+                        self.next_send = time.monotonic() + (0.001 if self.next_send else self.first_gap)
+            except OscError:
+                self.close()
+                raise
             except OSError as exc:
                 self.close()
                 raise OscError(f"OSC send failed: {exc}") from exc

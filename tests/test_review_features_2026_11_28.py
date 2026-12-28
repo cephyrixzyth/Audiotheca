@@ -1266,17 +1266,20 @@ def test_reflink_reports_a_retained_original(stores, tmp_path, monkeypatch, caps
 
 def test_can_retire_ignores_lsof_warnings(tmp_path, monkeypatch):
     import subprocess as sp
+    from types import SimpleNamespace
 
     from audiotheca import cross_volume
 
-    if os.name == "nt":
-        pytest.skip("lsof is POSIX only")
+    monkeypatch.setattr(cross_volume, "os", SimpleNamespace(name="posix"))
     held = tmp_path / "held"
     held.write_bytes(b"x")
     monkeypatch.setattr(cross_volume.shutil, "which", lambda _name: "/usr/bin/lsof")
     monkeypatch.setattr(cross_volume.subprocess, "run", lambda *a, **k: sp.CompletedProcess(
         a, 1, stdout=b"", stderr=b"lsof: WARNING: can't stat() fuse.gvfsd-fuse file system /run/user/1000/gvfs\n"))
     assert cross_volume._can_retire(held) is True
+    monkeypatch.setattr(cross_volume.subprocess, "run", lambda *a, **k: sp.CompletedProcess(
+        a, 0, stdout=b"1234\n", stderr=b""))
+    assert cross_volume._can_retire(held) is False
 
 
 def test_ucs_undo_resumes_after_a_crash_mid_restore(stores, tmp_path, monkeypatch):

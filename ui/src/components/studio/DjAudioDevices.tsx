@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "../../ui";
 import { browserAudioOutputSupport, listBrowserAudioOutputs } from "../../studio/audioOutputs";
 import type { DeckId, DjEngine } from "../../studio/dj/engine";
@@ -44,7 +44,7 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
   const current = useRef<DjEngine | null>(null);
   const request = useRef<AbortController | null>(null);
   const cueRoute = useRef<{ engine: DjEngine; deviceId: string; masterDeviceId: string } | null>(null);
-  const refreshGeneration = useRef(0);
+  const refreshGeneration = useRef<symbol | null>(null);
   const allowed = browserAudioOutputSupport();
   const cueSupported = allowed.mediaElementSink && allowed.contextSink;
   const explicitMaster = !!appliedOutput && appliedOutput !== "communications";
@@ -54,7 +54,8 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
     && !((cueEnabled || cuePending) && deviceId === cueDevice));
 
   async function refresh() {
-    const generation = ++refreshGeneration.current;
+    const generation = Symbol("DJ devices");
+    refreshGeneration.current = generation;
     const [inputs, outputs] = await Promise.all([listInputs(), listBrowserAudioOutputs()]);
     if (refreshGeneration.current !== generation) return;
     const named = (list: Device[]) => list.filter(({ deviceId }) => deviceId && deviceId !== "default");
@@ -172,8 +173,9 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
     onCue?.({ enabled: cueEnabled, decks: cueDecks, toggle: (deck) => toggleNow.current(deck) });
   }, [cueDecks, cueEnabled, onCue]);
 
+  const disconnectOnExit = useEffectEvent(closeInput);
   useEffect(() => {
-    if (active) return closeInput;
+    if (active) return () => disconnectOnExit();
   }, [active]);
   useEffect(() => {
     if (!active) setCueMessage("");
@@ -183,14 +185,15 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
     if (!active) setBoothMessage("");
     return closeBooth;
   }, [active]);
+  const refreshOutputs = useEffectEvent(refresh);
   useEffect(() => {
     if (!active) return;
-    if (open) void refresh();
+    if (open) void refreshOutputs();
     const media = navigator.mediaDevices;
-    const update = () => { if (open || cueRoute.current || boothRoute.current) void refresh(); };
+    const update = () => { if (open || cueRoute.current || boothRoute.current) void refreshOutputs(); };
     media?.addEventListener("devicechange", update);
     return () => {
-      ++refreshGeneration.current;
+      refreshGeneration.current = null;
       media?.removeEventListener("devicechange", update);
     };
   }, [open, active]);

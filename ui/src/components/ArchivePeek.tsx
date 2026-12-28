@@ -1,6 +1,6 @@
 import { useReviewDecision, WorkScope, WorkIssue } from "./ReviewWorkbench";
 import { LoadingStatus } from "../ui/LoadingStatus";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   confirmArchiveDelete,
   executeArchiveStaging,
@@ -77,21 +77,21 @@ export function ArchivePeek({ stamp }: Props) {
   // Approvals belong to one run: a response for a run the user has left is ignored.
   const feedbackStamp = useRef(stamp);
   feedbackStamp.current = stamp;
-  async function refreshFeedback() {
+  const refreshFeedback = useCallback(async () => {
     const forStamp = stamp;
     const state = await fetchArchiveFeedback(forStamp);
     if (feedbackStamp.current !== forStamp) return;
     setRejected(state.rejected_archives ?? {});
     setConfirmed(state.confirmed_deletes ?? {});
     setKeepers(state.keeper_choice ?? {});
-  }
+  }, [stamp]);
 
   useEffect(() => {
     setRejected({});
     setConfirmed({});
     setKeepers({});
     refreshFeedback().catch(() => undefined);
-  }, [stamp]);
+  }, [refreshFeedback]);
 
   // A new run, verdict or search starts at the first page.
   useEffect(() => setOffset(0), [stamp, verdict, query]);

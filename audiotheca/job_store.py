@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -106,15 +108,17 @@ CREATE INDEX IF NOT EXISTS idx_dup_members_group ON duplicate_members(group_id);
 _initialized_paths: set[str] = set()
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    # Wait for a concurrent writer (report import vs. API reads) instead of
-    # failing with "database is locked". WAL is deliberately not enabled: appdata
-    # often lives on Unraid user shares where WAL's shared memory is unreliable.
-    conn.execute("PRAGMA busy_timeout = 30000")
-    return conn
+    # SQLite's context manager commits or rolls back but leaves the handle open.
+    # Close it after the transaction, including on setup and query failures.
+    with closing(sqlite3.connect(DB_PATH, timeout=30.0)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        # Wait for concurrent writers. WAL relies on shared memory that can be
+        # unreliable when appdata lives on an Unraid user share.
+        conn.execute("PRAGMA busy_timeout = 30000")
+        yield conn
 
 
 def _escape_like(value: str) -> str:

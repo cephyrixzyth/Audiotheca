@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 from project_hub import server
 
@@ -56,6 +57,24 @@ class ProjectHubTests(unittest.TestCase):
         self.assertNotIn("root", status)
         self.assertNotIn("files", status)
 
+    def test_slow_git_start_returns_versions_without_blocking(self) -> None:
+        release = threading.Event()
+        finished = threading.Event()
+
+        def slow_git(*args, **kwargs):
+            release.wait(5)
+            finished.set()
+            raise OSError("git unavailable")
+
+        with patch.object(server, "_GIT_TIMEOUT", 0.05), patch.object(server.subprocess, "run", slow_git):
+            try:
+                status = server.project_status()
+                self.assertFalse(finished.is_set())
+                self.assertEqual(status["versions"], server.project_versions())
+                self.assertIsNone(status["changed_files"])
+            finally:
+                release.set()
+
     def test_http_serves_hub_and_allowlisted_sources_only(self) -> None:
         app = server.make_server(port=0)
         thread = threading.Thread(target=app.serve_forever, daemon=True)
@@ -73,11 +92,13 @@ class ProjectHubTests(unittest.TestCase):
                 self.assertIn(b"Threat model", response.read())
             with self.assertRaises(urllib.error.HTTPError) as error:
                 urllib.request.urlopen(base + "/source/.env", timeout=2)
-            self.assertEqual(error.exception.code, 404)
+            with error.exception as missing:
+                self.assertEqual(missing.code, 404)
             request = urllib.request.Request(base + "/", headers={"Host": "example.com"})
             with self.assertRaises(urllib.error.HTTPError) as host_error:
                 urllib.request.urlopen(request, timeout=2)
-            self.assertEqual(host_error.exception.code, 400)
+            with host_error.exception as rejected:
+                self.assertEqual(rejected.code, 400)
         finally:
             app.shutdown()
             app.server_close()

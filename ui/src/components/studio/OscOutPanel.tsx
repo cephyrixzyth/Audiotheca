@@ -76,17 +76,18 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
     if (!on) return;
     const f = follower.current;
     f.reset();
-    let queue: OscMessage[] = [];
+    const queue: OscMessage[] = [];
     let busy = false;
     let stopped = false;
     const flush = () => {
       if (busy || !queue.length || stopped) return;
-      const batch = queue.slice(0, 64);
-      queue = queue.slice(64);
+      const batch = queue.splice(0, 64);
       busy = true;
       sendOsc(batch)
-        .then((r) => setSent((n) => n + r.sent))
+        .then((r) => { if (!stopped) setSent((n) => n + r.sent); })
         .catch((e) => {
+          if (stopped) return;
+          stopped = true;
           setMessage(errorText(e));
           setOn(false);
         })
@@ -96,8 +97,14 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
         });
     };
     const timer = setInterval(() => {
+      if (stopped) return;
       queue.push(...f.tick(readRef.current(), markersRef.current?.() ?? [], controlsRef.current?.() ?? []));
-      if (queue.length > 256) queue = queue.slice(-256);
+      if (queue.length > 256) {
+        stopped = true;
+        setMessage(`OSC stopped. The server fell behind and ${queue.length} messages could not be sent. Check the connection before restarting.`);
+        setOn(false);
+        return;
+      }
       flush();
     }, 20);
     return () => {
@@ -183,7 +190,7 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
           {on ? "Stop OSC" : "Send OSC"}
         </Button>
         <Button size="sm" variant="secondary" onClick={() => void checkLoopback()}>Test server loopback</Button>
-        {on && <span className="eidolarium-muted" role="status">{sent} messages accepted locally · UDP delivery unconfirmed</span>}
+        {on && <span className="eidolarium-muted" role="status">{sent} {sent === 1 ? "message" : "messages"} accepted locally · UDP delivery unconfirmed</span>}
       </div>
       <p className="eidolarium-muted">
         Sends /bpm when the tempo changes and /beat 1 to 4 on each beat

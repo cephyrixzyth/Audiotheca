@@ -6,6 +6,37 @@ test.beforeEach(async ({ page }) => {
   await page.getByText("Audio setup", { exact: true }).click();
 });
 
+test("a delayed device scan cannot replace newer hardware after a device change", async ({ page }) => {
+  const output = page.getByRole("combobox", { name: "Playback device" });
+  await expect(output).toBeVisible();
+  await page.evaluate(() => {
+    let delayed = true;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+      value: async () => {
+        const device = delayed ? "old" : "new";
+        if (delayed) await wait;
+        return [{ kind: "audiooutput", deviceId: device, label: device + " monitor" }];
+      },
+    });
+    window.addEventListener("connect-monitor", () => {
+      delayed = false;
+      navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+    }, { once: true });
+    window.addEventListener("finish-scan", release, { once: true });
+  });
+  await page.getByRole("button", { name: "Refresh devices" }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("connect-monitor")));
+  await expect(output).toContainText("new monitor");
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("finish-scan"));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(output).toContainText("new monitor");
+  await expect(output).not.toContainText("old monitor");
+});
+
 test("checks a surround map and retains a bus patch across reload", async ({ page }) => {
   const layout = page.getByRole("combobox", { name: "Speaker layout" });
   await layout.selectOption("7.1.4");

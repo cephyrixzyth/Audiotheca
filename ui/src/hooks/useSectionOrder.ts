@@ -59,16 +59,18 @@ function moveAfter(order: string[], fromId: string, afterId: string): string[] {
 }
 
 export function useSectionOrder(layoutId: string, defaultOrder: string[]) {
-  const defaultsKey = defaultOrder.join("\0");
-
   const [order, setOrder] = useState<string[]>(() => {
     const saved = readStore()[layoutId] ?? [];
     return mergeSectionOrder(saved, defaultOrder);
   });
 
   useEffect(() => {
-    setOrder((prev) => mergeSectionOrder(prev, defaultOrder));
-  }, [layoutId, defaultsKey]);
+    setOrder((prev) => {
+      const next = mergeSectionOrder(prev, defaultOrder);
+      // A parent may rebuild the panel array for a status or progress update.
+      return next.length === prev.length && next.every((id, i) => id === prev[i]) ? prev : next;
+    });
+  }, [defaultOrder]);
 
   const commitOrder = useCallback(
     (next: string[]) => {
@@ -78,7 +80,7 @@ export function useSectionOrder(layoutId: string, defaultOrder: string[]) {
       writeStore(store);
       return merged;
     },
-    [layoutId, defaultsKey, defaultOrder],
+    [layoutId, defaultOrder],
   );
 
   const reorder = useCallback(
@@ -158,7 +160,7 @@ export function useSectionOrder(layoutId: string, defaultOrder: string[]) {
 
   const orderedIds = useMemo(
     () => mergeSectionOrder(order, defaultOrder),
-    [order, defaultsKey, defaultOrder],
+    [order, defaultOrder],
   );
 
   return {

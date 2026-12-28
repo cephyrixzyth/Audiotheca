@@ -91,14 +91,11 @@ def find_fpcalc() -> Path | None:
     return Path(found) if found else None
 
 
-def _fingerprint_fpcalc(path: Path, *, duration: int = 120) -> dict[str, Any]:
-    fpcalc = find_fpcalc()
-    if fpcalc is None:
-        return {"ok": False, "error": "fpcalc not found — install Chromaprint or set FPCALC_PATH"}
-
+def _run_fpcalc(fpcalc: Path, path: Path, duration: int, *, raw: bool) -> dict[str, Any]:
+    flags = ["-raw"] if raw else []
     try:
         proc = subprocess.run(
-            [str(fpcalc), "-json", "-length", str(duration), str(path)],
+            [str(fpcalc), *flags, "-json", "-length", str(duration), str(path)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -112,7 +109,10 @@ def _fingerprint_fpcalc(path: Path, *, duration: int = 120) -> dict[str, Any]:
     except OSError as exc:
         return {"ok": False, "error": str(exc)}
 
-    if proc.returncode != 0:
+    # Debian fpcalc 1.5.1 with FFmpeg 5 reports normal EOF as exit 3 for
+    # short files, after emitting a usable fingerprint. Reject other errors.
+    eof = proc.returncode == 3 and proc.stderr.strip() == "ERROR: Error decoding audio frame (End of file)"
+    if proc.returncode != 0 and not eof:
         err = (proc.stderr or proc.stdout or "").strip()
         return {"ok": False, "error": err[:200] or f"fpcalc exit {proc.returncode}"}
 
@@ -121,13 +121,34 @@ def _fingerprint_fpcalc(path: Path, *, duration: int = 120) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {"ok": False, "error": "invalid fpcalc JSON output"}
 
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "invalid fpcalc JSON output"}
+    length = payload.get("duration")
+    if eof and (type(length) not in (int, float) or not 0 < length <= duration):
+        return {"ok": False, "error": "unexpected fpcalc end of file"}
+    fingerprint = payload.get("fingerprint")
+    if raw:
+        if (not isinstance(fingerprint, list) or not fingerprint or
+                any(type(x) is not int or not -(2**31) <= x < 2**32 for x in fingerprint)):
+            return {"ok": False, "error": "fpcalc returned no valid raw fingerprint"}
+        return {"ok": True, "items": [x & 0xFFFFFFFF for x in fingerprint],
+                "duration": length, "backend": "fpcalc-raw"}
+    if not isinstance(fingerprint, str) or not fingerprint.strip():
+        return {"ok": False, "error": "fpcalc returned no fingerprint"}
     return {
         "ok": True,
-        "fingerprint": payload.get("fingerprint"),
-        "duration": payload.get("duration"),
+        "fingerprint": fingerprint,
+        "duration": length,
         "path": str(path),
         "backend": "fpcalc",
     }
+
+
+def _fingerprint_fpcalc(path: Path, *, duration: int = 120) -> dict[str, Any]:
+    fpcalc = find_fpcalc()
+    if fpcalc is None:
+        return {"ok": False, "error": "fpcalc not found — install Chromaprint or set FPCALC_PATH"}
+    return _run_fpcalc(fpcalc, path, duration, raw=False)
 
 
 def fingerprint_file(path: Path, *, duration: int = 120, prefer_native: bool = True) -> dict[str, Any]:
@@ -153,33 +174,7 @@ def raw_fingerprint(path: Path, *, duration: int = 120) -> dict[str, Any]:
         return {"ok": False, "error": f"unsupported extension: {path.suffix}"}
     fpcalc = find_fpcalc()
     if fpcalc is not None:
-        try:
-            proc = subprocess.run(
-                [str(fpcalc), "-raw", "-json", "-length", str(duration), str(path)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=FPCALC_TIMEOUT_S,
-                check=False,
-                shell=False,
-            )
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "error": f"fpcalc timed out ({FPCALC_TIMEOUT_S}s)"}
-        except OSError as exc:
-            return {"ok": False, "error": str(exc)}
-        if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout or "").strip()
-            return {"ok": False, "error": err[:200] or f"fpcalc exit {proc.returncode}"}
-        try:
-            payload = json.loads(proc.stdout)
-        except json.JSONDecodeError:
-            return {"ok": False, "error": "invalid fpcalc JSON output"}
-        items = payload.get("fingerprint")
-        if not isinstance(items, list) or not items:
-            return {"ok": False, "error": "fpcalc returned no fingerprint"}
-        return {"ok": True, "items": [int(x) & 0xFFFFFFFF for x in items],
-                "duration": payload.get("duration"), "backend": "fpcalc-raw"}
+        return _run_fpcalc(fpcalc, path, duration, raw=True)
 
     compressed = fingerprint_file(path, duration=duration)
     if not compressed.get("ok") or not compressed.get("fingerprint"):

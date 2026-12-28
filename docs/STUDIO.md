@@ -425,4 +425,6 @@ DJ mode uses the last complete set of stems for the selected source path and aud
 
 The bundled Docker proxy streams project saves and bounces up to 2048 MiB. The account project list shows the configured server limit. Other proxies can enforce a smaller limit. On upload failure, keep a local project copy until the server accepts the replacement.
 
-**Test server loopback** in OSC out checks how many test messages arrive at a temporary UDP listener on the server. The live count reports local acceptance only. For a remote stage receiver, check the receiver’s own input monitor.
+**Test server loopback** in OSC out checks how many of five test messages arrive at a temporary UDP listener on the server. On Windows, starting a new local target can take a moment while the server checks its own UDP path. Those probes stay private. Live beats and cues are sent once, since replaying one can trigger a stage action twice. The live count reports local acceptance only. For a remote stage receiver, check the receiver’s own input monitor.
+
+If the server falls more than 256 messages behind, OSC stops and reports the backlog. Check the connection before starting again. Restarting sends the current tempo and enabled mixer values without replaying stale cues.

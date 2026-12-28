@@ -315,8 +315,9 @@ def put_osc_settings(body: dict = Body(...)) -> dict[str, object]:
 
 @router.post(f"{OSC_PREFIX}/send")
 def post_osc_send(body: dict = Body(...)) -> dict[str, object]:
-    # Beats at 300 BPM plus mixer moves stay well under this.
-    security.rate_limiter.check("osc_out_send", limit=1200, window_s=60.0)
+    # Continuous mixer movement can post one batch per 20 ms tick. Bound
+    # bursts while leaving room for scheduling jitter during live playback.
+    security.rate_limiter.check("osc_out_send", limit=60, window_s=1.0)
     try:
         return osc_out.send(body.get("messages"), local_only=_air_gap())
     except osc_out.OscError as exc:
