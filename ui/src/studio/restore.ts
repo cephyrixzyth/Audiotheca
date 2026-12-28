@@ -26,6 +26,29 @@ import {
   stftSize,
   zeroPhase,
 } from "./restoreDsp";
+import {
+  SPEED_FIXES,
+  addRoom,
+  bandwidthExtend,
+  dehumTracking,
+  deplosive,
+  derustle,
+  detectCutoff,
+  detectTuning,
+  dewind,
+  estimateDecay,
+  fillAmbience,
+  noiseDensity,
+  resample,
+  roomTone,
+  spectralVoice,
+  stftFrames,
+  timeShift,
+  voiceWith,
+  widenMono,
+  wowFlutter,
+  type VoiceModel,
+} from "./restoreTools";
 
 export type RepairKind =
   | "dc"
@@ -44,7 +67,19 @@ export type RepairKind =
   | "breath"
   | "match"
   | "spectral"
-  | "normalize";
+  | "normalize"
+  | "speed"
+  | "wow"
+  | "dewind"
+  | "derustle"
+  | "deplosive"
+  | "mouth"
+  | "bandwidth"
+  | "ambience"
+  | "align"
+  | "dialogue"
+  | "enhance"
+  | "redraw";
 
 /** A time and frequency rectangle in the original audio, in seconds and Hz. */
 export type SpectralRegion = { start: number; end: number; low: number; high: number };
@@ -62,7 +97,19 @@ export type RepairStep = {
   /** Tone match: the reference's level in each of MATCH_BANDS bands, in dB, and its name. */
   curve?: number[];
   reference?: string;
+  /** Tone match: the reference's reverb time in seconds. */
+  t60?: number;
+  /** Room tone: another clip's noise floor in each of MATCH_BANDS bands, in dB. */
+  noise?: number[];
+  /** Waveform pencil: the drawn samples from region.start, at the clip's rate. */
+  points?: number[];
 };
+
+/** Longest stretch the waveform pencil can redraw, in samples. */
+export const MAX_REDRAW_POINTS = 9600;
+
+/** Models the chain can use when they are loaded (the voice model runs in the worker). */
+export type RepairModels = { voice?: VoiceModel };
 
 export type RepairChain = { from: string; steps: RepairStep[] };
 
@@ -71,7 +118,10 @@ const p = (key: string, label: string, min: number, max: number, value: number, 
 });
 const onOff = (key: string, label: string, value: number) => p(key, label, 0, 1, value, 1, "", { choices: ["Off", "On"] });
 
-export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and clipping" | "Noise" | "Tone and room" | "Level and channels" | "Spectral"; about: string; params: ParamSpec[] }> = {
+export type RepairGroup = "One-click" | "Clicks and clipping" | "Noise" | "Voice" | "Tone and room" | "Speed and pitch" | "Level and channels" | "Spectral";
+export const REPAIR_GROUPS: RepairGroup[] = ["One-click", "Clicks and clipping", "Noise", "Voice", "Tone and room", "Speed and pitch", "Level and channels", "Spectral"];
+
+export const REPAIRS: Record<RepairKind, { label: string; group: RepairGroup; about: string; params: ParamSpec[] }> = {
   dc: {
     label: "DC offset and rumble",
     group: "Tone and room",
@@ -81,11 +131,14 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
   dehum: {
     label: "De-hum",
     group: "Noise",
-    about: "Removes mains hum and buzz at 50 or 60 Hz and its harmonics with narrow notches that leave the music around them.",
+    about: "Removes mains hum and buzz at 50 or 60 Hz (or any frequency) and up to 40 harmonics. It can follow a hum that drifts, or use fixed narrow notches.",
     params: [
-      p("base", "Hum frequency", 0, 2, 0, 1, "", { choices: ["Detect", "50 Hz", "60 Hz"] }),
-      p("harmonics", "Harmonics", 1, 16, 8, 1, ""),
+      p("base", "Hum frequency", 0, 3, 0, 1, "", { choices: ["Detect", "50 Hz", "60 Hz", "Custom"] }),
+      p("custom", "Custom frequency", 20, 500, 120, 0.1, "Hz", { log: true }),
+      p("harmonics", "Harmonics", 1, 40, 8, 1, ""),
+      p("method", "Method", 0, 1, 1, 1, "", { choices: ["Notch filters", "Follow the drift and subtract"] }),
       p("width", "Notch width", 0.5, 8, 2, 0.1, "Hz"),
+      onOff("odd", "Odd harmonics only", 0),
     ],
   },
   declick: {
@@ -128,7 +181,7 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
       p("reduction", "Reduction", 0, 40, 12, 0.5, "dB"),
       p("sensitivity", "Sensitivity", -12, 12, 0, 0.5, "dB"),
       p("smoothing", "Smoothing", 0, 1, 0.5, 0.01, "%"),
-      p("profile", "Noise profile", 0, 1, 0, 1, "", { choices: ["Automatic", "Learned"] }),
+      p("profile", "Noise profile", 0, 2, 0, 1, "", { choices: ["Automatic", "Learned", "Adaptive (follows changing noise)"] }),
     ],
   },
   dehiss: {
@@ -141,7 +194,12 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
     label: "De-reverb",
     group: "Tone and room",
     about: "Reduces the room's reverb tail on voices and instruments recorded in echoey spaces.",
-    params: [p("amount", "Amount", 0, 1, 0.5, 0.01, "%"), p("time", "Room decay", 0.2, 5, 1, 0.05, "s"), p("floor", "Most reduction", 0, 30, 15, 0.5, "dB")],
+    params: [
+      p("amount", "Late reverb", 0, 1, 0.5, 0.01, "%"),
+      p("early", "Early reflections", 0, 1, 0, 0.01, "%"),
+      p("time", "Room decay", 0.2, 5, 1, 0.05, "s"),
+      p("floor", "Most reduction", 0, 30, 15, 0.5, "dB"),
+    ],
   },
   deess: {
     label: "De-ess",
@@ -169,11 +227,12 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
   stereo: {
     label: "Stereo repair",
     group: "Level and channels",
-    about: "Lines up channels that arrive at different times (tape azimuth, two mics), fixes a reversed channel, or keeps one channel.",
+    about: "Lines up channels that arrive at different times (tape azimuth, two mics), fixes a reversed channel, keeps one channel, or widens mono into stereo that still folds back to mono.",
     params: [
       onOff("align", "Align channels", 1),
       onOff("polarity", "Fix reversed polarity", 1),
-      p("output", "Output", 0, 4, 0, 1, "", { choices: ["Stereo", "Mono (both)", "Left only", "Right only", "Swap left and right"] }),
+      p("output", "Output", 0, 5, 0, 1, "", { choices: ["Stereo", "Mono (both)", "Left only", "Right only", "Swap left and right", "Widen mono to stereo"] }),
+      p("width", "Widening", 0, 1, 0.5, 0.01, "%"),
     ],
   },
   breath: {
@@ -185,14 +244,18 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
   match: {
     label: "Tone match",
     group: "Tone and room",
-    about: "Gives this clip the tonal balance of another clip, for dialogue recorded on different mics or days.",
-    params: [p("amount", "Amount", 0, 1, 0.7, 0.01, "%"), p("limit", "Most change", 1, 18, 9, 0.5, "dB")],
+    about: "Gives this clip the tonal balance, and if you like the room, of another clip, for dialogue recorded on different mics or days.",
+    params: [p("amount", "Amount", 0, 1, 0.7, 0.01, "%"), p("limit", "Most change", 1, 18, 9, 0.5, "dB"), p("room", "Match the room", 0, 1, 0, 0.01, "%")],
   },
   spectral: {
     label: "Spectral edit",
     group: "Spectral",
     about: "Works on one area of the spectrogram: a cough, a phone ring, a chair squeak, a bird, a whistle.",
-    params: [p("mode", "Action", 0, 3, 1, 1, "", { choices: ["Turn down", "Repair from surroundings", "Remove", "Keep only this"] }), p("amount", "Turn down by", 0, 60, 24, 0.5, "dB")],
+    params: [
+      p("mode", "Action", 0, 5, 1, 1, "", { choices: ["Turn down", "Repair from surroundings", "Remove", "Keep only this", "Patch from just before", "Rebuild the waveform"] }),
+      p("amount", "Turn down by", 0, 60, 24, 0.5, "dB"),
+      p("harmonics", "Harmonics too", 1, 16, 1, 1, ""),
+    ],
   },
   normalize: {
     label: "Normalize",
@@ -200,10 +263,109 @@ export const REPAIRS: Record<RepairKind, { label: string; group: "Clicks and cli
     about: "Sets the finished level, by peak or by loudness.",
     params: [p("mode", "By", 0, 1, 0, 1, "", { choices: ["Peak", "Loudness"] }), p("peak", "Peak", -24, 0, -1, 0.1, "dB"), p("lufs", "Loudness", -36, -6, -16, 0.5, "LUFS")],
   },
+  speed: {
+    label: "Speed and pitch fix",
+    group: "Speed and pitch",
+    about: "Fixes recordings transferred at the wrong speed or sample rate, by a known mistake, by cents, or by tuning the music to A = 440 Hz.",
+    params: [
+      p("fix", "Transfer mistake", 0, SPEED_FIXES.length - 1, 0, 1, "", { choices: SPEED_FIXES.map((f) => f.label) }),
+      p("cents", "Fine pitch", -1200, 1200, 0, 1, "cents"),
+      onOff("tune", "Tune to A = 440 Hz", 0),
+    ],
+  },
+  wow: {
+    label: "Wow and flutter",
+    group: "Speed and pitch",
+    about: "Takes out the wobbling pitch of worn tape, off-centre records and stretched belts, by following a steady tone (a pilot or bias tone, hum, a held note) or the music.",
+    params: [
+      p("method", "Follow", 0, 1, 1, 1, "", { choices: ["A steady tone", "The music"] }),
+      p("tone", "Tone (0 finds it)", 0, 20000, 0, 0.1, "Hz"),
+      p("amount", "Correction", 0, 1, 1, 0.01, "%"),
+      onOff("drift", "Also correct slow speed drift", 0),
+    ],
+  },
+  dewind: {
+    label: "De-wind",
+    group: "Noise",
+    about: "Turns down wind rumble on outdoor mics. With two mics it also removes the low sound only one of them picked up.",
+    params: [p("amount", "Amount", 0, 1, 0.8, 0.01, "%"), p("cutoff", "Up to", 100, 1000, 400, 1, "Hz", { log: true }), p("sensitivity", "Sensitivity", 0, 100, 50, 1, "")],
+  },
+  derustle: {
+    label: "De-rustle",
+    group: "Voice",
+    about: "Turns down clothing rustle and cable noise on lavalier mics without dulling the voice.",
+    params: [p("amount", "Amount", 0, 1, 0.8, 0.01, "%"), p("sensitivity", "Sensitivity", 0, 100, 50, 1, "")],
+  },
+  deplosive: {
+    label: "De-plosive",
+    group: "Voice",
+    about: "Softens p and b pops: the low bursts of air that hit a close mic.",
+    params: [p("sensitivity", "Sensitivity", 0, 100, 50, 1, ""), p("below", "Below", 60, 300, 150, 1, "Hz", { log: true }), p("amount", "Amount", 0, 1, 0.85, 0.01, "%")],
+  },
+  mouth: {
+    label: "Mouth de-click",
+    group: "Voice",
+    about: "Removes lip smacks, tongue clicks and saliva crackle from close-miked voices.",
+    params: [p("sensitivity", "Sensitivity", 0, 100, 50, 1, ""), p("width", "Longest click", 0.05, 2, 0.6, 0.05, "ms"), p("above", "Look above", 1000, 8000, 2500, 10, "Hz", { log: true })],
+  },
+  bandwidth: {
+    label: "Restore lost highs",
+    group: "Tone and room",
+    about: "Rebuilds the top end that MP3s, phone lines, AM radio and old tape cut off, and can fill the holes lossy codecs leave.",
+    params: [
+      p("cutoff", "Cut-off (0 finds it)", 0, 20000, 0, 10, "Hz"),
+      p("amount", "Amount", 0, 1, 0.7, 0.01, "%"),
+      p("rolloff", "Fall-off", 0, 24, 6, 0.5, "dB/oct"),
+      onOff("codec", "Smooth codec artefacts", 0),
+    ],
+  },
+  ambience: {
+    label: "Room tone fill",
+    group: "Tone and room",
+    about: "Fills dead silences and gated gaps with matching room tone, or lays another clip's room tone under this one so edits and takes match.",
+    params: [
+      p("mode", "Where", 0, 1, 0, 1, "", { choices: ["Gaps and silences", "Under everything"] }),
+      p("from", "Room tone from", 0, 2, 0, 1, "", { choices: ["This clip's quietest parts", "The learned range", "Another clip"] }),
+      p("level", "Level", -24, 12, 0, 0.5, "dB"),
+    ],
+  },
+  align: {
+    label: "Time align",
+    group: "Level and channels",
+    about: "Moves the clip by a fraction of a millisecond or more, and flips its polarity, so two mics on one source stop cancelling each other.",
+    params: [p("shift", "Move by", -50, 50, 0, 0.001, "ms"), onOff("invert", "Flip polarity", 0)],
+  },
+  dialogue: {
+    label: "Dialogue isolate",
+    group: "Voice",
+    about: "Splits the voice from what is around it, with separate levels for the voice, its room reverb and the background.",
+    params: [
+      p("voice", "Voice", -60, 12, 0, 0.5, "dB"),
+      p("reverb", "Voice reverb", -60, 12, 0, 0.5, "dB"),
+      p("background", "Background", -60, 12, -60, 0.5, "dB"),
+      p("engine", "Engine", 0, 1, 0, 1, "", { choices: ["Voice model (neural)", "Spectral"] }),
+    ],
+  },
+  enhance: {
+    label: "Voice enhance",
+    group: "One-click",
+    about: "One control for spoken word: takes out rumble, background, room, harshness and level swings, adds presence, and sets the loudness.",
+    params: [
+      p("amount", "Amount", 0, 100, 70, 1, ""),
+      p("target", "Loudness for", 0, 3, 0, 1, "", { choices: ["Podcast (-16 LUFS)", "Audiobook (-19 LUFS)", "Broadcast (-23 LUFS)", "Video and streaming (-14 LUFS)"] }),
+      onOff("music", "Keep music under the voice", 0),
+    ],
+  },
+  redraw: {
+    label: "Waveform pencil",
+    group: "Spectral",
+    about: "Replaces a few milliseconds of waveform with a line you drew, for a click or dropout the automatic tools miss.",
+    params: [p("channel", "Channels", 0, 2, 0, 1, "", { choices: ["All", "Left", "Right"] })],
+  },
 };
 
 export const REPAIR_KINDS = Object.keys(REPAIRS) as RepairKind[];
-export const MAX_REPAIR_STEPS = 24;
+export const MAX_REPAIR_STEPS = 32;
 
 export function defaultRepair(kind: RepairKind, id: string, extra: Partial<RepairStep> = {}): RepairStep {
   const params: Record<string, number> = {};
@@ -269,9 +431,80 @@ export const REPAIR_PRESETS: { name: string; about: string; steps: { kind: Repai
     ],
   },
   { name: "Mains hum", about: "Hum and buzz from earth loops and lighting.", steps: [{ kind: "dehum", params: { harmonics: 12 } }, { kind: "dc", params: { rumble: 20 } }] },
+  { name: "Buzz (lights, dimmers, guitar amps)", about: "A bright buzz with many harmonics that drifts a little.", steps: [{ kind: "dehum", params: { harmonics: 40, method: 1 } }, { kind: "dc", params: { rumble: 20 } }] },
+  {
+    name: "Worn tape transfer",
+    about: "Wobbling pitch, hiss, drop-outs and a dull top end.",
+    steps: [{ kind: "wow", params: { method: 1 } }, { kind: "stereo", params: { output: 0 } }, { kind: "dehiss", params: { reduction: 12, above: 2500 } }, { kind: "declick", params: { sensitivity: 40 } }, { kind: "bandwidth", params: { amount: 0.5 } }],
+  },
+  { name: "Wrong-speed record", about: "A 45 played at 33⅓, then tuned to A = 440 Hz.", steps: [{ kind: "speed", params: { fix: 1, tune: 1 } }, { kind: "declick" }, { kind: "decrackle" }] },
+  { name: "MP3 or phone call", about: "Lost highs and codec swirl.", steps: [{ kind: "bandwidth", params: { codec: 1 } }, { kind: "denoise", params: { reduction: 8, profile: 2 } }, { kind: "normalize", params: { mode: 1, lufs: -16 } }] },
+  {
+    name: "Outdoor interview",
+    about: "Wind, traffic and a lavalier mic under clothing.",
+    steps: [{ kind: "dewind" }, { kind: "derustle" }, { kind: "dc", params: { rumble: 90 } }, { kind: "denoise", params: { reduction: 12, profile: 2 } }, { kind: "deplosive" }, { kind: "leveler" }, { kind: "normalize", params: { mode: 1, lufs: -16 } }],
+  },
+  { name: "Isolate the voice", about: "Keeps the voice and removes everything behind it.", steps: [{ kind: "dialogue", params: { background: -60 } }, { kind: "mouth" }, { kind: "normalize", params: { mode: 1, lufs: -16 } }] },
+  { name: "Mono to stereo", about: "Old mono transfers widened, still mono-safe.", steps: [{ kind: "stereo", params: { output: 5, width: 0.5 } }] },
   { name: "Clipped recording", about: "A recording made too hot.", steps: [{ kind: "declip" }, { kind: "normalize", params: { peak: -1 } }] },
   { name: "Live gig from the crowd", about: "Boomy, roomy phone or handheld recordings.", steps: [{ kind: "declip" }, { kind: "dc", params: { rumble: 45 } }, { kind: "dethump" }, { kind: "dereverb", params: { amount: 0.3, time: 1.8 } }, { kind: "normalize", params: { mode: 1, lufs: -14 } }] },
 ];
+
+/** Where each module goes in a suggested chain: fix the damage first, set the level last. */
+export const CHAIN_ORDER: RepairKind[] = [
+  "speed", "wow", "declip", "dc", "declick", "decrackle", "mouth", "dethump", "deplosive", "dehum", "stereo", "align",
+  "dewind", "derustle", "denoise", "dehiss", "dialogue", "dereverb", "bandwidth", "breath", "deess", "match",
+  "spectral", "redraw", "ambience", "enhance", "gate", "leveler", "normalize",
+];
+
+/** What the clip is, for the one-click fix. */
+export const FIX_INTENTS = ["Music", "Speech", "Old record or tape"] as const;
+
+/**
+ * The chain the one-click fix builds: every suggested fix from the health
+ * check, plus what suits the kind of recording, in a sensible order.
+ */
+export function planFixes(findings: Finding[], have: RepairStep[], intent: number, id: () => string): RepairStep[] {
+  const kinds = new Set(have.map((s) => s.kind));
+  const next = [...have];
+  const push = (kind: RepairKind, params?: Record<string, number>) => {
+    if (kinds.has(kind)) return;
+    kinds.add(kind);
+    next.push(defaultRepair(kind, id(), params ? { params } : {}));
+  };
+  for (const f of findings) for (const fix of f.fix ?? []) push(fix.kind, fix.params);
+  if (intent === 1) {
+    // Voice enhance does the noise, room, esses, level and loudness in one.
+    for (const k of ["denoise", "dehiss", "leveler", "normalize"] as RepairKind[]) {
+      const at = next.findIndex((s) => s.kind === k && !have.includes(s));
+      if (at >= 0) next.splice(at, 1);
+      kinds.delete(k);
+    }
+    push("mouth", { sensitivity: 40 });
+    push("deplosive");
+    push("enhance", { amount: 60 });
+  } else if (intent === 2) {
+    push("declick", { sensitivity: 55 });
+    push("decrackle", { amount: 45 });
+    push("dc", { rumble: 25 });
+  }
+  return next.sort((a, b) => CHAIN_ORDER.indexOf(a.kind) - CHAIN_ORDER.indexOf(b.kind)).slice(0, MAX_REPAIR_STEPS);
+}
+
+/**
+ * The chain as it can run over other files: modules tied to this clip's
+ * timeline (spectral edits, the pencil) are left out, and learned noise
+ * samples fall back to automatic.
+ */
+export function batchSteps(steps: RepairStep[]): RepairStep[] {
+  return steps
+    .filter((s) => s.on && s.kind !== "spectral" && s.kind !== "redraw")
+    .map((s) => {
+      if (s.kind === "denoise" && Math.round(s.params.profile) === 1) return { ...s, learn: undefined, params: { ...s.params, profile: 0 } };
+      if (s.kind === "ambience" && Math.round(s.params.from) === 1) return { ...s, learn: undefined, params: { ...s.params, from: 0 } };
+      return s;
+    });
+}
 
 /* ---------------- Running a chain ---------------- */
 
@@ -279,13 +512,13 @@ export type RepairReport = { step: string; text: string }[];
 export type RepairProgress = (done: number, label: string) => void;
 
 /** Renders `steps` over copies of `channels`. The input is never changed. */
-export function runRepairs(channels: Float32Array[], rate: number, steps: RepairStep[], progress?: RepairProgress): { channels: Float32Array[]; report: RepairReport } {
+export function runRepairs(channels: Float32Array[], rate: number, steps: RepairStep[], progress?: RepairProgress, models: RepairModels = {}): { channels: Float32Array[]; report: RepairReport } {
   let out: Float32Array[] = channels.map((c) => Float32Array.from(c));
   const report: RepairReport = [];
   const live = steps.filter((s) => s.on && REPAIRS[s.kind]);
   live.forEach((step, i) => {
     progress?.(i / Math.max(1, live.length), REPAIRS[step.kind].label);
-    const r = runStep(out, rate, step);
+    const r = runStep(out, rate, step, models);
     out = r.channels;
     if (r.text) report.push({ step: REPAIRS[step.kind].label, text: r.text });
   });
@@ -293,14 +526,34 @@ export function runRepairs(channels: Float32Array[], rate: number, steps: Repair
   return { channels: out, report };
 }
 
-function runStep(ch: Float32Array[], rate: number, step: RepairStep): { channels: Float32Array[]; text?: string } {
+/** True when a chain needs the voice model loaded first. */
+export const needsVoiceModel = (steps: RepairStep[]) =>
+  steps.some((s) => s.on && ((s.kind === "dialogue" && Math.round(s.params.engine ?? 0) === 0) || s.kind === "enhance"));
+
+const ENHANCE_TARGETS = [-16, -19, -23, -14];
+
+function runStep(ch: Float32Array[], rate: number, step: RepairStep, models: RepairModels): { channels: Float32Array[]; text?: string } {
   const v = (key: string) => clampRepairParam(step.kind, key, step.params[key] ?? NaN);
   switch (step.kind) {
     case "dc":
       return { channels: ch.map((x) => removeDc(x, rate, v("rumble"), v("dc") > 0.5)) };
     case "dehum": {
-      const base = v("base") === 1 ? 50 : v("base") === 2 ? 60 : detectHum(ch, rate).frequency || 50;
-      return { channels: ch.map((x) => dehum(x, rate, base, Math.round(v("harmonics")), v("width"))), text: `Notched ${base.toFixed(1)} Hz and ${Math.round(v("harmonics")) - 1} harmonics.` };
+      const choice = Math.round(v("base"));
+      const base = choice === 1 ? 50 : choice === 2 ? 60 : choice === 3 ? v("custom") : detectHum(ch, rate).frequency || 50;
+      const harmonics = Math.round(v("harmonics"));
+      const odd = v("odd") > 0.5;
+      if (Math.round(v("method")) === 1) {
+        let low = base, high = base;
+        const out = ch.map((x) => {
+          const r = dehumTracking(x, rate, base, harmonics, odd);
+          low = Math.min(low, r.low);
+          high = Math.max(high, r.high);
+          return r.audio;
+        });
+        const drift = high - low > 0.05 ? ` It drifted between ${low.toFixed(2)} and ${high.toFixed(2)} Hz.` : "";
+        return { channels: out, text: `Followed and removed ${base.toFixed(1)} Hz and its harmonics.${drift}` };
+      }
+      return { channels: ch.map((x) => dehum(x, rate, base, harmonics, v("width"), odd)), text: `Notched ${base.toFixed(1)} Hz and ${harmonics - 1} harmonics.` };
     }
     case "declick":
     case "decrackle": {
@@ -323,7 +576,8 @@ function runStep(ch: Float32Array[], rate: number, step: RepairStep): { channels
     case "denoise":
     case "dehiss": {
       const hiss = step.kind === "dehiss";
-      const learn = !hiss && v("profile") > 0.5 && step.learn ? step.learn : null;
+      const profile = hiss ? 0 : Math.round(v("profile"));
+      const learn = profile === 1 && step.learn ? step.learn : null;
       return {
         channels: ch.map((x) =>
           spectralDenoise(x, rate, {
@@ -332,13 +586,14 @@ function runStep(ch: Float32Array[], rate: number, step: RepairStep): { channels
             smoothing: hiss ? 0.6 : v("smoothing"),
             above: hiss ? v("above") : 0,
             learn,
+            adaptive: profile === 2,
           }),
         ),
         ...(learn ? { text: `Noise learned from ${learn[0].toFixed(2)}–${learn[1].toFixed(2)} s.` } : {}),
       };
     }
     case "dereverb":
-      return { channels: ch.map((x) => dereverb(x, rate, v("amount"), v("time"), v("floor"))) };
+      return { channels: ch.map((x) => dereverb(x, rate, v("amount"), v("time"), v("floor"), v("early"))) };
     case "deess":
       return { channels: deess(ch, rate, v("frequency"), v("threshold"), v("reduction")) };
     case "gate":
@@ -346,17 +601,44 @@ function runStep(ch: Float32Array[], rate: number, step: RepairStep): { channels
     case "leveler":
       return { channels: leveler(ch, rate, v("target"), v("boost"), v("cut"), v("speed")) };
     case "stereo": {
-      const r = stereoRepair(ch, rate, v("align") > 0.5, v("polarity") > 0.5, Math.round(v("output")));
+      const r = stereoRepair(ch, rate, v("align") > 0.5, v("polarity") > 0.5, Math.round(v("output")), v("width"));
       return { channels: r.channels, text: r.text };
     }
     case "breath": {
       const r = breathControl(ch, rate, v("reduction"), v("sensitivity"));
       return { channels: r.channels, text: `Turned down ${r.count} ${r.count === 1 ? "breath" : "breaths"}.` };
     }
-    case "match":
-      return step.curve ? { channels: ch.map((x) => matchTone(x, rate, step.curve!, v("amount"), v("limit"))), text: step.reference ? `Matched to ${step.reference}.` : undefined } : { channels: ch, text: "Pick a clip to match first." };
-    case "spectral":
-      return step.region ? { channels: ch.map((x) => spectralEdit(x, rate, step.region!, Math.round(v("mode")), v("amount"))) } : { channels: ch };
+    case "match": {
+      if (!step.curve) return { channels: ch, text: "Pick a clip to match first." };
+      let out = ch.map((x) => matchTone(x, rate, step.curve!, v("amount"), v("limit")));
+      let room = "";
+      if (v("room") > 0 && step.t60) {
+        const own = estimateDecay(ch, rate);
+        if (step.t60 > own + 0.05) {
+          out = addRoom(out, rate, step.t60, v("room") * 0.5);
+          room = ` Added a ${step.t60.toFixed(2)} s room.`;
+        } else room = " The rooms already match.";
+      }
+      return { channels: out, text: (step.reference ? `Matched to ${step.reference}.` : "Matched.") + room };
+    }
+    case "spectral": {
+      if (!step.region) return { channels: ch };
+      const mode = Math.round(v("mode"));
+      if (mode === 5) {
+        const a = Math.max(0, Math.round(step.region.start * rate));
+        const len = Math.min(Math.round(rate * 0.25), Math.round((step.region.end - step.region.start) * rate));
+        if (len < 1) return { channels: ch };
+        return {
+          channels: ch.map((x) => {
+            const y = Float32Array.from(x);
+            interpolateGap(y, a, Math.min(len, y.length - a), 32, Math.max(1024, len * 3));
+            return y;
+          }),
+          text: `Rebuilt ${((len / rate) * 1000).toFixed(1)} ms of waveform from the audio around it.`,
+        };
+      }
+      return { channels: ch.map((x) => spectralEdit(x, rate, step.region!, mode, v("amount"), Math.round(v("harmonics")))) };
+    }
     case "normalize": {
       const peak = samplePeak(ch);
       let gain = 1;
@@ -368,7 +650,166 @@ function runStep(ch: Float32Array[], rate: number, step: RepairStep): { channels
       } else if (peak > 0) gain = dbToGain(v("peak")) / peak;
       return { channels: ch.map((x) => x.map((s) => s * gain)), text: `Gain ${gainToDb(gain) >= 0 ? "+" : ""}${gainToDb(gain).toFixed(1)} dB.` };
     }
+    case "speed": {
+      const fix = SPEED_FIXES[Math.round(v("fix"))] ?? SPEED_FIXES[0];
+      let speed = fix.speed * 2 ** (v("cents") / 1200);
+      const notes: string[] = [];
+      if (v("tune") > 0.5) {
+        const t = detectTuning(ch, rate);
+        if (t.confidence > 0.2) {
+          // Where the tuning lands after the speed change, folded into ±50 cents.
+          let after = t.cents + 1200 * Math.log2(speed);
+          after = ((((after + 50) % 100) + 100) % 100) - 50;
+          speed *= 2 ** (-after / 1200);
+          notes.push(`Tuned ${after > 0 ? "down" : "up"} ${Math.abs(after).toFixed(1)} cents to A = 440 Hz.`);
+        } else notes.push("Could not hear a clear tuning; left the pitch alone.");
+      }
+      if (Math.abs(speed - 1) < 1e-6) return { channels: ch, text: notes.join(" ") || "No change." };
+      const out = ch.map((x) => resample(x, speed));
+      return { channels: out, text: `Played back at ${(speed * 100).toFixed(2)}% speed. ${notes.join(" ")}`.trim() };
+    }
+    case "wow":
+      return wowFlutter(ch, rate, { method: Math.round(v("method")), tone: v("tone"), amount: v("amount"), drift: v("drift") > 0.5 });
+    case "dewind":
+      return dewind(ch, rate, v("amount"), v("cutoff"), v("sensitivity"));
+    case "derustle":
+      return derustle(ch, rate, v("amount"), v("sensitivity"));
+    case "deplosive": {
+      const r = deplosive(ch, rate, v("sensitivity"), v("below"), v("amount"));
+      return { channels: r.channels, text: `Softened ${r.count} ${r.count === 1 ? "pop" : "pops"}.` };
+    }
+    case "mouth": {
+      let total = 0;
+      const out = ch.map((x) => {
+        const r = declick(x, rate, { sensitivity: v("sensitivity"), widthMs: v("width"), protect: false, crackle: true, detectAbove: v("above") });
+        total += r.count;
+        return r.audio;
+      });
+      return { channels: out, text: `Removed ${total} mouth ${total === 1 ? "click" : "clicks"}.` };
+    }
+    case "bandwidth": {
+      const cutoff = v("cutoff") > 0 ? v("cutoff") : detectCutoff(ch, rate);
+      if (!cutoff || cutoff > rate * 0.45) return { channels: ch, text: "The clip already reaches the top of the range." };
+      return { channels: ch.map((x) => bandwidthExtend(x, rate, cutoff, v("amount"), v("rolloff"), v("codec") > 0.5)), text: `Rebuilt the highs above ${formatKhz(cutoff)}.` };
+    }
+    case "ambience":
+      return roomToneStep(ch, rate, step, v);
+    case "align":
+      return { channels: timeShift(ch, rate, v("shift"), v("invert") > 0.5), text: `Moved ${v("shift").toFixed(3)} ms${v("invert") > 0.5 ? " and flipped polarity" : ""}.` };
+    case "dialogue": {
+      const neural = Math.round(v("engine")) === 0 && !!models.voice;
+      const gv = fader(v("voice")), gr = fader(v("reverb")), gb = fader(v("background"));
+      const out = ch.map((x) => {
+        const voice = neural ? voiceWith(models.voice, x, rate) : spectralVoice(x, rate);
+        const y = new Float32Array(x.length);
+        if (Math.abs(gv - gr) > 1e-6) {
+          const dry = dereverb(voice, rate, 1, 0.8, 30, 0.5);
+          for (let i = 0; i < x.length; i++) y[i] = dry[i] * gv + (voice[i] - dry[i]) * gr + (x[i] - voice[i]) * gb;
+        } else for (let i = 0; i < x.length; i++) y[i] = voice[i] * gv + (x[i] - voice[i]) * gb;
+        return y;
+      });
+      const used = neural ? "Used the voice model." : Math.round(v("engine")) === 0 ? "The voice model could not load here; used the spectral split." : "Used the spectral split.";
+      return { channels: out, text: used };
+    }
+    case "enhance":
+      return enhanceVoice(ch, rate, v("amount") / 100, ENHANCE_TARGETS[Math.round(v("target"))] ?? -16, v("music") > 0.5, models);
+    case "redraw": {
+      const pts = step.points;
+      if (!step.region || !pts?.length) return { channels: ch, text: "Draw a line first." };
+      const a = Math.max(0, Math.round(step.region.start * rate));
+      const which = Math.round(v("channel"));
+      const out = ch.map((x, c) => {
+        if ((which === 1 && c !== 0) || (which === 2 && c !== 1)) return x;
+        const y = Float32Array.from(x);
+        for (let i = 0; i < pts.length && a + i < y.length; i++) y[a + i] = pts[i];
+        return y;
+      });
+      return { channels: out, text: `Redrew ${((pts.length / rate) * 1000).toFixed(1)} ms.` };
+    }
   }
+}
+
+/** A fader in dB where the bottom of its travel is silence. */
+const fader = (db: number) => (db <= -59.5 ? 0 : dbToGain(db));
+const formatKhz = (hz: number) => (hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`);
+
+function roomToneStep(ch: Float32Array[], rate: number, step: RepairStep, v: (key: string) => number) {
+  const size = stftSize(rate), hop = size / 4;
+  const from = Math.round(v("from"));
+  const level = dbToGain(v("level")) ** 2;
+  let densityAt: (hz: number) => number;
+  if (from === 2) {
+    if (!step.noise || step.noise.length !== MATCH_BANDS) return { channels: ch, text: "Pick a clip to take the room tone from first." };
+    densityAt = bandLookup(step.noise, rate);
+  } else {
+    const learn = from === 1 && step.learn ? step.learn : null;
+    const powers = ch.map((x) => noiseProfile(x, rate, size, hop, learn));
+    const mean = new Float64Array(size / 2 + 1);
+    for (const pw of powers) for (let k = 0; k < mean.length; k++) mean[k] += pw[k] / powers.length;
+    const density = noiseDensity(mean, size);
+    densityAt = (hz) => density[Math.min(density.length - 1, Math.round((hz * size) / rate))];
+  }
+  const n = ch[0]?.length ?? 0;
+  const tones = ch.map((_, c) => roomTone(n, rate, (hz) => densityAt(hz) * level, 101 + c * 7919));
+  const everywhere = Math.round(v("mode")) === 1;
+  const r = fillAmbience(ch, rate, tones, everywhere);
+  if (Array.isArray(r)) return { channels: r, text: step.reference && from === 2 ? `Laid ${step.reference}'s room tone under the clip.` : "Laid room tone under the clip." };
+  return { channels: r.channels, text: `Filled ${r.seconds.toFixed(1)} s of gaps with room tone${step.reference && from === 2 ? ` from ${step.reference}` : ""}.` };
+}
+
+/** Looks up a MATCH_BANDS noise curve (dB) at any frequency, as power per bin. */
+function bandLookup(curve: number[], rate: number) {
+  const edges = matchEdges(rate);
+  const centres = edges.slice(0, -1).map((e, i) => Math.sqrt(e * edges[i + 1]));
+  return (hz: number) => {
+    const f = Math.max(centres[0], Math.min(centres[centres.length - 1], hz));
+    let b = 0;
+    while (b < centres.length - 2 && centres[b + 1] < f) b++;
+    const t = Math.log(f / centres[b]) / Math.log(centres[b + 1] / centres[b]);
+    return 10 ** ((curve[b] * (1 - t) + curve[b + 1] * t) / 10);
+  };
+}
+
+/** Another clip's noise floor as MATCH_BANDS levels in dB, for room tone matching. */
+export function noiseCurve(ch: Float32Array[], rate: number): number[] {
+  const size = stftSize(rate), hop = size / 4, bins = size / 2 + 1;
+  const mean = new Float64Array(bins);
+  for (const x of ch) {
+    const pw = noiseProfile(x.subarray(0, Math.min(x.length, rate * 300)), rate, size, hop, null);
+    for (let k = 0; k < bins; k++) mean[k] += pw[k] / ch.length;
+  }
+  const density = noiseDensity(mean, size);
+  const edges = matchEdges(rate);
+  const curve: number[] = [];
+  for (let b = 0; b < MATCH_BANDS; b++) {
+    const k0 = Math.max(1, Math.floor((edges[b] * size) / rate)), k1 = Math.max(k0 + 1, Math.ceil((edges[b + 1] * size) / rate));
+    let s = 0;
+    for (let k = k0; k < k1 && k < bins; k++) s += density[k];
+    curve.push(Math.round(10 * Math.log10(s / (k1 - k0) + 1e-30) * 100) / 100);
+  }
+  return curve;
+}
+
+/** The one-control voice clean-up, built from the other modules. */
+function enhanceVoice(ch: Float32Array[], rate: number, amount: number, lufs: number, music: boolean, models: RepairModels) {
+  let out = ch.map((x) => removeDc(x, rate, 60 + 30 * amount, true));
+  const bg = music ? dbToGain(-12 * amount) : dbToGain(-40 * amount);
+  out = out.map((x) => {
+    const voice = voiceWith(models.voice, x, rate);
+    return x.map((s, i) => voice[i] + (s - voice[i]) * bg);
+  });
+  out = out.map((x) => dereverb(x, rate, 0.45 * amount, 0.8, 12, 0.2 * amount));
+  out = deess(out, rate, 6000, -32, 7 * amount);
+  out = breathControl(out, rate, 8 * amount, 50).channels;
+  out = out.map((x) =>
+    zeroPhase(x, [biquad("peak", 280, rate, 1, -2 * amount), biquad("peak", 3800, rate, 0.9, 3 * amount), biquad("highshelf", 10000, rate, Math.SQRT1_2, 1.5 * amount)]),
+  );
+  out = leveler(out, rate, -18, 3 + 9 * amount, 3 + 9 * amount, 1);
+  const loud = integratedLoudness(out, rate);
+  let gain = Number.isFinite(loud) ? dbToGain(lufs - loud) : 1;
+  const peak = samplePeak(out);
+  if (peak * gain > dbToGain(-1)) gain = dbToGain(-1) / Math.max(1e-9, peak);
+  return { channels: out.map((x) => x.map((s) => s * gain)), text: `${models.voice ? "Used the voice model. " : ""}Enhanced at ${Math.round(amount * 100)}% and set to ${lufs} LUFS.` };
 }
 
 /* ---------------- Modules ---------------- */
@@ -416,9 +857,10 @@ export function detectHum(ch: Float32Array[], rate: number): { frequency: number
   return best;
 }
 
-export function dehum(x: Float32Array, rate: number, base: number, harmonics: number, widthHz: number) {
+export function dehum(x: Float32Array, rate: number, base: number, harmonics: number, widthHz: number, oddOnly = false) {
   const filters = [];
   for (let h = 1; h <= harmonics; h++) {
+    if (oddOnly && h % 2 === 0) continue;
     const f = base * h;
     if (f > rate * 0.45) break;
     // Higher harmonics are usually weaker and wider: open the notch a little with each.
@@ -432,10 +874,12 @@ export function dehum(x: Float32Array, rate: number, base: number, harmonics: nu
  * Detects impulses in the AR prediction error and rebuilds them by
  * least-squares AR interpolation.
  */
-export function declick(x: Float32Array, rate: number, o: { sensitivity: number; widthMs: number; protect: boolean; crackle?: boolean }) {
+export function declick(x: Float32Array, rate: number, o: { sensitivity: number; widthMs: number; protect: boolean; crackle?: boolean; detectAbove?: number }) {
   const order = o.crackle ? 16 : 24;
   const y = Float32Array.from(x);
-  const e = residual(x, order, 4096);
+  // Mouth clicks hide under the voice: look for them in the highs only.
+  const look = o.detectAbove ? zeroPhase(x, [biquad("highpass", o.detectAbove, rate, 0.54), biquad("highpass", o.detectAbove, rate, 1.31)]) : x;
+  const e = residual(look, order, 4096);
   const n = x.length;
   const k = o.crackle ? 9 - 0.065 * o.sensitivity : 14 - 0.11 * o.sensitivity;
   const maxWidth = Math.max(2, Math.round((o.widthMs / 1000) * rate));
@@ -460,13 +904,13 @@ export function declick(x: Float32Array, rate: number, o: { sensitivity: number;
     for (let i = a; i < b; i++) s += x[i] * x[i];
     return Math.sqrt(s / Math.max(1, b - a));
   };
-  const look = Math.round(0.003 * rate);
+  const window = Math.round(0.003 * rate);
   let count = 0;
   for (const [a0, b0] of flags) {
     const a = Math.max(0, a0 - 2), b = Math.min(n, b0 + 4);
     if (b - a > maxWidth) continue;
     if (o.protect) {
-      const before = rms(a - look, a), after = rms(b, b + look);
+      const before = rms(a - window, a), after = rms(b, b + window);
       // A note starting here, not a click: the level stays up afterwards.
       if (after > 3 * before && after > 0.01) continue;
     }
@@ -537,10 +981,14 @@ export function dethump(x: Float32Array, rate: number, sensitivity: number, belo
 export function spectralDenoise(
   x: Float32Array,
   rate: number,
-  o: { reduction: number; sensitivity: number; smoothing: number; above: number; learn: [number, number] | null },
+  o: { reduction: number; sensitivity: number; smoothing: number; above: number; learn: [number, number] | null; adaptive?: boolean },
 ) {
   const size = stftSize(rate), hop = size / 4, bins = size / 2 + 1;
   const noise = noiseProfile(x, rate, size, hop, o.learn);
+  // Adaptive: the floor follows the noise as it changes, by tracking each bin's minimum.
+  const track = Float64Array.from(noise);
+  const smoothP = Float64Array.from(noise);
+  const rise = 10 ** ((4 * hop) / rate / 10);
   const scale = 10 ** (o.sensitivity / 10);
   const floor = dbToGain(-o.reduction);
   const alpha = 0.9 + 0.09 * o.smoothing;
@@ -555,9 +1003,14 @@ export function spectralDenoise(
     }
   }
   return stftProcess(x, size, hop, (_f, re, im) => {
+    if (o.adaptive)
+      for (let k = 0; k < bins; k++) {
+        smoothP[k] = 0.8 * smoothP[k] + 0.2 * (re[k] * re[k] + im[k] * im[k]);
+        track[k] = smoothP[k] < track[k] ? smoothP[k] : track[k] * rise;
+      }
     for (let k = 0; k < bins; k++) {
       const P = re[k] * re[k] + im[k] * im[k];
-      const N = noise[k] * scale + 1e-20;
+      const N = (o.adaptive ? track[k] * 2 : noise[k]) * scale + 1e-20;
       const xi = (alpha * prev[k]) / N + (1 - alpha) * Math.max(P / N - 1, 0);
       g[k] = xi / (1 + xi);
       prev[k] = g[k] * g[k] * P;
@@ -608,7 +1061,7 @@ export function noiseProfile(x: Float32Array, rate: number, size: number, hop: n
 }
 
 /** Late-reverb suppression: predicts the tail from the decayed past spectrum and subtracts it. */
-export function dereverb(x: Float32Array, rate: number, amount: number, t60: number, floorDb: number) {
+export function dereverb(x: Float32Array, rate: number, amount: number, t60: number, floorDb: number, early = 0) {
   const size = stftSize(rate, 0.032), hop = size / 4, bins = size / 2 + 1;
   const delay = Math.max(1, Math.round((0.05 * rate) / hop));
   const decay = Math.exp((-13.8 * delay * hop) / (rate * t60));
@@ -616,6 +1069,7 @@ export function dereverb(x: Float32Array, rate: number, amount: number, t60: num
   const floor = dbToGain(-floorDb);
   const smooth = new Float64Array(bins);
   const g = new Float64Array(bins);
+  const earlyWeights = Array.from({ length: delay }, (_, d) => (d ? 0.5 * Math.exp((-6.9 * d * hop) / (rate * 0.06)) : 0));
   let at = 0;
   return stftProcess(x, size, hop, (_f, re, im) => {
     const past = history[(at + 1) % history.length];
@@ -623,7 +1077,11 @@ export function dereverb(x: Float32Array, rate: number, amount: number, t60: num
       const P = re[k] * re[k] + im[k] * im[k];
       smooth[k] = 0.6 * smooth[k] + 0.4 * P;
       const late = decay * past[k];
-      g[k] = Math.max(floor, Math.sqrt(Math.max(0, 1 - (amount * 1.5 * late) / (P + 1e-20))));
+      // Early reflections: the last few frames, dying away quickly.
+      let near = 0;
+      if (early > 0)
+        for (let d = 1; d < delay; d++) near += earlyWeights[d] * history[(at - d + 1 + history.length) % history.length][k];
+      g[k] = Math.max(floor, Math.sqrt(Math.max(0, 1 - (amount * 1.5 * late + early * near) / (P + 1e-20))));
     }
     for (let k = 0; k < bins; k++) {
       const gain = (g[Math.max(0, k - 1)] + 2 * g[k] + g[Math.min(bins - 1, k + 1)]) / 4;
@@ -837,7 +1295,11 @@ export function channelOffset(l: Float32Array, r: Float32Array, rate: number, ma
   return { lag: best.lag, corr: best.corr, zero };
 }
 
-export function stereoRepair(ch: Float32Array[], rate: number, align: boolean, polarity: boolean, output: number) {
+export function stereoRepair(ch: Float32Array[], rate: number, align: boolean, polarity: boolean, output: number, width = 0.5) {
+  if (output === 5) {
+    const mono = ch.length < 2 || channelOffset(ch[0], ch[1], rate, 0).corr > 0.98;
+    return { channels: widenMono(ch, rate, width), text: mono ? "Widened the mono into stereo." : "Folded to mono and widened into stereo." };
+  }
   if (ch.length < 2) return { channels: ch, text: "Mono audio: nothing to line up." };
   let [l, r] = [ch[0], ch[1]];
   const notes: string[] = [];
@@ -898,40 +1360,68 @@ function frameMagnitudes(x: Float32Array, frame: number, size: number, hop: numb
 /**
  * Edits one rectangle of the spectrogram. Modes: 0 turn down, 1 repair (fill
  * in from the audio just before and after, never louder than it was), 2
- * remove, 3 keep only this band during that time.
+ * remove, 3 keep only this band during that time, 4 patch with the same
+ * stretch from just before. `harmonics` above 1 also edits the same band at
+ * 2x, 3x... its frequencies (a whistle or a note with its overtones).
  */
-export function spectralEdit(x: Float32Array, rate: number, region: SpectralRegion, mode: number, amountDb: number) {
+export function spectralEdit(x: Float32Array, rate: number, region: SpectralRegion, mode: number, amountDb: number, harmonics = 1) {
   const size = stftSize(rate), hop = size / 4, bins = size / 2 + 1;
   const n = x.length;
+  const span = Math.max(0, region.end - region.start);
   // Work on a stretch around the region only; frames outside it pass through untouched.
   const margin = size * 2;
-  const s0 = Math.max(0, Math.floor(region.start * rate) - margin);
+  const before = mode === 4 ? Math.ceil(span * rate) + size : 0;
+  const s0 = Math.max(0, Math.floor(region.start * rate) - margin - before);
   const s1 = Math.min(n, Math.ceil(region.end * rate) + margin);
   if (s1 - s0 < size) return x;
   const seg = x.subarray(s0, s1);
   const f0 = Math.max(0, frameAt(region.start * rate - s0, size, hop));
   const f1 = frameAt(region.end * rate - s0, size, hop);
-  const k0 = Math.max(0, Math.floor((Math.min(region.low, region.high) * size) / rate));
-  const k1 = Math.min(bins - 1, Math.ceil((Math.max(region.low, region.high) * size) / rate));
-  const before = frameMagnitudes(seg, Math.max(0, f0 - 2), size, hop);
-  const after = frameMagnitudes(seg, f1 + 2, size, hop);
+  const lowK = Math.max(0, Math.floor((Math.min(region.low, region.high) * size) / rate));
+  const highK = Math.ceil((Math.max(region.low, region.high) * size) / rate);
+  const ranges: [number, number][] = [];
+  for (let h = 1; h <= Math.max(1, harmonics); h++) {
+    const a = lowK * h, b = Math.min(bins - 1, highK * h);
+    if (a >= bins - 1) break;
+    ranges.push([a, b]);
+  }
+  const beforeMag = frameMagnitudes(seg, Math.max(0, f0 - 2), size, hop);
+  const afterMag = frameMagnitudes(seg, f1 + 2, size, hop);
+  // Patching copies whole frames from just before, so the copy is the real earlier audio.
+  const shift = f1 - f0 + 3;
+  const source = mode === 4 ? stftFrames(seg, size, hop) : null;
   const down = mode === 2 ? 0 : dbToGain(-amountDb);
   const edge = (k: number) => {
     // Soft edges over two bins, so the edit leaves no hard line.
-    const d = Math.min(k - k0, k1 - k);
-    return d >= 2 ? 1 : d < 0 ? 0 : (d + 1) / 3;
+    let best = 0;
+    for (const [k0, k1] of ranges) {
+      const d = Math.min(k - k0, k1 - k);
+      best = Math.max(best, d >= 2 ? 1 : d < 0 ? 0 : (d + 1) / 3);
+    }
+    return best;
   };
+  const inside = (k: number) => ranges.some(([k0, k1]) => k >= k0 && k <= k1);
   const processed = stftProcess(seg, size, hop, (f, re, im) => {
     if (f < f0 || f > f1) return;
     const t = f1 > f0 ? (f - f0) / (f1 - f0) : 0.5;
     const timeEdge = f === f0 || f === f1 ? 0.5 : 1;
+    if (source) {
+      const g = f - shift >= 0 ? f - shift : Math.min(source.frames - 1, f + shift);
+      for (let k = 0; k < bins; k++) {
+        const w = edge(k) * timeEdge;
+        if (!w) continue;
+        re[k] = (1 - w) * re[k] + w * source.re[g * bins + k];
+        im[k] = (1 - w) * im[k] + w * source.im[g * bins + k];
+      }
+      return;
+    }
     for (let k = 0; k < bins; k++) {
-      const inside = k >= k0 && k <= k1;
+      const isIn = inside(k);
       let gain = 1;
-      if (mode === 3) gain = inside ? 1 : dbToGain(-60);
-      else if (!inside) continue;
+      if (mode === 3) gain = isIn ? 1 : dbToGain(-60);
+      else if (!isIn) continue;
       else if (mode === 1) {
-        const target = before[k] * (1 - t) + after[k] * t;
+        const target = beforeMag[k] * (1 - t) + afterMag[k] * t;
         const mag = Math.hypot(re[k], im[k]);
         gain = mag > target ? target / (mag + 1e-20) : 1;
       } else gain = down;
@@ -1090,6 +1580,28 @@ export function analyzeAudio(ch: Float32Array[], rate: number): HealthReport {
   if (loud.length > 40) {
     const spread = quantile(loud, 0.9) - quantile(loud, 0.1);
     if (spread > 24) findings.push({ id: "uneven", level: "info", title: "Uneven level", detail: `Loud passages vary by ${spread.toFixed(0)} dB.`, fix: [{ kind: "leveler" }] });
+  }
+
+  const cutoff = detectCutoff(ch, rate);
+  if (cutoff)
+    findings.push({
+      id: "bandwidth",
+      level: cutoff < 8000 ? "warn" : "info",
+      title: "Lost highs",
+      detail: `Almost nothing above ${formatKhz(cutoff)}: an MP3, a phone line, AM radio or tape cut it off.`,
+      fix: [{ kind: "bandwidth", params: { cutoff: 0, codec: cutoff < 16000 ? 1 : 0 } }],
+    });
+
+  if (seconds >= 10) {
+    const tuning = detectTuning(ch, rate);
+    if (tuning.confidence > 0.5 && Math.abs(tuning.cents) > 20)
+      findings.push({
+        id: "tuning",
+        level: "info",
+        title: "Off concert pitch",
+        detail: `The music sits ${Math.abs(tuning.cents).toFixed(0)} cents ${tuning.cents > 0 ? "sharp" : "flat"} of A = 440 Hz. If it was transferred at the wrong speed, tune it back.`,
+        fix: [{ kind: "speed", params: { tune: 1 } }],
+      });
   }
 
   if (!findings.length) findings.push({ id: "ok", level: "ok", title: "Sounds clean", detail: "No clipping, clicks, hum or strong noise found." });

@@ -101,7 +101,7 @@ test("ruler and mixer strips have their own menus", async ({ page }) => {
   const strip = page.getByRole("menu", { name: "Channel actions" });
   await expect(strip).toBeVisible();
   await strip.getByRole("menuitem", { name: "Add insert" }).click();
-  await page.getByRole("menuitem", { name: "Compressor" }).click();
+  await page.getByRole("menuitem", { name: "Compressor", exact: true }).click();
   await expect(page.getByRole("region", { name: "Compressor settings" })).toBeVisible();
 });
 
