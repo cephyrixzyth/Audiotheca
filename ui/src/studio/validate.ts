@@ -1,6 +1,7 @@
 import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
-import { EFFECTS, clampParam } from "./effects";
+import { EFFECTS, clampParam, graphEffectId } from "./effects";
+import { cleanGraph } from "./effectGraph";
 import type { Effect, EffectType } from "./effects";
 import type {
   AutomationLane,
@@ -22,7 +23,7 @@ import { MAX_RENDER_NOTES, cleanChain } from "./plugins";
 import type { PluginRender } from "./plugins";
 import type { Instrument } from "./instrument";
 import { MIN_SPEED, MAX_SPEED } from "./stretch";
-import { MATCH_BANDS, MAX_REPAIR_STEPS, REPAIRS, clampRepairParam } from "./restore";
+import { MATCH_BANDS, MAX_REDRAW_POINTS, MAX_REPAIR_STEPS, REPAIRS, clampRepairParam } from "./restore";
 import type { RepairChain, RepairKind, RepairStep } from "./restore";
 import { MAX_SFX_SECONDS, SFX_RECIPES, clampSfx } from "./sfx";
 import type { SfxRecipe, SfxSpec } from "./sfx";
@@ -52,7 +53,7 @@ function effect(v: unknown): Effect {
   const params: Record<string, number> = {};
   for (const spec of EFFECTS[type].params)
     params[spec.key] = typeof raw[spec.key] === "number" ? clampParam(type, spec.key, raw[spec.key] as number) : spec.value;
-  return { id: str(e.id, 80), type, bypass: bool(e.bypass), params };
+  return { id: str(e.id, 80), type, bypass: bool(e.bypass), params, ...(type === "graph" ? { graph: cleanGraph(e.graph, graphEffectId) } : {}) };
 }
 
 function lanes(v: unknown): AutomationLane[] {
@@ -158,6 +159,9 @@ function repairChain(v: unknown): RepairChain | null {
     if (Array.isArray(r.learn) && r.learn.length === 2 && r.learn.every(finite)) step.learn = [clamp(r.learn[0], 0, MAX_TIME), clamp(r.learn[1], 0, MAX_TIME)];
     if (Array.isArray(r.curve) && r.curve.length === MATCH_BANDS && r.curve.every(finite)) step.curve = r.curve.map((x: number) => clamp(x, -120, 120));
     if (typeof r.reference === "string") step.reference = r.reference.slice(0, 200);
+    if (finite(r.t60)) step.t60 = clamp(r.t60 as number, 0, 20);
+    if (Array.isArray(r.noise) && r.noise.length === MATCH_BANDS && r.noise.every(finite)) step.noise = r.noise.map((x: number) => clamp(x, -300, 60));
+    if (Array.isArray(r.points) && r.points.length <= MAX_REDRAW_POINTS && r.points.every(finite)) step.points = r.points.map((x: number) => clamp(x, -1, 1));
     steps.push(step);
   }
   return { from: c.from, steps };
