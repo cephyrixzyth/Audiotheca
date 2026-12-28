@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NameDialog } from "./NameDialog";
 import { useFitHeight } from "./useFitHeight";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
@@ -7,12 +7,17 @@ import {
   DELAY_SYNC_LABELS,
   EFFECTS,
   EFFECT_TYPES,
+  BUILTIN_RACKS,
+  MAX_RACK_EFFECTS,
   PRESETS,
   clampParam,
   defaultEffect,
+  readRacks,
   readUserPresets,
+  writeRacks,
   writeUserPresets,
 } from "../../studio/effects";
+import type { EffectRack } from "../../studio/effects";
 import type { Effect, EffectType, ParamSpec } from "../../studio/effects";
 import {
   AUTOMATION_MODES,
@@ -146,11 +151,11 @@ export function Meter({ id, level }: { id: string; level: MixerApi["level"] }) {
 }
 
 /** Slider position for a parameter (log-scaled where the spec asks). */
-function toSlider(spec: ParamSpec, v: number) {
+export function toSlider(spec: ParamSpec, v: number) {
   if (!spec.log) return v;
   return Math.log(v / spec.min) / Math.log(spec.max / spec.min);
 }
-function fromSlider(spec: ParamSpec, x: number) {
+export function fromSlider(spec: ParamSpec, x: number) {
   if (!spec.log) return x;
   return spec.min * (spec.max / spec.min) ** x;
 }
@@ -168,6 +173,22 @@ type Strip = { id: string; name: string; color: string; track?: Track; master?: 
 function stripOf(s: Session, id: string): { inserts: Effect[] } | undefined {
   return id === MASTER ? s.master : s.tracks.find((t) => t.id === id);
 }
+
+/** Saved racks, shared by every strip so a rack saved on one shows on all of them. */
+const rackListeners = new Set<() => void>();
+let rackCache: EffectRack[] | null = null;
+const rackStore = {
+  subscribe(fn: () => void) {
+    rackListeners.add(fn);
+    return () => void rackListeners.delete(fn);
+  },
+  get: () => (rackCache ??= readRacks()),
+  set(next: EffectRack[]) {
+    writeRacks(next);
+    rackCache = next;
+    for (const fn of rackListeners) fn();
+  },
+};
 
 function withInserts(s: Session, id: string, inserts: Effect[]): Session {
   if (id === MASTER) return { ...s, master: { ...s.master, inserts } };
@@ -278,6 +299,9 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
   const s = api.session;
   const inserts = stripOf(s, strip.id)?.inserts ?? [];
   const set = (list: Effect[], label: string) => api.change(withInserts(s, strip.id, list), label);
+  const racks = useSyncExternalStore(rackStore.subscribe, rackStore.get);
+  const [saving, setSaving] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
   return (
     <div className="daw-inserts" aria-label={"Inserts on " + strip.name}>
       {inserts.map((e, i) => (
@@ -332,9 +356,17 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
           aria-label={"Add insert to " + strip.name}
           value=""
           onChange={(e) => {
-            const type = e.target.value as EffectType;
-            if (!type) return;
-            const fx = defaultEffect(type, randomId());
+            const value = e.target.value;
+            if (!value) return;
+            const [kind, index] = value.split(":");
+            if (kind === "rack" || kind === "mine") {
+              const rack = (kind === "rack" ? BUILTIN_RACKS : racks)[Number(index)];
+              if (!rack) return;
+              const added = rack.effects.slice(0, 10 - inserts.length).map((fx) => ({ ...defaultEffect(fx.type, randomId()), bypass: fx.bypass, params: { ...fx.params } }));
+              set([...inserts, ...added], "Add rack " + rack.name);
+              return;
+            }
+            const fx = defaultEffect(value as EffectType, randomId());
             set([...inserts, fx], "Add effect");
             setOpen(fx.id);
           }}
@@ -345,7 +377,48 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
               {EFFECTS[t].label}
             </option>
           ))}
+          <optgroup label="Effect racks">
+            {BUILTIN_RACKS.map((r, i) => (
+              <option key={"b" + i} value={"rack:" + i}>
+                {r.name} ({r.effects.length})
+              </option>
+            ))}
+            {racks.map((r, i) => (
+              <option key={"m" + i} value={"mine:" + i}>
+                ★ {r.name} ({r.effects.length})
+              </option>
+            ))}
+          </optgroup>
         </select>
+      )}
+      {inserts.length > 0 && (
+        <button type="button" className="daw-mini daw-rack-save" ref={saveButton} title="Keep this chain of inserts, with its settings, to add to any strip" onClick={() => setSaving(true)}>
+          Save as rack
+        </button>
+      )}
+      {racks.length > 0 && (
+        <select aria-label="Remove a saved rack" className="daw-rack-remove" value=""
+          onChange={(e) => {
+            const i = Number(e.target.value);
+            if (!Number.isInteger(i) || !racks[i]) return;
+            rackStore.set(racks.filter((_, j) => j !== i));
+          }}>
+          <option value="">Remove a rack…</option>
+          {racks.map((r, i) => (
+            <option key={i} value={i}>{r.name}</option>
+          ))}
+        </select>
+      )}
+      {saving && (
+        <NameDialog title="Save effect rack" label="Rack name" action="Save rack" limit={60} required
+          close={() => {
+            setSaving(false);
+            requestAnimationFrame(() => saveButton.current?.focus());
+          }}
+          save={(name) => {
+            const rack: EffectRack = { name, effects: inserts.slice(0, MAX_RACK_EFFECTS).map((e) => ({ type: e.type, bypass: e.bypass, params: { ...e.params } })) };
+            rackStore.set([...racks.filter((r) => r.name !== name), rack]);
+          }} />
       )}
     </div>
   );

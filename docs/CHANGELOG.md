@@ -6,6 +6,11 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- **Studio: Restore and clean**. A new panel checks the selected clip for clipping, clicks, crackle, hum, DC offset, rumble, noise, hiss, stereo timing and polarity, and level, and suggests the fixes. Seventeen repair modules (de-click, de-crackle, de-clip, de-thump, de-hum, noise reduction with automatic or learned profiles, de-hiss, de-reverb, de-ess, breath control, tone match, noise gate, leveler, stereo repair, DC and rumble, normalize and spectral edits) run as a chain from the original audio, with presets for vinyl, 78s, tape, dialogue, podcasts, voice, hum, clipping and live recordings. Preview the result, the original, or only what the chain removes; apply it to one or several clips and change or remove it later.
+- **Studio: spectral editor**. Drag around a cough, squeak, phone or whistle in the clip's spectrogram to turn it down, fill it in from the sound around it, remove it, or keep only that band.
+- **Studio: Sound designer**. Twenty-seven procedural sound effects (whooshes, risers, impacts, explosions, weather, machines, UI sounds, foley and more) with shared controls, new takes, variations side by side, and clips that can be reopened and rendered again.
+- **Studio: new live effects and effect racks**. De-esser, hum filter, multiband compressor, phaser, flanger, tremolo and auto-pan, exciter and stereo width inserts, all automatable. Save any insert chain as a rack and add it to another strip in one step; six built-in racks to start from.
+
 ## v1.12.0
 
 - **Backups and recovery**. Admins can rehearse a restore in temporary storage and inspect file sizes and database checks. Incomplete backups no longer displace good copies. Both Docker layouts check queued restores before startup and stop if recovery needs attention.

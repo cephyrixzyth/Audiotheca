@@ -37,6 +37,12 @@ import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
 import { MidiLearn } from "./studio/MidiLearn";
 import { KeyBindings } from "./studio/KeyBindings";
 import { TempoMap } from "./studio/TempoMap";
+import { RestorePanel } from "./studio/RestorePanel";
+import { SoundDesigner } from "./studio/SoundDesigner";
+import { repairInWorker } from "../studio/restoreClient";
+import type { RepairReport, RepairStep } from "../studio/restore";
+import { SFX_RECIPES } from "../studio/sfx";
+import type { SfxSpec } from "../studio/sfx";
 import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "../studio/keymap";
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
@@ -253,6 +259,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     room = useRef<StudioRoom | null>(null),
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
+  const auditionNode = useRef<AudioBufferSourceNode | null>(null);
   const held = useRef(new Map<string, { voice: Voice | null; trackId: string }>());
   const startingTake = useRef(false);
   const revision = useRef(0),
@@ -1232,6 +1239,133 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       change(next, code === null ? "Remove script" : "Run script");
     });
     return failure;
+  }
+
+  /* ---------------- Restoration ---------------- */
+
+  /**
+   * Renders the repair chain over every selected audio clip, each from the
+   * audio under its own restoration, and points the clips at the results; with
+   * `steps` null the clips go back to that audio. Resolves to an error message
+   * ("" when it worked) and what the chain did.
+   */
+  async function repairClips(steps: RepairStep[] | null, progress: (done: number, label: string) => void): Promise<{ error: string; report: RepairReport }> {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const clips = owner?.clips.filter((x) => sel.current.clips.includes(x.id) && !isMidi(x)) ?? [];
+    if (!owner || !clips.length) return { error: "Select an audio clip first.", report: [] };
+    let failure = "";
+    let report: RepairReport = [];
+    await task(steps ? "Restoring…" : "Removing restoration…", async (player) => {
+      // One render per original audio, shared by clips that play the same audio.
+      const made = new Map<string, Source>();
+      for (const [n, c] of clips.entries()) {
+        const src = s0.sources.find((x) => x.id === c.sourceId);
+        if (!src) continue;
+        const root = (src.repair && s0.sources.find((x) => x.id === src.repair!.from)) || src;
+        if (!steps) {
+          if (src.repair) made.set(c.id, root);
+          continue;
+        }
+        const reuse = [...made.values()].find((x) => x.repair?.from === root.id);
+        if (reuse) {
+          made.set(c.id, reuse);
+          continue;
+        }
+        const audio = bank.current.get(root.id);
+        if (!audio) throw new Error("The audio for " + root.name + " is not loaded.");
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        let out: { channels: Float32Array[]; report: RepairReport };
+        try {
+          out = await repairInWorker({ channels, rate: audio.sampleRate }, steps, (done, label) =>
+            progress((n + done) / clips.length, clips.length > 1 ? `Clip ${n + 1} of ${clips.length}: ${label}` : label));
+        } catch (e) {
+          failure = message(e);
+          return;
+        }
+        report = out.report;
+        const buffer = player.context.createBuffer(out.channels.length, out.channels[0].length, audio.sampleRate);
+        out.channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+        const target: Source = { id: newId(), name: root.name + " (restored)", duration: buffer.duration, repair: { from: root.id, steps } };
+        bank.current.set(target.id, buffer);
+        assets.current.set(target.id, encodeWav(out.channels, audio.sampleRate, 24));
+        made.set(c.id, target);
+      }
+      if (!mounted.current || !made.size) return;
+      const s = current.current;
+      const fresh = [...new Set(made.values())].filter((x) => !s.sources.some((y) => y.id === x.id));
+      const next = mapTrack({ ...s, sources: [...s.sources, ...fresh] }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => (made.has(x.id) ? { ...x, sourceId: made.get(x.id)!.id } : x)),
+      }));
+      change(next, steps ? "Restore audio" : "Remove restoration");
+    });
+    return { error: failure, report };
+  }
+
+  /** Plays audio straight to the monitor output, outside the mix (null stops it). */
+  function audition(channels: Float32Array[] | null, rate: number) {
+    try {
+      auditionNode.current?.stop();
+    } catch {
+      /* already stopped */
+    }
+    auditionNode.current = null;
+    const player = transport.current;
+    if (!channels || !player || !channels[0]?.length) return;
+    const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+    const node = player.context.createBufferSource();
+    node.buffer = buffer;
+    node.connect(player.monitor);
+    node.onended = () => {
+      node.disconnect();
+      if (auditionNode.current === node) auditionNode.current = null;
+    };
+    void player.context.resume();
+    node.start();
+    auditionNode.current = node;
+  }
+
+  /** Puts sound-designer renders at the playhead (on a new track), or swaps the selected generated clip's sound. */
+  function placeSfx(sounds: { spec: SfxSpec; channels: Float32Array[] }[], replace: boolean) {
+    const player = transport.current;
+    if (!player || !sounds.length) return;
+    const rate = player.context.sampleRate;
+    const make = ({ spec, channels }: (typeof sounds)[number]) => {
+      const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+      channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+      const source: Source = { id: newId(), name: SFX_RECIPES[spec.recipe].label + " " + spec.seed, duration: buffer.duration, sfx: spec };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, encodeWav(channels, rate, 24));
+      return source;
+    };
+    const s = current.current;
+    if (replace) {
+      const owner = s.tracks.find((t) => t.id === sel.current.track);
+      const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x) && s.sources.find((y) => y.id === x.sourceId)?.sfx);
+      if (!owner || !c) return;
+      const source = make(sounds[0]);
+      const next = mapTrack({ ...s, sources: [...s.sources, source] }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => (x.id === c.id ? { ...x, sourceId: source.id, offset: 0, length: source.duration, name: source.name, fadeIn: Math.min(x.fadeIn, source.duration / 2), fadeOut: Math.min(x.fadeOut, source.duration / 2) } : x)),
+      }));
+      change(next, "Update sound");
+      return;
+    }
+    const at = player.cursor;
+    const sources = sounds.map(make);
+    const t = newTrack(newId(), sounds.length > 1 ? SFX_RECIPES[sounds[0].spec.recipe].label + " takes" : sources[0].name, s.tracks.length);
+    let place = at;
+    t.clips = sources.map((src) => {
+      const c = newClip(newId(), src, place);
+      c.name = src.name;
+      // Takes sit a beat apart so each can be heard on its own.
+      place += src.duration + beatSeconds(s);
+      return c;
+    });
+    change({ ...s, sources: [...s.sources, ...sources], tracks: [...s.tracks, t] }, sounds.length > 1 ? "Add sound variations" : "Add sound");
+    select(t.id, t.clips.map((c) => c.id));
   }
 
   /* ---------------- Plugins (desktop app) ---------------- */
@@ -3066,6 +3200,35 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         ) : null,
         meters: ready ? <MetersPanel session={session} level={level} /> : null,
         history: <HistoryPanel history={history} undo={undo} />,
+        restore: ready ? (() => {
+          const audioClips = track?.clips.filter((c) => selection.clips.includes(c.id) && !isMidi(c)) ?? [];
+          const restoreClip = audioClips[0] ?? null;
+          const restoreSource = restoreClip ? session.sources.find((x) => x.id === restoreClip.sourceId) ?? null : null;
+          const restoreRoot = restoreSource?.repair ? session.sources.find((x) => x.id === restoreSource.repair!.from) ?? restoreSource : restoreSource;
+          return (
+            <RestorePanel api={{
+              session,
+              clip: restoreRoot?.kind === "video" ? null : restoreClip,
+              selected: audioClips.length,
+              source: restoreSource,
+              root: restoreRoot,
+              audio: (id) => bank.current.get(id),
+              busy: !!busy,
+              apply: repairClips,
+              audition,
+              loop: session.loop.end > session.loop.start ? session.loop : null,
+            }} />
+          );
+        })() : null,
+        sounds: ready ? (
+          <SoundDesigner api={{
+            selected: (clip && !isMidi(clip) && session.sources.find((x) => x.id === clip.sourceId)?.sfx) || null,
+            busy: !!busy,
+            rate: transport.current?.context.sampleRate ?? 48000,
+            place: placeSfx,
+            audition,
+          }} />
+        ) : null,
       }} />
       <ContextMenu menu={menu} close={() => setMenu(null)} />
       {namingTrack && (
