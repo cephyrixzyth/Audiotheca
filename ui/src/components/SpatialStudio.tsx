@@ -42,6 +42,7 @@ import { RestorePanel } from "./studio/RestorePanel";
 import { SoundDesigner } from "./studio/SoundDesigner";
 import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
+import { TextureField } from "./studio/TextureField";
 import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
@@ -1355,6 +1356,25 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
 
   /** Puts sound-designer renders at the playhead (on a new track), or swaps the selected generated clip's sound. */
+  /** Puts rendered audio on a new track at the playhead. */
+  function placeAudio(channels: Float32Array[], name: string) {
+    const player = transport.current;
+    if (!player || !channels[0]?.length) return;
+    const rate = player.context.sampleRate;
+    const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+    const source: Source = { id: newId(), name, duration: buffer.duration };
+    bank.current.set(source.id, buffer);
+    assets.current.set(source.id, encodeWav(channels, rate, 24));
+    const s = current.current;
+    const t = newTrack(newId(), name, s.tracks.length);
+    const c = newClip(newId(), source, player.cursor);
+    c.name = name;
+    t.clips = [c];
+    change({ ...s, sources: [...s.sources, source], tracks: [...s.tracks, t] }, "Add " + name.toLowerCase());
+    select(t.id, [c.id]);
+  }
+
   function placeSfx(sounds: { spec: SfxSpec; channels: Float32Array[] }[], replace: boolean) {
     const player = transport.current;
     if (!player || !sounds.length) return;
@@ -3062,6 +3082,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             track: track?.kind === "midi" ? track : undefined,
             clip: midiClip,
             audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
+          }} />
+        ) : null,
+        field: ready ? (
+          <TextureField api={{
+            session,
+            rate: transport.current?.context.sampleRate ?? 48000,
+            busy: !!busy,
+            sample: (id) => bank.current.get(id),
+            audition,
+            place: placeAudio,
           }} />
         ) : null,
         score: ready ? <ScoreView api={{ session, track, clip: midiClip, cursor, seek }} /> : null,

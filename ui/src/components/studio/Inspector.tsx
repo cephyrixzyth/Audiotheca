@@ -449,6 +449,12 @@ export function Inspector({ api }: { api: InspectorApi }) {
                 Reverse
               </label>
             )}
+            {!isMidi(c) && (
+              <label className="daw-check" title="Your MIDI keyboard plays this clip, pitched from middle C, until you turn this off">
+                <input type="checkbox" checked={api.keyClip === c.id} onChange={(e) => api.setKeyClip(e.target.checked ? c.id : null)} />
+                Play from the keyboard
+              </label>
+            )}
           </div>
           {c.link && <p className="daw-hint">Linked with {linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}: changes to contents apply to all of them.</p>}
           <div className="studio-sliders">
