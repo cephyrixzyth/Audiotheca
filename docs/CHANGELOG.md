@@ -6,6 +6,14 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.12.0
+
+- **Backups and recovery**. Admins can rehearse a restore in temporary storage and inspect file sizes and database checks. Incomplete backups no longer displace good copies. Both Docker layouts check queued restores before startup and stop if recovery needs attention.
+- **Studio and DJ**. Undo, redo and late saves keep the correct project and save destination. Studio retains a previous readable autosave, validates imports before replacing a session and releases unused audio. Stem renders keep same-named tracks separate.
+- **OSC**. A server loopback check counts messages received locally. Windows senders now check local UDP readiness before the first burst. Continuous mixer moves can run at the panel's update rate, and a stalled connection reports a backlog instead of silently dropping messages. Check your remote receiver separately for network delivery.
+- **Library and review**. Compare runs, report counts, paging, filters and bulk decisions handle larger libraries. Saved approvals are checked again when files change. Conversions protect existing files, and auto-import waits for incomplete downloads. Short audio files can be fingerprinted on affected Debian systems.
+- **Interface and setup**. Backup and Library controls fit smaller screens. Account appearance settings apply as the workspace opens. Studio ignores late device scans, and Project Hub stays responsive when Git starts slowly.
+
 ## v1.11.0
 
 - Automatic backups of Audiotheca's own data (accounts, settings, schedules, library marks, decisions, Studio projects, job history and scan reports, including embedded audio and UCS undo files where present). Admins set them up under **System → Automation → Backups**: schedule (default nightly at 03:30), folder (default `backups` next to the data folder, or `AUDIOTHECA_BACKUP_DIR`) and how many to keep (default 7). **Back up now**, download and delete are there too, and a failed scheduled backup sends a notification. Restore with `python -m audiotheca.backups restore`; in Docker add `--next-start` and restart the container.
