@@ -160,6 +160,128 @@ async def test_notifications(body: dict = Body(default_factory=dict)) -> dict[st
     return await asyncio.to_thread(notify.send, f"[Test] {title}", text, target_ids=target_ids)
 
 
+# ── Events: webhooks, MQTT, Home Assistant ──────────────────────────────────
+# Admins only: webhooks carry signing secrets and the broker password.
+
+
+@router.get("/api/events")
+def get_events() -> dict[str, object]:
+    from audiotheca import events
+    from audiotheca.runtime_policy import is_air_gap
+
+    security.require_admin_role("view event settings")
+    return {**events.public_config(), "air_gap": is_air_gap()}
+
+
+@router.post("/api/events/webhooks")
+def add_event_webhook(body: dict = Body(...)) -> dict[str, object]:
+    from audiotheca import events
+
+    security.require_admin_role("add webhooks")
+    try:
+        hook = events.add_webhook(str(body.get("name") or ""), str(body.get("url") or ""), body.get("events"))
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("event_webhook_add", hook_id=hook["id"])
+    # The secret is shown once, when the webhook is made.
+    return {"id": hook["id"], "name": hook["name"], "events": hook["events"], "secret": hook["secret"]}
+
+
+@router.put("/api/events/webhooks/{hook_id}")
+def update_event_webhook(hook_id: str, body: dict = Body(...)) -> dict[str, object]:
+    from audiotheca import events
+
+    security.require_admin_role("change webhooks")
+    if not events.update_webhook(hook_id, body):
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    out: dict[str, object] = {"ok": True}
+    if body.get("new_secret"):
+        out["secret"] = events.webhook_secret(hook_id)
+    return out
+
+
+@router.delete("/api/events/webhooks/{hook_id}")
+def delete_event_webhook(hook_id: str) -> dict[str, object]:
+    from audiotheca import events
+
+    security.require_admin_role("remove webhooks")
+    if not events.remove_webhook(hook_id):
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    security.audit("event_webhook_delete", hook_id=hook_id)
+    return {"ok": True}
+
+
+@router.put("/api/events/mqtt")
+def put_event_mqtt(body: dict = Body(...)) -> dict[str, object]:
+    from audiotheca import events
+
+    security.require_admin_role("change MQTT settings")
+    try:
+        return events.save_mqtt(body)
+    except (ValueError, TypeError) as exc:
+        raise _bad(exc) from exc
+
+
+@router.post("/api/events/test")
+async def test_events() -> dict[str, object]:
+    from audiotheca import events
+
+    security.require_admin_role("send test events")
+    security.rate_limiter.check("events_test", limit=6, window_s=60.0)
+    results = await asyncio.to_thread(events.send_test)
+    return {"results": results}
+
+
+# ── Local AI models ─────────────────────────────────────────────────────────
+
+
+@router.get("/api/ai-models")
+def get_ai_models(refresh_gpu: bool = False) -> dict[str, object]:
+    from audiotheca import ai_models
+
+    security.require_admin_role("manage AI models")
+    return ai_models.overview(refresh_gpu=refresh_gpu)
+
+
+@router.put("/api/ai-models/settings")
+def put_ai_model_settings(body: dict = Body(...)) -> dict[str, object]:
+    from audiotheca import ai_models
+
+    security.require_admin_role("change AI model settings")
+    try:
+        return ai_models.save_settings(body)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@router.post("/api/ai-models/{model_id}/download")
+def download_ai_model(model_id: str) -> dict[str, object]:
+    from audiotheca import ai_models
+
+    security.require_admin_role("download AI models")
+    try:
+        job = ai_models.download(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Unknown model") from exc
+    except (LookupError, PermissionError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    security.audit("ai_model_download", model=model_id)
+    return job
+
+
+@router.delete("/api/ai-models/{model_id}")
+def delete_ai_model(model_id: str) -> dict[str, object]:
+    from audiotheca import ai_models
+
+    security.require_admin_role("delete AI models")
+    try:
+        freed = ai_models.delete(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Unknown model") from exc
+    security.audit("ai_model_delete", model=model_id, freed=freed)
+    return {"freed_bytes": freed}
+
+
 # ── Import pipeline ─────────────────────────────────────────────────────────
 
 
@@ -437,6 +559,68 @@ def delete_backup(name: str) -> dict[str, object]:
 
 @router.get("/api/extensions")
 def get_extensions() -> dict[str, object]:
+    return extensions.describe()
+
+
+@router.get("/api/extensions/catalog")
+def get_extension_catalog() -> dict[str, object]:
+    security.require_admin_role("browse the extension catalog")
+    return extensions.catalog()
+
+
+@router.post("/api/extensions/catalog")
+def add_extension_catalog(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("add extension catalogs")
+    try:
+        return {"catalogs": extensions.add_catalog(str(body.get("url") or ""))}
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 — a catalog that won't load
+        raise _bad(ValueError(f"Could not load that catalog: {exc}")) from exc
+
+
+@router.delete("/api/extensions/catalog")
+def remove_extension_catalog(url: str) -> dict[str, object]:
+    security.require_admin_role("remove extension catalogs")
+    return {"catalogs": extensions.remove_catalog(url)}
+
+
+@router.post("/api/extensions/install")
+def install_extension(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("install extensions")
+    try:
+        result = extensions.install(str(body.get("id") or ""), str(body.get("source") or "builtin"))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="No such extension in that catalog") from exc
+    except (PermissionError, FileExistsError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("extension_install", file=result["file"], source=result["source"], sha256=result["sha256"])
+    return result
+
+
+@router.put("/api/extensions/{file}")
+def toggle_extension(file: str, body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role("switch extensions on or off")
+    try:
+        extensions.set_disabled(file, not bool(body.get("enabled", True)))
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("extension_toggle", file=file, enabled=bool(body.get("enabled", True)))
+    return extensions.describe()
+
+
+@router.delete("/api/extensions/{file}")
+def uninstall_extension(file: str) -> dict[str, object]:
+    security.require_admin_role("remove extensions")
+    try:
+        extensions.uninstall(file)
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    security.audit("extension_uninstall", file=file)
     return extensions.describe()
 
 

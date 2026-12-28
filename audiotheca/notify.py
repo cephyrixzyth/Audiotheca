@@ -311,6 +311,10 @@ def compose_run_digest(stamp: str | None, *, status: str = "done", schedule_name
 
 def notify_run_finished(*, stamp: str | None, status: str, scheduled: bool, schedule_name: str = "",
                         error: str = "") -> dict[str, Any] | None:
+    from audiotheca import events
+
+    events.emit("scan.finished", {"stamp": stamp or "", "status": status, "scheduled": scheduled,
+                                  "schedule": schedule_name, "error": error[:300]})
     config = load_config()
     mode = config.get("notify_on", "scheduled")
     from audiotheca.extensions import load
