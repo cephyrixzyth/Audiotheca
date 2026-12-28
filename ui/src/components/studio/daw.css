@@ -1350,6 +1350,39 @@
 .daw-roll-vel.is-selected {
   fill: var(--accent);
 }
+.daw-roll-bend {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.daw-roll-expr-lane {
+  cursor: crosshair;
+}
+.daw-roll-expr-span {
+  fill: var(--clip-color);
+  opacity: 0.12;
+}
+.daw-roll-expr polyline {
+  fill: none;
+  stroke: var(--clip-color);
+  stroke-width: 1.5;
+}
+.daw-roll-expr.is-empty polyline {
+  stroke-dasharray: 3 3;
+  opacity: 0.5;
+}
+.daw-roll-expr circle {
+  fill: var(--clip-color);
+}
+.daw-roll-expr.is-selected polyline,
+.daw-roll-expr.is-selected circle {
+  stroke: var(--accent);
+}
+.daw-roll-expr.is-selected circle {
+  fill: var(--accent);
+}
 .daw-piano-roll > .daw-hint {
   margin: 0;
   padding: 0.4rem 0.6rem;

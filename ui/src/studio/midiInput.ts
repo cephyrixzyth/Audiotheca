@@ -4,7 +4,10 @@
  * them on the selected MIDI track and records them while recording.
  */
 
-export type NoteEvent = { on: boolean; pitch: number; velocity: number };
+import { decodeExpression, thin, type ExpressionEvent } from "./expression";
+import type { NoteExpression } from "./model";
+
+export type NoteEvent = { on: boolean; pitch: number; velocity: number; channel?: number };
 /** A control change: a knob, fader or button on a controller. Value is 0-127. */
 export type ControlEvent = { channel: number; cc: number; value: number };
 
@@ -53,8 +56,9 @@ export function midiSupport(): string | null {
 export function decodeMessage(data: ArrayLike<number>): NoteEvent | null {
   if (data.length < 3) return null;
   const type = data[0] & 0xf0;
-  if (type === 0x90 && data[2] > 0) return { on: true, pitch: data[1], velocity: data[2] / 127 };
-  if (type === 0x80 || (type === 0x90 && data[2] === 0)) return { on: false, pitch: data[1], velocity: 0 };
+  const channel = data[0] & 0x0f;
+  if (type === 0x90 && data[2] > 0) return { on: true, pitch: data[1], velocity: data[2] / 127, channel };
+  if (type === 0x80 || (type === 0x90 && data[2] === 0)) return { on: false, pitch: data[1], velocity: 0, channel };
   return null;
 }
 
@@ -64,6 +68,8 @@ export class MidiInput {
   private readonly bound = new Map<MidiPort, () => void>();
   listener: ((event: NoteEvent) => void) | null = null;
   control: ((event: ControlEvent) => void) | null = null;
+  /** Pitch bend, pressure and slide (CC 74), for per-note expression. */
+  expression: ((event: ExpressionEvent) => void) | null = null;
   message: ((event: MidiInputEvent) => void) | null = null;
   portsChanged: ((ports: MidiPortInfo[]) => void) | null = null;
 
@@ -109,6 +115,8 @@ export class MidiInput {
           this.listener?.(note);
           this.message?.({ port: portInfo(port), channel: data[0] & 0x0f, kind: "note", number: note.pitch, value: note.on ? data[2] & 0x7f : 0 });
         } else {
+          const ex = decodeExpression(data);
+          if (ex) this.expression?.(ex);
           const cc = decodeControl(data);
           if (!cc) return;
           this.control?.(cc);
@@ -144,14 +152,22 @@ export class MidiInput {
 
 /** Collects note events against the timeline while recording. */
 export class NoteCapture {
-  private held = new Map<string, { pitch: number; time: number; velocity: number }>();
-  readonly notes: { pitch: number; velocity: number; time: number; length: number }[] = [];
+  private held = new Map<string, { pitch: number; time: number; velocity: number; channel: number; expr: Record<string, { t: number; v: number }[]> }>();
+  readonly notes: { pitch: number; velocity: number; time: number; length: number; expr?: NoteExpression }[] = [];
 
   event(e: NoteEvent, time: number, source = "") {
     const key = source + ":" + e.pitch;
     this.finish(key, time);
     if (e.on) {
-      this.held.set(key, { pitch: e.pitch, time, velocity: e.velocity });
+      this.held.set(key, { pitch: e.pitch, time, velocity: e.velocity, channel: e.channel ?? 0, expr: {} });
+    }
+  }
+
+  /** Adds an expression point to the held notes on the event's channel (or the one key, for polyphonic pressure). */
+  expression(e: ExpressionEvent, time: number) {
+    for (const h of this.held.values()) {
+      if (h.channel !== e.channel || (e.pitch !== undefined && e.pitch !== h.pitch)) continue;
+      (h.expr[e.kind] ??= []).push({ t: Math.max(0, time - h.time), v: e.value });
     }
   }
 
@@ -159,7 +175,14 @@ export class NoteCapture {
     const on = this.held.get(key);
     if (!on) return;
     this.held.delete(key);
-    this.notes.push({ pitch: on.pitch, velocity: on.velocity, time: on.time, length: Math.max(0.01, time - on.time) });
+    const expr: NoteExpression = {};
+    for (const [kind, points] of Object.entries(on.expr)) {
+      if (points.length) expr[kind as keyof NoteExpression] = thin(points, kind === "bend" ? 0.02 : 0.005);
+    }
+    this.notes.push({
+      pitch: on.pitch, velocity: on.velocity, time: on.time, length: Math.max(0.01, time - on.time),
+      ...(Object.keys(expr).length ? { expr } : {}),
+    });
   }
 
   /** Ends every held note at `time`. */

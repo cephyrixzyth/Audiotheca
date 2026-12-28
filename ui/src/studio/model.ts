@@ -41,7 +41,18 @@ export type Note = {
   velocity: number;
   time: number;
   length: number;
+  /** Per-note expression (MPE): curves in seconds from the note's start. */
+  expr?: NoteExpression;
 };
+
+/** A point on a per-note expression curve: `t` seconds after the note starts. */
+export type ExprPoint = { t: number; v: number };
+/**
+ * Per-note expression, as MPE controllers send it: pitch bend in semitones,
+ * pressure 0..1 (scales the note's level) and timbre 0..1 (the CC 74 slide,
+ * opening a filter on the note).
+ */
+export type NoteExpression = { bend?: ExprPoint[]; pressure?: ExprPoint[]; timbre?: ExprPoint[] };
 
 export type Clip = {
   id: string;

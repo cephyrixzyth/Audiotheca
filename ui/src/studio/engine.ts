@@ -17,7 +17,8 @@ import { clipNotes } from "./midi";
 import { RATES, liveArpStep, liveNotes, runMidiFx } from "./midiFx";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
-import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
+import type { AutomationLane, AutomationMode, Clip, NoteExpression, Session, Track } from "./model";
+import { NoteExpressionNodes, type ExprKind } from "./expression";
 import { StudioOutputRouter, type StudioBusOutput, type StudioOutputPatch } from "./studioOutput";
 
 export type AudioBank = Map<string, AudioBuffer>;
@@ -137,7 +138,9 @@ export function automationKey(s: Session) {
 type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
   Partial<Pick<Track, "pan" | "mute">>;
 
-type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number };
+type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number; expr?: NoteExpression };
+/** A live note that follows per-note expression (MPE) from the controller. */
+export type ExpressiveVoice = Voice & { express?: (kind: ExprKind, value: number) => void };
 
 /** How far ahead realtime playback queues MIDI notes, in seconds. */
 export const NOTE_LOOKAHEAD = 1.2;
@@ -464,7 +467,7 @@ export class MixGraph {
       const played = fx ? runMidiFx(timeline, t.midiFx, this.session) : timeline;
       for (const n of played) {
         if (n.start < from - 1e-9 || n.start >= to) continue;
-        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
+        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start), ...(n.expr ? { expr: n.expr } : {}) });
       }
       if (notes.length) {
         // A choke MIDI track is monophonic: each note ends where a later one starts.
@@ -498,7 +501,16 @@ export class MixGraph {
     const s = this.strips.get(n.track);
     if (!t || !s) return;
     const inst = t.instrument ?? defaultInstrument();
-    this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst), this.modFor(s)));
+    if (!n.expr) {
+      this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst), this.modFor(s)));
+      return;
+    }
+    // An expressive note gets its own bend source, level and filter, with its curves laid out up front.
+    const ex = new NoteExpressionNodes(this.ctx, s.input, n.at);
+    ex.schedule(n.expr, n.at);
+    const v = playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, ex.input, this.sampleFor(inst), this.modFor(s, ex.bend));
+    ex.release(n.at + n.length + releaseTime(inst) + 0.1);
+    this.notes.push(v);
   }
 
   private sampleFor(inst: Instrument) {
@@ -511,7 +523,7 @@ export class MixGraph {
    * the chord track. With an arpeggiator on, held keys feed the live
    * arpeggiator instead of sounding straight away.
    */
-  liveNote(trackId: string, pitch: number, velocity: number, timeline = 0): Voice | null {
+  liveNote(trackId: string, pitch: number, velocity: number, timeline = 0, expressive = false): ExpressiveVoice | null {
     const t = this.session.tracks.find((x) => x.id === trackId);
     const s = this.strips.get(trackId);
     if (!t || !s || t.kind !== "midi") return null;
@@ -521,6 +533,22 @@ export class MixGraph {
     const shaped = liveNotes(pitch, velocity, timeline, before, this.session);
     if (arp) return this.arpHold(t.id, arp.id, shaped);
     const at = this.ctx.currentTime + 0.005;
+    if (expressive && shaped.length === 1) {
+      // One note from an expressive controller: its own bend, level and filter, moved live by the controller.
+      const ex = new NoteExpressionNodes(this.ctx, s.input, at);
+      const v = startVoice(this.ctx, inst, shaped[0].pitch, shaped[0].velocity, at + Math.max(0, shaped[0].start - timeline), ex.input, this.sampleFor(inst), this.modFor(s, ex.bend));
+      this.notes.push(v);
+      const voice: ExpressiveVoice = {
+        stop: (when) => {
+          v.stop(when);
+          ex.release(when + releaseTime(inst) + 0.1);
+        },
+        end: () => v.end(),
+        dispose: () => v.dispose(),
+        express: (kind, value) => ex.set(kind, value),
+      };
+      return voice;
+    }
     const voices = shaped.map((n) => startVoice(this.ctx, inst, n.pitch, n.velocity, at + Math.max(0, n.start - timeline), s.input, this.sampleFor(inst), this.modFor(s)));
     this.notes.push(...voices);
     if (!voices.length) return null;
@@ -919,9 +947,9 @@ export class Transport {
   }
 
   /** Plays a note on a MIDI track now (for a keyboard or auditioning). */
-  liveNote(session: Session, trackId: string, pitch: number, velocity: number) {
+  liveNote(session: Session, trackId: string, pitch: number, velocity: number, expressive = false) {
     if (!this.playing) this.session = session;
-    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity, this.cursor);
+    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity, this.cursor, expressive);
   }
 
   /** Holds a parameter at its control value during a live automation pass. */
