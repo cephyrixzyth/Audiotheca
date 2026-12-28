@@ -502,6 +502,17 @@ export function duoFmVoice(ctx: BaseAudioContext, inst: Instrument, pitch: numbe
     sources.push(n);
     nodes.push(ng);
   } else mix.connect(env.filter);
+  const width = p.width ?? 0;
+  if (width > 0) {
+    // Width: the right side hears the voice a few milliseconds later, so it spreads without changing the tone in mono.
+    const merge = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+    const haas = new DelayNode(ctx, { delayTime: width * 0.012, maxDelayTime: 0.02 });
+    env.filter.disconnect();
+    env.filter.connect(merge, 0, 0);
+    env.filter.connect(haas).connect(merge, 0, 1);
+    merge.connect(env.amp);
+    nodes.push(merge, haas);
+  }
   for (const o of [a, b]) {
     applyMod(mod, o);
     o.start(at);
@@ -563,12 +574,17 @@ export function vocalTractVoice(ctx: BaseAudioContext, inst: Instrument, pitch: 
   const from = VOWELS[Math.round(p.vowel ?? 0)] ?? VOWELS[0];
   const to = VOWELS[Math.round(p.vowelTo ?? p.vowel ?? 0)] ?? from;
   const scale = 1 / Math.max(0.6, p.tract ?? 1);
+  // Tongue and lips bend the vowel by hand: a higher tongue lowers the first formant, a tongue further
+  // forward raises the second, and rounded lips lower the second and third.
+  const height = p.tongueHeight ?? 0, front = p.tongueFront ?? 0, lips = p.lips ?? 0;
+  const shape = [2 ** (-height * 0.9), 2 ** (front * 0.8) * (1 - 0.18 * lips), 1 - 0.1 * lips, 1];
   const glide = Math.max(0.01, p.glide ?? 0.6);
   const out = ctx.createGain();
   for (let k = 0; k < 4; k++) {
-    const bp = new BiquadFilterNode(ctx, { type: "bandpass", frequency: from.f[k] * scale, Q: from.f[k] / from.bw[k] });
-    bp.frequency.setValueAtTime(from.f[k] * scale, at);
-    bp.frequency.setTargetAtTime(to.f[k] * scale, at + 0.02, glide / 3);
+    const f0 = from.f[k] * scale * shape[k], f1 = to.f[k] * scale * shape[k];
+    const bp = new BiquadFilterNode(ctx, { type: "bandpass", frequency: f0, Q: from.f[k] / from.bw[k] });
+    bp.frequency.setValueAtTime(f0, at);
+    bp.frequency.setTargetAtTime(f1, at + 0.02, glide / 3);
     const g = new GainNode(ctx, { gain: [1, 0.7, 0.35, 0.2][k] * (1 + (p.brightness ?? 0.5) * k * 0.5) });
     source.connect(bp).connect(g).connect(out);
     nodes.push(bp, g);
@@ -664,6 +680,7 @@ export const DUO_FM_PARAMS: InstrumentParam[] = [
   { key: "noise", label: "Noise", min: 0, max: 1, step: 0.01, value: 0, unit: "%" },
   { key: "noiseMode", label: "Noise mode", min: 0, max: 1, step: 1, value: 0, unit: "", options: ["Mix", "AM (ring the level)"] },
   { key: "noiseColor", label: "Noise color", min: 0, max: NOISE_COLORS.length - 1, step: 1, value: 0, unit: "", options: NOISE_COLORS },
+  { key: "width", label: "Stereo width", min: 0, max: 1, step: 0.01, value: 0, unit: "%" },
   ...FILTER(8000),
   ...ADSR(0.003, 0.4, 0.6, 0.3),
   { key: "gain", label: "Level", min: 0, max: 1, step: 0.01, value: 0.5, unit: "%" },
@@ -674,6 +691,9 @@ export const VOCAL_PARAMS: InstrumentParam[] = [
   { key: "vowelTo", label: "Moves to vowel", min: 0, max: VOWELS.length - 1, step: 1, value: 0, unit: "", options: VOWELS.map((v) => v.name) },
   { key: "glide", label: "Vowel glide", min: 0.01, max: 4, step: 0.01, value: 0.6, unit: "s", log: true },
   { key: "tract", label: "Tract length", min: 0.6, max: 1.6, step: 0.01, value: 1, unit: "×" },
+  { key: "tongueHeight", label: "Tongue height", min: -1, max: 1, step: 0.01, value: 0, unit: "" },
+  { key: "tongueFront", label: "Tongue front/back", min: -1, max: 1, step: 0.01, value: 0, unit: "" },
+  { key: "lips", label: "Lip rounding", min: 0, max: 1, step: 0.01, value: 0, unit: "%" },
   { key: "tenseness", label: "Tenseness", min: 0, max: 1, step: 0.01, value: 0.6, unit: "%" },
   { key: "breath", label: "Breath", min: 0, max: 1, step: 0.01, value: 0.15, unit: "%" },
   { key: "brightness", label: "Brightness", min: 0, max: 1, step: 0.01, value: 0.5, unit: "%" },

@@ -47,6 +47,9 @@ export type InspectorApi = {
   /** Bounces the selected track through a plugin chain onto a new track; resolves to an error message or "". */
   bounceThrough: (chain: PluginSlot[]) => Promise<string>;
   busy: boolean;
+  /** The audio clip the MIDI keyboard plays (pitched from middle C), if any. */
+  keyClip?: string;
+  setKeyClip: (clipId: string | null) => void;
 };
 
 /** The clip's name. What was typed is kept when another clip is picked before the field loses focus. */
@@ -460,6 +463,30 @@ export function Inspector({ api }: { api: InspectorApi }) {
               set={(db) => setClip({ gain: db <= -36 ? 0 : fromDb(db) }, "Clip gain")}
               done={api.commit}
             />
+            <Slider
+              label="Clip pan"
+              value={c.pan ?? 0}
+              min={-1}
+              max={1}
+              step={0.01}
+              unit=""
+              display={!c.pan ? "C" : (c.pan < 0 ? "L" : "R") + Math.round(Math.abs(c.pan) * 100)}
+              set={(pan) => setClip({ pan: Math.abs(pan) < 0.005 ? undefined : pan }, "Clip pan")}
+              done={api.commit}
+            />
+            {isMidi(c) && (
+              <Slider
+                label="Clip transpose"
+                value={c.pitch ?? 0}
+                min={-24}
+                max={24}
+                step={1}
+                unit="st"
+                display={(c.pitch ?? 0) > 0 ? "+" + c.pitch + " st" : (c.pitch ?? 0) + " st"}
+                set={(pitch) => setClip({ pitch: pitch || undefined }, "Clip transpose")}
+                done={api.commit}
+              />
+            )}
             <Slider
               label="Timeline position"
               value={c.start}

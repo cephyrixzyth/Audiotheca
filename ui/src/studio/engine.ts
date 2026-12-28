@@ -138,7 +138,7 @@ export function automationKey(s: Session) {
 type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
   Partial<Pick<Track, "pan" | "mute">>;
 
-type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number; expr?: NoteExpression };
+type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number; expr?: NoteExpression; pan?: number };
 /** A live note that follows per-note expression (MPE) from the controller. */
 export type ExpressiveVoice = Voice & { express?: (kind: ExprKind, value: number) => void };
 
@@ -375,7 +375,9 @@ export class MixGraph {
     for (const [s, t] of strips) {
       for (const l of t.automation) {
         if (!this.follows(t, l.param, s.id)) continue;
-        this.rampLane((value) => this.laneTargets(s, t, l.param, value), l, from, to, when, l.param === "mute");
+        // A lane with its own range plays inside it.
+        const r = l.range;
+        this.rampLane((value) => this.laneTargets(s, t, l.param, r ? clamp(value, r.min, r.max) : value), l, from, to, when, l.param === "mute");
       }
     }
     // A group's lanes play on every member's group stage.
@@ -467,7 +469,7 @@ export class MixGraph {
       const played = fx ? runMidiFx(timeline, t.midiFx, this.session) : timeline;
       for (const n of played) {
         if (n.start < from - 1e-9 || n.start >= to) continue;
-        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start), ...(n.expr ? { expr: n.expr } : {}) });
+        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start), ...(n.expr ? { expr: n.expr } : {}), ...(n.pan ? { pan: n.pan } : {}) });
       }
       if (notes.length) {
         // A choke MIDI track is monophonic: each note ends where a later one starts.
@@ -501,16 +503,57 @@ export class MixGraph {
     const s = this.strips.get(n.track);
     if (!t || !s) return;
     const inst = t.instrument ?? defaultInstrument();
+    // A clip pan offset puts the clip's notes through their own panner.
+    let dest: AudioNode = s.input;
+    if (n.pan) {
+      dest = new StereoPannerNode(this.ctx, { pan: clamp(n.pan, -1, 1) });
+      dest.connect(s.input);
+    }
     if (!n.expr) {
-      this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst), this.modFor(s)));
+      this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, dest, this.sampleFor(inst), this.modFor(s)));
       return;
     }
     // An expressive note gets its own bend source, level and filter, with its curves laid out up front.
-    const ex = new NoteExpressionNodes(this.ctx, s.input, n.at);
+    const ex = new NoteExpressionNodes(this.ctx, dest, n.at);
     ex.schedule(n.expr, n.at);
     const v = playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, ex.input, this.sampleFor(inst), this.modFor(s, ex.bend));
     ex.release(n.at + n.length + releaseTime(inst) + 0.1);
     this.notes.push(v);
+  }
+
+  /**
+   * Plays an audio clip's window from a keyboard key, pitched from middle C,
+   * through the clip's track. Any track kind works: the clip is the sound.
+   */
+  clipNote(trackId: string, clipId: string, pitch: number, velocity: number): Voice | null {
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const s = this.strips.get(trackId);
+    const c = t?.clips.find((x) => x.id === clipId);
+    if (!t || !s || !c || isMidi(c)) return null;
+    const source = this.bank.get(c.sourceId);
+    if (!source) return null;
+    const buffer = c.reverse ? reversedBuffer(source) : source;
+    const from = c.reverse ? Math.max(0, buffer.duration - c.offset - c.length) : c.offset;
+    const inst: Instrument = {
+      type: "sampler",
+      params: {
+        root: 60,
+        start: from / buffer.duration,
+        end: Math.min(1, (from + c.length) / buffer.duration),
+        loop: 0,
+        attack: Math.max(0.002, Math.min(0.5, c.fadeIn)),
+        release: Math.max(0.02, Math.min(2, c.fadeOut || 0.08)),
+        gain: Math.min(1, c.gain * 0.9),
+      },
+    };
+    let dest: AudioNode = s.input;
+    if (c.pan) {
+      dest = new StereoPannerNode(this.ctx, { pan: clamp(c.pan, -1, 1) });
+      dest.connect(s.input);
+    }
+    const v = startVoice(this.ctx, inst, pitch, velocity, this.ctx.currentTime + 0.005, dest, buffer);
+    this.notes.push(v);
+    return v;
   }
 
   private sampleFor(inst: Instrument) {
@@ -627,10 +670,13 @@ export class MixGraph {
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const g = this.ctx.createGain();
     let env: GainNode | null = null;
+    const pan = c.pan ? new StereoPannerNode(this.ctx, { pan: clamp(c.pan, -1, 1) }) : null;
+    if (pan) pan.connect(dest);
+    const out = pan ?? dest;
     if (c.envelope?.length) {
       env = this.ctx.createGain();
-      src.connect(env).connect(g).connect(dest);
-    } else src.connect(g).connect(dest);
+      src.connect(env).connect(g).connect(out);
+    } else src.connect(g).connect(out);
     const at = when + (begin - from);
     const inClip = begin - c.start;
     // A reversed clip reads its window from the far end of the backwards buffer.
@@ -672,6 +718,7 @@ export class MixGraph {
       src.disconnect();
       g.disconnect();
       env?.disconnect();
+      pan?.disconnect();
     };
     this.voices.push(src);
   }
@@ -947,6 +994,11 @@ export class Transport {
   }
 
   /** Plays a note on a MIDI track now (for a keyboard or auditioning). */
+  clipNote(session: Session, trackId: string, clipId: string, pitch: number, velocity: number) {
+    if (!this.playing) this.session = session;
+    return this.ensureGraph(this.playing ? this.session : session).clipNote(trackId, clipId, pitch, velocity);
+  }
+
   liveNote(session: Session, trackId: string, pitch: number, velocity: number, expressive = false) {
     if (!this.playing) this.session = session;
     return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity, this.cursor, expressive);

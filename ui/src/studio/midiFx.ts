@@ -16,7 +16,7 @@ import { hash01 } from "./sequencer";
 import { CHORDS, PROGRESSIONS, SCALES, chordTones, detectChord, diatonicChord, fitPitch, scaleClasses, scaleSteps, voice, whiteKeyToScale } from "./theory";
 
 /** A note on the timeline, as the engine plays it. */
-export type TimedNote = { pitch: number; velocity: number; start: number; length: number; expr?: NoteExpression };
+export type TimedNote = { pitch: number; velocity: number; start: number; length: number; expr?: NoteExpression; pan?: number };
 
 export type MidiFxType = "arp" | "chord" | "scale" | "follow" | "groove" | "humanize" | "velocity" | "transpose" | "echo" | "random" | "length";
 
