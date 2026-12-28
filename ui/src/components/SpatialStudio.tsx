@@ -43,6 +43,7 @@ import { SoundDesigner } from "./studio/SoundDesigner";
 import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
+import { KitMaker } from "./studio/KitMaker";
 import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
@@ -3083,6 +3084,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             clip: midiClip,
             audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
           }} />
+        ) : null,
+        kits: ready ? (
+          <KitMaker api={{ session, track, clip, buffer: (id) => bank.current.get(id), change, select, audition }} />
         ) : null,
         field: ready ? (
           <TextureField api={{

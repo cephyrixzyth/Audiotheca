@@ -22,6 +22,11 @@ export type Instrument = {
   params: Record<string, number>;
   /** Sampler and granular: the session source they play. */
   sample?: string;
+  /**
+   * Sampler: slice starts as fractions of the sample. With slices, each key
+   * from the root note up plays the next slice at its own pitch.
+   */
+  slices?: number[];
 };
 export const SAMPLE_INSTRUMENTS: InstrumentType[] = ["sampler", "granular"];
 export const usesSample = (inst?: Pick<Instrument, "type">) => !!inst && SAMPLE_INSTRUMENTS.includes(inst.type);
@@ -153,7 +158,10 @@ export function clampInstrument(raw: Partial<Instrument> | undefined): Instrumen
   }
   const preset = typeof raw?.preset === "string" ? raw.preset.slice(0, 80) : "";
   const sample = (usesSample({ type }) || type === "wavetable") && typeof raw?.sample === "string" && raw.sample ? { sample: raw.sample.slice(0, 80) } : {};
-  return { type, preset, params, ...sample };
+  const slices = type === "sampler" && Array.isArray(raw?.slices)
+    ? [...new Set(raw.slices.filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x < 1))].sort((a, b) => a - b).slice(0, 128)
+    : [];
+  return { type, preset, params, ...sample, ...(slices.length ? { slices } : {}) };
 }
 
 export const midiToHz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
@@ -468,10 +476,14 @@ function samplerVoice(ctx: BaseAudioContext, inst: Instrument, pitch: number, ve
   const p = inst.params;
   const attack = Math.max(0.001, p.attack ?? 0.002);
   const releaseLength = Math.max(0.01, p.release ?? 0.15);
-  const src = new AudioBufferSourceNode(ctx, { buffer: sample, playbackRate: 2 ** ((pitch - (p.root ?? 60)) / 12) });
-  const offset = Math.min(sample.duration - 0.001, (p.start ?? 0) * sample.duration);
+  // A sliced sampler plays one slice per key, from the root note up, at the slice's own pitch.
+  const slice = inst.slices?.length ? pitch - Math.round(p.root ?? 60) : -1;
+  if (inst.slices?.length && (slice < 0 || slice >= inst.slices.length)) return silent;
+  const src = new AudioBufferSourceNode(ctx, { buffer: sample, playbackRate: slice >= 0 ? 1 : 2 ** ((pitch - (p.root ?? 60)) / 12) });
+  const offset = Math.min(sample.duration - 0.001, (slice >= 0 ? inst.slices![slice] : (p.start ?? 0)) * sample.duration);
   // The part of the sample that plays: start to end (the loop, when looping).
-  const stop = Math.max(offset + 0.001, Math.min(1, p.end ?? 1) * sample.duration);
+  const endAt = slice >= 0 ? (inst.slices![slice + 1] ?? Math.min(1, p.end ?? 1)) : Math.min(1, p.end ?? 1);
+  const stop = Math.max(offset + 0.001, endAt * sample.duration);
   if (p.loop) {
     src.loop = true;
     src.loopStart = offset;
