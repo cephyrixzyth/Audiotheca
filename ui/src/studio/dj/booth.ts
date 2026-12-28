@@ -162,7 +162,8 @@ export class DjBooth {
       this.labels.set("play" + id, button(x - 0.185, y - 0.385, 0.32, "Play " + id, command({ type: "toggle-play", deck: id }),
         deck?.play ?? "#446255", deck?.playText));
       button(x + 0.18, y - 0.385, 0.29, "Loop", command({ type: "toggle-loop", deck: id }), deck?.key, deck?.keyText);
-      for (const [i, slot] of CUE_SLOTS.entries()) {
+      // The booth desk has room for the first four hot cues.
+      for (const [i, slot] of CUE_SLOTS.slice(0, 4).entries()) {
         const large = surface === "performance-pads";
         button(x + (large ? i % 2 - 0.5 : i - 1.5) * (large ? 0.29 : 0.185),
           y + (large ? 0.193 - Math.floor(i / 2) * 0.18 : -0.225), large ? 0.268 : 0.163,

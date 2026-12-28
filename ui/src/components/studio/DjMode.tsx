@@ -1,5 +1,19 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { fetchExistingStems, mediaStreamUrl, type BrowseEntry } from "../../api/client";
+import { fetchDjTrackMarkers, fetchExistingStems, mediaStreamUrl, type BrowseEntry } from "../../api/client";
+import { DjCollection, libraryKey, type DjSet, type SetEntry } from "../../studio/dj/collection";
+import { cueSheet, mixOffsets, PlayTracker, tracklistText, type OnAir } from "../../studio/dj/history";
+import { detectPhrases, energyLevel } from "../../studio/dj/energy";
+import { AutomixRunner, DEFAULT_AUTOMIX, type AutomixOptions, type AutomixStatus, type QueueItem } from "../../studio/dj/automix";
+import { suggest } from "../../studio/dj/suggest";
+import { camelotName } from "../../studio/dj/key";
+import { crossfaderGain } from "../../studio/dj/decks";
+import { CUE_SLOTS } from "../../studio/dj/controls";
+import { DjHistory } from "./DjHistory";
+import { DjSuggestions } from "./DjSuggestions";
+import { DjAutomix } from "./DjAutomix";
+import { DjSampler } from "./DjSampler";
+import { DjTimecode } from "./DjTimecode";
+import { DjVisuals, type VisualDeck } from "./DjVisuals";
 import { Button } from "../../ui";
 import { autoTrim } from "../../studio/dj/level";
 import { carriedSettings, createDjControls, heardKey, newDeckState, type DeckFrame, type DeckState, type DjControlDispatch } from "../../studio/dj/controls";
@@ -27,6 +41,7 @@ import { deckReading, djControls, followedDeck } from "../../studio/syncOut";
 import { djTapOptions, djTapSource } from "../../studio/eidolariumTaps";
 import { clampKeyPair, DJ_PAIR_KEYS, keyPairDecks, keyPairs, phaseOffset, shortcutFor } from "../../studio/dj/phase";
 import { DjChannelStrip, DjCrossfader, DjMasterSection } from "./DjMixer";
+import { download } from "./studioPrefs";
 import "./dj.css";
 
 type DeckStems = { files: { name: string; path: string }[]; playing: { name: string; level: number }[]; busy: boolean };
@@ -103,10 +118,13 @@ function readSurface(): Surface {
   }
 }
 
+export type MixMarker = { time: number; name: string };
+
 export default function DjMode({ active, onControls, onAddMix, mixImportPending }: {
   active: boolean;
   onControls?: (dispatch: DjControlDispatch | null) => void;
-  onAddMix: (file: File) => void;
+  /** Adds the recorded mix to the Workstation, with a marker at each track. */
+  onAddMix: (file: File, markers?: MixMarker[]) => void;
   mixImportPending: boolean;
 }) {
   const engine = useRef<DjEngine | null>(null);
@@ -133,6 +151,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   })());
   const { master, booth, crossfaders } = levels;
   const [sharpCrossfade, setSharpCrossfade] = useState(() => CENTRED.map(() => false));
+  const sharpCrossfadeNow = useRef(sharpCrossfade);
+  sharpCrossfadeNow.current = sharpCrossfade;
   const [surface, setSurface] = useState(readSurface);
   const [setup, setSetup] = useState(() => readSetup(readSurface()));
   const liveSetup = useRef(setup);
@@ -153,7 +173,21 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   const [libraryIndex, setLibraryIndex] = useState(0);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState<RecordingState>("idle");
-  const [mix, setMix] = useState<{ url: string; file: File } | null>(null);
+  const [mix, setMix] = useState<{ url: string; file: File; started: number; ended: number } | null>(null);
+  const recordingStarted = useRef(0);
+  const [collection, setCollection] = useState<DjCollection | null>(null);
+  const liveCollection = useRef<DjCollection | null>(null);
+  const [collectionVersion, setCollectionVersion] = useState(0);
+  const tracker = useRef(new PlayTracker());
+  const currentSet = useRef<DjSet | null>(null);
+  const [currentSetId, setCurrentSetId] = useState<string | null>(null);
+  const [queue, setQueueState] = useState<QueueItem[]>([]);
+  const liveQueue = useRef<QueueItem[]>([]);
+  const [automixOptions, setAutomixOptions] = useState<AutomixOptions>(DEFAULT_AUTOMIX);
+  const [automixStatus, setAutomixStatus] = useState<AutomixStatus>({ phase: "off" });
+  const [quantize, setQuantize] = useState(true);
+  const liveQuantize = useRef(true);
+  liveQuantize.current = quantize;
   const [downloaded, setDownloaded] = useState(false);
   const [keyLockAvailable, setKeyLockAvailable] = useState(false);
   const [headphones, setHeadphones] = useState<HeadphoneCue | null>(null);
@@ -174,6 +208,121 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     report: setError,
     partner: (id) => syncPartner(id, decksFor(liveSetup.current.decks), liveDecks.current,
       (other) => !!engine.current?.decks[other]?.playing, liveSetup.current.sides),
+    clock: () => leadingClock(),
+    quantize: () => liveQuantize.current,
+    updateMix: () => setMixVersion((n) => n + 1),
+  }));
+  const [, setMixVersion] = useState(0);
+
+  function leadingClock() {
+    const id = leadingDeck();
+    const deck = id ? engine.current?.decks[id] : undefined;
+    const state = id ? liveDecks.current[id] : null;
+    return deck && state?.track ? { position: deck.position, bpm: state.bpm, origin: state.beatOrigin, speed: state.speed } : null;
+  }
+
+  /** The deck heard most: playing, by its channel and crossfader level. */
+  function leadingDeck(): DeckId | null {
+    const player = engine.current;
+    let best: DeckId | null = null;
+    let loudest = -1;
+    for (const id of decksFor(liveSetup.current.decks)) {
+      const state = liveDecks.current[id];
+      if (!state.track) continue;
+      const gain = (player?.decks[id]?.playing ? 1 : 0.001) * audibleGain(id);
+      if (gain > loudest) {
+        loudest = gain;
+        best = id;
+      }
+    }
+    return best;
+  }
+  function audibleGain(id: DeckId) {
+    const fader = liveSetup.current.faders[id];
+    return liveDecks.current[id].volume * crossfaderGain(liveSetup.current.sides[id], liveLevels.current.crossfaders[fader] ?? 0, sharpCrossfadeNow.current[fader]);
+  }
+
+  function setQueue(next: QueueItem[]) {
+    liveQueue.current = next;
+    setQueueState(next);
+  }
+  function queueEntry(entry: BrowseEntry) {
+    setQueue([...liveQueue.current, { key: libraryKey(entry.path), name: entry.name, path: entry.path }]);
+  }
+
+  /** Adds a play to the set (starting one if needed) and to the track's play count. */
+  function logPlay(entry: SetEntry) {
+    const store = liveCollection.current;
+    let set = currentSet.current;
+    if (!set) {
+      set = { id: `set-${entry.at}`, started: entry.at, ended: null, entries: [] };
+      currentSet.current = set;
+      setCurrentSetId(set.id);
+    }
+    set.entries = [...set.entries, entry];
+    if (store) {
+      void store.saveSet({ ...set });
+      const known = store.track(entry.trackKey);
+      void store.updateTracks([{ key: entry.trackKey, name: entry.name, ...(entry.path ? { path: entry.path } : {}), plays: (known?.plays ?? 0) + 1, lastPlayed: entry.at }]);
+    } else setCollectionVersion((n) => n + 1);
+  }
+  function newSet() {
+    const set = currentSet.current;
+    if (set) void liveCollection.current?.saveSet({ ...set, ended: Date.now() });
+    currentSet.current = null;
+    setCurrentSetId(null);
+    tracker.current.reset();
+  }
+  function trackPlays() {
+    const player = engine.current;
+    if (!player) return;
+    const master = liveLevels.current.master;
+    const decks: OnAir[] = [];
+    for (const id of decksFor(liveSetup.current.decks)) {
+      const state = liveDecks.current[id];
+      const deck = player.decks[id];
+      if (!state.track || !deck) continue;
+      decks.push({
+        deck: id, trackKey: state.track.key, name: state.track.name, gain: audibleGain(id) * master, playing: deck.playing,
+        bpm: state.bpm ? state.bpm * state.speed : null, key: state.key ? camelotName(heardKey(state)!) : null,
+        ...(state.track.key.startsWith("lib:") ? { path: state.track.key.slice(4) } : {}), duration: state.track.duration,
+      });
+    }
+    for (const entry of tracker.current.tick(Date.now(), decks)) logPlay(entry);
+  }
+
+  const [automix] = useState(() => new AutomixRunner({
+    pair: () => {
+      const pair = phasePair(decksFor(liveSetup.current.decks), liveSetup.current.sides, liveSetup.current.faders);
+      if (!pair || liveSetup.current.sides[pair[0]] !== "left" || liveSetup.current.sides[pair[1]] !== "right") return null;
+      return { left: pair[0], right: pair[1], crossfader: liveSetup.current.faders[pair[0]] };
+    },
+    deck: (id) => liveDecks.current[id],
+    frame: (id) => ({ position: engine.current?.decks[id]?.position ?? 0, playing: !!engine.current?.decks[id]?.playing }),
+    load: async (id, item) => {
+      await loadLibraryTrack(id, { name: item.name, path: item.path, is_dir: false, size: null });
+      return liveDecks.current[id]?.track?.key === item.key;
+    },
+    dispatch: (command) => controls.dispatch(command),
+    next: () => {
+      const [first, ...rest] = liveQueue.current;
+      if (first) {
+        setQueue(rest);
+        return first;
+      }
+      if (!automix.options.smartFill) return null;
+      const store = liveCollection.current;
+      const lead = leadingDeck();
+      const state = lead ? liveDecks.current[lead] : null;
+      if (!store || !state?.track) return null;
+      const played = new Set([...(currentSet.current?.entries ?? []).map((entry) => entry.trackKey),
+        ...decksFor(liveSetup.current.decks).map((id) => liveDecks.current[id].track?.key ?? "")]);
+      const [best] = suggest({ bpm: state.bpm ? state.bpm * state.speed : null, musicalKey: heardKey(state), energy: state.energy },
+        [...store.tracks.values()].filter((track) => track.path), { exclude: played, limit: 1 });
+      return best ? { key: best.track.key, name: best.track.name, path: best.track.path! } : null;
+    },
+    report: setError,
+    changed: () => setAutomixStatus(automix.status),
   }));
 
   function changeSetup(next: DjSetup) {
@@ -227,12 +376,16 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
 
   function updateDeck(id: DeckId, patch: Partial<DeckState>) {
     const current = liveDecks.current;
-    const next = { ...current[id], ...patch };
+    let next = { ...current[id], ...patch };
+    const regrid = !patch.track && ("bpm" in patch || "beatOrigin" in patch);
+    if (regrid && next.track?.bands) next = { ...next, phrases: detectPhrases(next.track.bands, next.track.duration, next.bpm, next.beatOrigin) };
     liveDecks.current = { ...current, [id]: next };
     setDecks(liveDecks.current);
     if ("bpm" in patch) engine.current?.decks[id]?.setTempo(next.bpm);
-    if (!patch.track && next.track && (patch.cues || "bpm" in patch || "beatOrigin" in patch)) {
+    if (!patch.track && next.track && (patch.cues || regrid)) {
       rememberTrack(next.track.key, next.cues, next.bpm ? { bpm: next.bpm, firstBeat: next.beatOrigin ?? 0 } : undefined);
+      void liveCollection.current?.updateTracks([{ key: next.track.key, name: next.track.name, cues: next.cues,
+        bpm: next.bpm, firstBeat: next.beatOrigin, phrases: next.phrases }]);
     }
   }
 
@@ -252,6 +405,33 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     ) ? current : next);
   }
 
+  useEffect(() => {
+    let unsubscribe = () => undefined as void;
+    let cancelled = false;
+    void DjCollection.open().catch(() => DjCollection.memory()).then((store) => {
+      if (cancelled) return;
+      liveCollection.current = store;
+      setCollection(store);
+      unsubscribe = store.subscribe(() => setCollectionVersion((n) => n + 1));
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      trackPlays();
+      if (automix.running && engine.current) void automix.tick(engine.current.context.currentTime);
+    }, 100);
+    return () => window.clearInterval(timer);
+    // trackPlays and the runner read live refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, automix]);
+  useEffect(() => {
+    if (!active && automix.running) void automix.stop();
+  }, [active, automix]);
   useEffect(() => {
     mounted.current = true;
     const pending = requests.current;
@@ -330,6 +510,15 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const bpm = grid?.bpm ?? estimateBpm(channels[0], audio.sampleRate);
       const musicalKey = detectKey(channels, audio.sampleRate);
       const saved = recallTrack(key, audio.duration);
+      const stored = liveCollection.current?.track(key);
+      const inRange = (value: unknown): value is number => typeof value === "number" && value >= 0 && value < audio.duration;
+      const storedCues = CUE_SLOTS.map((_, index) => inRange(stored?.cues?.[index]) ? stored!.cues![index] as number : null);
+      const cues = saved.cues.some((cue) => cue !== null) ? saved.cues : storedCues;
+      const storedGrid = stored?.bpm && stored.bpm >= 30 && stored.bpm <= 300 && stored.source && stored.source !== "analysed"
+        ? { bpm: stored.bpm, firstBeat: inRange(stored.firstBeat) ? stored.firstBeat : 0 } : undefined;
+      const bands = bandPeaks(channels, audio.sampleRate);
+      const trackBpm = saved.grid?.bpm ?? storedGrid?.bpm ?? bpm;
+      const origin = saved.grid?.firstBeat ?? storedGrid?.firstBeat ?? grid?.firstBeat ?? null;
       const trim = autoLevelNow.current ? autoTrim(channels) : 0;
       if (!decksFor(liveSetup.current.decks).includes(id)) return;
       player.deck(id).load(audio);
@@ -342,11 +531,22 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         trim,
         key: musicalKey,
         track: { key, name, duration: audio.duration, peaks: waveformPeaks(audio, Math.max(110, Math.min(24000, Math.ceil(audio.duration * 30)))),
-          bands: bandPeaks(channels, audio.sampleRate) },
-        bpm: saved.grid?.bpm ?? bpm,
-        beatOrigin: saved.grid?.firstBeat ?? grid?.firstBeat ?? null,
-        cues: saved.cues,
+          bands },
+        bpm: trackBpm,
+        beatOrigin: origin,
+        cues,
+        cueNames: CUE_SLOTS.map((_, index) => stored?.cueNames?.[index] ?? null),
+        energy: energyLevel(bands),
+        phrases: detectPhrases(bands, audio.duration, trackBpm, origin),
+        ...(stored?.cuePoint !== undefined && stored.cuePoint !== null && inRange(stored.cuePoint) ? { cuePoint: stored.cuePoint } : {}),
       });
+      const loadedState = liveDecks.current[id];
+      void liveCollection.current?.updateTracks([{
+        key, name, ...(key.startsWith("lib:") ? { path: key.slice(4) } : {}), duration: audio.duration,
+        bpm: loadedState.bpm, firstBeat: loadedState.beatOrigin, energy: loadedState.energy, phrases: loadedState.phrases,
+        musicalKey: musicalKey ? { tonic: musicalKey.tonic, mode: musicalKey.mode } : null, analysedAt: Date.now(),
+        ...(stored?.source ? {} : { source: "analysed" as const }),
+      }]);
       refresh();
     } catch (err) {
       if (!request.signal.aborted && mounted.current) setError(`Deck ${id} could not load ${name}. ${errorText(err)}`);
@@ -376,6 +576,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       await player.context.resume();
       if (!mounted.current || !activeNow.current || engine.current !== player) return;
       setRecording("recording");
+      recordingStarted.current = Date.now();
       player.startRecording((result) => {
         if (!mounted.current) return;
         setRecording("idle");
@@ -385,7 +586,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           const extension = result.type.includes("ogg") ? "ogg" : result.type.includes("mp4") ? "m4a" : "webm";
           setDownloaded(false);
           const file = new File([result], `Audiotheca DJ mix.${extension}`, { type: result.type });
-          setMix({ url: URL.createObjectURL(file), file });
+          setMix({ url: URL.createObjectURL(file), file, started: recordingStarted.current, ended: Date.now() });
         }
       });
     } catch (err) {
@@ -405,12 +606,13 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   }
   function loadLibraryTrack(id: DeckId, entry: BrowseEntry) {
     const key = "lib:" + entry.path;
-    void load(id, key, entry.name, async (signal) => {
+    return load(id, key, entry.name, async (signal) => {
       const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
       if (!response.ok) throw new Error("Library returned HTTP " + response.status + ".");
       return response.blob();
     }).then(async () => {
       if (liveDecks.current[id]?.track?.key !== key) return;
+      if (!liveDecks.current[id].cues.some((cue) => cue !== null)) void readSeratoMarkers(id, key, entry.path);
       try {
         const found = await fetchExistingStems(entry.path);
         if (mounted.current && liveDecks.current[id]?.track?.key === key) updateStems(id, { files: found.stems });
@@ -419,6 +621,75 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       }
     });
   }
+  /** Analyses library tracks in the background for suggestions and automix: tempo, grid, key, energy and phrases. */
+  async function analyseTracks(entries: BrowseEntry[], progress: (done: number, total: number) => void, signal: AbortSignal) {
+    const store = liveCollection.current;
+    if (!store) return 0;
+    const todo = entries.filter((entry) => !entry.is_dir && !store.track(libraryKey(entry.path))?.analysedAt);
+    const player = currentEngine();
+    let done = 0;
+    let failed = 0;
+    for (const entry of todo) {
+      if (signal.aborted || !mounted.current) break;
+      progress(done, todo.length);
+      try {
+        const response = await fetch(await mediaStreamUrl(entry.path), { credentials: "include", signal });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const blob = await response.blob();
+        // Long files (DJ mixes, podcasts) are left out: they are not next-track material.
+        if (blob.size > 200 * 1024 * 1024) throw new Error("too large");
+        const audio = await player.context.decodeAudioData(await blob.arrayBuffer());
+        if (signal.aborted) break;
+        const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, index) => audio.getChannelData(index));
+        const grid = detectBeatgrid(channels, audio.sampleRate);
+        const tempo = grid?.bpm ?? estimateBpm(channels[0], audio.sampleRate);
+        const found = detectKey(channels, audio.sampleRate);
+        const bands = bandPeaks(channels, audio.sampleRate);
+        const key = libraryKey(entry.path);
+        const known = store.track(key);
+        const keepGrid = known?.source && known.source !== "analysed" && known.bpm;
+        await store.updateTracks([{
+          key, name: entry.name, path: entry.path, duration: audio.duration,
+          bpm: keepGrid ? known.bpm : tempo, firstBeat: keepGrid ? known.firstBeat : grid?.firstBeat ?? null,
+          musicalKey: known?.musicalKey ?? (found ? { tonic: found.tonic, mode: found.mode } : null),
+          energy: energyLevel(bands), phrases: detectPhrases(bands, audio.duration, keepGrid ? known.bpm! : tempo, keepGrid ? known.firstBeat ?? 0 : grid?.firstBeat ?? null),
+          analysedAt: Date.now(), ...(known?.source ? {} : { source: "analysed" as const }),
+        }]);
+      } catch {
+        if (signal.aborted) break;
+        failed++;
+      }
+      done++;
+      // Let the decks breathe between tracks.
+      await new Promise((resolve) => window.setTimeout(resolve, 30));
+    }
+    progress(done, todo.length);
+    return failed;
+  }
+
+  /** Hot cues and a grid Serato saved in the file's tags, for a track with no cues here yet. */
+  async function readSeratoMarkers(id: DeckId, key: string, path: string) {
+    try {
+      const markers = await fetchDjTrackMarkers(path);
+      const state = liveDecks.current[id];
+      if (!mounted.current || state?.track?.key !== key || !markers.source) return;
+      const duration = state.track.duration;
+      const cues = state.cues.slice();
+      const cueNames = state.cueNames.slice();
+      for (const cue of markers.cues) {
+        if (cue.index < cues.length && cue.position < duration && cues[cue.index] === null) {
+          cues[cue.index] = cue.position;
+          cueNames[cue.index] = cue.name || null;
+        }
+      }
+      const grid = markers.grid && markers.grid.bpm >= 30 && markers.grid.bpm <= 300 ? markers.grid : null;
+      updateDeck(id, { cues, cueNames, ...(grid ? { bpm: grid.bpm, beatOrigin: grid.first_beat } : {}) });
+      void liveCollection.current?.updateTracks([{ key, name: state.track.name, cueNames, source: "serato" }]);
+    } catch {
+      // Markers are optional; the analysed grid stays.
+    }
+  }
+
   async function playStems(id: DeckId) {
     const key = liveDecks.current[id]?.track?.key;
     const files = stems[id].files;
@@ -475,6 +746,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     const deck = (id: DeckId) => ({ ...liveDecks.current[id], playing: !!engine.current?.decks[id]?.playing });
     return djControls({ ...liveLevels.current, crossfaders: liveLevels.current.crossfaders.slice(0, liveSetup.current.crossfaders), decks: Object.fromEntries(decksFor(liveSetup.current.decks).map((id) => [id, deck(id)])) });
   };
+  /** The set's tracks timed against the latest recording. */
+  const mixTracklist = () => mix ? mixOffsets(currentSet.current?.entries ?? [], mix.started, mix.ended) : [];
   const recorderControls = (
     <div className="dj-recording">
       <p className="dj-muted" aria-live="polite">
@@ -497,10 +770,20 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           </Button>
         )}
         {mix && <>
-          <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file)}>
+          <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file, mixTracklist().map(({ entry, offset }) => ({ time: offset, name: entry.name.replace(/\.[^.]+$/, "") })))}>
             {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
           </Button>
           <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+          {!!mixTracklist().length && <>
+            <Button size="sm" variant="ghost" title="One line per track with its start time in the recording, as mix sites take it"
+              onClick={() => download(new Blob([tracklistText(mixTracklist(), "Audiotheca DJ mix")], { type: "text/plain" }), mix.file.name.replace(/\.[^.]+$/, "") + " tracklist.txt")}>
+              Download tracklist
+            </Button>
+            <Button size="sm" variant="ghost" title="A CUE sheet that splits the recording into its tracks"
+              onClick={() => download(new Blob([cueSheet(mixTracklist(), mix.file.name, "Audiotheca DJ mix")], { type: "application/x-cue" }), mix.file.name.replace(/\.[^.]+$/, "") + ".cue")}>
+              Download CUE sheet
+            </Button>
+          </>}
         </>}
       </div>
     </div>
@@ -549,7 +832,8 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         otherBpm={other?.bpm ? other.bpm * other.speed : null}
         otherKey={other?.track ? heardKey(other) : null} keyLockAvailable={keyLockAvailable}
         load={(file) => void load(id, `file:${file.name}:${file.size}`, file.name, async () => file)}
-        dispatch={controls.dispatch} stems={stemControl(id)} />
+        dispatch={controls.dispatch} stems={stemControl(id)}
+        sampler={engine.current ? { names: engine.current.sampler.slots.map((slot) => slot.buffer ? slot.name : null), playing: (slot) => !!engine.current?.sampler.isPlaying(slot) } : undefined} />
     );
   }
 
@@ -685,7 +969,31 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           }} />
       </Suspense>}
       {error && <p className="dj-error" role="alert">{error}</p>}
-      <DjLibrary load={loadLibraryTrack} decks={visible} share={(tracks) => {
+      <div className="dj-tools">
+        <DjAutomix queue={queue} setQueue={setQueue} options={automixOptions} status={automixStatus} running={automix.running}
+          setOptions={(next) => { automix.options = next; setAutomixOptions(next); }}
+          start={() => { unlockAudio(); automix.start(); setAutomixStatus(automix.status); }}
+          stop={() => void automix.stop()} mixNow={() => automix.mixNow()}
+          position={(deck) => reading.frames[deck as DeckId]?.position ?? 0} />
+        <DjSuggestions collection={collection} version={collectionVersion} decks={decks} visible={visible} leading={leadingDeck()}
+          played={new Set((currentSet.current?.entries ?? []).map((entry) => entry.trackKey))}
+          load={(deck, entry) => void loadLibraryTrack(deck, entry)} queue={queueEntry} />
+        <DjHistory collection={collection} currentSet={currentSetId} onNewSet={newSet} />
+        <DjSampler engine={currentEngine} dispatch={controls.dispatch} library={libraryTracks} quantize={quantize} setQuantize={setQuantize}
+          report={setError} version={reading.peak}
+          decks={visible.map((id) => ({ id, loaded: !!decks[id].track, position: reading.frames[id].position, bpm: decks[id].bpm, origin: decks[id].beatOrigin }))} />
+        <DjVisuals active={active} engine={currentEngine} clock={leadingClock}
+          nowPlaying={() => { const id = leadingDeck(); return id ? liveDecks.current[id].track?.name.replace(/\.[^.]+$/, "") ?? "" : ""; }}
+          decks={(): VisualDeck[] => decksFor(liveSetup.current.decks).map((id) => ({
+            id, name: liveDecks.current[id].track?.name ?? "", position: engine.current?.decks[id]?.position ?? 0,
+            playing: !!engine.current?.decks[id]?.playing, speed: liveDecks.current[id].speed, gain: audibleGain(id),
+          }))} />
+        <DjTimecode active={active} decks={visible} engine={currentEngine} dispatch={controls.dispatch}
+          hasTrack={(id) => !!liveDecks.current[id].track} playing={(id) => !!engine.current?.decks[id]?.playing} />
+      </div>
+      <DjLibrary load={(deck, entry) => void loadLibraryTrack(deck, entry)} decks={visible} collection={collection} version={collectionVersion}
+        played={new Set((currentSet.current?.entries ?? []).map((entry) => entry.trackKey))} queue={queueEntry} analyse={analyseTracks}
+        share={(tracks) => {
         setLibraryTracks(tracks);
         setLibraryIndex((index) => Math.min(index, Math.max(0, tracks.length - 1)));
       }} />
