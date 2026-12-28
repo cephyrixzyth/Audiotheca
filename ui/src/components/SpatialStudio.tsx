@@ -45,6 +45,7 @@ import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
 import { KitMaker } from "./studio/KitMaker";
 import { Launcher } from "./studio/Launcher";
+import { SetlistPanel } from "./studio/SetlistPanel";
 import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
@@ -267,6 +268,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
   const auditionNode = useRef<AudioBufferSourceNode | null>(null);
+  /** What the setlist does when a song plays to its end. */
+  const songEnd = useRef<(() => void) | null>(null);
   const keyClipRef = useRef<{ trackId: string; clipId: string } | null>(null);
   const [keyClip, setKeyClip] = useState<{ trackId: string; clipId: string } | null>(null);
   const held = useRef(new Map<string, { voice: ExpressiveVoice | null; trackId: string; channel: number; pitch: number }>());
@@ -2021,7 +2024,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     }
     return decoded;
   }
-  function openFile(file: Blob, target?: ProjectTarget) {
+  function openFile(file: Blob, target?: ProjectTarget, after?: () => void) {
     void task("Opening project…", async (player) => {
       const { session: opened, assets: blobs } = await unpackProject(file);
       encodeManifest(opened, opened.sources.map((s) => blobs.get(s.id)?.size ?? 0));
@@ -2038,6 +2041,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
       if (target) void rememberRecent(target);
       setSaveNote(target ? "Opened " + target.name : "Opened project");
+      after?.();
     });
   }
   /** Adds another project's tracks, sources and markers to this session at `at` (the playhead by default). */
@@ -2570,6 +2574,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       finishPasses(at);
       if (recording) stopRecording();
       setPlaying(false);
+      if (!recording) songEnd.current?.();
     }
   });
   useEffect(() => {
@@ -3084,6 +3089,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             track: track?.kind === "midi" ? track : undefined,
             clip: midiClip,
             audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
+          }} />
+        ) : null,
+        setlist: ready ? (
+          <SetlistPanel api={{
+            current: projectFile,
+            load: (song, play) => {
+              void readTarget(song.target)
+                .then((f) => openFile(f.file, f.target ?? song.target, play ? () => window.setTimeout(() => handlers.current.command("play"), 80) : undefined))
+                .catch((e) => setError(song.name + " · " + message(e)));
+            },
+            onSongEnd: (handler) => { songEnd.current = handler; },
           }} />
         ) : null,
         launcher: ready ? (
