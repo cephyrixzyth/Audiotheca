@@ -184,8 +184,18 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Tremolo / auto-pan | Mode, shape (smooth, square, ramp), rate, depth |
 | Exciter | Above (frequency), drive, amount. Adds harmonics to the highs only |
 | Stereo width | Width (0 is mono, 1 unchanged, 2 twice as wide), output |
+| Effect builder | Your own effect: up to four lanes side by side, LFOs, four macros, mix and output (see below) |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
+
+**Effect builder** makes a new effect out of the built-in ones and plays it live as one insert. Add it from **+ Insert…** and open it:
+
+- **Lanes** run side by side and are mixed together, each with its own level, pan and mute. Put up to six effects in a lane; an empty lane passes the dry sound, so two lanes give parallel processing. Click an effect to change its settings, ← moves it earlier, × removes it.
+- **LFOs** (up to eight) move any automatable control in any lane: pick the control, a shape (sine, triangle, square, saw or random steps), a rate from 0.01 to 40 Hz and a depth.
+- **Macros**: four knobs, each linked to up to four controls with a range for each, so one knob can open a filter while it adds drive and reverb. Rename them; the names show on the knobs, in automation lanes and in MIDI learn. Macros, mix and output can be automated like any control. Controls that rebuild a curve or a buffer (drive, reverb decay, bits) follow a macro when the knob stops rather than while it moves.
+- **Start from…** loads a starting point: Parallel crush, Wobble filter, Wide wash, New York compression, Stutter gate or Radio voice.
+
+Save a builder with **Save preset** or **Save as rack** to use it on other strips.
 
 **Effect racks** keep a whole insert chain. Press **Save as rack** under a strip's inserts and name it; the rack, with every effect's settings and bypass, then appears under **Effect racks** in every strip's **+ Insert…** list, marked ★. Choosing a rack adds its effects after the strip's own (up to ten inserts). A rack saved under an existing name replaces it, and **Remove a rack…** deletes one. Racks are kept in this browser. Built-in racks to start from: Vocal chain, Podcast voice, Lo-fi tape, Space echo, Master bus and Psychedelic guitar.
 
@@ -193,11 +203,12 @@ Each effect has built-in presets; **Save preset** keeps your own in this browser
 
 Open **Restore and clean** (folded under the timeline in the default layout, or choose the **Restoration** layout) and select an audio clip.
 
-1. **Check audio** listens to the clip and lists what it finds: clipping, clicks and pops, crackle, mains hum, DC offset, rumble, background noise or hiss, a channel out of time or upside down, mono saved as stereo, very quiet audio and uneven level. **Add fix** puts the module that fixes one finding in the chain; **Add all suggested fixes** adds them all in a sensible order (repairs first, level last).
-2. Or **Start from a preset**: Vinyl record, 78 rpm and shellac, Cassette and tape, Dialogue clean-up, Podcast or video call, Voice enhance, Mains hum, Clipped recording, Live gig from the crowd.
-3. Adjust each module (click its name), turn it off with its tick box, reorder or remove it, and add more from **+ Add module…**.
-4. **Preview** plays a few seconds (or the spectral selection) through the chain; **Original** plays the same stretch untouched; **What is removed** plays only the difference, so you can hear whether the chain takes out noise and not the music.
-5. **Apply to clip** renders the chain. With several clips selected on a track, **Apply to N clips** treats each one. The original is kept: **Apply again** after a change starts from the original, and **Remove restoration** goes back to it. The chain is saved with the project.
+1. **Check audio** listens to the clip and lists what it finds: clipping, clicks and pops, crackle, mains hum, DC offset, rumble, background noise or hiss, a channel out of time or upside down, mono saved as stereo, very quiet audio, uneven level, lost high frequencies (an MP3, phone line or AM cut-off) and music that sits off A = 440 Hz (a sign of a wrong-speed transfer). **Add fix** puts the module that fixes one finding in the chain; **Add all suggested fixes** adds them all in a sensible order (repairs first, level last).
+2. Or press **Fix it for me**: it checks the clip, builds the chain and applies it in one go. Tell it what the clip is first (**Music**, **Speech** or **Old record or tape**): speech adds mouth de-click, de-plosive and voice enhance; old records add de-click, de-crackle and a rumble filter.
+3. Or **Start from a preset**: Vinyl record, 78 rpm and shellac, Cassette and tape, Dialogue clean-up, Podcast or video call, Voice enhance, Mains hum, Buzz, Clipped recording, Live gig from the crowd, Worn tape transfer, Wrong-speed record, MP3 or phone call, Outdoor interview, Isolate the voice, Mono to stereo.
+4. Adjust each module (click its name), turn it off with its tick box, reorder or remove it, and add more from **+ Add module…**.
+5. **Preview** plays a few seconds (or the spectral selection) through the chain; **Original** plays the same stretch untouched; **What is removed** plays only the difference, so you can hear whether the chain takes out noise and not the music. With **Match loudness** on (the default), the preview and the original play at the same loudness, so the comparison is fair.
+6. **Apply to clip** renders the chain. With several clips selected on a track, **Apply to N clips** treats each one. The original is kept: **Apply again** after a change starts from the original, and **Remove restoration** goes back to it. The chain is saved with the project.
 
 | Module | What it does |
 | --- | --- |
@@ -205,19 +216,31 @@ Open **Restore and clean** (folded under the timeline in the default layout, or 
 | De-crackle | The same for the dense, tiny clicks of worn records and cylinders |
 | De-clip | Redraws the tops of clipped waveforms. It finds the clip level itself, or set it; *Make room for peaks* lowers the result so the rebuilt peaks fit |
 | De-thump | Takes out low thumps: mic bumps, plosives, stand knocks |
-| De-hum | Notches mains hum at 50 or 60 Hz (or detected to 0.1 Hz) and its harmonics |
-| Noise reduction | Lowers steady noise (fans, air conditioning, room tone, hiss). *Automatic* learns the noise from the quietest moments; **Learn noise from loop range** or **Learn from selection** uses a stretch with only noise in it |
+| De-hum | Removes hum and buzz at 50 or 60 Hz, a detected frequency (to 0.1 Hz) or any frequency from 20 to 500 Hz, with up to 40 harmonics (or odd harmonics only). *Follow the drift and subtract* tracks a hum whose frequency wanders and takes out only the hum; *Notch filters* uses fixed narrow notches |
+| Noise reduction | Lowers steady noise (fans, air conditioning, room tone, hiss). *Automatic* learns the noise from the quietest moments; **Learn noise from loop range** or **Learn from selection** uses a stretch with only noise in it; *Adaptive* follows noise that changes during the clip (traffic, a fan speeding up) |
 | De-hiss | Noise reduction for the high frequencies only |
-| De-reverb | Reduces the room's reverb tail. Set *Room decay* near the room's reverb time |
+| De-reverb | Reduces the room's reverb tail (*Late reverb*) and the first reflections (*Early reflections*) separately. Set *Room decay* near the room's reverb time |
 | De-ess | Softens harsh s, sh and t sounds |
 | Breath control | Turns breaths between phrases down without cutting them |
-| Tone match | Gives the clip the tonal balance of another clip you pick, for dialogue from different mics or days |
+| Tone match | Gives the clip the tonal balance of another clip you pick, for dialogue from different mics or days. *Match the room* also adds a room with the other clip's reverb time when this one is drier |
 | Noise gate | Turns the gaps between phrases down |
 | Leveler | Rides the level towards a target so quiet and loud passages even out |
-| Stereo repair | Lines up channels that arrive at different times, flips a reversed channel, or keeps one channel, both summed, or swaps them |
+| Stereo repair | Lines up channels that arrive at different times, flips a reversed channel, or keeps one channel, both summed, or swaps them. *Widen mono to stereo* makes stereo from mono that still adds back to the same mono |
 | DC offset and rumble | Centres the waveform and filters out sub-sonic rumble |
 | Normalize | Sets the finished level by peak or loudness (LUFS), never above -0.5 dBFS |
 | Spectral edit | Works on one area of the spectrogram (see below) |
+| Waveform pencil | Replaces a few milliseconds of waveform with a line you draw (see below) |
+| Speed and pitch fix | Fixes a transfer made at the wrong speed or sample rate: pick the mistake (45 at 33⅓, 33⅓ at 45, 78s, half or double speed tape, PAL speed-up, NTSC pull-down, 44.1/48/32/22.05 kHz mix-ups), nudge by cents, or *Tune to A = 440 Hz* |
+| Wow and flutter | Takes out wobbling pitch from worn tape, off-centre records and stretched belts. *A steady tone* follows a pilot or bias tone, hum or held note (it finds the strongest one if you leave *Tone* at 0); *The music* follows every steady partial. The clip keeps its length unless *Also correct slow speed drift* is on |
+| De-wind | Turns down wind rumble on outdoor mics; with two mics it also removes low sound only one mic picked up |
+| De-rustle | Turns down clothing rustle and cable noise on lavalier mics |
+| De-plosive | Softens p and b pops |
+| Mouth de-click | Removes lip smacks, tongue clicks and saliva crackle from close-miked voices |
+| Dialogue isolate | Splits the voice from what is around it, with its own levels for the voice, the voice's room reverb and the background. Turn the background down to clean dialogue, or the voice down to keep only the background. *Voice model* uses a small neural voice model that runs in the browser; *Spectral* works without it |
+| Voice enhance | One control for spoken word: rumble, background, room, harshness, breaths and level swings out, presence in, and the loudness set for a podcast, audiobook, broadcast or video. *Keep music under the voice* leaves a music bed in |
+| Restore lost highs | Rebuilds the top end above a cut-off (found for you, or set it) that MP3s, phone lines, AM radio and old tape lost. *Smooth codec artefacts* fills the holes lossy codecs leave |
+| Room tone fill | Fills dead silences and gated gaps with room tone that matches the clip (its quietest parts, a learned range or another clip), or lays room tone under everything so takes and edits match |
+| Time align | Moves the clip by up to 50 ms, in thousandths of a millisecond, and flips its polarity. **Line up with** measures it against another clip of the same source (two mics on one instrument) |
 
 ### Spectral editor
 
@@ -227,8 +250,18 @@ The spectral editor under the chain shows the clip as a spectrogram: time runs l
 - **Repair**: fill it in from the sound just before and after, never louder than it was. Best for coughs, clicks, chair squeaks and short whistles.
 - **Remove**: take that area out completely.
 - **Keep only**: keep only those frequencies for that stretch of time.
+- **Patch from before**: replace the area with the same stretch of audio from just before it, for drop-outs and gaps.
+- **Rebuild waveform**: redraw the selected time (up to a quarter of a second) from the audio on both sides, for a click or drop-out across every frequency.
 
-Each edit becomes a **Spectral edit** module, drawn as a dashed box, and can be changed, turned off or removed like any other. After applying, tick **Show the restored audio** to see the result.
+**Box**, **Time only** and **Band only** set what a drag selects: a box, every frequency over a stretch of time, or a band of frequencies over the whole clip (a whine or whistle that never stops). *Harmonics too* in the chain also treats the same band at two, three and more times its frequency, for a whistle or note with overtones.
+
+For a click the automatic tools miss, select a very short time (up to 50 ms) and press **Draw waveform**: draw over the waveform with the mouse or a pen, then **Use this line**. The drawing becomes a **Waveform pencil** module.
+
+Each edit becomes a module, drawn as a dashed box, and can be changed, turned off or removed like any other. After applying, tick **Show the restored audio** to see the result.
+
+### Batch over a library folder
+
+**Batch: run this chain over a library folder**, under the chain, runs the same chain over every audio file in a folder of the library (and, if you like, its subfolders). Each result is saved as a new 24-bit WAV in a **Restored** folder inside it, at the file's own sample rate; nothing is changed or overwritten. Spectral edits and the waveform pencil belong to one clip and are left out, and learned noise samples become automatic. The list shows each file as it is done; **Stop** ends the batch after the current file.
 
 All restoration runs in the background in the browser, the Docker and Unraid web UI and the desktop app.
 
@@ -473,7 +506,9 @@ The code lives in `ui/src/studio/` (no React) and `ui/src/components/studio/` (t
 | `projectIo.ts`, `merge.ts` | Opening and saving project files on each platform, recent projects, importing one session into another |
 | `plugins.ts` | Plugin chains on sources, and the desktop bridge to the plugin host (scan, edit, render) |
 | `restore.ts`, `restoreDsp.ts` | Repair modules, presets, the health check and spectrogram pictures; the STFT, AR interpolation and zero-phase filters under them |
-| `restoreWorker.ts`, `restoreClient.ts` | Runs restoration, checks and spectrograms in a worker |
+| `restoreTools.ts` | Speed and tuning, wow and flutter, tracking hum removal, wind, rustle, plosives, lost highs, room tone, mono widening, time alignment, voice splitting and decay estimates |
+| `restoreWorker.ts`, `restoreClient.ts`, `restoreModels.ts` | Runs restoration, checks and spectrograms in a worker, and loads the neural voice model there on first use |
+| `effectGraph.ts` | The effect builder's lanes, LFOs, macros and starting points |
 | `sfx.ts` | Sound designer recipes and their renderer |
 | `import/` | Readers for other DAWs' project files (one module per format, plus ZIP, compound file and XML helpers) and the session builder |
 
