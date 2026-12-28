@@ -46,6 +46,8 @@ type Strip = {
 };
 
 /** A point in the live Studio mix that can be sent outside it. */
+export type ListenMode = "stereo" | "mono" | "side" | "left" | "right" | "swap";
+
 export type StudioTapSource =
   | "master"
   | "monitor"
@@ -851,12 +853,87 @@ export class Transport {
       this.session.tracks.some((track) => track.id === id && track.kind === "bus"),
     );
     this.monitor = this.outputRouter.monitor;
+    this.mixOut = context.createGain();
+    // A 2x2 matrix after the mix sets the listening mode (stereo, mono, sides, one channel).
+    const split = context.createChannelSplitter(2);
+    const merge = context.createChannelMerger(2);
+    this.mixOut.connect(split);
+    this.matrix = [0, 1].map((from) => [0, 1].map((to) => {
+      const g = context.createGain();
+      g.gain.value = from === to ? 1 : 0;
+      split.connect(g, from).connect(merge, 0, to);
+      return g;
+    }));
+    merge.connect(this.outputRouter.master);
+  }
+
+  private readonly matrix: GainNode[][];
+
+  /** How the mix is heard: as is, folded to mono, the side signal only, one channel on both speakers, or swapped. */
+  setListenMode(mode: ListenMode) {
+    const m: Record<ListenMode, number[][]> = {
+      stereo: [[1, 0], [0, 1]],
+      mono: [[0.5, 0.5], [0.5, 0.5]],
+      side: [[0.5, -0.5], [-0.5, 0.5]],
+      left: [[1, 1], [0, 0]],
+      right: [[0, 0], [1, 1]],
+      swap: [[0, 1], [1, 0]],
+    };
+    const now = this.context.currentTime;
+    m[mode].forEach((row, from) => row.forEach((v, to) => this.matrix[from][to].gain.setTargetAtTime(v, now, 0.005)));
+  }
+
+  /** The mix before the master output, so a reference track can stand in for it. */
+  private readonly mixOut: GainNode;
+  private reference: { buffer: AudioBuffer; level: GainNode; gain: number; active: boolean; node: AudioBufferSourceNode | null } | null = null;
+
+  /**
+   * Sets the reference track for A/B listening. While `active`, the reference
+   * (at `gainDb`, usually the loudness match) plays in place of the mix, in
+   * time with the timeline. Meters and taps on the master hear what plays.
+   */
+  setReference(buffer: AudioBuffer | null, gainDb = 0, active = false) {
+    const ref = this.reference;
+    if (!buffer) {
+      ref?.node?.stop();
+      ref?.level.disconnect();
+      this.reference = null;
+      this.mixOut.gain.setTargetAtTime(1, this.context.currentTime, 0.005);
+      return;
+    }
+    if (!ref || ref.buffer !== buffer) {
+      this.setReference(null);
+      const level = this.context.createGain();
+      level.connect(this.outputRouter.master);
+      this.reference = { buffer, level, gain: gainDb, active, node: null };
+      if (this.playing) this.startReference(this.cursor, this.context.currentTime);
+    }
+    const r = this.reference!;
+    r.gain = gainDb;
+    r.active = active;
+    const now = this.context.currentTime;
+    r.level.gain.setTargetAtTime(active ? 10 ** (gainDb / 20) : 0, now, 0.005);
+    this.mixOut.gain.setTargetAtTime(active ? 0 : 1, now, 0.005);
+  }
+
+  private startReference(from: number, when: number) {
+    const r = this.reference;
+    if (!r) return;
+    r.node?.stop(when);
+    if (from >= r.buffer.duration) {
+      r.node = null;
+      return;
+    }
+    const node = new AudioBufferSourceNode(this.context, { buffer: r.buffer });
+    node.connect(r.level);
+    node.start(when, from);
+    r.node = node;
   }
 
   private ensureGraph(session: Session) {
     if (this.graph && this.graph.key === graphKey(this.context, session)) return this.graph;
     this.disposeGraph();
-    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.outputRouter.master);
+    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.mixOut);
     this.outputRouter.setBusOutputs(this.graph.busOutputs);
     for (const [target, source] of this.taps) this.graph.tapNode(source)?.connect(target);
     return this.graph;
@@ -919,6 +996,7 @@ export class Transport {
     const g = this.graph!;
     g.scheduleClips(from, to, when);
     g.scheduleAutomation(from, to, when);
+    this.startReference(from, when);
     if (this.metronome) g.scheduleClicks(from, to, when, this.monitor);
     this.segments.push({ when, from, to });
     if (this.segments.length > 4) this.segments.shift();
@@ -1041,6 +1119,8 @@ export class Transport {
     this.parked = this.cursor;
     this.playing = false;
     this.segments = [];
+    this.reference?.node?.stop();
+    if (this.reference) this.reference.node = null;
     // Drop any automation ramps that were queued.
     this.disposeGraph();
   }

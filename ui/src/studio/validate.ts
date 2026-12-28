@@ -532,6 +532,9 @@ export function parseSession(raw: unknown): Session {
     ...meta(d.meta),
     ...timelineBlocks(d.blocks, tracks),
     ...modulators(d.modulators, tracks),
+    ...(Array.isArray(d.references) && d.references.some((r) => sources.some((x) => x.id === r))
+      ? { references: [...new Set(d.references.filter((r): r is string => typeof r === "string" && sources.some((x) => x.id === r)))].slice(0, 16) }
+      : {}),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };
 }
@@ -555,6 +558,7 @@ export function remapSources(s: Session, fresh: () => string): { session: Sessio
         ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
       })),
       master: { ...s.master, inserts: s.master.inserts.map(fxIr) },
+      ...(s.references ? { references: s.references.map((r) => map.get(r) ?? r) } : {}),
       ...(s.blocks ? { blocks: { ...s.blocks, fx: s.blocks.fx.map((x) => ({ ...x, effect: fxIr(x.effect) })) } } : {}),
       ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
     },

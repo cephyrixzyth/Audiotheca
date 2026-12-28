@@ -231,6 +231,8 @@ export type Session = {
   blocks?: TimelineBlocks;
   /** LFOs, random steps, envelope followers and macro knobs that move controls on any track. */
   modulators?: Modulator[];
+  /** Reference tracks (source ids) for A/B listening and tone matching; never part of the mix. */
+  references?: string[];
 };
 
 export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
@@ -410,6 +412,7 @@ export function usedSources(s: Session): Set<string> {
   // Impulse responses loaded by convolver and cabinet inserts.
   for (const t of [s.master, ...s.tracks]) for (const e of t.inserts) if (e.ir) used.add(e.ir);
   for (const b of s.blocks?.fx ?? []) if (b.effect.ir) used.add(b.effect.ir);
+  for (const r of s.references ?? []) used.add(r);
   if (s.video) used.add(s.video.sourceId);
   return includeOriginals(s.sources, used);
 }
