@@ -55,7 +55,7 @@ export function automatableParams(
       if (spec.automatable === false) continue;
       list.push({
         param: `fx:${fx.id}:${spec.key}`,
-        label: `${slot + 1} ${EFFECTS[fx.type].label} · ${spec.label}`,
+        label: `${slot + 1} ${EFFECTS[fx.type].label} · ${(fx.type === "graph" && /^m\d$/.test(spec.key) && fx.graph?.macros[Number(spec.key[1]) - 1]?.name) || spec.label}`,
         min: spec.min,
         max: spec.max,
         format: (v) => (spec.unit === "%" ? pct(v) : v.toFixed(spec.step < 0.01 ? 3 : spec.step < 1 ? 1 : 0) + " " + spec.unit),

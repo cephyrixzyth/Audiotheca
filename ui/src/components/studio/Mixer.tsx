@@ -13,6 +13,7 @@ import {
   PRESETS,
   clampParam,
   defaultEffect,
+  graphEffectId,
   readRacks,
   readUserPresets,
   writeRacks,
@@ -41,6 +42,8 @@ import { isPlainMixer, mixerLayoutOf } from "../../studio/mixerLayout";
 import { updateGroup } from "../../studio/surfaceLayout";
 import type { LayoutGroup, SurfaceLayout } from "../../studio/surfaceLayout";
 import { ArrangeSurface } from "./ArrangeSurface";
+import { EffectBuilder } from "./EffectBuilder";
+import { cleanGraph } from "../../studio/effectGraph";
 
 /**
  * "switch" is a button such as mute: one press, no hold. During playback in
@@ -226,7 +229,8 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
             if (!preset) return;
             const params = { ...effect.params };
             for (const [k, v] of Object.entries(preset.params)) params[k] = clampParam(effect.type, k, v);
-            update({ params }, "Load preset");
+            const graph = "graph" in preset && preset.graph ? { graph: cleanGraph(preset.graph, graphEffectId) } : {};
+            update({ params, ...graph }, "Load preset");
           }}
         >
           <option value="">Presets…</option>
@@ -264,15 +268,17 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           const value = automated
             ? valueAt(lane(strip, `fx:${effect.id}:${spec.key}`)!.points, api.cursor)
             : (effect.params[spec.key] ?? spec.value);
+          // Builder macros show the names given to them.
+          const name = (effect.type === "graph" && /^m\d$/.test(spec.key) && effect.graph?.macros[Number(spec.key[1]) - 1]?.name) || spec.label;
           return (
             <label key={spec.key} className={"daw-param" + (automated ? " is-automated" : "")}>
               <span>
-                {spec.label}
+                {name}
                 {automated && <i title="Follows automation"> A</i>}
               </span>
               <input
                 type="range"
-                aria-label={def.label + " " + spec.label}
+                aria-label={def.label + " " + name}
                 min={spec.log ? 0 : spec.min}
                 max={spec.log ? 1 : spec.max}
                 step={spec.log ? 0.001 : spec.step}
@@ -289,6 +295,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           );
         })}
       </div>
+      {effect.type === "graph" && <EffectBuilder effect={effect} update={update} />}
       {savePreset && <NameDialog title="Save effect preset" label="Preset name" action="Save preset" limit={60} required
         close={() => {
           setSavePreset(false);
@@ -296,7 +303,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
         }}
         save={(name) => {
           const next = [...presets.filter((preset) => !(preset.type === effect.type && preset.name === name)),
-            { type: effect.type, name, params: { ...effect.params } }];
+            { type: effect.type, name, params: { ...effect.params }, ...(effect.graph ? { graph: structuredClone(effect.graph) } : {}) }];
           writeUserPresets(next);
           setPresets(next);
         }} />}
@@ -371,7 +378,7 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
             if (kind === "rack" || kind === "mine") {
               const rack = (kind === "rack" ? BUILTIN_RACKS : racks)[Number(index)];
               if (!rack) return;
-              const added = rack.effects.slice(0, 10 - inserts.length).map((fx) => ({ ...defaultEffect(fx.type, randomId()), bypass: fx.bypass, params: { ...fx.params } }));
+              const added = rack.effects.slice(0, 10 - inserts.length).map((fx) => ({ ...defaultEffect(fx.type, randomId()), bypass: fx.bypass, params: { ...fx.params }, ...(fx.graph ? { graph: structuredClone(fx.graph) } : {}) }));
               set([...inserts, ...added], "Add rack " + rack.name);
               return;
             }
@@ -425,7 +432,7 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
             requestAnimationFrame(() => saveButton.current?.focus());
           }}
           save={(name) => {
-            const rack: EffectRack = { name, effects: inserts.slice(0, MAX_RACK_EFFECTS).map((e) => ({ type: e.type, bypass: e.bypass, params: { ...e.params } })) };
+            const rack: EffectRack = { name, effects: inserts.slice(0, MAX_RACK_EFFECTS).map((e) => ({ type: e.type, bypass: e.bypass, params: { ...e.params }, ...(e.graph ? { graph: structuredClone(e.graph) } : {}) })) };
             rackStore.set([...racks.filter((r) => r.name !== name), rack]);
           }} />
       )}
