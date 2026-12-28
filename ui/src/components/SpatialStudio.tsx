@@ -44,6 +44,7 @@ import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
 import { KitMaker } from "./studio/KitMaker";
+import { Launcher } from "./studio/Launcher";
 import { ChordTrack } from "./studio/ChordTrack";
 import { repairInWorker } from "../studio/restoreClient";
 import type { RepairReport, RepairStep } from "../studio/restore";
@@ -3083,6 +3084,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             track: track?.kind === "midi" ? track : undefined,
             clip: midiClip,
             audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
+          }} />
+        ) : null,
+        launcher: ready ? (
+          <Launcher api={{
+            session, clip, track, change,
+            launch: (id) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launch(current.current, id); },
+            launchScene: (row) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launchScene(current.current, row); },
+            stopTrack: (id) => transport.current?.launcher.stopTrack(current.current, id),
+            stopAll: () => transport.current?.launcher.stopAll(),
+            state: () => transport.current?.launcher.state() ?? null,
           }} />
         ) : null,
         kits: ready ? (

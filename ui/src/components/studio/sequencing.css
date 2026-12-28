@@ -150,3 +150,28 @@
 .kit-pad.is-picked { border-color: var(--accent); }
 .kit-pad.is-loop { box-shadow: inset 0 -3px 0 var(--ok, #4caf50); }
 .kit-pad-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }
+
+/* ---------- Clip launcher ---------- */
+.launch-panel { display: grid; gap: 8px; padding: 8px; }
+.launch-panel .seq-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.launch-scroll { overflow: auto; max-height: 60vh; }
+.launch-grid { border-collapse: separate; border-spacing: 3px; font-size: var(--ui-fs-xs); }
+.launch-grid thead th { position: sticky; top: 0; background: var(--bg-panel); z-index: 1; text-align: left; font-weight: 600; padding: 2px 4px; border-bottom: 2px solid var(--clip-color, var(--border)); white-space: nowrap; }
+.launch-grid th[scope="row"] { white-space: nowrap; }
+.launch-grid th[scope="row"] input { width: 7em; font-size: var(--ui-fs-xs); }
+.launch-track { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.launch-grid td { min-width: 120px; padding: 0; }
+.launch-empty { width: 100%; height: 30px; background: var(--bg); border: 1px dashed var(--border); border-radius: 4px; color: var(--text-muted); cursor: pointer; }
+.launch-empty:disabled { cursor: default; opacity: 0.5; }
+.launch-slot { position: relative; display: grid; grid-template-columns: 26px 1fr; height: 30px; background: color-mix(in srgb, var(--clip-color) 22%, var(--bg-elevated)); border: 1px solid color-mix(in srgb, var(--clip-color) 60%, var(--border)); border-radius: 4px; overflow: hidden; }
+.launch-slot.is-picked { outline: 2px solid var(--accent); outline-offset: 1px; }
+.launch-slot.is-playing { border-color: var(--ok, #4caf50); }
+.launch-slot.is-queued { animation: launch-blink 0.5s steps(2) infinite; }
+@keyframes launch-blink { 50% { border-color: var(--warning); } }
+.launch-play { background: none; border: none; color: var(--text); cursor: pointer; font-size: 11px; }
+.launch-slot.is-playing .launch-play { color: var(--ok, #4caf50); }
+.launch-name { background: none; border: none; color: var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-size: var(--ui-fs-xs); padding: 0 4px; }
+.launch-progress { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--progress, 0) * 100%); background: var(--ok, #4caf50); pointer-events: none; }
+.launch-scene { margin-right: 2px; }
+.launch-stop { width: 100%; }
+.launch-editor { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); }

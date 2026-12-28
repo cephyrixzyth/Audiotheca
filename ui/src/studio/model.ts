@@ -8,6 +8,7 @@
  * snapshots. The document, the mix engine and the commands know nothing
  * about React.
  */
+import type { Launcher } from "./launcher";
 import type { Point, Project as LegacyProject, Voice } from "./session";
 import { COLORS, DEMO_DURATION, clamp } from "./session";
 import { defaultEffect } from "./effects";
@@ -242,6 +243,8 @@ export type Session = {
   chords?: ChordEvent[];
   /** Groove templates made in this session (extracted from clips); the built-in ones are always there. */
   grooves?: Groove[];
+  /** The clip launcher: clips per track and scene for playing live. */
+  launcher?: Launcher;
 };
 
 /**
@@ -420,6 +423,7 @@ export function usedSources(s: Session): Set<string> {
     if (t.instrument?.sample) used.add(t.instrument.sample);
   }
   if (s.video) used.add(s.video.sourceId);
+  for (const slot of s.launcher?.slots ?? []) if (!isMidi(slot.clip)) used.add(slot.clip.sourceId);
   return includeOriginals(s.sources, used);
 }
 

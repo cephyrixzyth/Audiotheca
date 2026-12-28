@@ -1,5 +1,6 @@
 import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
+import { cleanLauncher } from "./launcher";
 import { cleanExpression } from "./expression";
 import { EFFECTS, clampParam, graphEffectId } from "./effects";
 import { cleanGraph } from "./effectGraph";
@@ -417,6 +418,20 @@ export function parseSession(raw: unknown): Session {
       ? { grooves: d.grooves.slice(0, 200).map(cleanGroove).filter((x): x is Groove => !!x) }
       : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
+    ...(() => {
+      // Launcher slots keep clips of their track's kind, on tracks the session has.
+      const kinds = new Map(tracks.map((t) => [t.id, t.kind]));
+      const launcher = cleanLauncher(d.launcher, new Set(tracks.filter((t) => t.kind !== "bus").map((t) => t.id)), (c) => {
+        try {
+          const raw = obj(c);
+          return Array.isArray(raw.notes) ? midiClip(c) : audioClip(c);
+        } catch {
+          return null;
+        }
+      });
+      if (!launcher) return {};
+      return { launcher: { ...launcher, slots: launcher.slots.filter((x) => Array.isArray(x.clip.notes) === (kinds.get(x.track) === "midi")) } };
+    })(),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
   };
 }
@@ -438,6 +453,7 @@ export function remapSources(s: Session, fresh: () => string): { session: Sessio
         ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
       })),
       ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
+      ...(s.launcher ? { launcher: { ...s.launcher, slots: s.launcher.slots.map((x) => ({ ...x, clip: clip(x.clip) })) } } : {}),
     },
   };
 }

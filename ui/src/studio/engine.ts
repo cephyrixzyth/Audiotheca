@@ -19,6 +19,7 @@ import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrume
 import type { Instrument, Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, NoteExpression, Session, Track } from "./model";
 import { NoteExpressionNodes, type ExprKind } from "./expression";
+import { LaunchRuntime } from "./launchRuntime";
 import { StudioOutputRouter, type StudioBusOutput, type StudioOutputPatch } from "./studioOutput";
 
 export type AudioBank = Map<string, AudioBuffer>;
@@ -139,6 +140,8 @@ type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMo
   Partial<Pick<Track, "pan" | "mute">>;
 
 type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number; expr?: NoteExpression; pan?: number };
+/** Something the clip launcher started, with the time it starts and a way to stop it (or cancel it before it starts). */
+export type LaunchHandle = { at: number; stop: (at: number) => void };
 /** A live note that follows per-note expression (MPE) from the controller. */
 export type ExpressiveVoice = Voice & { express?: (kind: ExprKind, value: number) => void };
 
@@ -557,6 +560,37 @@ export class MixGraph {
     return v;
   }
 
+  /**
+   * Plays a launcher clip's content from `from` to `to` seconds (from the clip's
+   * window start) at context time `when`, on its track. Returns stoppers; the
+   * sound is kept out of the arrangement's voices so the arrangement stopping
+   * does not cut it.
+   */
+  launchSpan(trackId: string, c: Clip, from: number, to: number, when: number): LaunchHandle[] {
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const s = this.strips.get(trackId);
+    if (!t || !s) return [];
+    const clip = { ...c, start: 0 };
+    if (!isMidi(clip)) {
+      const buffer = this.bank.get(clip.sourceId);
+      if (!buffer || t.kind !== "audio") return [];
+      const src = this.voice(clip, buffer, s.input, from, to, when);
+      if (!src) return [];
+      this.voices = this.voices.filter((v) => v !== src);
+      return [{ at: when, stop: (at) => { try { src.stop(Math.max(at, this.ctx.currentTime)); } catch { /* already stopped */ } } }];
+    }
+    if (t.kind !== "midi") return [];
+    const inst = t.instrument ?? defaultInstrument();
+    const out: LaunchHandle[] = [];
+    for (const n of clipNotes(clip, this.session)) {
+      if (n.start < from - 1e-9 || n.start >= to) continue;
+      const at = when + (n.start - from);
+      const v = playNote(this.ctx, inst, n.pitch, n.velocity, at, Math.min(n.length, to - n.start), s.input, this.sampleFor(inst), this.modFor(s));
+      out.push({ at, stop: (when2) => (when2 <= at ? v.dispose() : v.stop(when2)) });
+    }
+    return out;
+  }
+
   private sampleFor(inst: Instrument) {
     return inst.sample ? this.bank.get(inst.sample) : undefined;
   }
@@ -663,10 +697,10 @@ export class MixGraph {
     }
   }
 
-  private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
+  private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number): AudioBufferSourceNode | null {
     const begin = Math.max(c.start, from);
     const end = Math.min(clipEnd(c), to);
-    if (end - begin <= 0.0005) return;
+    if (end - begin <= 0.0005) return null;
     const buffer = c.reverse ? reversedBuffer(source) : source;
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const g = this.ctx.createGain();
@@ -682,7 +716,7 @@ export class MixGraph {
     const inClip = begin - c.start;
     // A reversed clip reads its window from the far end of the backwards buffer.
     const offset = c.reverse ? Math.max(0, buffer.duration - c.offset - c.length) + inClip : c.offset + inClip;
-    if (offset >= buffer.duration) return;
+    if (offset >= buffer.duration) return null;
     // Clip gain and fades.
     const fadeInEnd = c.fadeIn,
       fadeOutStart = c.length - c.fadeOut;
@@ -722,6 +756,7 @@ export class MixGraph {
       pan?.disconnect();
     };
     this.voices.push(src);
+    return src;
   }
 
   /** Metronome clicks on beats inside [from, to). Not part of bounces. */
@@ -847,6 +882,15 @@ export class Transport {
       this.session.tracks.some((track) => track.id === id && track.kind === "bus"),
     );
     this.monitor = this.outputRouter.monitor;
+    this.launcher = new LaunchRuntime(this);
+    this.launcher.update(session);
+  }
+  /** The clip launcher, playing on top of the arrangement. */
+  readonly launcher: LaunchRuntime;
+
+  /** The mix graph the clip launcher plays through. */
+  launchGraph(session: Session) {
+    return this.ensureGraph(this.playing ? this.session : session);
   }
 
   private ensureGraph(session: Session) {
@@ -953,6 +997,7 @@ export class Transport {
   update(session: Session) {
     const prev = this.session;
     this.session = session;
+    this.launcher.update(session);
     if (!this.playing) {
       if (this.graph && this.graph.key !== structureKey(session)) this.disposeGraph();
       else this.graph?.update(session);
@@ -1047,6 +1092,7 @@ export class Transport {
   }
 
   dispose() {
+    this.launcher.dispose();
     this.pause();
     this.outputRouter.dispose();
   }
