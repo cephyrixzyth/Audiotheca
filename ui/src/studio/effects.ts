@@ -22,14 +22,46 @@ export type EffectType =
   | "flanger"
   | "tremolo"
   | "exciter"
-  | "width";
+  | "width"
+  | "dyneq"
+  | "ducker"
+  | "convolver"
+  | "amp"
+  | "cabinet"
+  | "pedal"
+  | "wah"
+  | "tape"
+  | "vocoder"
+  | "pitch"
+  | "harmonizer"
+  | "widener"
+  | "formant"
+  | "reverser"
+  | "grainhold"
+  | "vowel"
+  | "disperser"
+  | "cyclebend"
+  | "spring";
 
 export type Effect = {
   id: string;
   type: EffectType;
   bypass: boolean;
   params: Record<string, number>;
+  /** Sidechain key: the track (or bus) whose signal drives the detector, or the vocoder's carrier. */
+  sidechain?: string;
+  /** Impulse response: a session source the convolver or cabinet loads. */
+  ir?: string;
+  /** Timeline spans the effect runs in (seconds); outside them it is bypassed. Unset runs everywhere. */
+  regions?: { start: number; end: number }[];
 };
+
+/** Effects that can listen to another track. */
+export const SIDECHAIN_TYPES: ReadonlySet<EffectType> = new Set(["compressor", "gate", "ducker", "vocoder", "dyneq"]);
+/** Effects that can load an impulse response. */
+export const IR_TYPES: ReadonlySet<EffectType> = new Set(["convolver", "cabinet"]);
+/** Effects that run in an audio worklet (pitch and spectral processing). */
+export const WORKLET_TYPES: ReadonlySet<EffectType> = new Set(["pitch", "harmonizer", "widener", "formant", "reverser", "grainhold", "cyclebend"]);
 
 export type ParamSpec = {
   key: string;
@@ -257,6 +289,208 @@ export const EFFECTS: Record<EffectType, { label: string; params: ParamSpec[] }>
       p("output", "Output", -12, 6, 0, 0.1, "dB"),
     ],
   },
+  dyneq: {
+    label: "Dynamic EQ",
+    params: [
+      p("b1Freq", "Band 1 freq", 30, 16000, 200, 1, "Hz", { log: true }),
+      p("b1Q", "Band 1 Q", 0.3, 12, 1.4, 0.01, ""),
+      p("b1Gain", "Band 1 gain", -18, 18, 0, 0.1, "dB"),
+      p("b1Threshold", "Band 1 threshold", -60, 0, -24, 0.1, "dB"),
+      p("b1Range", "Band 1 dynamic", -18, 18, 0, 0.1, "dB", { automatable: false }),
+      p("b2Freq", "Band 2 freq", 30, 16000, 1200, 1, "Hz", { log: true }),
+      p("b2Q", "Band 2 Q", 0.3, 12, 1.4, 0.01, ""),
+      p("b2Gain", "Band 2 gain", -18, 18, 0, 0.1, "dB"),
+      p("b2Threshold", "Band 2 threshold", -60, 0, -24, 0.1, "dB"),
+      p("b2Range", "Band 2 dynamic", -18, 18, 0, 0.1, "dB", { automatable: false }),
+      p("b3Freq", "Band 3 freq", 30, 16000, 5000, 1, "Hz", { log: true }),
+      p("b3Q", "Band 3 Q", 0.3, 12, 1.4, 0.01, ""),
+      p("b3Gain", "Band 3 gain", -18, 18, 0, 0.1, "dB"),
+      p("b3Threshold", "Band 3 threshold", -60, 0, -24, 0.1, "dB"),
+      p("b3Range", "Band 3 dynamic", -18, 18, 0, 0.1, "dB", { automatable: false }),
+      p("speed", "Speed", 0.005, 0.5, 0.06, 0.001, "s", { log: true, automatable: false }),
+    ],
+  },
+  ducker: {
+    label: "Spectral ducker (sidechain)",
+    params: [
+      p("amount", "Most ducking", 0, 24, 9, 0.1, "dB", { automatable: false }),
+      p("threshold", "Threshold", -60, 0, -36, 0.1, "dB"),
+      p("low", "Lowest band", 40, 1000, 120, 1, "Hz", { log: true, automatable: false }),
+      p("high", "Highest band", 200, 16000, 8000, 1, "Hz", { log: true, automatable: false }),
+      p("speed", "Speed", 0.005, 0.5, 0.05, 0.001, "s", { log: true, automatable: false }),
+    ],
+  },
+  convolver: {
+    label: "Convolution reverb",
+    params: [
+      p("space", "Space", 0, 6, 1, 1, "", { automatable: false, choices: ["Your impulse response", "Room", "Hall", "Plate", "Spring", "Chamber", "Cathedral"] }),
+      p("size", "Size / stretch", 0.25, 3, 1, 0.01, "×", { automatable: false }),
+      p("start", "IR start", 0, 0.5, 0, 0.001, "s", { automatable: false }),
+      p("reverse", "Reverse IR", 0, 1, 0, 1, "", { automatable: false, choices: ["Off", "On"] }),
+      p("predelay", "Pre-delay", 0, 0.25, 0.01, 0.001, "s"),
+      p("lowCut", "Low cut", 20, 2000, 80, 1, "Hz", { log: true }),
+      p("highCut", "High cut", 1000, 20000, 12000, 1, "Hz", { log: true }),
+      { ...mix, value: 0.3 },
+    ],
+  },
+  amp: {
+    label: "Amp simulator",
+    params: [
+      p("model", "Amp", 0, 5, 1, 1, "", { automatable: false, choices: ["Clean", "Crunch", "Lead", "High gain", "Bass", "Vintage combo"] }),
+      p("gain", "Gain", 0, 48, 18, 0.1, "dB", { automatable: false }),
+      p("bass", "Bass", -12, 12, 0, 0.1, "dB"),
+      p("mid", "Middle", -12, 12, 0, 0.1, "dB"),
+      p("treble", "Treble", -12, 12, 0, 0.1, "dB"),
+      p("presence", "Presence", -12, 12, 0, 0.1, "dB"),
+      p("master", "Master", -36, 6, -12, 0.1, "dB"),
+    ],
+  },
+  cabinet: {
+    label: "Speaker cabinet",
+    params: [
+      p("model", "Cabinet", 0, 10, 2, 1, "", { automatable: false, choices: ["1x12 open back", "2x12 combo", "4x12 closed", "1x15 bass", "8x10 bass", "Small radio", "Telephone", "Megaphone", "Laptop speaker", "TV speaker", "Your impulse response"] }),
+      p("mic", "Mic position", 0, 1, 0.3, 0.01, "%"),
+      p("distance", "Mic distance", 0, 1, 0.2, 0.01, "%"),
+      p("output", "Output", -24, 12, 0, 0.1, "dB"),
+    ],
+  },
+  pedal: {
+    label: "Drive pedal",
+    params: [
+      p("kind", "Pedal", 0, 4, 0, 1, "", { automatable: false, choices: ["Overdrive", "Distortion", "Fuzz", "Octave fuzz", "Bit fuzz"] }),
+      p("drive", "Drive", 0, 48, 18, 0.1, "dB", { automatable: false }),
+      p("tone", "Tone", 400, 12000, 3000, 1, "Hz", { log: true }),
+      p("level", "Level", -36, 6, -10, 0.1, "dB"),
+      { ...mix, value: 1 },
+    ],
+  },
+  wah: {
+    label: "Wah / auto-wah",
+    params: [
+      p("mode", "Mode", 0, 2, 0, 1, "", { automatable: false, choices: ["Pedal", "Auto (follows playing)", "LFO"] }),
+      p("position", "Pedal", 0, 1, 0.5, 0.01, "%"),
+      p("sensitivity", "Sensitivity", 0, 1, 0.6, 0.01, "%"),
+      p("rate", "LFO rate", 0.05, 10, 1.5, 0.01, "Hz", { log: true }),
+      p("resonance", "Resonance", 1, 20, 6, 0.1, ""),
+      { ...mix, value: 1 },
+    ],
+  },
+  tape: {
+    label: "Tape machine",
+    params: [
+      p("drive", "Drive", 0, 30, 6, 0.1, "dB", { automatable: false }),
+      p("wow", "Wow", 0, 1, 0.2, 0.01, "%"),
+      p("flutter", "Flutter", 0, 1, 0.15, 0.01, "%"),
+      p("bump", "Head bump", 0, 6, 2, 0.1, "dB"),
+      p("tone", "High loss", 3000, 20000, 14000, 1, "Hz", { log: true }),
+      p("hiss", "Hiss", 0, 1, 0.1, 0.01, "%"),
+      { ...mix, value: 1 },
+    ],
+  },
+  vocoder: {
+    label: "Vocoder",
+    params: [
+      p("carrier", "Carrier", 0, 2, 0, 1, "", { automatable: false, choices: ["Built-in synth", "Noise (whisper)", "Sidechain track"] }),
+      p("pitch", "Synth pitch", 40, 1000, 110, 0.1, "Hz", { log: true }),
+      p("chord", "Synth chord", 0, 4, 0, 1, "", { automatable: false, choices: ["Single", "Fifth", "Octave", "Major", "Minor"] }),
+      p("shift", "Formant shift", 0.5, 2, 1, 0.01, "×", { automatable: false }),
+      p("release", "Release", 0.005, 0.3, 0.03, 0.001, "s", { log: true, automatable: false }),
+      p("output", "Output", -24, 24, 6, 0.1, "dB"),
+      { ...mix, value: 1 },
+    ],
+  },
+  pitch: {
+    label: "Pitch shifter / octaver",
+    params: [
+      p("semitones", "Pitch", -12, 12, -12, 1, "st"),
+      p("cents", "Fine", -100, 100, 0, 1, "ct"),
+      { ...mix, value: 0.5 },
+    ],
+  },
+  harmonizer: {
+    label: "Harmonizer",
+    params: [
+      p("voice1", "Voice 1", -12, 12, 4, 1, "st"),
+      p("voice2", "Voice 2", -12, 12, 7, 1, "st"),
+      p("level1", "Voice 1 level", -36, 6, -4, 0.1, "dB"),
+      p("level2", "Voice 2 level", -36, 6, -6, 0.1, "dB"),
+      p("spread", "Spread", 0, 1, 0.6, 0.01, "%"),
+      { ...mix, value: 0.5 },
+    ],
+  },
+  widener: {
+    label: "Pitch widener",
+    params: [
+      p("detune", "Detune", 0, 30, 9, 0.1, "ct"),
+      p("delay", "Delay", 0, 0.03, 0.012, 0.0001, "s"),
+      { ...mix, value: 0.4 },
+    ],
+  },
+  formant: {
+    label: "Formant shifter",
+    params: [
+      p("shift", "Formant", -12, 12, 3, 0.1, "st"),
+      p("semitones", "Pitch", -12, 12, 0, 1, "st"),
+      { ...mix, value: 1 },
+    ],
+  },
+  reverser: {
+    label: "Reverse echo",
+    params: [
+      p("length", "Window", 0.05, 2, 0.4, 0.001, "s", { automatable: false }),
+      p("feedback", "Repeats", 0, 0.9, 0.3, 0.01, "%"),
+      { ...mix, value: 0.5 },
+    ],
+  },
+  grainhold: {
+    label: "Grain freeze",
+    params: [
+      p("hold", "Hold", 0, 1, 1, 1, "", { choices: ["Pass through", "Hold"] }),
+      p("grain", "Grain", 0.01, 1, 0.12, 0.001, "s", { log: true, automatable: false }),
+      p("pitch", "Pitch", -24, 24, 0, 0.01, "st"),
+      p("drift", "Drift", 0, 1, 0.2, 0.01, "%"),
+      { ...mix, value: 1 },
+    ],
+  },
+  vowel: {
+    label: "Vowel tract",
+    params: [
+      p("vowel", "Vowel (a e i o u)", 0, 4, 0, 0.01, ""),
+      p("size", "Throat size", 0.6, 1.6, 1, 0.01, "×"),
+      p("resonance", "Resonance", 1, 30, 8, 0.1, "Q", { log: true }),
+      p("gain", "Output", -24, 24, 0, 0.1, "dB"),
+      { ...mix, value: 1 },
+    ],
+  },
+  disperser: {
+    label: "Phase disperser",
+    params: [
+      p("frequency", "Frequency", 40, 8000, 400, 1, "Hz", { log: true }),
+      p("stages", "Stages", 1, 64, 24, 1, "", { automatable: false }),
+      p("spread", "Pinch", 0.1, 4, 0.7, 0.01, "Q", { log: true }),
+      { ...mix, value: 1 },
+    ],
+  },
+  cyclebend: {
+    label: "Wavecycle bender",
+    params: [
+      p("pitch", "Pitch", -24, 24, 0, 0.01, "st"),
+      p("tilt", "Tilt", -1, 1, 0, 0.01, ""),
+      p("smooth", "Crossfade", 0, 1, 0.5, 0.01, "%"),
+      { ...mix, value: 1 },
+    ],
+  },
+  spring: {
+    label: "Spring reverb",
+    params: [
+      p("tension", "Tension", 15, 90, 38, 0.1, "ms", { automatable: false }),
+      p("decay", "Decay", 0, 0.95, 0.7, 0.01, "%"),
+      p("chirp", "Chirp", 500, 6000, 2200, 1, "Hz", { log: true }),
+      p("tone", "Tone", 1000, 12000, 4500, 1, "Hz", { log: true }),
+      p("springs", "Springs", 1, 3, 2, 1, "", { automatable: false }),
+      { ...mix, value: 0.3 },
+    ],
+  },
 };
 
 export const EFFECT_TYPES = Object.keys(EFFECTS) as EffectType[];
@@ -378,6 +612,114 @@ export const PRESETS: Record<EffectType, { name: string; params: Record<string, 
   width: [
     { name: "Mono", params: { width: 0 } },
     { name: "Wider", params: { width: 1.5 } },
+  ],
+  dyneq: [
+    { name: "Tame harsh vocal", params: { b2Freq: 3200, b2Q: 2, b2Threshold: -30, b2Range: -6, b3Freq: 7000, b3Threshold: -34, b3Range: -5 } },
+    { name: "Boxy guitar", params: { b1Freq: 350, b1Q: 1.5, b1Threshold: -28, b1Range: -5 } },
+    { name: "Kick and bass", params: { b1Freq: 60, b1Q: 1.2, b1Threshold: -20, b1Range: -6 } },
+    { name: "Lift quiet presence", params: { b2Freq: 2500, b2Q: 1, b2Threshold: -40, b2Range: 4 } },
+  ],
+  ducker: [
+    { name: "Music under voice", params: { amount: 9, threshold: -40, low: 200, high: 6000 } },
+    { name: "Bass under kick", params: { amount: 12, threshold: -30, low: 40, high: 300, speed: 0.02 } },
+  ],
+  convolver: [
+    { name: "Studio room", params: { space: 1, size: 0.7, predelay: 0.005, mix: 0.2 } },
+    { name: "Concert hall", params: { space: 2, size: 1.4, predelay: 0.025, mix: 0.3 } },
+    { name: "Plate", params: { space: 3, size: 1, predelay: 0.01, lowCut: 150, mix: 0.25 } },
+    { name: "Spring tank", params: { space: 4, size: 1, mix: 0.3 } },
+    { name: "Reverse swell", params: { space: 2, size: 1.2, reverse: 1, mix: 0.4 } },
+    { name: "Cathedral", params: { space: 6, size: 2, predelay: 0.04, mix: 0.35 } },
+  ],
+  amp: [
+    { name: "Glassy clean", params: { model: 0, gain: 6, bass: 2, treble: 3, master: -6 } },
+    { name: "British crunch", params: { model: 1, gain: 20, mid: 3, master: -12 } },
+    { name: "Singing lead", params: { model: 2, gain: 30, mid: 4, presence: 2, master: -16 } },
+    { name: "Modern metal", params: { model: 3, gain: 40, bass: 3, mid: -4, treble: 3, master: -20 } },
+    { name: "Warm bass", params: { model: 4, gain: 12, bass: 4, mid: 1, treble: -3, master: -8 } },
+  ],
+  cabinet: [
+    { name: "Classic 4x12", params: { model: 2, mic: 0.3, distance: 0.15 } },
+    { name: "Open combo", params: { model: 0, mic: 0.5, distance: 0.3 } },
+    { name: "Bass fridge", params: { model: 4, mic: 0.2, distance: 0.1 } },
+    { name: "Phone call", params: { model: 6, mic: 0, distance: 0 } },
+    { name: "Old radio", params: { model: 5, mic: 0.2, distance: 0.1 } },
+    { name: "Megaphone", params: { model: 7, mic: 0, distance: 0 } },
+  ],
+  pedal: [
+    { name: "Mild overdrive", params: { kind: 0, drive: 12, tone: 3500, level: -6 } },
+    { name: "Hot distortion", params: { kind: 1, drive: 30, tone: 2800, level: -16 } },
+    { name: "Vintage fuzz", params: { kind: 2, drive: 36, tone: 2000, level: -18 } },
+    { name: "Octave up", params: { kind: 3, drive: 24, tone: 4000, level: -12 } },
+  ],
+  wah: [
+    { name: "Funk auto-wah", params: { mode: 1, sensitivity: 0.7, resonance: 8 } },
+    { name: "Slow sweep", params: { mode: 2, rate: 0.5, resonance: 6 } },
+    { name: "Half-cocked", params: { mode: 0, position: 0.65, resonance: 7 } },
+  ],
+  tape: [
+    { name: "Studio deck", params: { drive: 4, wow: 0.05, flutter: 0.05, bump: 2, tone: 16000, hiss: 0.03 } },
+    { name: "Worn cassette", params: { drive: 10, wow: 0.5, flutter: 0.4, bump: 1, tone: 7000, hiss: 0.3 } },
+    { name: "VHS", params: { drive: 8, wow: 0.7, flutter: 0.6, bump: 0, tone: 5000, hiss: 0.4 } },
+  ],
+  vocoder: [
+    { name: "Robot voice", params: { carrier: 0, pitch: 110, chord: 0, mix: 1 } },
+    { name: "Choir pad", params: { carrier: 0, pitch: 130.8, chord: 3, release: 0.08, mix: 1 } },
+    { name: "Whisper", params: { carrier: 1, mix: 1 } },
+    { name: "Talk box (sidechain synth)", params: { carrier: 2, mix: 1 } },
+  ],
+  pitch: [
+    { name: "Octave down", params: { semitones: -12, cents: 0, mix: 0.5 } },
+    { name: "Octave up", params: { semitones: 12, cents: 0, mix: 0.4 } },
+    { name: "Monster voice", params: { semitones: -5, cents: 0, mix: 1 } },
+    { name: "Chipmunk", params: { semitones: 7, cents: 0, mix: 1 } },
+  ],
+  harmonizer: [
+    { name: "Major third and fifth", params: { voice1: 4, voice2: 7 } },
+    { name: "Minor third and fifth", params: { voice1: 3, voice2: 7 } },
+    { name: "Octaves", params: { voice1: -12, voice2: 12, level1: -8, level2: -10 } },
+    { name: "Power chord", params: { voice1: 7, voice2: -5 } },
+  ],
+  widener: [
+    { name: "Vocal double", params: { detune: 8, delay: 0.014, mix: 0.4 } },
+    { name: "Huge", params: { detune: 18, delay: 0.022, mix: 0.6 } },
+  ],
+  formant: [
+    { name: "Smaller voice", params: { shift: 4, semitones: 0 } },
+    { name: "Bigger voice", params: { shift: -4, semitones: 0 } },
+    { name: "Gender swap up", params: { shift: 3, semitones: 5 } },
+    { name: "Gender swap down", params: { shift: -3, semitones: -5 } },
+  ],
+  reverser: [
+    { name: "Backwards swell", params: { length: 0.5, feedback: 0.2, mix: 0.5 } },
+    { name: "Reverse slap", params: { length: 0.12, feedback: 0, mix: 0.35 } },
+  ],
+  grainhold: [
+    { name: "Frozen pad", params: { hold: 1, grain: 0.25, pitch: 0, drift: 0.3, mix: 1 } },
+    { name: "Stutter freeze", params: { hold: 1, grain: 0.04, pitch: 0, drift: 0, mix: 1 } },
+    { name: "Octave-up shimmer hold", params: { hold: 1, grain: 0.15, pitch: 12, drift: 0.4, mix: 0.6 } },
+  ],
+  vowel: [
+    { name: "Talking ah", params: { vowel: 0, size: 1, resonance: 8, gain: 0, mix: 1 } },
+    { name: "Ee to oo sweep start", params: { vowel: 2, size: 1, resonance: 10, gain: 0, mix: 1 } },
+    { name: "Giant throat", params: { vowel: 3, size: 0.7, resonance: 6, gain: 3, mix: 0.8 } },
+    { name: "Tiny voice", params: { vowel: 1, size: 1.5, resonance: 12, gain: 0, mix: 1 } },
+  ],
+  disperser: [
+    { name: "Pluck", params: { frequency: 900, stages: 16, spread: 0.7, mix: 1 } },
+    { name: "Squelch", params: { frequency: 220, stages: 48, spread: 0.4, mix: 1 } },
+    { name: "Laser zap", params: { frequency: 2500, stages: 64, spread: 1.5, mix: 1 } },
+    { name: "Subtle smear", params: { frequency: 600, stages: 6, spread: 0.7, mix: 0.5 } },
+  ],
+  cyclebend: [
+    { name: "Octave down cycles", params: { pitch: -12, tilt: 0, smooth: 0.5, mix: 1 } },
+    { name: "Bent bright", params: { pitch: 0, tilt: 0.6, smooth: 0.3, mix: 1 } },
+    { name: "Hollow tilt", params: { pitch: 7, tilt: -0.5, smooth: 0.7, mix: 0.8 } },
+  ],
+  spring: [
+    { name: "Guitar amp spring", params: { tension: 38, decay: 0.7, chirp: 2200, tone: 4500, springs: 2, mix: 0.3 } },
+    { name: "Dub splash", params: { tension: 55, decay: 0.88, chirp: 1500, tone: 3500, springs: 3, mix: 0.45 } },
+    { name: "Short tight tank", params: { tension: 22, decay: 0.5, chirp: 3200, tone: 6000, springs: 1, mix: 0.25 } },
   ],
 };
 

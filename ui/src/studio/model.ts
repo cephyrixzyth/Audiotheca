@@ -23,6 +23,7 @@ import type { SfxSpec } from "./sfx";
 
 export type { Point, Voice };
 export type { SpatialRole } from "./surround";
+import type { TimelineBlocks } from "./blocks";
 import type { SpatialRole } from "./surround";
 export { clamp };
 
@@ -112,6 +113,12 @@ export type Send = {
   level: number;
   pre: boolean;
   mute?: boolean;
+  /** Timeline spans the send is open in (seconds). Unset is always open. */
+  regions?: { start: number; end: number }[];
+  /** Seconds the receive sounds after the send. A delayed send may feed back into its own path. */
+  delay?: number;
+  /** The receive sits before the send: the audio arrives reversed, in windows this many seconds long. */
+  reverse?: number;
 };
 
 export type AutomationPoint = { time: number; value: number };
@@ -219,6 +226,8 @@ export type Session = {
   mixerLayout?: SurfaceLayout;
   /** Title, artist and the other tags written into exported files. */
   meta?: SessionMeta;
+  /** Effects, automation and sends placed on the timeline over a stretch of tracks. */
+  blocks?: TimelineBlocks;
 };
 
 export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
@@ -395,6 +404,9 @@ export function usedSources(s: Session): Set<string> {
     for (const k of t.takes ?? []) for (const c of k.clips) used.add(c.sourceId);
     if (t.instrument?.sample) used.add(t.instrument.sample);
   }
+  // Impulse responses loaded by convolver and cabinet inserts.
+  for (const t of [s.master, ...s.tracks]) for (const e of t.inserts) if (e.ir) used.add(e.ir);
+  for (const b of s.blocks?.fx ?? []) if (b.effect.ir) used.add(b.effect.ir);
   if (s.video) used.add(s.video.sourceId);
   return includeOriginals(s.sources, used);
 }
