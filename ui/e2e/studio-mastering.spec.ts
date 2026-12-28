@@ -57,6 +57,14 @@ test("Mixing layout adds timeline blocks and a modulator", async ({ page }) => {
   await mods.getByRole("button", { name: "Add modulator" }).click();
   await mods.getByRole("button", { name: "Add target" }).click();
   await expect(mods.getByLabel("Target 1 depth")).toBeVisible();
+  await page.getByRole("button", { name: "Unfold Snapshots and templates" }).click();
+  const snaps = page.locator('[data-studio-panel="snapshots"]');
+  await snaps.getByRole("button", { name: "Save snapshot" }).click();
+  await expect(snaps.getByRole("list", { name: "Snapshots" })).toContainText("matches the mix");
+  const strips = await page.locator(".daw-strip:not(.is-group)").count();
+  await snaps.getByLabel("Track template").selectOption({ label: "Lead vocal with reverb and delay returns" });
+  await expect(page.locator(".daw-strip:not(.is-group)")).toHaveCount(strips + 3);
+  await snaps.getByRole("button", { name: "Recall" }).click();
   await page.getByRole("button", { name: "Play mix" }).click();
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: /Pause|Stop/ }).first().click();

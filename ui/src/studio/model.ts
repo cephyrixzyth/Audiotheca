@@ -25,6 +25,7 @@ export type { Point, Voice };
 export type { SpatialRole } from "./surround";
 import type { TimelineBlocks } from "./blocks";
 import type { Modulator } from "./modulators";
+import type { MixSnapshot } from "./mixSnapshots";
 import type { SpatialRole } from "./surround";
 export { clamp };
 
@@ -233,6 +234,8 @@ export type Session = {
   modulators?: Modulator[];
   /** Reference tracks (source ids) for A/B listening and tone matching; never part of the mix. */
   references?: string[];
+  /** Saved mix scenes: faders, pans, mutes, insert settings and send levels. */
+  snapshots?: MixSnapshot[];
 };
 
 export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
