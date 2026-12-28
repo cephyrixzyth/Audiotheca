@@ -508,9 +508,11 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
       const channels = Array.from({ length: Math.min(2, audio.numberOfChannels) }, (_, index) => audio.getChannelData(index));
       const grid = detectBeatgrid(channels, audio.sampleRate);
       const bpm = grid?.bpm ?? estimateBpm(channels[0], audio.sampleRate);
-      const musicalKey = detectKey(channels, audio.sampleRate);
       const saved = recallTrack(key, audio.duration);
       const stored = liveCollection.current?.track(key);
+      // A key brought in from DJ software wins over the estimate, as its grid and cues do.
+      const importedKey = stored?.source && stored.source !== "analysed" ? stored.musicalKey : null;
+      const musicalKey = importedKey ? { ...importedKey, confidence: 1 } : detectKey(channels, audio.sampleRate);
       const inRange = (value: unknown): value is number => typeof value === "number" && value >= 0 && value < audio.duration;
       const storedCues = CUE_SLOTS.map((_, index) => inRange(stored?.cues?.[index]) ? stored!.cues![index] as number : null);
       const cues = saved.cues.some((cue) => cue !== null) ? saved.cues : storedCues;
@@ -910,6 +912,7 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
               <tr><th scope="row">Cue</th><td><kbd>W</kbd></td>{keyDecks.length > 1 && <td><kbd>O</kbd></td>}</tr>
               <tr><th scope="row">Loop</th><td><kbd>E</kbd></td>{keyDecks.length > 1 && <td><kbd>I</kbd></td>}</tr>
               <tr><th scope="row">Hot cues 1–4</th><td><kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
+              <tr><th scope="row">Hot cues 5–8</th><td><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>Shift</kbd>+<kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
               {visible.length > 2 && Array.from({ length: keyPairs(visible.length) }, (_, pair) => (
                 <tr key={pair} data-current={pair === shownKeyPair || undefined}>
                   <th scope="row">Keys play {keyPairDecks(pair, visible.length).join(" and ")}</th>
