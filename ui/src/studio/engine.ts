@@ -68,7 +68,7 @@ export function meterWindow(sampleRate: number) {
 
 /** Parts of a session that need a rebuilt graph when they change. */
 export function structureKey(s: Session) {
-  const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type).join(",");
+  const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type + (f.graph ? ":" + JSON.stringify(f.graph) : "")).join(",");
   return JSON.stringify([
     s.tracks.map((t) => [
       t.id,
