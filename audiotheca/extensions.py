@@ -19,6 +19,10 @@ An extension module may define any of:
                                                  # sound types for suggested Library tags
     def separate_stems(path: str, out_dir: str, stems: list[str]) -> list[str]
                                                  # stem separation for the Library (ahead of Demucs)
+    def generate_audio(prompt: str, kind: str, seconds: float, out_path: str) -> str
+                                                 # music or sound effects from a description, for the Studio
+    def convert_voice(path: str, voice: str, out_path: str) -> str
+                                                 # re-voice a recording, for the Studio
 
 See ``docs/EXTENSIONS.md`` for a worked example.
 """
@@ -100,6 +104,8 @@ def describe() -> dict[str, Any]:
             "notifier": callable(getattr(module, "notify", None)),
             "exporter": callable(getattr(module, "export_run", None)),
             "embedder": callable(getattr(module, "embed_audio", None)),
+            "generator": callable(getattr(module, "generate_audio", None)),
+            "voice": callable(getattr(module, "convert_voice", None)),
         })
     return {"enabled": enabled(), "folder": str(extensions_dir()), "extensions": rows, "errors": errors}
 
