@@ -1,4 +1,4 @@
-"""Tag tools: find an album online and write its tags and cover, with review and undo."""
+"""Tag tools: album lookup, rename by tags, and tempo, key, chord and section analysis."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Query
 
 from api import security
 from api.deps import require_live
-from audiotheca import tag_io, tag_lookup
+from audiotheca import music_analysis, tag_io, tag_lookup, tag_rename
 
 router = APIRouter()
 
@@ -119,3 +119,113 @@ async def lookup_undo(batch: str, body: dict = Body(default_factory=dict)) -> di
         raise _fail(exc) from exc
     security.audit("tag_lookup_undo", batch=batch, restored=result["restored"])
     return result
+
+
+# --------------------------------------------------------------------------- rename by tags
+
+
+def _rename_args(body: dict) -> dict[str, object]:
+    dest = body.get("destination")
+    return {"destination": security.assert_library_path(str(dest), label="destination") if dest else None,
+            "recursive": body.get("recursive", True) is not False, "analyse": bool(body.get("analyse")),
+            "spaces": str(body.get("spaces") if body.get("spaces") is not None else " "),
+            "case": body.get("case") if body.get("case") in {"keep", "lower", "title"} else "keep"}
+
+
+def _rename_targets(body: dict) -> list[Path]:
+    paths = body.get("paths") or []
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(status_code=400, detail="Choose files or folders to rename")
+    if len(paths) > 5000:
+        raise HTTPException(status_code=400, detail="Choose at most 5,000 files or folders at once.")
+    return [security.assert_library_path(str(p), must_exist=True, label="path") for p in paths]
+
+
+@router.get("/api/tag-rename/presets")
+def rename_presets() -> dict[str, object]:
+    return {"presets": tag_rename.PRESETS, "fields": list(tag_rename.FIELDS)}
+
+
+@router.post("/api/tag-rename/plan")
+async def rename_plan(body: dict = Body(...)) -> dict[str, object]:
+    targets = _rename_targets(body)
+    try:
+        result = await asyncio.to_thread(tag_rename.plan, targets, str(body.get("template") or ""), **_rename_args(body))
+    except tag_rename.RenameError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    limit = int(body.get("limit") or 500)
+    return {**result, "rows": result["rows"][:limit], "total": len(result["rows"])}
+
+
+@router.post("/api/tag-rename/apply")
+async def rename_apply(body: dict = Body(...)) -> dict[str, object]:
+    require_live(body, "rename", dry_run=False)
+    targets = _rename_targets(body)
+    args = _rename_args(body)
+    for target in targets + ([args["destination"]] if args["destination"] else []):
+        if security.path_is_read_only(target if target.is_dir() else target.parent):
+            raise HTTPException(status_code=409, detail=f"{target} is read-only. " + security.READ_ONLY_LIBRARY_HINT)
+    try:
+        planned = await asyncio.to_thread(tag_rename.plan, targets, str(body.get("template") or ""), **args)
+    except tag_rename.RenameError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    skip = set(body.get("skip_paths") or [])
+    planned["rows"] = [r for r in planned["rows"] if r["path"] not in skip]
+    for row in planned["rows"]:
+        if row["status"] == "ok":
+            security.assert_library_path(row["target"], label="target")
+    result = await asyncio.to_thread(tag_rename.apply, planned)
+    security.audit("tag_rename_apply", template=planned["template"], moved=result["moved"], batch=result["batch"])
+    return {**result, "summary": planned["summary"]}
+
+
+@router.get("/api/tag-rename/batches")
+def rename_batches() -> dict[str, object]:
+    return {"batches": tag_io.list_batches(tag_rename.BATCH_FOLDER)}
+
+
+@router.post("/api/tag-rename/batches/{batch}/undo")
+async def rename_undo(batch: str, body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    require_live(body, "rename undo", dry_run=False)
+    try:
+        result = await asyncio.to_thread(tag_rename.undo, batch)
+    except tag_io.TagError as exc:
+        raise _fail(exc) from exc
+    security.audit("tag_rename_undo", batch=batch, restored=result["restored"])
+    return result
+
+
+# --------------------------------------------------------------------------- musical analysis
+
+
+@router.get("/api/music-analysis/file")
+async def analysis_file(path: str = Query(...), refresh: bool = False) -> dict[str, object]:
+    target = security.assert_library_path(path, must_exist=True, label="file")
+    try:
+        return await asyncio.to_thread(music_analysis.cached, target, refresh=refresh)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"Could not analyse this file: {exc}") from exc
+
+
+@router.post("/api/music-analysis/jobs")
+def analysis_start(body: dict = Body(...)) -> dict[str, object]:
+    targets = _rename_targets(body)
+    write = bool(body.get("write_tags"))
+    if write:
+        require_live(body, "tempo and key tag write", dry_run=False)
+    job = music_analysis.start_batch(targets, write_tags=write, refresh=bool(body.get("refresh")))
+    security.audit("music_analysis_start", files=job["total"], write_tags=write)
+    return job
+
+
+@router.get("/api/music-analysis/jobs/{job_id}")
+def analysis_job(job_id: str) -> dict[str, object]:
+    job = music_analysis.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="No such job")
+    return job
+
+
+@router.post("/api/music-analysis/jobs/{job_id}/cancel")
+def analysis_cancel(job_id: str) -> dict[str, object]:
+    return {"cancelled": music_analysis.cancel(job_id)}
