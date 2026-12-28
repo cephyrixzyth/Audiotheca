@@ -182,3 +182,35 @@ def test_preset_library(client, lib):
     only = client.get("/api/preset-library", params={"root": str(lib), "plugin": "Echoes"}).json()
     assert only["total"] == 1
     assert preset_library.index(lib)["updated"] == 0
+
+
+def test_ucs_grid_editor(client, lib):
+    sfx = lib / "sfx"
+    sfx.mkdir()
+    for name in ("creaky door open.wav", "glass smash big.wav", "DOORWood_Old Door Slam_JD_Yard.wav"):
+        with wave.open(str(sfx / name), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(b"\x01\x00" * 800)
+    door, glass = str(sfx / "creaky door open.wav"), str(sfx / "glass smash big.wav")
+    read = client.post("/api/ucs/read", json={"paths": [door, str(sfx / "DOORWood_Old Door Slam_JD_Yard.wav")],
+                                              "suggest": True, "root": str(lib)}).json()
+    assert read["rows"][1]["cat_id"] == "DOORWood" and read["rows"][1]["fx_name"] == "Old Door Slam"
+    assert read["rows"][0]["suggestions"][0]["cat_id"] == "DOORWood"
+    csv_text = "CatID,Category,SubCategory,Explanations,Synonyms - Comma Separated\nGLASSBrk,GLASS,BREAK,Breaking,smash,shatter\n"
+    assert client.put("/api/ucs/categories", json={"csv": csv_text}).json() == {"categories": 1}
+    hint = client.post("/api/ucs/read", json={"paths": [glass], "suggest": True}).json()["rows"][0]["suggestions"]
+    assert hint[0] == {"cat_id": "GLASSBrk", "score": 2, "label": "GLASS / BREAK"}
+    body = {"paths": [door, glass], "creator_id": "CZ", "source_id": "Field",
+            "rows": {door: {"cat_id": "DOORWood", "fx_name": "Creaky Open", "description": "Old barn door",
+                            "keywords": "creak, hinge"},
+                     glass: {"cat_id": "GLASSBrk", "microphone": "MKH416"}}}
+    plan = client.post("/api/ucs/plan", json=body).json()
+    names = [r["new_name"] for r in plan["rows"]]
+    assert names == ["DOORWood_Creaky Open_CZ_Field.wav", "GLASSBrk_Glass Smash Big_CZ_Field.wav"], plan
+    done = client.post("/api/ucs/apply", json={**body, "metadata": True, "confirm_live": True}).json()
+    assert done["rename"]["renamed"] == 2 and done["metadata"]["written"] == 2
+    again = client.post("/api/ucs/read", json={"paths": [str(sfx / "DOORWood_Creaky Open_CZ_Field.wav")]}).json()
+    row = again["rows"][0]
+    assert row["from"] == "ixml" and row["description"] == "Old barn door" and row["keywords"] == "creak, hinge"

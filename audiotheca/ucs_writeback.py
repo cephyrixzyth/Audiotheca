@@ -69,24 +69,35 @@ def ucs_name(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, user
     return "_".join(parts) + ext.lower()
 
 
+def _row_values(raw: str, overrides: dict[str, dict[str, str]] | None, **defaults: str) -> dict[str, str]:
+    """Per-file values from the batch editor grid, falling back to the batch-wide ones."""
+    own = (overrides or {}).get(raw) or {}
+    return {key: str(own.get(key) or "").strip() or value for key, value in defaults.items()}
+
+
 def plan(paths: list[str], *, cat_id: str, creator_id: str, source_id: str, user_data: str = "",
-         fx_names: dict[str, str] | None = None) -> dict[str, Any]:
+         fx_names: dict[str, str] | None = None, overrides: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     from audiotheca.ucs_map import parse_ucs_filename
 
     rows: list[dict[str, Any]] = []
     targets: dict[str, int] = {}
     for raw in paths:
         path = Path(raw)
-        fx = (fx_names or {}).get(raw) or fx_name_from(path.stem)
+        values = _row_values(raw, overrides, cat_id=cat_id, creator_id=creator_id, source_id=source_id,
+                             user_data=user_data, fx_name=(fx_names or {}).get(raw) or fx_name_from(path.stem))
+        fx = values["fx_name"]
         try:
-            new_name = ucs_name(cat_id=cat_id, fx_name=fx, creator_id=creator_id, source_id=source_id,
-                                user_data=user_data, ext=path.suffix or ".wav")
+            new_name = ucs_name(cat_id=values["cat_id"], fx_name=fx, creator_id=values["creator_id"],
+                                source_id=values["source_id"], user_data=values["user_data"],
+                                ext=path.suffix or ".wav")
             error = ""
         except ValueError as exc:
             new_name, error = "", str(exc)
         target = str(path.with_name(new_name)) if new_name else ""
         targets[target.lower()] = targets.get(target.lower(), 0) + 1
-        rows.append({"path": raw, "name": path.name, "fx_name": fx, "new_name": new_name, "target": target,
+        rows.append({"path": raw, "name": path.name, "fx_name": fx, "cat_id": values["cat_id"],
+                     "creator_id": values["creator_id"], "source_id": values["source_id"],
+                     "user_data": values["user_data"], "new_name": new_name, "target": target,
                      "already_ucs": parse_ucs_filename(path.name).get("ucs_aligned", False), "error": error,
                      "unchanged": new_name == path.name})
     for row in rows:
@@ -108,7 +119,7 @@ def apply_renames(planned: dict[str, Any], *, batch_id: str | None = None) -> di
         if row["error"] or row["unchanged"] or not row["target"]:
             continue
         ok, error = ledger.guarded_move(Path(row["path"]), Path(row["target"]), batch_id=batch, op="ucs_rename",
-                                        meta={"cat_id": planned["cat_id"]})
+                                        meta={"cat_id": row.get("cat_id") or planned["cat_id"]})
         results.append({"path": row["path"], "target": row["target"], "ok": ok, "error": error})
     return {"batch_id": batch, "renamed": sum(1 for r in results if r["ok"]),
             "failed": sum(1 for r in results if not r["ok"]), "results": results}
@@ -153,7 +164,13 @@ def _audio_digest(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def ixml_payload(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, user_data: str = "") -> bytes:
+EXTRA_FIELDS = {"description": "DESCRIPTION", "keywords": "KEYWORDS", "designer": "DESIGNER", "library": "LIBRARY",
+                "microphone": "MICROPHONE", "location": "LOCATION", "rec_medium": "RECMEDIUM", "show": "SHOW",
+                "notes": "NOTES", "url": "URL", "vendor_category": "VENDORCATEGORY"}
+
+
+def ixml_payload(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, user_data: str = "",
+                 extra: dict[str, str] | None = None) -> bytes:
     from audiotheca.ucs_map import category_label
 
     category, sub = split_catid(cat_id)
@@ -161,6 +178,10 @@ def ixml_payload(*, cat_id: str, fx_name: str, creator_id: str, source_id: str, 
         "CATID": cat_id, "CATEGORY": category_label(category), "SUBCATEGORY": sub, "FXNAME": fx_name,
         "CREATORID": creator_id, "SOURCEID": source_id, "USERDATA": user_data,
     }
+    for key, tag in EXTRA_FIELDS.items():
+        value = str((extra or {}).get(key) or "").strip()
+        if value:
+            fields[tag] = value[:2000]
     user = "".join(f"<{k}>{escape(v)}</{k}>" for k, v in fields.items() if v)
     xml = (f'<?xml version="1.0" encoding="UTF-8"?><BWFXML><IXML_VERSION>2.10</IXML_VERSION>'
            f"<USER>{user}</USER><UCS>{user}</UCS></BWFXML>")
@@ -210,7 +231,8 @@ def _identity(path: Path) -> str:
 
 
 def apply_metadata(paths: list[str], *, cat_id: str, creator_id: str, source_id: str, user_data: str = "",
-                   fx_names: dict[str, str] | None = None) -> dict[str, Any]:
+                   fx_names: dict[str, str] | None = None,
+                   overrides: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     """Write iXML to each WAV after backing it up.
 
     The manifest records, per file, the backup and the identities before and after the
@@ -237,9 +259,12 @@ def apply_metadata(paths: list[str], *, cat_id: str, creator_id: str, source_id:
                    "write_status": "pending"}
             manifest.append(row)
             _write_manifest(backup_dir, {"files": manifest})
-            fx = (fx_names or {}).get(raw) or fx_name_from(path.stem)
-            write_ixml(path, ixml_payload(cat_id=cat_id, fx_name=fx, creator_id=creator_id, source_id=source_id,
-                                          user_data=user_data))
+            values = _row_values(raw, overrides, cat_id=cat_id, creator_id=creator_id, source_id=source_id,
+                                 user_data=user_data, fx_name=(fx_names or {}).get(raw) or fx_name_from(path.stem))
+            extra = {k: str(v) for k, v in ((overrides or {}).get(raw) or {}).items() if k in EXTRA_FIELDS}
+            write_ixml(path, ixml_payload(cat_id=values["cat_id"], fx_name=values["fx_name"],
+                                          creator_id=values["creator_id"], source_id=values["source_id"],
+                                          user_data=values["user_data"], extra=extra))
             row.update(write_status="written", written_identity=_identity(path))
             _write_manifest(backup_dir, {"files": manifest})
             results.append({"path": raw, "ok": True})

@@ -10,7 +10,7 @@ from fastapi.responses import Response
 
 from api import library_notes, security
 from api.deps import require_live
-from audiotheca import cue_split, midi_library, pack_tools, preset_library, tag_io
+from audiotheca import cue_split, midi_library, pack_tools, preset_library, tag_io, ucs_editor
 
 router = APIRouter()
 
@@ -279,3 +279,35 @@ async def preset_index(body: dict = Body(...)) -> dict[str, object]:
 def preset_browse(root: str = Query(...), plugin: str = "", q: str = "", format: str = "",  # noqa: A002
                   limit: int = Query(500, ge=1, le=2000), offset: int = Query(0, ge=0)) -> dict[str, object]:
     return preset_library.browse(_path(root, "folder"), plugin=plugin, text=q, fmt=format, limit=limit, offset=offset)
+
+
+# --------------------------------------------------------------------------- UCS batch editor
+
+
+@router.post("/api/ucs/read")
+def ucs_read(body: dict = Body(...)) -> dict[str, object]:
+    paths = [str(p) for p in security.assert_library_paths([str(p) for p in (body.get("paths") or [])][:2000],
+                                                             must_exist=True, label="path")]
+    rows = ucs_editor.read_rows(paths)
+    if body.get("suggest"):
+        root = security.assert_library_path(str(body["root"]), label="folder") if body.get("root") else None
+        hints = ucs_editor.suggest(paths, root)
+        for row in rows:
+            row["suggestions"] = hints.get(row["path"], [])
+    return {"rows": rows, "categories_loaded": len(ucs_editor.load_categories())}
+
+
+@router.get("/api/ucs/categories")
+def ucs_categories() -> dict[str, object]:
+    return {"categories": ucs_editor.load_categories()}
+
+
+@router.put("/api/ucs/categories")
+def ucs_categories_import(body: dict = Body(...)) -> dict[str, object]:
+    security.require_admin_role()
+    try:
+        result = ucs_editor.import_categories(str(body.get("csv") or "")[:5_000_000])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    security.audit("ucs_categories_import", categories=result["categories"])
+    return result
