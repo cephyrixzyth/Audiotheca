@@ -4,7 +4,8 @@
  * trims, splits and moves exactly like an audio clip.
  */
 import { envelopeAt } from "./shape";
-import type { Clip, Note, Session } from "./model";
+import type { Clip, Note, Session, TempoChange } from "./model";
+import { patternNotes } from "./sequencer";
 import { MAX_TIME, clamp, newTrack } from "./model";
 import type { IdFactory } from "./edit";
 
@@ -55,11 +56,15 @@ export function quantize(notes: Note[], step: number, strength = 1, lengths = fa
 export const transpose = (notes: Note[], semitones: number) =>
   notes.map((n) => cleanNote({ ...n, pitch: n.pitch + semitones }));
 
-/** Notes a clip plays, in timeline seconds, clipped to its window. */
-export function clipNotes(c: Clip): { pitch: number; velocity: number; start: number; length: number }[] {
+/** Notes a clip plays, in timeline seconds, clipped to its window. A step pattern plays with the tempo map given (120 BPM without one). */
+export function clipNotes(
+  c: Clip,
+  map: { tempo: number; meter: [number, number]; tempoMap?: TempoChange[] } = { tempo: 120, meter: [4, 4] },
+): { pitch: number; velocity: number; start: number; length: number }[] {
   const out = [];
   const end = c.offset + c.length;
-  for (const n of c.notes ?? []) {
+  const notes = c.pattern ? [...(c.notes ?? []), ...patternNotes(c.pattern, c, map)] : (c.notes ?? []);
+  for (const n of notes) {
     if (n.time < c.offset - 1e-9 || n.time >= end) continue;
     out.push({
       pitch: n.pitch,

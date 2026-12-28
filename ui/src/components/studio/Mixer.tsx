@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { freshSeed, mutateParams } from "../../studio/mutate";
 import { NameDialog } from "./NameDialog";
 import { useFitHeight } from "./useFitHeight";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
@@ -247,6 +248,14 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           onClick={() => setSavePreset(true)}
         >
           Save preset
+        </button>
+        <button type="button" className="daw-mini" title="New random settings (the mix level stays)"
+          onClick={() => update({ params: mutateParams(def.params, effect.params, 1, freshSeed()) }, "Randomize effect")}>
+          Randomize
+        </button>
+        <button type="button" className="daw-mini" title="Nudge every setting a little at random"
+          onClick={() => update({ params: mutateParams(def.params, effect.params, 0.15, freshSeed()) }, "Mutate effect")}>
+          Mutate
         </button>
       </header>
       <div className="daw-fx-params">

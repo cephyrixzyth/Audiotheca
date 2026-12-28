@@ -66,6 +66,35 @@ Each MIDI track plays one built-in instrument, set in the inspector: a two-oscil
 
 **Sampler and granular:** these two play audio from the session. Pick a **Sample** under the instrument preset, or select any audio clip and press **Play on a sampler**, which adds a MIDI track whose sampler starts where the clip does. The sampler plays the sample at each note's pitch against its **Root note**, from a **Start** point, optionally looped, with attack and release. The granular instrument builds a cloud of short overlapping grains from around a **Position** in the sample, with **Spray** (how far grains wander), **Grain size**, **Density**, **Pitch jitter** and **Stereo width**. Grains are seeded, so a bounce sounds the same every time. Switching between sample presets keeps the chosen sample.
 
+### Step sequencer
+
+Open **Step sequencer** (or the **Beats and sequencing** layout). Select a MIDI clip and press **Add a drum pattern** or **Add a melodic pattern**, or start a one-bar pattern clip at the playhead. Each row is one note; click a step to switch it on. The pattern loops over the clip, follows the tempo map, and plays alongside any notes already in the clip, so it stays editable.
+
+- **Steps are** sets the step length (1/4 to 1/32, with triplets), **Steps** the pattern length (up to 64), **Swing** pushes every second step late. **Starter beats** fills a drum pattern with four on the floor, backbeat, breakbeat, trap, boom bap, two-step, dembow or bossa.
+- Each step has a velocity, a **probability**, a **condition** (always, first pass, not first pass, if the previous step played or not, or pass A of every B), **ratchets** (up to 8 hits in the step, with a rising or falling velocity), a **nudge** off the grid, a **gate** length (longer than a step ties into the next ones) and a **pitch offset** for melodic lanes. Shift-click or right-click a step to edit it; pick a lane above the grid to see that setting as bars, and use the mouse wheel on a step to change it.
+- Click a row's name to set it up: its own number of steps (rows of different lengths make polymeters), name, shift left or right, Euclidean fill, random hits, or remove it. **M** and **S** mute and solo rows.
+- **Reroll chances** gives probability steps new dice; the same dice play every time, so a bounce matches what you heard. **To notes** writes the pattern into the clip as notes for the piano roll; **Turn the notes into steps** goes the other way.
+
+### MIDI effects
+
+A MIDI track's inspector has a chain of **MIDI effects** that change notes as they play, before the instrument. The clips keep what you wrote, the effects can be reordered, switched off or randomized, and bounces, **Export .mid** and instrument-plugin renders include them.
+
+- **Arpeggiator**: up, down, up and down, down and up, with repeated ends, as played, random, random walk, chord, converge, diverge, thumb and pinky; rate from 1/1 to 1/64 with dotted and triplet values; 1 to 4 octaves; gate, swing, steps before it restarts, accents and fixed velocity. It also runs live from a MIDI keyboard.
+- **Chord**: 27 chord shapes or diatonic triads, sevenths and ninths in a chosen key and scale, with inversion, spread, strum (up, down or alternating) and velocity fall.
+- **Scale lock**: 23 scales on any root; out-of-key notes move to the nearest, up or down, are removed, or the white keys play the scale.
+- **Follow chord track**: fits notes to the chord at each moment (chord tones, chord scale, root only for bass) or transposes them with each root.
+- **Groove**, **Humanize** (seeded), **Velocity** (scale, offset, compress, range), **Transpose** (with a note range), **Note echo** (beat-synced repeats with fade and pitch steps), **Random** (drop notes, pitch and octave jumps, seeded) and **Note length** (scale, fixed beats or legato).
+
+**Grooves:** the groove menu has swing at 54 to 75% for eighths and sixteenths, a triplet shuffle, laid-back and pushed feels and more. **Extract groove from the selected clip** measures the timing and accents of a MIDI clip, or of the hits in an audio clip, into a groove of your own that is saved with the project. Use a groove in a **Groove** MIDI effect, or **Apply to the clip's notes** to move them for good.
+
+### Chord track
+
+The **Chord track** panel holds chords along the timeline: add one at a bar, set its root, chord (27 qualities) and bass note, or **Write a progression** in any key (pop, doo-wop, ii–V–I, canon, Andalusian, 12-bar blues, neo soul and more). **Chords from the selected clip** names the chords a MIDI clip plays. **Make a part from the chords** adds a MIDI track playing block chords, a pad, stabs, an arpeggio or a bass line. Tracks with the **Follow chord track** effect move their notes to fit.
+
+### Randomize and mutate
+
+**Randomize** gives an instrument, an insert effect or a MIDI effect new random settings; **Mutate** nudges every setting a little. Levels and mix stay where they are, and each press is one undo step.
+
 **MIDI keyboards:** press **Connect MIDI keyboard** in the Recording panel (Chrome, Edge, Firefox and the desktop app; Safari has no Web MIDI). Notes play on the armed MIDI track, or the selected one. Record onto an armed MIDI track with **● Record**; notes recorded while looping are merged into one clip.
 
 ## Editing
@@ -140,7 +169,7 @@ The comp is ordinary clips on the track, so you can keep editing it with every o
 
 ## Time
 
-The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. For a song that changes speed or meter, open **Tempo changes** under the timeline and press **Add change at the playhead**; each change starts at a bar line and has its own tempo and meter, and shows on the ruler as ♩ with the tempo and meter. Clips keep their place in time, while the grid, snapping, bar numbers, ruler, metronome and count-in follow the changes. Tempo-synced delays use the starting tempo. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
+The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. For a song that changes speed or meter, open **Tempo changes** under the timeline and press **Add change at the playhead**; each change starts at a bar line and has its own tempo and meter, and shows on the ruler as ♩ with the tempo and meter. Clips keep their place in time, while the grid, snapping, bar numbers, ruler, metronome and count-in follow the changes. Tick **Ramp** on a change to glide from the previous tempo to it over the bars before it; step patterns, MIDI effects and MIDI clock out follow the ramp. Tempo-synced delays use the starting tempo. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
 
 ## Mixing
 
@@ -483,7 +512,7 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 
 ### Not yet included
 
-Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo-synced delays follow the starting tempo, and MIDI notes keep their place in seconds when the tempo changes.
 
 ### Saved audio and server limits
 

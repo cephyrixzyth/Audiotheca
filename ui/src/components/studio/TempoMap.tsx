@@ -44,6 +44,7 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
             <th>Bar</th>
             <th>Tempo</th>
             <th>Meter</th>
+            <th title="Glide to this tempo over the bars before it">Ramp</th>
             <th>Starts at</th>
             <th />
           </tr>
@@ -53,6 +54,7 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
             <td>1</td>
             <td>{s.tempo} BPM</td>
             <td>{s.meter.join("/")}</td>
+            <td />
             <td>0:00.000</td>
             <td>
               <small className="daw-hint">Set in the transport</small>
@@ -106,6 +108,20 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
                   ))}
                 </select>
               </td>
+              <td>
+                <input
+                  type="checkbox"
+                  aria-label={`Ramp into tempo change ${i + 1}`}
+                  title="Glide from the previous tempo to this one over the bars before it"
+                  checked={!!c.ramp}
+                  onChange={(e) => {
+                    const next = { ...c };
+                    if (e.target.checked) next.ramp = true;
+                    else delete next.ramp;
+                    write(map.map((x, k) => (k === i ? next : x)), e.target.checked ? "Tempo ramp" : "Remove tempo ramp");
+                  }}
+                />
+              </td>
               <td>{formatClock(sections.find((x) => x.bar === c.bar)?.time ?? 0)}</td>
               <td>
                 <button type="button" className="daw-mini" aria-label={`Remove tempo change at bar ${c.bar + 1}`} onClick={() => write(map.filter((_, k) => k !== i), "Remove tempo change")}>
@@ -119,7 +135,7 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
       <Button size="sm" onClick={add}>
         Add change at the playhead
       </Button>
-      <p className="daw-hint">Clips keep their place in time; the grid, bar numbers, ruler and metronome follow the changes. Tempo-synced delays use the starting tempo.</p>
+      <p className="daw-hint">Clips keep their place in time; the grid, bar numbers, ruler and metronome follow the changes. Tick Ramp to glide into a tempo over the bars before it. Tempo-synced delays use the starting tempo.</p>
     </details>
   );
 }

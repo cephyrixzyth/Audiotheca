@@ -14,6 +14,7 @@ import type { Effect } from "./effects";
 import { EFFECTS } from "./effects";
 import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
+import { RATES, liveArpStep, liveNotes, runMidiFx } from "./midiFx";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
@@ -83,7 +84,17 @@ export function structureKey(s: Session) {
 }
 /** Parts that need clips rescheduled. */
 export function clipKey(s: Session) {
-  return JSON.stringify([s.tracks.map((t) => clipListKey(t.clips)), s.sources.map((x) => x.id)]);
+  return JSON.stringify([
+    s.tracks.map((t) => clipListKey(t.clips)),
+    s.sources.map((x) => x.id),
+    // MIDI effects, the chord track, grooves and the tempo map change which notes play.
+    s.tracks.map((t) => t.midiFx ?? null),
+    s.chords ?? null,
+    s.grooves ?? null,
+    s.tempo,
+    s.meter,
+    s.tempoMap ?? null,
+  ]);
 }
 /**
  * Edits replace a track's clip list instead of changing it in place, so the text of
@@ -379,19 +390,26 @@ export class MixGraph {
       if (!s || t.kind === "bus") continue;
       const choked = t.choke !== undefined && t.kind === "audio" ? chokeClips(t.clips, t.choke) : t.clips;
       const notes: PendingNote[] = [];
+      const timeline: ReturnType<typeof clipNotes> = [];
+      const fx = t.kind === "midi" && t.midiFx?.some((x) => x.on);
       for (const c of choked) {
-        if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
+        if (c.mute) continue;
         if (isMidi(c)) {
           if (t.kind !== "midi") continue;
-          for (const n of clipNotes(c)) {
-            if (n.start < from - 1e-9 || n.start >= to) continue;
-            notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
-          }
+          // MIDI effects see every note of the track (an arpeggio can start inside a note held from earlier); others only the window.
+          if (!fx && (clipEnd(c) <= from || c.start >= to)) continue;
+          timeline.push(...clipNotes(c, this.session));
           continue;
         }
+        if (clipEnd(c) <= from || c.start >= to) continue;
         if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
         if (buffer) this.voice(c, buffer, s.input, from, to, when);
+      }
+      const played = fx ? runMidiFx(timeline, t.midiFx, this.session) : timeline;
+      for (const n of played) {
+        if (n.start < from - 1e-9 || n.start >= to) continue;
+        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
       }
       if (notes.length) {
         // A choke MIDI track is monophonic: each note ends where a later one starts.
@@ -432,15 +450,90 @@ export class MixGraph {
     return inst.sample ? this.bank.get(inst.sample) : undefined;
   }
 
-  /** Starts a live note (MIDI keyboard or the piano roll) on a MIDI track. */
-  liveNote(trackId: string, pitch: number, velocity: number): Voice | null {
+  /**
+   * Starts a live note (MIDI keyboard or the piano roll) on a MIDI track,
+   * through the track's MIDI effects. `timeline` is where the playhead is, for
+   * the chord track. With an arpeggiator on, held keys feed the live
+   * arpeggiator instead of sounding straight away.
+   */
+  liveNote(trackId: string, pitch: number, velocity: number, timeline = 0): Voice | null {
     const t = this.session.tracks.find((x) => x.id === trackId);
     const s = this.strips.get(trackId);
     if (!t || !s || t.kind !== "midi") return null;
     const inst = t.instrument ?? defaultInstrument();
-    const v = startVoice(this.ctx, inst, pitch, velocity, this.ctx.currentTime + 0.005, s.input, this.sampleFor(inst));
-    this.notes.push(v);
-    return v;
+    const arp = t.midiFx?.find((fx) => fx.on && fx.type === "arp");
+    const before = arp ? t.midiFx!.slice(0, t.midiFx!.indexOf(arp)) : t.midiFx;
+    const shaped = liveNotes(pitch, velocity, timeline, before, this.session);
+    if (arp) return this.arpHold(t.id, arp.id, shaped);
+    const at = this.ctx.currentTime + 0.005;
+    const voices = shaped.map((n) => startVoice(this.ctx, inst, n.pitch, n.velocity, at + Math.max(0, n.start - timeline), s.input, this.sampleFor(inst)));
+    this.notes.push(...voices);
+    if (!voices.length) return null;
+    return voices.length === 1 ? voices[0] : {
+      stop: (when) => voices.forEach((v) => v.stop(when)),
+      end: () => Math.max(...voices.map((v) => v.end())),
+      dispose: () => voices.forEach((v) => v.dispose()),
+    };
+  }
+
+  /** Live arpeggiators, one per track, running while keys are held. */
+  private arps = new Map<string, { fx: string; held: Map<number, { velocity: number; order: number }>; step: number; next: number; walk: { pos: number }; timer: ReturnType<typeof setInterval> | null; order: number }>();
+
+  private arpHold(trackId: string, fxId: string, notes: { pitch: number; velocity: number }[]): Voice {
+    let a = this.arps.get(trackId);
+    if (!a || a.fx !== fxId) {
+      if (a?.timer) clearInterval(a.timer);
+      a = { fx: fxId, held: new Map(), step: 0, next: 0, walk: { pos: 0 }, timer: null, order: 0 };
+      this.arps.set(trackId, a);
+    }
+    const arp = a;
+    if (!arp.held.size) {
+      arp.step = 0;
+      arp.walk.pos = 0;
+      arp.next = this.ctx.currentTime + 0.01;
+    }
+    for (const n of notes) arp.held.set(n.pitch, { velocity: n.velocity, order: arp.order++ });
+    if (!arp.timer) arp.timer = setInterval(() => this.arpTick(trackId), 15);
+    this.arpTick(trackId);
+    let released = false;
+    return {
+      stop: () => {
+        if (released) return;
+        released = true;
+        for (const n of notes) arp.held.delete(n.pitch);
+      },
+      end: () => this.ctx.currentTime,
+      dispose: () => {
+        for (const n of notes) arp.held.delete(n.pitch);
+      },
+    };
+  }
+
+  private arpTick(trackId: string) {
+    const a = this.arps.get(trackId);
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const fx = t?.midiFx?.find((x) => x.id === a?.fx && x.on);
+    const s = this.strips.get(trackId);
+    if (!a || !t || !fx || !s || !a.held.size) {
+      if (a?.timer) clearInterval(a.timer);
+      if (a) a.timer = null;
+      return;
+    }
+    const inst = t.instrument ?? defaultInstrument();
+    const rateQ = RATES[Math.round(fx.params.rate)]?.quarters ?? 0.25;
+    const step = (rateQ * 60) / this.session.tempo;
+    const horizon = this.ctx.currentTime + 0.08;
+    while (a.next < horizon) {
+      const swing = a.step % 2 === 1 ? (fx.params.swing ?? 0) * step : 0;
+      const at = Math.max(this.ctx.currentTime + 0.002, a.next + swing);
+      const held = [...a.held].map(([pitch, h]) => ({ pitch, ...h }));
+      const after = t.midiFx!.slice(t.midiFx!.indexOf(fx) + 1);
+      for (const n of liveArpStep(held, fx, a.step, a.walk))
+        for (const m of liveNotes(n.pitch, n.velocity, 0, after, this.session))
+          this.notes.push(playNote(this.ctx, inst, m.pitch, m.velocity, at, step * (fx.params.gate ?? 0.6), s.input, this.sampleFor(inst)));
+      a.step++;
+      a.next += step;
+    }
   }
 
   private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
@@ -523,6 +616,8 @@ export class MixGraph {
 
   stopSources() {
     this.pending = [];
+    for (const a of this.arps.values()) if (a.timer) clearInterval(a.timer);
+    this.arps.clear();
     for (const v of this.notes) v.dispose();
     this.notes = [];
     for (const v of [...this.voices, ...this.extra]) {
@@ -764,7 +859,7 @@ export class Transport {
   /** Plays a note on a MIDI track now (for a keyboard or auditioning). */
   liveNote(session: Session, trackId: string, pitch: number, velocity: number) {
     if (!this.playing) this.session = session;
-    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity);
+    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity, this.cursor);
   }
 
   /** Holds a parameter at its control value during a live automation pass. */

@@ -15,6 +15,8 @@ import { PluginChainEditor, TrackPluginEditor } from "./PluginTools";
 import type { PluginSlot } from "../../studio/plugins";
 import type { Warp } from "../../studio/shape";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
+import { MidiFxEditor } from "./MidiFxEditor";
+import { freshSeed, mutateParams } from "../../studio/mutate";
 
 const DEFAULT_TRACK_INSTRUMENT = instrumentFromPreset("Soft keys");
 
@@ -114,6 +116,16 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
         </label>
       )}
       {usesSample(inst) && !inst.sample && <p className="daw-hint">Choose a sample, or use "Play on a sampler" on any audio clip.</p>}
+      <div className="studio-switches">
+        <Button size="sm" title="New random settings for this instrument (its level stays)"
+          onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 1, freshSeed()) }, "Randomize instrument")}>
+          Randomize
+        </Button>
+        <Button size="sm" title="Nudge every setting a little at random"
+          onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 0.12, freshSeed()) }, "Mutate instrument")}>
+          Mutate
+        </Button>
+      </div>
       <div className="studio-sliders">
         {INSTRUMENT_PARAMS[inst.type].map((spec) => {
           const v = inst.params[spec.key] ?? spec.value;
@@ -381,6 +393,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           )}
         </div>
       )}
+      {t.kind === "midi" && <MidiFxEditor api={{ session: s, bank: api.bank, track: t, clip: c, change: api.change, preview: api.preview, commit: api.commit }} />}
       {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
         <section className="daw-clip-inspector" aria-label="Clip editor">

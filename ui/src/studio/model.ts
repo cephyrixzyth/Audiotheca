@@ -20,6 +20,8 @@ import type { EnvPoint, Warp } from "./shape";
 import type { PluginRender } from "./plugins";
 import type { RepairChain } from "./restore";
 import type { SfxSpec } from "./sfx";
+import type { StepPattern } from "./sequencer";
+import type { ChordEvent, Groove, MidiFx } from "./midiFx";
 
 export type { Point, Voice };
 export { clamp };
@@ -69,6 +71,8 @@ export type Clip = {
   envelope?: EnvPoint[];
   /** Present on MIDI clips: the notes the clip window shows. */
   notes?: Note[];
+  /** MIDI clips: a step-sequencer pattern that plays (looping) alongside the notes. */
+  pattern?: StepPattern;
 };
 
 export const isMidi = (c: Clip) => Array.isArray(c.notes);
@@ -157,6 +161,8 @@ export type Track = {
   automationMode: AutomationMode;
   /** MIDI tracks: the built-in instrument that plays the notes. */
   instrument?: Instrument;
+  /** MIDI tracks: MIDI effects (arpeggiator, chord, scale lock and so on) the notes pass through before the instrument. */
+  midiFx?: MidiFx[];
   /** Choke: each clip (or MIDI note) stops when the next starts, fading over this many seconds. */
   choke?: number;
   /** Recorded passes for comping (audio tracks). */
@@ -213,10 +219,17 @@ export type Session = {
   tempoMap?: TempoChange[];
   /** How the mixer's strips are grouped and stacked; unset shows one row in track order. */
   mixerLayout?: SurfaceLayout;
+  /** The chord track: chords along the timeline that MIDI effects and generated parts can follow. */
+  chords?: ChordEvent[];
+  /** Groove templates made in this session (extracted from clips); the built-in ones are always there. */
+  grooves?: Groove[];
 };
 
-/** A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar. */
-export type TempoChange = { bar: number; tempo: number; meter: [number, number] };
+/**
+ * A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar.
+ * With `ramp` the tempo glides from the previous section's tempo to this one over the bars before it.
+ */
+export type TempoChange = { bar: number; tempo: number; meter: [number, number]; ramp?: boolean };
 
 export const MIN_CLIP = 0.01;
 export const MAX_TIME = 4 * 3600;
@@ -536,22 +549,69 @@ export const beatSeconds = (s: Pick<Session, "tempo" | "meter">) =>
 export const barSeconds = (s: Pick<Session, "tempo" | "meter">) =>
   beatSeconds(s) * s.meter[0];
 
-/** A stretch of the timeline with one tempo and meter. */
-export type TempoSection = { bar: number; time: number; tempo: number; meter: [number, number]; beat: number; barLen: number };
+/**
+ * A stretch of the timeline with one meter. Its tempo is steady, or glides
+ * from `tempo` to `endTempo` over `beats` beats when the next change ramps.
+ * `beat` is the beat length where the section starts and `barLen` the
+ * average bar length.
+ */
+export type TempoSection = {
+  bar: number;
+  time: number;
+  tempo: number;
+  meter: [number, number];
+  beat: number;
+  barLen: number;
+  endTempo?: number;
+  /** Beats in a ramp section. */
+  beats?: number;
+};
 
 function section(bar: number, time: number, tempo: number, meter: [number, number]): TempoSection {
   const beat = (60 / tempo) * (4 / meter[1]);
   return { bar, time, tempo, meter, beat, barLen: beat * meter[0] };
 }
 
+const isRamp = (sec: TempoSection) => sec.endTempo !== undefined && sec.beats !== undefined && Math.abs(sec.endTempo - sec.tempo) > 1e-9;
+
+/**
+ * Seconds from a section's start to `beats` beats into it. In a ramp the
+ * tempo changes linearly with the beat: T(b) = T0 + (T1 - T0) b / B, so the
+ * time is the integral of 60 / T, a logarithm.
+ */
+export function sectionSeconds(sec: TempoSection, beats: number) {
+  if (!isRamp(sec)) return beats * sec.beat;
+  const B = sec.beats!, T0 = sec.tempo, T1 = sec.endTempo!;
+  const inRamp = Math.min(beats, B);
+  const k = 60 * (4 / sec.meter[1]);
+  const t = ((k * B) / (T1 - T0)) * Math.log((T0 + ((T1 - T0) * inRamp) / B) / T0);
+  return beats > B ? t + (beats - B) * k / T1 : beats < 0 ? beats * sec.beat : t;
+}
+
+/** Beats from a section's start to `seconds` into it (the inverse of sectionSeconds). */
+export function sectionBeats(sec: TempoSection, seconds: number) {
+  if (!isRamp(sec) || seconds <= 0) return seconds / sec.beat;
+  const B = sec.beats!, T0 = sec.tempo, T1 = sec.endTempo!;
+  const k = 60 * (4 / sec.meter[1]);
+  const total = sectionSeconds(sec, B);
+  if (seconds >= total) return B + ((seconds - total) * T1) / k;
+  return ((B * T0) / (T1 - T0)) * (Math.exp((seconds * (T1 - T0)) / (k * B)) - 1);
+}
+
 /** The tempo map as sections in time order, starting at bar 0. */
 export function tempoSections(s: TempoSource): TempoSection[] {
   const out = [section(0, 0, s.tempo, s.meter)];
-  for (const c of [...(s.tempoMap ?? [])].sort((a, b) => a.bar - b.bar)) {
+  const changes = [...(s.tempoMap ?? [])].sort((a, b) => a.bar - b.bar);
+  for (const c of changes) {
     const last = out[out.length - 1];
     if (c.bar <= last.bar) {
       if (c.bar === last.bar && out.length > 1) out[out.length - 1] = section(last.bar, last.time, c.tempo, c.meter);
       continue;
+    }
+    if (c.ramp) {
+      last.endTempo = c.tempo;
+      last.beats = (c.bar - last.bar) * last.meter[0];
+      last.barLen = sectionSeconds(last, last.beats) / (c.bar - last.bar);
     }
     out.push(section(c.bar, last.time + (c.bar - last.bar) * last.barLen, c.tempo, c.meter));
   }
@@ -565,23 +625,63 @@ export function sectionAt(s: TempoSource, time: number): TempoSection {
   return list[k];
 }
 
-export const beatSecondsAt = (s: TempoSource, time: number) => sectionAt(s, time).beat;
-export const tempoAt = (s: TempoSource, time: number) => sectionAt(s, time).tempo;
+/** The tempo at a moment inside a section. */
+function tempoIn(sec: TempoSection, time: number) {
+  if (!isRamp(sec)) return sec.tempo;
+  const b = clamp(sectionBeats(sec, time - sec.time), 0, sec.beats!);
+  return sec.tempo + ((sec.endTempo! - sec.tempo) * b) / sec.beats!;
+}
+
+export const tempoAt = (s: TempoSource, time: number) => tempoIn(sectionAt(s, time), time);
+/** Beat length at a moment, following ramps. */
+export function beatSecondsAt(s: TempoSource, time: number) {
+  const sec = sectionAt(s, time);
+  return (60 / tempoIn(sec, time)) * (4 / sec.meter[1]);
+}
 
 /** Start time of a bar (counting from 0). */
 export function barTime(s: TempoSource, bar: number) {
   const list = tempoSections(s);
   let k = 0;
   while (k < list.length - 1 && list[k + 1].bar <= bar) k++;
-  return list[k].time + (bar - list[k].bar) * list[k].barLen;
+  return list[k].time + sectionSeconds(list[k], (bar - list[k].bar) * list[k].meter[0]);
 }
 
 /** The bar a time falls in (counting from 0) and how far into it, in beats. */
 export function barAt(s: TempoSource, time: number) {
   const sec = sectionAt(s, time);
-  const beats = (time - sec.time) / sec.beat;
+  const beats = sectionBeats(sec, time - sec.time);
   const inSection = Math.floor(beats / sec.meter[0] + 1e-9);
   return { bar: sec.bar + inSection, beat: beats - inSection * sec.meter[0], section: sec };
+}
+
+/** Quarter notes from the start of the timeline to `time`, following tempo changes and ramps. */
+export function quartersAt(s: TempoSource, time: number) {
+  const list = tempoSections(s);
+  let q = 0;
+  for (let k = 0; k < list.length; k++) {
+    const sec = list[k];
+    const next = list[k + 1];
+    const qPerBeat = 4 / sec.meter[1];
+    if (!next || time < next.time) return q + sectionBeats(sec, time - sec.time) * qPerBeat;
+    q += (next.bar - sec.bar) * sec.meter[0] * qPerBeat;
+  }
+  return q;
+}
+
+/** The time `quarters` quarter notes from the start of the timeline (the inverse of quartersAt). */
+export function timeAtQuarters(s: TempoSource, quarters: number) {
+  const list = tempoSections(s);
+  let q = 0;
+  for (let k = 0; k < list.length; k++) {
+    const sec = list[k];
+    const next = list[k + 1];
+    const qPerBeat = 4 / sec.meter[1];
+    const span = next ? (next.bar - sec.bar) * sec.meter[0] * qPerBeat : Infinity;
+    if (quarters < q + span || !next) return sec.time + sectionSeconds(sec, (quarters - q) / qPerBeat);
+    q += span;
+  }
+  return 0;
 }
 
 /** Bar lines and beats from `from` to `to`, for rulers, grids and the metronome. */
@@ -592,9 +692,11 @@ export function beatGrid(s: TempoSource, from: number, to: number) {
     const sec = list[k];
     const end = Math.min(to, list[k + 1]?.time ?? Infinity);
     if (end < from) continue;
-    const first = Math.max(0, Math.ceil((from - sec.time) / sec.beat - 1e-6));
-    for (let i = first; sec.time + i * sec.beat < end - 1e-9; i++) {
-      out.push({ time: sec.time + i * sec.beat, bar: sec.bar + Math.floor(i / sec.meter[0]), beat: i % sec.meter[0] });
+    const first = Math.max(0, Math.ceil(sectionBeats(sec, from - sec.time) - 1e-6));
+    for (let i = first; ; i++) {
+      const time = sec.time + sectionSeconds(sec, i);
+      if (time >= end - 1e-9) break;
+      out.push({ time, bar: sec.bar + Math.floor(i / sec.meter[0]), beat: i % sec.meter[0] });
       if (out.length > 200000) return out;
     }
     if (end >= to) break;
@@ -614,22 +716,27 @@ export const GRID_SIZES: { id: GridSize; label: string }[] = [
 ];
 const gridOf = (sec: { beat: number; barLen: number }, grid: GridSize) =>
   ({ bar: sec.barLen, beat: sec.beat, half: sec.beat / 2, quarter: sec.beat / 4, eighth: sec.beat / 8, second: 1, tenth: 0.1 })[grid];
+/** Grid steps in beats, for the grid sizes that follow the tempo. */
+const GRID_BEATS: Partial<Record<GridSize, number>> = { beat: 1, half: 0.5, quarter: 0.25, eighth: 0.125 };
 /** Grid step at the start of the session (or at `time` when given). */
 export function gridSeconds(s: TempoSource, grid: GridSize, time = 0) {
-  return gridOf(sectionAt(s, time), grid);
+  const sec = sectionAt(s, time);
+  if (!isRamp(sec)) return gridOf(sec, grid);
+  const beat = beatSecondsAt(s, time);
+  return gridOf({ beat, barLen: beat * sec.meter[0] }, grid);
 }
 export const snap = (time: number, step: number) =>
   step > 0 ? Math.round(time / step) * step : time;
 
-/** Snaps a time to the grid, following tempo and meter changes. */
+/** Snaps a time to the grid, following tempo and meter changes and ramps. */
 export function snapToGrid(s: TempoSource, time: number, grid: GridSize) {
   if (grid === "second" || grid === "tenth") return snap(time, gridOf({ beat: 1, barLen: 1 }, grid));
   const list = tempoSections(s);
   let k = 0;
   while (k < list.length - 1 && list[k + 1].time <= time + 1e-9) k++;
   const sec = list[k];
-  const step = gridOf(sec, grid);
-  let t = sec.time + Math.round((time - sec.time) / step) * step;
+  const stepBeats = grid === "bar" ? sec.meter[0] : GRID_BEATS[grid]!;
+  let t = sec.time + sectionSeconds(sec, Math.round(sectionBeats(sec, time - sec.time) / stepBeats) * stepBeats);
   const next = list[k + 1];
   if (next && t > next.time) t = next.time;
   if (next && next.time - time < Math.abs(t - time)) t = next.time;
