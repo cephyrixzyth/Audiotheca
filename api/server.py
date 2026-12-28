@@ -33,6 +33,7 @@ from api.routers import (
     browse,
     environment,
     integrations,
+    library_health,
     jobs,
     runs,
     security_routes,
@@ -197,6 +198,7 @@ app.include_router(library_marks.router)
 app.include_router(discovery.router)
 app.include_router(studio.router)
 app.include_router(integrations.router)
+app.include_router(library_health.router)
 
 
 def main() -> None:

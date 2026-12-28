@@ -6,6 +6,10 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- **Library health** (System → Library health). Checks every audio file for damage (decode errors, cut-short files, FLAC checksum mismatches), clipping, overs, DC offset, silence, mono saved as stereo, a silent channel and phase problems, and finds lossless files made from MP3s, upsampled audio and padded bit depth. Measures integrated loudness, loudness range, true peak, PLR and DR for each file and folder, with CSV, JSON and DR log exports.
+- **Volume tags**. Writes ReplayGain 2 track and album tags (R128 gains for Opus) from the measured loudness, with presets for -18, -23, -14 and -16 LUFS, clip prevention and undo.
+- **Checksum watch**. Remembers a checksum for every library file and re-checks them on a schedule, reporting files that changed without being edited, edits, moves and missing files. Exports and verifies sha256sum, md5sum and SFV files.
+
 ## v1.12.0
 
 - **Backups and recovery**. Admins can rehearse a restore in temporary storage and inspect file sizes and database checks. Incomplete backups no longer displace good copies. Both Docker layouts check queued restores before startup and stop if recovery needs attention.

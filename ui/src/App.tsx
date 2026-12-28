@@ -50,6 +50,7 @@ const DeepIdentifyReview = lazy(() => import("./components/DeepIdentifyReview").
 const PluginLedgerPanel = lazy(() => import("./components/PluginLedgerPanel").then(module => ({ default: module.PluginLedgerPanel })));
 const AutomationPanel = lazy(() => import("./components/AutomationPanel").then(module => ({ default: module.AutomationPanel })));
 const RecoveryDialog = lazy(() => import("./components/RecoveryDialog").then(module => ({ default: module.RecoveryDialog })));
+const LibraryHealthPanel = lazy(() => import("./components/LibraryHealthPanel").then(module => ({ default: module.LibraryHealthPanel })));
 const SpaceRecovery = lazy(() => import("./components/SpaceRecovery").then(module => ({ default: module.SpaceRecovery })));
 const MalwarePanel = lazy(() => import("./components/MalwarePanel").then(module => ({ default: module.MalwarePanel })));
 const ArchivePeek = lazy(() => import("./components/ArchivePeek").then(module => ({ default: module.ArchivePeek })));
@@ -353,6 +354,7 @@ export default function App() {
                 ) : (
                   <TabEmptyState tab="space-recovery" onStartScan={() => setTab("scan")} />
                 ))}
+              {tab === "library-health" && <LibraryHealthPanel />}
               {tab === "plugins" && <PluginLedgerPanel stamp={stamp || undefined} />}
               {tab === "automation" && <AutomationPanel stamp={stamp || undefined} />}
               {tab === "security" && <MalwarePanel stamp={stamp || undefined} />}

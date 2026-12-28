@@ -129,6 +129,7 @@ Primary nav: **Dashboard** · **Scan** · **Review** ▾ · **Library** · **Sys
 | Tab | What you do |
 | --- | --- |
 | **Space recovery** | Coexistence summary, **underscore vendor whitelist**, disk reclaim links |
+| **Library health** | Check every audio file for damage, clipping, DC offset, silence, phase problems, fake lossless and upsampled audio; folder loudness report (LUFS, LRA, true peak, DR); ReplayGain 2 / R128 volume tags with undo; scheduled checksum checks for files that change on their own (see [Feature guide](FEATURE_GUIDE.md#library-health)) |
 | **Security** | Malware heuristics, PE capability hints, quarantine/shred, SHA-256 hash lookup, MEM-SCAN |
 | **Environment** | Dependency health, repairs, **theme studio**, install registry + **License reconcile**, mount watcher, **cloud/S3 telemetry**, **orchestration tools** (including SIG-CAP, DRV-COOLDWN, TAG-PROP dry-run, STRG-TIER), **91-code spec catalog**, virtual paths, preview session |
 | **Vendors** | Vendor gaps, bulk add keywords, KVR / vi-control harvest + research pipeline, unified export |
