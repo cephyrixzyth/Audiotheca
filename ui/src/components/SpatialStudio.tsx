@@ -47,7 +47,9 @@ import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
 import type { Warp } from "../studio/shape";
-import type { AudioBank } from "../studio/engine";
+import type { AudioBank, StudioTapSource } from "../studio/engine";
+import type { Effect } from "../studio/effects";
+import { BlocksPanel } from "./studio/BlocksPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
@@ -2534,6 +2536,20 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }, [playing]);
 
   const level = useCallback((id: string): [number, number] => transport.current?.level(id) ?? [0, 0], []);
+  const tapMix = useCallback((source: StudioTapSource, target: AudioNode) => transport.current?.tap(source, target) ?? (() => undefined), []);
+  /** Decodes a file as an impulse response, adds it as a source and sets it on the insert. */
+  const loadIr = (stripId: string, effectId: string, file: File) =>
+    void task("Loading impulse response…", async (player) => {
+      const buffer = await player.context.decodeAudioData(await file.arrayBuffer());
+      if (buffer.duration > 30) throw new Error("An impulse response can be at most 30 seconds long.");
+      const source: Source = { id: newId(), name: file.name, duration: buffer.duration };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, file);
+      const s = current.current;
+      const inserts = (list: Effect[]) => list.map((e) => (e.id === effectId ? { ...e, ir: source.id } : e));
+      const withIr = stripId === MASTER ? { ...s, master: { ...s.master, inserts: inserts(s.master.inserts) } } : mapTrack(s, stripId, (t) => ({ ...t, inserts: inserts(t.inserts) }));
+      change({ ...withIr, sources: [...withIr.sources, source] }, "Load impulse response");
+    });
   const recordingBlocked = recordingSupport();
   const loopOn = session.loop.enabled;
 
@@ -3138,6 +3154,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             writing,
             level,
             menu: mixerContextMenu,
+            tap: tapMix,
+            audioContext: transport.current?.context,
+            loadIr,
           }}
         />
         ) : null,
@@ -3223,6 +3242,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }} />
           );
         })() : null,
+        blocks: ready ? (
+          <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />
+        ) : null,
         sounds: ready ? (
           <SoundDesigner api={{
             selected: (clip && !isMidi(clip) && session.sources.find((x) => x.id === clip.sourceId)?.sfx) || null,
