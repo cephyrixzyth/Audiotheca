@@ -1,4 +1,6 @@
 /** Built-in insert effects: parameter catalog and presets (pure data, no Web Audio). */
+import { cleanGraph, defaultGraph } from "./effectGraph";
+import type { EffectGraph } from "./effectGraph";
 
 export type EffectType =
   | "eq"
@@ -41,7 +43,8 @@ export type EffectType =
   | "vowel"
   | "disperser"
   | "cyclebend"
-  | "spring";
+  | "spring"
+  | "graph";
 
 export type Effect = {
   id: string;
@@ -54,6 +57,8 @@ export type Effect = {
   ir?: string;
   /** Timeline spans the effect runs in (seconds); outside them it is bypassed. Unset runs everywhere. */
   regions?: { start: number; end: number }[];
+  /** The effect builder's lanes, modulators and macros (type "graph" only). */
+  graph?: EffectGraph;
 };
 
 /** Effects that can listen to another track. */
@@ -491,6 +496,17 @@ export const EFFECTS: Record<EffectType, { label: string; params: ParamSpec[] }>
       { ...mix, value: 0.3 },
     ],
   },
+  graph: {
+    label: "Effect builder",
+    params: [
+      p("m1", "Macro 1", 0, 1, 0.5, 0.01, "%"),
+      p("m2", "Macro 2", 0, 1, 0.5, 0.01, "%"),
+      p("m3", "Macro 3", 0, 1, 0.5, 0.01, "%"),
+      p("m4", "Macro 4", 0, 1, 0.5, 0.01, "%"),
+      p("mix", "Mix", 0, 1, 1, 0.01, "%"),
+      p("output", "Output", -24, 12, 0, 0.1, "dB"),
+    ],
+  },
 };
 
 export const EFFECT_TYPES = Object.keys(EFFECTS) as EffectType[];
@@ -502,8 +518,11 @@ export const DELAY_SYNC_LABELS = ["Off", "1/16", "1/8", "1/8 dotted", "1/4", "1/
 export function defaultEffect(type: EffectType, id: string): Effect {
   const params: Record<string, number> = {};
   for (const spec of EFFECTS[type].params) params[spec.key] = spec.value;
-  return { id, type, bypass: false, params };
+  return { id, type, bypass: false, params, ...(type === "graph" ? { graph: defaultGraph() } : {}) };
 }
+
+/** A fresh id for an effect inside a builder graph. */
+export const graphEffectId = () => "g" + Math.random().toString(36).slice(2, 10);
 
 export function paramSpec(type: EffectType, key: string) {
   return EFFECTS[type].params.find((x) => x.key === key);
@@ -721,10 +740,15 @@ export const PRESETS: Record<EffectType, { name: string; params: Record<string, 
     { name: "Dub splash", params: { tension: 55, decay: 0.88, chirp: 1500, tone: 3500, springs: 3, mix: 0.45 } },
     { name: "Short tight tank", params: { tension: 22, decay: 0.5, chirp: 3200, tone: 6000, springs: 1, mix: 0.25 } },
   ],
+  // Whole starting graphs are in graphPresets(); these only set the knobs.
+  graph: [
+    { name: "Macros centred", params: { m1: 0.5, m2: 0.5, m3: 0.5, m4: 0.5, mix: 1, output: 0 } },
+    { name: "Half wet", params: { mix: 0.5 } },
+  ],
 };
 
 export const USER_PRESET_KEY = "audiotheca.studio.presets";
-export type UserPreset = { type: EffectType; name: string; params: Record<string, number> };
+export type UserPreset = { type: EffectType; name: string; params: Record<string, number>; graph?: EffectGraph };
 export function readUserPresets(): UserPreset[] {
   try {
     const raw = JSON.parse(localStorage.getItem(USER_PRESET_KEY) || "[]");
@@ -747,7 +771,7 @@ export function writeUserPresets(presets: UserPreset[]) {
 }
 
 /** A named insert chain saved in this browser, to drop onto any strip in one go. */
-export type EffectRack = { name: string; effects: { type: EffectType; bypass: boolean; params: Record<string, number> }[] };
+export type EffectRack = { name: string; effects: { type: EffectType; bypass: boolean; params: Record<string, number>; graph?: EffectGraph }[] };
 export const RACK_KEY = "audiotheca.studio.racks";
 export const MAX_RACK_EFFECTS = 10;
 
@@ -756,12 +780,12 @@ export function cleanRack(raw: unknown): EffectRack | null {
   const r = raw as { name?: unknown; effects?: unknown };
   if (typeof r.name !== "string" || !r.name.trim() || !Array.isArray(r.effects)) return null;
   const effects = r.effects
-    .filter((e): e is { type: EffectType; bypass?: unknown; params?: Record<string, unknown> } => !!e && typeof e === "object" && (e as { type?: string }).type! in EFFECTS)
+    .filter((e): e is { type: EffectType; bypass?: unknown; params?: Record<string, unknown>; graph?: unknown } => !!e && typeof e === "object" && (e as { type?: string }).type! in EFFECTS)
     .slice(0, MAX_RACK_EFFECTS)
     .map((e) => {
       const params: Record<string, number> = {};
       for (const spec of EFFECTS[e.type].params) params[spec.key] = clampParam(e.type, spec.key, Number(e.params?.[spec.key] ?? spec.value));
-      return { type: e.type, bypass: e.bypass === true, params };
+      return { type: e.type, bypass: e.bypass === true, params, ...(e.type === "graph" ? { graph: cleanGraph(e.graph, graphEffectId) } : {}) };
     });
   return effects.length ? { name: r.name.trim().slice(0, 60), effects } : null;
 }
