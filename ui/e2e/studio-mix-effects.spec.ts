@@ -83,7 +83,32 @@ test("new inserts, sidechains, timed sends and effect blocks render in the mix",
       const b = await engine.renderSession(s, bank, { sampleRate: rate });
       return { inside: stats(b, 0.2, 0.8).rms, outside: stats(b, 1.2, 1.8).rms };
     };
-    return { out, duck: { keyed: await duck(true), plain: await duck(false) }, echo: await echo(false), loop: await echo(true), region: await region() };
+    // Modulators: an LFO on volume, a macro turning volume down, and a follower ducking under the kick.
+    const mods = await import(at("/src/studio/modulators.ts")) as typeof import("../src/studio/modulators");
+    const modulated = async (setup: (s: import("../src/studio/model").Session) => void) => {
+      const s = base();
+      s.tracks[0].clips = [clip("c", "sine", 0, 2)];
+      s.tracks[0].volume = 0.5;
+      setup(s);
+      return engine.renderSession(s, bank, { sampleRate: rate });
+    };
+    const windows = (b: AudioBuffer) => Array.from({ length: 16 }, (_, i) => stats(b, i * 0.125, (i + 1) * 0.125).rms);
+    const lfo = windows(await modulated((s) => {
+      const m = mods.newModulator("l", "lfo", 0);
+      m.sync = 0;
+      m.rate = 2;
+      m.targets = [{ strip: "t", param: "volume", depth: 0.4 }];
+      s.modulators = [m];
+    }));
+    const flat = windows(await modulated(() => undefined));
+    const macro = windows(await modulated((s) => {
+      const m = mods.newModulator("k", "macro", 0);
+      m.value = 1;
+      m.targets = [{ strip: "t", param: "volume", depth: -0.2 }];
+      s.modulators = [m];
+    }));
+    const modResult = { lfoSpread: Math.max(...lfo) - Math.min(...lfo), flatSpread: Math.max(...flat) - Math.min(...flat), macro: macro[8], flat: flat[8] };
+    return { mods: modResult, out, duck: { keyed: await duck(true), plain: await duck(false) }, echo: await echo(false), loop: await echo(true), region: await region() };
   });
 
   for (const [name, s] of Object.entries(result.out)) {
@@ -97,5 +122,8 @@ test("new inserts, sidechains, timed sends and effect blocks render in the mix",
   expect(result.echo.first).toBeGreaterThan(0.3);
   expect(result.echo.second).toBeLessThan(0.05);
   expect(result.loop.second).toBeGreaterThan(0.1);
+  expect(result.mods.lfoSpread).toBeGreaterThan(0.05);
+  expect(result.mods.flatSpread).toBeLessThan(0.01);
+  expect(result.mods.macro).toBeLessThan(result.mods.flat * 0.8);
   expect(result.region.inside).toBeLessThan(result.region.outside * 0.2);
 });

@@ -12,6 +12,9 @@ import type { FxEnv, FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { expandBlocks } from "./blocks";
+import { bipolar, liveTargets, modRate, randomSteps, targetSpan } from "./modulators";
+import type { Modulator } from "./modulators";
+import { staticValue } from "./automation";
 import { REVERSE_PROCESSOR } from "./dspMore";
 import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWorklets";
 import { EFFECTS } from "./effects";
@@ -87,6 +90,7 @@ export function structureKey(session: Session) {
       t.sends.map((x) => [x.id, x.target, x.pre, x.delay ?? 0, x.reverse ?? 0, x.regions?.length ? 1 : 0]),
     ]),
     fx(s.master.inserts),
+    (s.modulators ?? []).map((m) => [m.id, m.kind, m.shape, m.source ?? "", m.targets.map((t) => t.strip + ">" + t.param)]),
   ]);
 }
 /** Parts that need clips rescheduled. */
@@ -146,6 +150,7 @@ export class MixGraph {
   /** Send gates that open only inside the send's timeline regions. */
   private readonly sendGates = new Map<string, { gate: GainNode; regions: { start: number; end: number }[] }>();
   private readonly extraNodes: AudioNode[] = [];
+  private mods: { mod: Modulator; level: GainNode; rate: (m: Modulator, tempo: number) => void; depths: { strip: string; param: string; depth: number; gains: GainNode[] }[]; sources: AudioScheduledSourceNode[] }[] = [];
   session: Session;
 
   constructor(
@@ -204,6 +209,7 @@ export class MixGraph {
       }
     }
     this.connectSidechains(session);
+    this.buildModulators(session);
     this.update(session);
   }
 
@@ -269,6 +275,107 @@ export class MixGraph {
     }
   }
 
+  /**
+   * Builds each modulator's signal and feeds it into the AudioParams of its
+   * targets. The depth gains are set in `update`, so depth edits are cheap.
+   */
+  private buildModulators(s: Session) {
+    const ctx = this.ctx;
+    for (const mod of s.modulators ?? []) {
+      const level = ctx.createGain();
+      const sources: AudioScheduledSourceNode[] = [];
+      let rate: (m: Modulator, tempo: number) => void = () => undefined;
+      if (mod.kind === "lfo") {
+        const osc = new OscillatorNode(ctx, { type: mod.shape === "ramp" ? "sawtooth" : mod.shape });
+        // The oscillator's sawtooth rises; the "Saw down" shape flips it.
+        const sign = ctx.createGain();
+        sign.gain.value = mod.shape === "sawtooth" ? -1 : 1;
+        osc.connect(sign).connect(level);
+        sources.push(osc);
+        this.extraNodes.push(sign);
+        rate = (m, tempo) => (osc.frequency.value = modRate(m, tempo));
+      } else if (mod.kind === "random") {
+        const step = 256;
+        const steps = randomSteps(64, mod.id);
+        const buf = ctx.createBuffer(1, steps.length * step, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = steps[Math.floor(i / step)];
+        const src = new AudioBufferSourceNode(ctx, { buffer: buf, loop: true });
+        const smooth = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5 });
+        src.connect(smooth).connect(level);
+        sources.push(src);
+        this.extraNodes.push(smooth);
+        rate = (m, tempo) => {
+          const r = modRate(m, tempo);
+          src.playbackRate.value = (r * step) / ctx.sampleRate;
+          smooth.frequency.value = Math.min(ctx.sampleRate / 2.2, r * (1 + (1 - m.smooth) * 40));
+        };
+      } else if (mod.kind === "envelope") {
+        const src = mod.source ? this.strips.get(mod.source) : undefined;
+        const rect = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.abs(i / 512 - 1)) });
+        const smooth = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5 });
+        const scale = ctx.createGain();
+        scale.gain.value = 2;
+        // Reading a track that the targets feed would close a loop; such targets are dropped below.
+        if (src) (src.fx[src.fx.length - 1]?.output ?? src.phase).connect(rect);
+        rect.connect(smooth).connect(scale).connect(level);
+        this.extraNodes.push(rect, smooth, scale);
+        rate = (m) => (smooth.frequency.value = 1 / (2 * Math.PI * Math.max(0.002, (m.attack + m.release) / 2)));
+      } else {
+        const c = new ConstantSourceNode(ctx, { offset: mod.value });
+        c.connect(level);
+        sources.push(c);
+        rate = (m) => c.offset.setTargetAtTime(m.value, ctx.currentTime, 0.01);
+      }
+      for (const n of sources) n.start(0);
+      this.extraNodes.push(level);
+      const depths = liveTargets(s, mod)
+        .filter((t) => !(mod.kind === "envelope" && mod.source && (t.strip === mod.source || reaches(s, t.strip, mod.source))))
+        .map((t) => {
+          const strip = t.strip === MASTER ? this.master : this.strips.get(t.strip);
+          const view = t.strip === MASTER ? { ...s.master, sends: [] } : s.tracks.find((x) => x.id === t.strip);
+          const gains = strip && view ? this.laneTargets(strip, view, t.param, staticValue(view, t.param)).map((x) => {
+            const g = ctx.createGain();
+            g.gain.value = 0;
+            level.connect(g).connect(x.param);
+            this.extraNodes.push(g);
+            return g;
+          }) : [];
+          return { strip: t.strip, param: t.param, depth: t.depth, gains };
+        });
+      this.mods.push({ mod, level, rate, depths, sources });
+    }
+  }
+
+  /** Sets modulator rates, knob positions and the depth of each target around its current value. */
+  private updateModulators(s: Session) {
+    for (const entry of this.mods) {
+      const mod = (s.modulators ?? []).find((m) => m.id === entry.mod.id) ?? entry.mod;
+      entry.mod = mod;
+      entry.level.gain.value = mod.bypass ? 0 : 1;
+      entry.rate(mod, s.tempo);
+      for (const d of entry.depths) {
+        const target = mod.targets.find((t) => t.strip === d.strip && t.param === d.param);
+        const strip = d.strip === MASTER ? this.master : this.strips.get(d.strip);
+        const view = d.strip === MASTER ? { ...s.master, sends: [] } : s.tracks.find((x) => x.id === d.strip);
+        const span = target && targetSpan(s, target);
+        if (!strip || !view || !span || !target) {
+          d.gains.forEach((g) => (g.gain.value = 0));
+          continue;
+        }
+        const base = staticValue(view, d.param);
+        const reach = (span.max - span.min) * target.depth * (bipolar(mod.kind) ? 0.5 : 1);
+        const top = Math.min(span.max, Math.max(span.min, base + reach));
+        // The AudioParams move by the difference their own mapping gives between the two values.
+        const a = this.laneTargets(strip, view, d.param, base);
+        const b = this.laneTargets(strip, view, d.param, top === base ? base + reach : top);
+        d.gains.forEach((g, i) => (g.gain.value = a[i] && b[i] ? b[i].value - a[i].value : 0));
+        // Some inserts remember the last value they were given; hand them the real one again.
+        this.laneTargets(strip, view, d.param, base);
+      }
+    }
+  }
+
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
   update(session: Session) {
     session = expandBlocks(session);
@@ -317,6 +424,7 @@ export class MixGraph {
       this.master.fader.gain.value = 1;
       this.master.fx.forEach((f) => f.setBypass(true));
     }
+    this.updateModulators(session);
   }
 
   private follows(strip: Pick<Track, "automation" | "automationMode">, param: string, id: string) {
@@ -651,6 +759,14 @@ export class MixGraph {
         n.disconnect();
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());
+    }
+    for (const m of this.mods) for (const n of m.sources) {
+      try {
+        n.stop();
+      } catch {
+        /* never started */
+      }
+      n.disconnect();
     }
     for (const n of this.extraNodes) n.disconnect();
     this.clipIn.disconnect();

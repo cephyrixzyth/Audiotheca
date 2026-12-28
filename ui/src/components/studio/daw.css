@@ -2287,3 +2287,10 @@
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+
+.daw-mod-targets {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
