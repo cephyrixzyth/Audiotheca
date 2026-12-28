@@ -120,3 +120,17 @@
 .score-measure.is-current .score-hit {
   fill: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+
+/* ---------- Texture field ---------- */
+.field-panel { display: grid; gap: 8px; padding: 8px; }
+.field-body { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.field-canvas { width: min(100%, 360px); aspect-ratio: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; touch-action: none; }
+.field-centre { fill: var(--border); }
+.field-link { stroke: var(--text); stroke-linecap: round; }
+.field-node { cursor: grab; }
+.field-node text { fill: var(--text); font-size: 10px; text-anchor: middle; font-family: var(--mono); pointer-events: none; }
+.field-node.is-off { opacity: 0.3; }
+.field-reach { fill: none; stroke-dasharray: 2 4; opacity: 0.35; pointer-events: none; }
+.field-controls { display: grid; gap: 6px; flex: 1 1 240px; min-width: 220px; }
+.field-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.field-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
