@@ -20,6 +20,7 @@ import { listenPlayer } from "./player";
 import { usePlayerState, usePopClose } from "./shared";
 import { formatTime } from "./listenLogic";
 
+import { t } from "../../i18n";
 /* Browser-side casting. Chrome and Edge expose Chromecast through the Remote
    Playback API; Safari exposes AirPlay through its own picker. */
 interface RemotePlaybackLike {
@@ -46,8 +47,8 @@ export function CastMenu() {
   const [active, setActive] = useState<RendererStatus | null>(null);
   return (
     <>
-      <button type="button" className={`listen-icon-btn${active ? " live" : ""}`} aria-pressed={open} title={active ? `Playing on ${active.name}` : "Play on another device"}
-        aria-label="Play on another device" onClick={() => setOpen(!open)}>📡</button>
+      <button type="button" className={`listen-icon-btn${active ? " live" : ""}`} aria-pressed={open} title={active ? `Playing on ${active.name}` : t("Play on another device")}
+        aria-label={t("Play on another device")} onClick={() => setOpen(!open)}>📡</button>
       {open && <CastPopover onClose={close} busyDevice={busyDevice} setBusyDevice={setBusyDevice} onActive={setActive} />}
     </>
   );
@@ -157,23 +158,23 @@ function CastPopover({ onClose, busyDevice, setBusyDevice, onActive }: {
   };
 
   return (
-    <div className="listen-pop cast" ref={ref} role="dialog" aria-label="Play on another device">
+    <div className="listen-pop cast" ref={ref} role="dialog" aria-label={t("Play on another device")}>
       <header>
-        <strong>Play on</strong>
-        <Button size="sm" onClick={() => void load(true)} disabled={searching}>{searching ? "Searching…" : "Search again"}</Button>
+        <strong>{t("Play on")}</strong>
+        <Button size="sm" onClick={() => void load(true)} disabled={searching}>{searching ? t("Searching…") : t("Search again")}</Button>
       </header>
 
       <section>
-        <h4>This browser</h4>
-        <p className="listen-hint">Chromecast (Chrome, Edge) or AirPlay (Safari). The device streams straight from this server.</p>
+        <h4>{t("This browser")}</h4>
+        <p className="listen-hint">{t("Chromecast (Chrome, Edge) or AirPlay (Safari). The device streams straight from this server.")}</p>
         <Button size="sm" onClick={() => void browserCast()}>
-          {remoteState === "connected" ? "Casting from this browser. Change…" : remoteState === "connecting" ? "Connecting…" : "Cast or AirPlay…"}
+          {remoteState === "connected" ? t("Casting from this browser. Change…") : remoteState === "connecting" ? t("Connecting…") : t("Cast or AirPlay…")}
         </Button>
       </section>
 
       <section>
-        <h4>Speakers on the network (UPnP / DLNA)</h4>
-        {!devices.length && <p className="listen-hint">{searching ? "Looking for speakers…" : "No speakers answered. Add one by address in Listen settings if it is on another subnet."}</p>}
+        <h4>{t("Speakers on the network (UPnP / DLNA)")}</h4>
+        {!devices.length && <p className="listen-hint">{searching ? t("Looking for speakers…") : t("No speakers answered. Add one by address in Listen settings if it is on another subnet.")}</p>}
         <ul className="listen-device-list">
           {devices.map((device) => {
             const s = device.session;
@@ -188,23 +189,23 @@ function CastPopover({ onClose, busyDevice, setBusyDevice, onActive }: {
                   <div className="listen-device-controls">
                     <small>{s.track ? `${s.track.title} · ${s.track.artist}` : s.state} {s.duration ? `${formatTime(s.position)} / ${formatTime(s.duration)}` : ""}</small>
                     <div>
-                      <button type="button" className="listen-icon-btn" aria-label="Previous" onClick={() => void control(device, "previous")}>⏮</button>
+                      <button type="button" className="listen-icon-btn" aria-label={t("Previous")} onClick={() => void control(device, "previous")}>⏮</button>
                       {s.state === "PLAYING"
-                        ? <button type="button" className="listen-icon-btn" aria-label="Pause" onClick={() => void control(device, "pause")}>⏸</button>
-                        : <button type="button" className="listen-icon-btn" aria-label="Play" onClick={() => void control(device, "play")}>▶</button>}
-                      <button type="button" className="listen-icon-btn" aria-label="Next" onClick={() => void control(device, "next")}>⏭</button>
-                      <button type="button" className="listen-icon-btn" aria-label="Stop" onClick={() => void control(device, "stop")}>⏹</button>
+                        ? <button type="button" className="listen-icon-btn" aria-label={t("Pause")} onClick={() => void control(device, "pause")}>⏸</button>
+                        : <button type="button" className="listen-icon-btn" aria-label={t("Play")} onClick={() => void control(device, "play")}>▶</button>}
+                      <button type="button" className="listen-icon-btn" aria-label={t("Next")} onClick={() => void control(device, "next")}>⏭</button>
+                      <button type="button" className="listen-icon-btn" aria-label={t("Stop")} onClick={() => void control(device, "stop")}>⏹</button>
                       {device.volume_control && s.volume !== null && s.volume >= 0 && (
                         <input type="range" min={0} max={100} value={s.volume} aria-label={`${device.name} volume`}
                           onChange={(e) => void control(device, "volume", Number(e.target.value))} />
                       )}
-                      <Button size="sm" onClick={() => void bringBack(device)}>Play here</Button>
+                      <Button size="sm" onClick={() => void bringBack(device)}>{t("Play here")}</Button>
                     </div>
                     {s.error && <small className="listen-error">{s.error}</small>}
                   </div>
                 ) : (
                   <Button size="sm" disabled={busyDevice === device.id || !queueIds.length} onClick={() => void sendTo(device)}>
-                    {busyDevice === device.id ? "Sending…" : "Play queue here"}
+                    {busyDevice === device.id ? t("Sending…") : t("Play queue here")}
                   </Button>
                 )}
               </li>
@@ -239,41 +240,41 @@ function SnapcastSection({ snap, setSnap, queueIds, onError }: {
   const playing = snap.playing;
   return (
     <section>
-      <h4>Rooms (Snapcast)</h4>
+      <h4>{t("Rooms (Snapcast)")}</h4>
       {snap.error && <p className="listen-error">{snap.error}</p>}
       <div className="listen-snap-transport">
         {playing.playing ? (
           <>
-            <small>{playing.track ? `${playing.track.title} · ${playing.track.artist}` : "Playing"}</small>
-            <button type="button" className="listen-icon-btn" aria-label="Previous" onClick={() => void run(() => snapcastTransport("previous"))}>⏮</button>
-            <button type="button" className="listen-icon-btn" aria-label="Next" onClick={() => void run(() => snapcastTransport("next"))}>⏭</button>
-            <button type="button" className="listen-icon-btn" aria-label="Stop" onClick={() => void run(() => snapcastTransport("stop"))}>⏹</button>
+            <small>{playing.track ? `${playing.track.title} · ${playing.track.artist}` : t("Playing")}</small>
+            <button type="button" className="listen-icon-btn" aria-label={t("Previous")} onClick={() => void run(() => snapcastTransport("previous"))}>⏮</button>
+            <button type="button" className="listen-icon-btn" aria-label={t("Next")} onClick={() => void run(() => snapcastTransport("next"))}>⏭</button>
+            <button type="button" className="listen-icon-btn" aria-label={t("Stop")} onClick={() => void run(() => snapcastTransport("stop"))}>⏹</button>
           </>
         ) : (
           <Button size="sm" disabled={!queueIds.length} onClick={() => void run(async () => {
             await snapcastPlay(queueIds, Math.max(0, state.index), state.position);
             player.pause();
-          })}>Play queue in rooms</Button>
+          })}>{t("Play queue in rooms")}</Button>
         )}
         {playing.error && <small className="listen-error">{playing.error}</small>}
       </div>
       {snap.groups.map((group) => (
         <div key={group.id} className="listen-snap-group">
           <header>
-            <strong>{group.name || group.clients.map((c) => c.name).join(", ") || "Group"}</strong>
-            <select aria-label="Source" value={group.stream_id} onChange={(e) => void run(() => snapcastControl("group_stream", group.id, e.target.value))}>
+            <strong>{group.name || group.clients.map((c) => c.name).join(", ") || t("Group")}</strong>
+            <select aria-label={t("Source")} value={group.stream_id} onChange={(e) => void run(() => snapcastControl("group_stream", group.id, e.target.value))}>
               {snap.streams.map((s) => <option key={s.id} value={s.id}>{s.id}{s.status === "playing" ? " ▶" : ""}</option>)}
             </select>
-            <label><input type="checkbox" checked={group.muted} onChange={(e) => void run(() => snapcastControl("group_mute", group.id, e.target.checked))} /> Mute</label>
+            <label><input type="checkbox" checked={group.muted} onChange={(e) => void run(() => snapcastControl("group_mute", group.id, e.target.checked))} />{" "}{t("Mute")}</label>
           </header>
           {group.clients.map((client) => (
             <div key={client.id} className={`listen-snap-client${client.connected ? "" : " muted"}`}>
-              <span>{client.name}{client.connected ? "" : " (offline)"}</span>
+              <span>{client.name}{client.connected ? "" : t(" (offline)")}</span>
               <input type="range" min={0} max={100} value={client.volume} aria-label={`${client.name} volume`}
                 onChange={(e) => void run(() => snapcastControl("client_volume", client.id, Number(e.target.value)))} />
               <button type="button" className="listen-icon-btn" aria-label={client.muted ? `Unmute ${client.name}` : `Mute ${client.name}`}
                 onClick={() => void run(() => snapcastControl("client_mute", client.id, !client.muted))}>{client.muted ? "🔇" : "🔊"}</button>
-              <label className="listen-snap-latency">Delay
+              <label className="listen-snap-latency">{t("Delay")}
                 <input type="number" min={-1000} max={1000} step={10} defaultValue={client.latency} aria-label={`${client.name} delay in ms`}
                   onBlur={(e) => void run(() => snapcastControl("client_latency", client.id, Number(e.target.value)))} /> ms
               </label>
@@ -333,40 +334,39 @@ export function CastSettings({ status }: { status: ListenStatus; onChanged: () =
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
   return (
     <section className="listen-card-block">
-      <h3>Speakers and rooms</h3>
-      <p>Send the queue to network speakers, TVs and receivers (UPnP / DLNA), to Snapcast rooms, or let them browse the library as a DLNA media server.
-        In Docker the container needs host networking (or its own LAN address) for speakers to be found automatically.</p>
+      <h3>{t("Speakers and rooms")}</h3>
+      <p>{t("Send the queue to network speakers, TVs and receivers (UPnP / DLNA), to Snapcast rooms, or let them browse the library as a DLNA media server. In Docker the container needs host networking (or its own LAN address) for speakers to be found automatically.")}</p>
       <div className="listen-form-grid">
-        <label>Address speakers use to reach this server
+        <label>{t("Address speakers use to reach this server")}
           <input value={draft.lan_url} disabled={!admin} placeholder={data.suggested_lan_url} onChange={(e) => set({ lan_url: e.target.value })} />
-          <small>For example http://192.168.1.10:4210. Leave empty to use the address this page was opened with.</small>
+          <small>{t("For example http://192.168.1.10:4210. Leave empty to use the address this page was opened with.")}</small>
         </label>
-        <label>Speakers added by address (one description URL per line)
+        <label>{t("Speakers added by address (one description URL per line)")}
           <textarea rows={2} value={draft.manual} disabled={!admin} placeholder="http://192.168.1.40:49152/description.xml" onChange={(e) => set({ manual: e.target.value })} />
         </label>
-        <label><input type="checkbox" checked={draft.compat_mp3} disabled={!admin} onChange={(e) => set({ compat_mp3: e.target.checked })} /> Send MP3 to speakers (for speakers that can't play FLAC, Opus or ALAC)</label>
-        <label>Snapcast server
+        <label><input type="checkbox" checked={draft.compat_mp3} disabled={!admin} onChange={(e) => set({ compat_mp3: e.target.checked })} />{" "}{t("Send MP3 to speakers (for speakers that can't play FLAC, Opus or ALAC)")}</label>
+        <label>{t("Snapcast server")}
           <input value={draft.snapcast_host} disabled={!admin} placeholder="snapserver.local" onChange={(e) => set({ snapcast_host: e.target.value })} />
         </label>
-        <label>Control port
+        <label>{t("Control port")}
           <input type="number" value={draft.snapcast_control_port} disabled={!admin} onChange={(e) => set({ snapcast_control_port: Number(e.target.value) })} />
         </label>
-        <label>Audio input port
+        <label>{t("Audio input port")}
           <input type="number" value={draft.snapcast_stream_port} disabled={!admin} onChange={(e) => set({ snapcast_stream_port: Number(e.target.value) })} />
-          <small>Add a TCP source to snapserver.conf: source = tcp://0.0.0.0:{draft.snapcast_stream_port}?name={draft.snapcast_stream_name}&amp;mode=server&amp;sampleformat=48000:16:2</small>
+          <small>{t("Add a TCP source to snapserver.conf: source = tcp://0.0.0.0:")}{draft.snapcast_stream_port}{t("?name=")}{draft.snapcast_stream_name}{"&mode=server&sampleformat=48000:16:2"}</small>
         </label>
-        <label>DLNA server name
+        <label>{t("DLNA server name")}
           <input value={draft.dlna_name} disabled={!admin} onChange={(e) => set({ dlna_name: e.target.value })} />
         </label>
       </div>
-      <p>DLNA media server: {data.dlna.enabled ? (data.dlna.running ? "on, answering on the local network" : "on, not running") : "off"}{data.dlna.error ? `. ${data.dlna.error}` : ""}</p>
+      <p>{t("DLNA media server:")}{" "}{data.dlna.enabled ? (data.dlna.running ? t("on, answering on the local network") : t("on, not running")) : "off"}{data.dlna.error ? `. ${data.dlna.error}` : ""}</p>
       {admin && (
         <div className="listen-actions">
-          <Button onClick={() => void save()}>Save</Button>
-          <Button onClick={() => void save({ dlna_enabled: !data.dlna.enabled })}>{data.dlna.enabled ? "Turn DLNA server off" : "Turn DLNA server on"}</Button>
+          <Button onClick={() => void save()}>{t("Save")}</Button>
+          <Button onClick={() => void save({ dlna_enabled: !data.dlna.enabled })}>{data.dlna.enabled ? t("Turn DLNA server off") : t("Turn DLNA server on")}</Button>
         </div>
       )}
-      {!admin && <p className="listen-hint">Only an admin can change these.</p>}
+      {!admin && <p className="listen-hint">{t("Only an admin can change these.")}</p>}
       {message && <p role="status">{message}</p>}
     </section>
   );

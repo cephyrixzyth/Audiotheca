@@ -5,6 +5,7 @@ import { Badge } from "../ui";
 import type { BadgeTone } from "../ui";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 type SpecEntry = {
   code: string;
   section: string;
@@ -52,12 +53,12 @@ export function SpecCatalogPanel() {
     <div className="spec-catalog-panel">
       {byStatus && (
         <p className="count-muted">
-          {summary?.total as number} codes · done {byStatus.done ?? 0} · partial {byStatus.partial ?? 0} · mvp{" "}
+          {summary?.total as number}{" "}{t("codes · done")}{" "}{byStatus.done ?? 0}{" "}{t("· partial")}{" "}{byStatus.partial ?? 0}{" "}{t("· mvp")}{" "}
           {byStatus.mvp ?? 0}
         </p>
       )}
       <div className="log-toolbar">
-        <div className="log-level-filters" role="group" aria-label="Spec section">
+        <div className="log-level-filters" role="group" aria-label={t("Spec section")}>
           {sections.map((section) => (
             <button
               key={section}
@@ -66,11 +67,11 @@ export function SpecCatalogPanel() {
               aria-pressed={filter === section}
               onClick={() => setFilter(section)}
             >
-              {section === "all" ? "All sections" : section}
+              {section === "all" ? t("All sections") : section}
             </button>
           ))}
         </div>
-        <div className="log-level-filters" role="group" aria-label="Spec status">
+        <div className="log-level-filters" role="group" aria-label={t("Spec status")}>
           {(["all", "done", "partial", "mvp"] as const).map((status) => (
             <button
               key={status}
@@ -122,16 +123,16 @@ export function MountEventsPanel() {
   return (
     <div className="mount-events-panel">
       <p className="count-muted">
-        Watcher{" "}
+        {t("Watcher")}{" "}
         <span className={`env-badge ${meta.active ? "env-ok" : meta.enabled ? "env-degraded" : "env-missing"}`}>
-          {meta.active ? "active" : meta.enabled ? "enabled (idle)" : "disabled"}
+          {meta.active ? "active" : meta.enabled ? t("enabled (idle)") : "disabled"}
         </span>
-        · watchdog {meta.watchdog_available ? "available" : "missing"}
+        {t("· watchdog")}{" "}{meta.watchdog_available ? "available" : "missing"}
         {meta.roots?.length ? ` · ${count(meta.roots.length, "root")}` : null}
       </p>
       <div className="log-lines log-lines-fixed">
         {events.length === 0 ? (
-          <div className="log-line log-detail">No mount or library change events recorded yet.</div>
+          <div className="log-line log-detail">{t("No mount or library change events recorded yet.")}</div>
         ) : (
           events
             .slice()

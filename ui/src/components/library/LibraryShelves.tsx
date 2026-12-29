@@ -9,6 +9,7 @@ import { Button, useToast } from "../../ui";
 import { useConfirm } from "../ReviewWorkbench";
 import { COLOR_LABELS } from "./MarkControls";
 
+import { t } from "../../i18n";
 export interface ShelfView {
   key: string;
   label: string;
@@ -127,9 +128,9 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
   );
 
   return (
-    <nav className="library-shelves" aria-label="Library shelves">
+    <nav className="library-shelves" aria-label={t("Library shelves")}>
       {dialog}
-      <h4>Marked</h4>
+      <h4>{t("Marked")}</h4>
       <ul>
         {item(favoritesView(), <span aria-hidden="true" className="shelf-icon">♥</span>)}
         {item({ key: "rated:4", label: "Rated 4 stars or more", load: offset => findMarked({ minRating: 4 }, offset) },
@@ -137,7 +138,7 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
         {item({ key: "rated:1", label: "Any rating", load: offset => findMarked({ minRating: 1 }, offset) },
           <span aria-hidden="true" className="shelf-icon">☆</span>)}
       </ul>
-      <div className="shelf-colors" role="group" aria-label="Color labels">
+      <div className="shelf-colors" role="group" aria-label={t("Color labels")}>
         {MARK_COLORS.map((color) => (
           <button key={color} type="button" className={`mark-color mark-color-${color}${active === "color:" + color ? " is-active" : ""}`}
             title={`${COLOR_LABELS[color]} label`} aria-label={`Show ${COLOR_LABELS[color]} labels`}
@@ -145,7 +146,7 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
         ))}
       </div>
       {tags.length > 0 && (
-        <div className="shelf-tags" aria-label="Tags">
+        <div className="shelf-tags" aria-label={t("Tags")}>
           {tags.slice(0, 18).map(({ tag, count }) => (
             <button key={tag} type="button" className={`bucket-chip${active === "tag:" + tag ? " active" : ""}`}
               onClick={() => open({ key: "tag:" + tag, label: `Tag: ${tag}`, load: offset => findMarked({ tag }, offset) })}>
@@ -156,19 +157,19 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
       )}
 
       <div className="shelf-heading">
-        <h4>Collections</h4>
-        <Button size="sm" variant="ghost" aria-label="New collection" title="New collection" onClick={() => setNaming((v) => !v)}>+</Button>
+        <h4>{t("Collections")}</h4>
+        <Button size="sm" variant="ghost" aria-label={t("New collection")} title={t("New collection")} onClick={() => setNaming((v) => !v)}>+</Button>
       </div>
       {naming && (
         <form className="shelf-new" onSubmit={(event) => { event.preventDefault(); if (name.trim()) void addCollection(); }}>
-          <label className="visually-hidden" htmlFor="new-collection-name">Collection name</label>
+          <label className="visually-hidden" htmlFor="new-collection-name">{t("Collection name")}</label>
           <input id="new-collection-name" className="field-input" autoFocus value={name} maxLength={80}
-            placeholder="Collection name" onChange={(event) => setName(event.target.value)} />
-          <Button size="sm" type="submit" variant="primary" disabled={!name.trim()}>Create</Button>
+            placeholder={t("Collection name")} onChange={(event) => setName(event.target.value)} />
+          <Button size="sm" type="submit" variant="primary" disabled={!name.trim()}>{t("Create")}</Button>
         </form>
       )}
       <ul>
-        {collections.length === 0 && !naming && <li className="count-muted shelf-empty">Group sounds for a project or a kit. Add items from the inspector.</li>}
+        {collections.length === 0 && !naming && <li className="count-muted shelf-empty">{t("Group sounds for a project or a kit. Add items from the inspector.")}</li>}
         {collections.map((collection) => (
           <li key={collection.id} className="shelf-row">
             {renaming === collection.id ? (
@@ -178,7 +179,7 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
               }}>
                 <input name="name" className="field-input" autoFocus defaultValue={collection.name} maxLength={80}
                   aria-label={`New name for ${collection.name}`} onKeyDown={(event) => { if (event.key === "Escape") setRenaming(null); }} />
-                <Button size="sm" type="submit">Save</Button>
+                <Button size="sm" type="submit">{t("Save")}</Button>
               </form>
             ) : (<>
             <button type="button" className={`shelf-link${active === "collection:" + collection.id ? " is-active" : ""}`}
@@ -186,8 +187,8 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
               {collection.name} <small>{collection.count}</small>
             </button>
             <span className="shelf-row-actions">
-              <button type="button" className="shelf-mini" aria-label={`Rename ${collection.name}`} title="Rename" onClick={() => setRenaming(collection.id)}>✎</button>
-              <button type="button" className="shelf-mini" aria-label={`Delete ${collection.name}`} title="Delete" onClick={() => removeCollection(collection)}>×</button>
+              <button type="button" className="shelf-mini" aria-label={`Rename ${collection.name}`} title={t("Rename")} onClick={() => setRenaming(collection.id)}>✎</button>
+              <button type="button" className="shelf-mini" aria-label={`Delete ${collection.name}`} title={t("Delete")} onClick={() => removeCollection(collection)}>×</button>
             </span>
             </>)}
           </li>
@@ -196,15 +197,15 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
 
       {searches.some((search) => search.query.smart) && (
         <>
-          <h4>Smart playlists</h4>
+          <h4>{t("Smart playlists")}</h4>
           <ul>
             {searches.filter((search) => search.query.smart).map((search) => (
               <li key={search.id} className="shelf-row">
                 <button type="button" className={`shelf-link${active === "smart:" + search.id ? " is-active" : ""}`}
                   aria-current={active === "smart:" + search.id || undefined} onClick={() => applySearch(search)}>{search.name}</button>
                 <span className="shelf-row-actions">
-                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title="Pin to the dashboard" onClick={() => pinSearch(search)}>Pin</button>
-                  <button type="button" className="shelf-mini" aria-label={`Remove smart playlist ${search.name}`} title="Remove" onClick={() => removeSearch(search)}>×</button>
+                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title={t("Pin to the dashboard")} onClick={() => pinSearch(search)}>{t("Pin")}</button>
+                  <button type="button" className="shelf-mini" aria-label={`Remove smart playlist ${search.name}`} title={t("Remove")} onClick={() => removeSearch(search)}>×</button>
                 </span>
               </li>
             ))}
@@ -213,14 +214,14 @@ export function LibraryShelves({ active, revision, open, applySearch, collection
       )}
       {searches.some((search) => !search.query.smart) && (
         <>
-          <h4>Saved searches</h4>
+          <h4>{t("Saved searches")}</h4>
           <ul>
             {searches.filter((search) => !search.query.smart).map((search) => (
               <li key={search.id} className="shelf-row">
                 <button type="button" className="shelf-link" title={search.query.q} onClick={() => applySearch(search)}>{search.name}</button>
                 <span className="shelf-row-actions">
-                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title="Pin to the dashboard" onClick={() => pinSearch(search)}>Pin</button>
-                  <button type="button" className="shelf-mini" aria-label={`Remove saved search ${search.name}`} title="Remove" onClick={() => removeSearch(search)}>×</button>
+                  <button type="button" className="shelf-mini" aria-label={`Pin ${search.name} to the dashboard`} title={t("Pin to the dashboard")} onClick={() => pinSearch(search)}>{t("Pin")}</button>
+                  <button type="button" className="shelf-mini" aria-label={`Remove saved search ${search.name}`} title={t("Remove")} onClick={() => removeSearch(search)}>×</button>
                 </span>
               </li>
             ))}

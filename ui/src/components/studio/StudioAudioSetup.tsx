@@ -10,6 +10,7 @@ import type { StudioOutputFailureReason, StudioOutputPatch, StudioOutputRoute } 
 import { ConverterCheck } from "./ConverterCheck";
 import "./audioSetup.css";
 
+import { t } from "../../i18n";
 const DRAFT_STORAGE = "audiotheca.studio.audio-routing.v1";
 const PROFILE_STORAGE = "audiotheca.studio.device-profiles.v1";
 type Source = Pick<StudioOutputRoute, "source" | "channel">;
@@ -343,58 +344,58 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
   return (
     <details className="studio-audio-setup" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        <span>Audio setup</span>
-        {missingBus && <span role="status"> · A routed bus is missing</span>}
-        {activeOutputMissing && <span role="status"> · Playback device unavailable</span>}
+        <span>{t("Audio setup")}</span>
+        {missingBus && <span role="status">{" "}{t("· A routed bus is missing")}</span>}
+        {activeOutputMissing && <span role="status">{" "}{t("· Playback device unavailable")}</span>}
       </summary>
-      {missingBus && <p role="status">An active route uses a bus absent from this project. Restore system stereo or choose another source and apply routing.</p>}
-      <h3 className="studio-audio-step">Choose playback and capture</h3>
+      {missingBus && <p role="status">{t("An active route uses a bus absent from this project. Restore system stereo or choose another source and apply routing.")}</p>}
+      <h3 className="studio-audio-step">{t("Choose playback and capture")}</h3>
       <div className="studio-audio-actions">
         <label className="daw-field">
-          <span>Playback device</span>
+          <span>{t("Playback device")}</span>
           <select value={draft.deviceId} disabled={!support.contextSink || busy} onChange={(event) => {
             setDraft((current) => ({ ...current, deviceId: event.target.value }));
           }}>
-            <option value="">System default output</option>
-            {savedOutputMissing && <option value={draft.deviceId}>Saved output device</option>}
+            <option value="">{t("System default output")}</option>
+            {savedOutputMissing && <option value={draft.deviceId}>{t("Saved output device")}</option>}
             {outputs.map(({ deviceId, label }, index) => <option key={deviceId} value={deviceId}>{label || `Output ${index + 1}`}</option>)}
           </select>
         </label>
         <label className="daw-field">
-          <span>Capture device</span>
+          <span>{t("Capture device")}</span>
           <select disabled={recording || converterBusy} value={inputId} onChange={(event) => chooseInput(event.target.value)}>
-            <option value="">System default input</option>
-            {savedInputMissing && <option value={inputId}>Saved input device</option>}
+            <option value="">{t("System default input")}</option>
+            {savedInputMissing && <option value={inputId}>{t("Saved input device")}</option>}
             {inputs.map(({ deviceId, label }, index) => <option key={deviceId} value={deviceId}>{label || `Input ${index + 1}`}</option>)}
           </select>
         </label>
-        <Button size="sm" onClick={() => void refreshDevices()}>Refresh devices</Button>
+        <Button size="sm" onClick={() => void refreshDevices()}>{t("Refresh devices")}</Button>
         {support.enumerate && <Button size="sm" disabled={busy || authorizing} onClick={() => void authorizeDevices()}>
-          {support.choose ? "Choose a playback device" : "Authorize audio devices"}
+          {support.choose ? t("Choose a playback device") : t("Authorize audio devices")}
         </Button>}
         <label className="daw-field">
-          <span>Speaker layout</span>
+          <span>{t("Speaker layout")}</span>
           <select value={draft.preset} onChange={(event) => {
             const preset = event.target.value;
             setDraft((current) => ({ ...current, preset, rows: PRESETS[preset] ? rowsFor(PRESETS[preset]) : current.rows }));
           }}>
             {Object.entries(PRESETS).map(([key, preset]) => <option key={key} value={key}>{preset.name}</option>)}
-            <option value="custom">Custom</option>
+            <option value="custom">{t("Custom")}</option>
           </select>
         </label>
       </div>
       {deviceNote && <p className="daw-hint">{deviceNote}</p>}
       {(savedOutputMissing || savedInputMissing || activeOutputMissing) && <div className="studio-audio-recovery" role="status">
-        <p>A selected audio device was not found. Reconnect it and refresh devices, or switch to system defaults.</p>
-        {(savedOutputMissing || activeOutputMissing) && <Button size="sm" disabled={busy} onClick={() => void apply(true)}>Switch playback to system stereo</Button>}
-        {savedInputMissing && <Button size="sm" disabled={busy} onClick={() => chooseInput("")}>Switch capture to system default</Button>}
+        <p>{t("A selected audio device was not found. Reconnect it and refresh devices, or switch to system defaults.")}</p>
+        {(savedOutputMissing || activeOutputMissing) && <Button size="sm" disabled={busy} onClick={() => void apply(true)}>{t("Switch playback to system stereo")}</Button>}
+        {savedInputMissing && <Button size="sm" disabled={busy} onClick={() => chooseInput("")}>{t("Switch capture to system default")}</Button>}
       </div>}
-      <p className="daw-hint">{output.maxOutputChannels} output channels reported · {player.context.sampleRate} Hz · {output.patch?.layout.name ?? "System stereo"}</p>
-      <h3 className="studio-audio-step">Map speakers and check each output</h3>
-      <p className="daw-hint">Match the output numbers to your interface or mixer. Assign a Studio source to each speaker, then apply routing before playing test tones.</p>
+      <p className="daw-hint">{output.maxOutputChannels}{" "}{t("output channels reported ·")}{" "}{player.context.sampleRate}{" "}{t("Hz ·")}{" "}{output.patch?.layout.name ?? t("System stereo")}</p>
+      <h3 className="studio-audio-step">{t("Map speakers and check each output")}</h3>
+      <p className="daw-hint">{t("Match the output numbers to your interface or mixer. Assign a Studio source to each speaker, then apply routing before playing test tones.")}</p>
       <div className="studio-audio-table">
         <table>
-          <thead><tr><th>Speaker</th><th>Output channel</th><th>Source</th><th>Add monitor</th><th>Listen</th><th /></tr></thead>
+          <thead><tr><th>{t("Speaker")}</th><th>{t("Output channel")}</th><th>{t("Source")}</th><th>{t("Add monitor")}</th><th>{t("Listen")}</th><th /></tr></thead>
           <tbody>{draft.rows.map((row, index) => (
             <tr key={index}>
               <td><input aria-label={`Speaker ${index + 1} name`} value={row.speaker} maxLength={30}
@@ -402,17 +403,17 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
               <td><input type="number" aria-label={`Speaker ${index + 1} output channel`} min={1} max={MAX_SPEAKER_CHANNELS}
                 value={Number.isFinite(row.slot) ? row.slot : ""} onChange={(event) => editRow(index, { slot: event.target.valueAsNumber }, true)} /></td>
               <td><select aria-label={`Speaker ${index + 1} source`} value={row.feed} onChange={(event) => editRow(index, { feed: event.target.value })}>
-                <option value="">Silent</option>
-                {!!row.feed && !feeds.some((feed) => feed.id === row.feed) && <option value={row.feed}>Source unavailable</option>}
+                <option value="">{t("Silent")}</option>
+                {!!row.feed && !feeds.some((feed) => feed.id === row.feed) && <option value={row.feed}>{t("Source unavailable")}</option>}
                 {feeds.map((feed) => <option key={feed.id} value={feed.id}>{feed.label}</option>)}
               </select></td>
               <td><select aria-label={`Speaker ${index + 1} monitor`} value={row.monitor}
                 onChange={(event) => editRow(index, { monitor: event.target.value as Row["monitor"] })}>
-                <option value="">Off</option><option value="left">Left</option><option value="right">Right</option>
+                <option value="">{t("Off")}</option><option value="left">{t("Left")}</option><option value="right">{t("Right")}</option>
               </select></td>
               <td><Button size="sm" aria-label={`Play test tone on output ${row.slot}`}
                 disabled={busy || playing || !canTest(row)} onClick={() => void hearSpeaker(row)}>
-                {testingChannel === row.slot ? "Playing" : "Test"}
+                {testingChannel === row.slot ? t("Playing") : t("Test")}
               </Button></td>
               <td><Button size="sm" aria-label={`Remove speaker ${index + 1}`} disabled={draft.rows.length <= 1}
                 onClick={() => setDraft((current) => ({ ...current, preset: "custom", rows: current.rows.filter((_, i) => i !== index) }))}>×</Button></td>
@@ -426,44 +427,44 @@ export function StudioAudioSetup({ player, session, inputId, chooseInput, record
           if (slot) setDraft((current) => ({
             ...current, preset: "custom", rows: [...current.rows, { speaker: "Output " + slot, slot, feed: "", monitor: "" }],
           }));
-        }}>Add speaker</Button>
-        <Button size="sm" disabled={working} onClick={() => void testLayout()}>Check speakers offline</Button>
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply(false)}>Apply routing</Button>
-        <Button size="sm" disabled={busy} onClick={() => void apply(true)}>Restore system stereo</Button>
+        }}>{t("Add speaker")}</Button>
+        <Button size="sm" disabled={working} onClick={() => void testLayout()}>{t("Check speakers offline")}</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply(false)}>{t("Apply routing")}</Button>
+        <Button size="sm" disabled={busy} onClick={() => void apply(true)}>{t("Restore system stereo")}</Button>
       </div>
       <details className="studio-audio-signal">
-        <summary>Preview the draft signal path</summary>
-        <ul aria-label="Draft signal path">
+        <summary>{t("Preview the draft signal path")}</summary>
+        <ul aria-label={t("Draft signal path")}>
           {draft.rows.map((row, index) => {
             const source = feeds.find((feed) => feed.id === row.feed)?.label ?? (row.feed ? "Source unavailable" : "Silence");
             const monitor = row.monitor && row.feed !== "monitor:" + row.monitor ? " + Monitor " + row.monitor : "";
             const speaker = Object.hasOwn(speakerNames, row.speaker) ? `${speakerNames[row.speaker]} (${row.speaker})` : row.speaker;
-            return <li key={index}>{row.feed || !monitor ? source + monitor : "Monitor " + row.monitor} → Output {row.slot || "—"} · {speaker || "Unnamed speaker"}</li>;
+            return <li key={index}>{row.feed || !monitor ? source + monitor : "Monitor " + row.monitor}{" "}{t("→ Output")}{" "}{row.slot || "—"} · {speaker || t("Unnamed speaker")}</li>;
           })}
         </ul>
       </details>
-      <p className="daw-hint">Pause the session to hear one output at a time. Start with speaker levels low.</p>
+      <p className="daw-hint">{t("Pause the session to hear one output at a time. Start with speaker levels low.")}</p>
       <fieldset className="studio-audio-profiles" disabled={busy}>
-        <legend>Device profiles</legend>
-        <p className="daw-hint">Profiles save device selections and the draft speaker map in this browser. Project bus assignments require the original buses.</p>
+        <legend>{t("Device profiles")}</legend>
+        <p className="daw-hint">{t("Profiles save device selections and the draft speaker map in this browser. Project bus assignments require the original buses.")}</p>
         <div className="studio-audio-actions">
           <label className="daw-field">
-            <span>Saved device profiles</span>
+            <span>{t("Saved device profiles")}</span>
             <select value={selectedProfile} onChange={(event) => setSelectedProfile(event.target.value)}>
-              <option value="">Choose a profile</option>
+              <option value="">{t("Choose a profile")}</option>
               {profiles.map(({ name }) => <option key={name}>{name}</option>)}
             </select>
           </label>
-          <Button size="sm" disabled={!currentProfile} onClick={() => currentProfile && loadProfile(currentProfile)}>Load device profile</Button>
+          <Button size="sm" disabled={!currentProfile} onClick={() => currentProfile && loadProfile(currentProfile)}>{t("Load device profile")}</Button>
           <Button size="sm" disabled={!currentProfile} onClick={() => {
             if (writeProfiles(profiles.filter((profile) => profile.name !== selectedProfile))) setSelectedProfile("");
-          }}>Remove device profile</Button>
+          }}>{t("Remove device profile")}</Button>
           <label className="daw-field">
-            <span>Device profile name</span>
+            <span>{t("Device profile name")}</span>
             <input value={profileName} maxLength={64} onChange={(event) => setProfileName(event.target.value)} />
           </label>
           <Button size="sm" disabled={!profileName.trim()} onClick={saveProfile}>
-            {profiles.some(({ name }) => name === profileName.trim()) ? "Update device profile" : "Save device profile"}
+            {profiles.some(({ name }) => name === profileName.trim()) ? t("Update device profile") : t("Save device profile")}
           </Button>
         </div>
       </fieldset>

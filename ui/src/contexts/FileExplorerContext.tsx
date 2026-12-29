@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { LoadingStatus } from "../ui/LoadingStatus";
+import { t } from "../i18n";
 const FileExplorerPanel = lazy(() =>
   import("../components/FileExplorer").then((module) => ({
     default: module.FileExplorerPanel,
@@ -170,7 +171,7 @@ export function FileExplorerProvider({
     <FileExplorerContext.Provider value={value}>
       {children}
       {path != null && (
-        <Suspense fallback={<LoadingStatus>Opening library…</LoadingStatus>}>
+        <Suspense fallback={<LoadingStatus>{t("Opening library…")}</LoadingStatus>}>
           <FileExplorerPanel
             initialPath={path}
             secondaryPath={secondaryPath}

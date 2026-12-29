@@ -4,6 +4,7 @@ import { fetchDualSystemMetrics } from "../api/client";
 import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import { formatGb } from "../utils/format";
 
+import { t } from "../i18n";
 type MetricsSlice = {
   role?: string;
   cpu_percent?: number;
@@ -54,7 +55,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
       <div className="telemetry-column">
         <h4>{title}</h4>
         <p className="count-muted">{subtitle}</p>
-        <p className="count-muted">No data</p>
+        <p className="count-muted">{t("No data")}</p>
       </div>
     );
   }
@@ -77,7 +78,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
         )}
         {metrics.disk_used_pct != null && (
           <GaugeBar
-            label="Disk"
+            label={t("Disk")}
             value={metrics.disk_used_pct}
             detail={`${formatGb(metrics.disk_free_gb, 1)} free`}
             tone={metrics.disk_free_pct != null && metrics.disk_free_pct < 15 ? "danger" : "accent"}
@@ -85,7 +86,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
         )}
         {metrics.estimated_iops != null && (
           <GaugeBar
-            label="I/O load (est.)"
+            label={t("I/O load (est.)")}
             value={Math.min(100, metrics.estimated_iops / 50)}
             detail={`~${Math.round(metrics.estimated_iops)} IOPS proxy`}
             tone={metrics.estimated_iops > 2500 ? "warning" : "accent"}
@@ -93,7 +94,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
         )}
         {metrics.network_latency_ms != null && (
           <GaugeBar
-            label="Network ping"
+            label={t("Network ping")}
             value={Math.min(100, metrics.network_latency_ms)}
             max={100}
             detail={`${Math.round(metrics.network_latency_ms)} ms`}
@@ -102,7 +103,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
         )}
         {metrics.read_latency_ms != null && (
           <GaugeBar
-            label="Read latency"
+            label={t("Read latency")}
             value={Math.min(100, metrics.read_latency_ms)}
             max={100}
             detail={`${Math.round(metrics.read_latency_ms)} ms`}
@@ -110,7 +111,7 @@ function MetricsColumn({ title, subtitle, metrics }: { title: string; subtitle: 
           />
         )}
         {!metrics.psutil && metrics.role === "host" && (
-          <p className="count-muted">Install psutil for CPU/RAM metrics</p>
+          <p className="count-muted">{t("Install psutil for CPU/RAM metrics")}</p>
         )}
       </div>
       {metrics.bottleneck_hints && metrics.bottleneck_hints.length > 0 && (
@@ -142,19 +143,19 @@ export function TelemetryDualPanel() {
 
   return (
     <div className={`telemetry-dual${dual ? " has-remote" : ""}`}>
-      <MetricsColumn title="Host" subtitle="This machine" metrics={host} />
+      <MetricsColumn title={t("Host")} subtitle={t("This machine")} metrics={host} />
       {dual && (
         <MetricsColumn
-          title="Remote mount"
-          subtitle={libraryRoot || "Library path"}
+          title={t("Remote mount")}
+          subtitle={libraryRoot || t("Library path")}
           metrics={remote}
         />
       )}
       {!dual && (
         <div className="telemetry-column telemetry-column-muted">
-          <h4>Remote mount</h4>
+          <h4>{t("Remote mount")}</h4>
           <p className="count-muted">
-            Set a UNC/NAS library root to compare host vs network storage latency and I/O.
+            {t("Set a UNC/NAS library root to compare host vs network storage latency and I/O.")}
           </p>
         </div>
       )}

@@ -3,6 +3,7 @@ import { Button } from "../../ui";
 import { deleteJson, getJson, postJson, putJson } from "../../api/http";
 import { WorkIssue, WorkScope } from "../ReviewWorkbench";
 
+import { t } from "../../i18n";
 interface ExtensionRow {
   file: string;
   name: string;
@@ -79,32 +80,32 @@ export function ExtensionsView({ admin }: { admin: boolean }) {
   return (
     <section>
       <WorkScope
-        title="Extensions"
-        detail="Python files in the extensions folder can add vendor rules, notifiers, run exporters, event handlers, sound tagging and audio models. They run with Audiotheca's permissions, so they load only when AUDIOTHECA_EXTENSIONS=1 is set. See docs/EXTENSIONS.md."
+        title={t("Extensions")}
+        detail={t("Python files in the extensions folder can add vendor rules, notifiers, run exporters, event handlers, sound tagging and audio models. They run with Audiotheca's permissions, so they load only when AUDIOTHECA_EXTENSIONS=1 is set. See docs/EXTENSIONS.md.")}
       />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       {data && (
         <p className="count-muted">
-          {data.enabled ? "Loading is on" : "Loading is off (set AUDIOTHECA_EXTENSIONS=1)"} · folder <code>{data.folder}</code>
+          {data.enabled ? t("Loading is on") : t("Loading is off (set AUDIOTHECA_EXTENSIONS=1)")}{" "}{t("· folder")}{" "}<code>{data.folder}</code>
         </p>
       )}
       {data && data.extensions.length > 0 && (
         <table className="data-table">
-          <thead><tr><th>Extension</th><th>Adds</th><th>From</th>{admin && <th />}</tr></thead>
+          <thead><tr><th>{t("Extension")}</th><th>{t("Adds")}</th><th>{t("From")}</th>{admin && <th />}</tr></thead>
           <tbody>
             {data.extensions.map((x) => (
               <tr key={x.file} className={x.disabled ? "muted" : ""}>
                 <td>{x.name}<div className="count-muted">{x.file}</div></td>
-                <td>{x.disabled ? "Switched off" : hookText(x.hooks)}</td>
-                <td>{x.installed ? `${x.installed.source === "builtin" ? "Built-in catalog" : "Online catalog"} ${x.installed.version}` : "Added by hand"}</td>
+                <td>{x.disabled ? t("Switched off") : hookText(x.hooks)}</td>
+                <td>{x.installed ? `${x.installed.source === "builtin" ? "Built-in catalog" : "Online catalog"} ${x.installed.version}` : t("Added by hand")}</td>
                 {admin && (
                   <td className="u-nowrap">
                     <Button size="sm" variant="ghost" onClick={() => void act(() => putJson(`/extensions/${encodeURIComponent(x.file)}`, { enabled: x.disabled }))}>
-                      {x.disabled ? "Switch on" : "Switch off"}
+                      {x.disabled ? t("Switch on") : t("Switch off")}
                     </Button>
                     {x.installed && (
-                      <Button size="sm" variant="danger" onClick={() => void act(() => deleteJson(`/extensions/${encodeURIComponent(x.file)}`), "Removed.")}>Remove</Button>
+                      <Button size="sm" variant="danger" onClick={() => void act(() => deleteJson(`/extensions/${encodeURIComponent(x.file)}`), "Removed.")}>{t("Remove")}</Button>
                     )}
                   </td>
                 )}
@@ -117,32 +118,32 @@ export function ExtensionsView({ admin }: { admin: boolean }) {
 
       {admin && catalog && (
         <>
-          <h3>Catalog</h3>
+          <h3>{t("Catalog")}</h3>
           <p className="count-muted">
-            Built-in extensions ship with Audiotheca. You can add online catalogs too; their files are checked against the SHA-256 the catalog lists
-            {data?.install_from_internet ? "." : ", and installing from them needs AUDIOTHECA_EXTENSIONS_INSTALL=1."}
+            {t("Built-in extensions ship with Audiotheca. You can add online catalogs too; their files are checked against the SHA-256 the catalog lists")}
+            {data?.install_from_internet ? "." : t(", and installing from them needs AUDIOTHECA_EXTENSIONS_INSTALL=1.")}
           </p>
           <table className="data-table">
-            <thead><tr><th>Extension</th><th>Adds</th><th>Reaches</th><th /></tr></thead>
+            <thead><tr><th>{t("Extension")}</th><th>{t("Adds")}</th><th>{t("Reaches")}</th><th /></tr></thead>
             <tbody>
               {catalog.entries.map((e) => (
                 <tr key={`${e.source}:${e.id}`}>
                   <td>
-                    <strong>{e.name}</strong> <span className="count-muted">{e.version}{e.author ? ` · ${e.author}` : ""}{e.source !== "builtin" ? " · online" : ""}</span>
+                    <strong>{e.name}</strong> <span className="count-muted">{e.version}{e.author ? ` · ${e.author}` : ""}{e.source !== "builtin" ? t(" · online") : ""}</span>
                     <div className="count-muted">{e.description}</div>
-                    {e.homepage && <a href={e.homepage} target="_blank" rel="noreferrer">More</a>}
+                    {e.homepage && <a href={e.homepage} target="_blank" rel="noreferrer">{t("More")}</a>}
                   </td>
                   <td>{hookText(e.hooks)}</td>
-                  <td>{e.network.length ? e.network.join(", ") : "Nothing online"}</td>
+                  <td>{e.network.length ? e.network.join(", ") : t("Nothing online")}</td>
                   <td className="u-nowrap">
-                    {e.taken ? <span className="count-muted">A file with this name exists</span> : (
+                    {e.taken ? <span className="count-muted">{t("A file with this name exists")}</span> : (
                       <Button size="sm" variant={e.installed && !e.update ? "ghost" : "primary"} disabled={!data?.enabled || (e.installed && !e.update)}
-                        title={data?.enabled ? undefined : "Turn extensions on first"}
+                        title={data?.enabled ? undefined : t("Turn extensions on first")}
                         onClick={() => void act(() => postJson("/extensions/install", { id: e.id, source: e.source }), `${e.name} installed.`)}>
-                        {e.installed ? (e.update ? `Update to ${e.version}` : "Installed") : "Install"}
+                        {e.installed ? (e.update ? `Update to ${e.version}` : t("Installed")) : t("Install")}
                       </Button>
                     )}
-                    {e.modified && <div className="count-muted">Changed on disk since install</div>}
+                    {e.modified && <div className="count-muted">{t("Changed on disk since install")}</div>}
                   </td>
                 </tr>
               ))}
@@ -151,12 +152,12 @@ export function ExtensionsView({ admin }: { admin: boolean }) {
           {catalog.errors.map((e) => <p className="error" key={e.catalog}>{e.catalog}: {e.error}</p>)}
           <div className="toolbar">
             <input className="field-input" placeholder="https://… catalog.json" value={url} onChange={(e) => setUrl(e.target.value)} style={{ minWidth: "22rem" }} />
-            <Button disabled={!url.startsWith("https://")} onClick={() => void act(async () => { await postJson("/extensions/catalog", { url }); setUrl(""); }, "Catalog added.")}>Add catalog</Button>
+            <Button disabled={!url.startsWith("https://")} onClick={() => void act(async () => { await postJson("/extensions/catalog", { url }); setUrl(""); }, "Catalog added.")}>{t("Add catalog")}</Button>
           </div>
           {data && data.catalogs.length > 0 && (
             <ul className="count-muted">
               {data.catalogs.map((c) => (
-                <li key={c}><code>{c}</code> <Button size="sm" variant="ghost" onClick={() => void act(() => deleteJson(`/extensions/catalog?url=${encodeURIComponent(c)}`))}>Remove</Button></li>
+                <li key={c}><code>{c}</code> <Button size="sm" variant="ghost" onClick={() => void act(() => deleteJson(`/extensions/catalog?url=${encodeURIComponent(c)}`))}>{t("Remove")}</Button></li>
               ))}
             </ul>
           )}

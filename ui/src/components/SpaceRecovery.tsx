@@ -17,6 +17,7 @@ import { PathLink } from "./PathLink";
 import { CloneSupportBadges, SpaceTreemap } from "./SpaceTreemap";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -198,14 +199,14 @@ export function SpaceRecovery({ stamp }: Props) {
 
   return (
     <div className="review-workspace">
-      <Tabs value={view} onValueChange={setView} aria-label="Recovery tasks" items={[
+      <Tabs value={view} onValueChange={setView} aria-label={t("Recovery tasks")} items={[
         {value: "findings", label: "Review findings"}, {value: "map", label: "Space map"}, {value: "reports", label: "Recovery reports"}, {value: "coverage", label: "Scan exclusions"},
       ]}/>
       {error && <WorkIssue message={error} retry={reload} />}
       {msg && <div className="banner dry u-mb-3" role="status" >{msg}</div>}
       {job && (
         <div className="count-muted u-mb-3" >
-          Rescan job {job.job_id} · {job.status}
+          {t("Rescan job")}{" "}{job.job_id} · {job.status}
           {job.stamp ? ` · stamp ${job.stamp}` : ""}
         </div>
       )}
@@ -213,18 +214,18 @@ export function SpaceRecovery({ stamp }: Props) {
       {view === "map" && <SpaceTreemap stamp={stamp} />}
 
       {view === "reports" && <section>
-        <WorkScope title="Estimate recovery opportunities" detail="Counts describe findings in the selected run. Download the generated reports to inspect clone plans and potential space savings." />
+        <WorkScope title={t("Estimate recovery opportunities")} detail={t("Counts describe findings in the selected run. Download the generated reports to inspect clone plans and potential space savings.")} />
         <div className="kpi-grid u-mb-4" >
-          <Kpi label="Total findings" value={Number(summary?.total ?? 0).toLocaleString()} />
+          <Kpi label={t("Total findings")} value={Number(summary?.total ?? 0).toLocaleString()} />
           <Kpi
-            label="Deep installers"
+            label={t("Deep installers")}
             value={Number(summary?.deep_installer_count ?? 0).toLocaleString()}
           />
           <Kpi
-            label="Archive + extract sibling"
+            label={t("Archive + extract sibling")}
             value={Number(summary?.archive_sibling_count ?? 0).toLocaleString()}
           />
-          <Kpi label="Merge routes" value={Number(summary?.merge_route_count ?? 0).toLocaleString()} />
+          <Kpi label={t("Merge routes")} value={Number(summary?.merge_route_count ?? 0).toLocaleString()} />
         </div>
         {byIssue.length > 0 && (
           <div className="bar-chart">
@@ -245,10 +246,8 @@ export function SpaceRecovery({ stamp }: Props) {
           </div>
         )}
         <p className="count-muted u-mt-3" >
-          Full clone / bloat analysis: run{" "}
-          <code>python space_recovery.py --root &lt;library&gt;</code> from the project root (slow on network shares).
-          Duplicates are replaced with copy-on-write clones, so editing or shredding one copy never touches the
-          other. Hardlinks need <code>--method hardlink --allow-hardlinks</code>.
+          {t("Full clone / bloat analysis: run")}{" "}
+          <code>{"python space_recovery.py --root <library>"}</code>{" "}{t("from the project root (slow on network shares). Duplicates are replaced with copy-on-write clones, so editing or shredding one copy never touches the other. Hardlinks need")}{" "}<code>{"--method hardlink --allow-hardlinks"}</code>.
         </p>
         <CloneSupportBadges />
         {reportLinks.length > 0 && (
@@ -268,35 +267,34 @@ export function SpaceRecovery({ stamp }: Props) {
 
       {view === "coverage" && <section>
         <div className="toolbar">
-          <h3 style={{ margin: 0 }}>Underscore vendor folders</h3>
+          <h3 style={{ margin: 0 }}>{t("Underscore vendor folders")}</h3>
           <span className="count-muted">
-            {whitelistCount} whitelisted · {underscore.length} discovered
+            {whitelistCount}{" "}{t("whitelisted ·")}{" "}{underscore.length} discovered
           </span>
         </div>
         <p className="count-muted">
-          Folders like <code>_8Dio</code> are skipped during target discovery unless whitelisted. After whitelisting,
-          run a <strong>full-library</strong> dry scan so route-ready metrics update.
+          {t("Folders like")}{" "}<code>{t("_8Dio")}</code>{" "}{t("are skipped during target discovery unless whitelisted. After whitelisting, run a")}{" "}<strong>full-library</strong>{" "}{t("dry scan so route-ready metrics update.")}
         </p>
         <div className="toolbar">
           <Button variant="primary" disabled={busy} onClick={() => void handleSeedKnown()}>
-            Seed known vendors
+            {t("Seed known vendors")}
           </Button>
           <Button
             variant="primary"
             disabled={busy || underscore.length === 0}
             onClick={() => void handleWhitelistAllAndScan()}
           >
-            Whitelist all &amp; full dry scan
+            {t("Whitelist all & full dry scan")}
           </Button>
           <Button variant="secondary" disabled={busy} onClick={selectAllNonWhitelisted}>
-            Select non-whitelisted
+            {t("Select non-whitelisted")}
           </Button>
           <Button
             variant="primary"
             disabled={busy || selected.size === 0}
             onClick={() => void bulkWhitelistAndRescan()}
           >
-            Whitelist selected &amp; full dry scan ({selected.size})
+            {t("Whitelist selected & full dry scan (")}{selected.size})
           </Button>
         </div>
         <VirtualTable
@@ -308,11 +306,11 @@ export function SpaceRecovery({ stamp }: Props) {
           header={
             <tr>
               <th />
-              <th>Folder</th>
-              <th>Section</th>
-              <th>Source</th>
-              <th>Status</th>
-              <th>Path</th>
+              <th>{t("Folder")}</th>
+              <th>{t("Section")}</th>
+              <th>{t("Source")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Path")}</th>
               <th />
             </tr>
           }
@@ -329,13 +327,13 @@ export function SpaceRecovery({ stamp }: Props) {
               <td>{row.name}</td>
               <td>{row.section}</td>
               <td>{row.source}</td>
-              <td>{row.whitelisted ? "Whitelisted" : "Skipped"}</td>
+              <td>{row.whitelisted ? t("Whitelisted") : t("Skipped")}</td>
               <td>
                 <PathLink path={row.path} />
               </td>
               <td>
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => void toggleWhitelist(row)}>
-                  {row.whitelisted ? "Remove" : "Whitelist"}
+                  {row.whitelisted ? t("Remove") : t("Whitelist")}
                 </Button>
               </td>
             </tr>
@@ -344,20 +342,20 @@ export function SpaceRecovery({ stamp }: Props) {
       </section>}
 
       {view === "findings" && <section>
-        <WorkScope title="Inspect files that coexist" detail="Review the installer, archive or extracted folder and its suggested action. Open a path to inspect the files." />
+        <WorkScope title={t("Inspect files that coexist")} detail={t("Review the installer, archive or extracted folder and its suggested action. Open a path to inspect the files.")} />
         <div className="toolbar">
           <LabeledSelect
-            label="Issue type"
+            label={t("Issue type")}
             value={issueFilter}
             onChange={(e) => setIssueFilter(e.target.value)}
           >
-            <option value="DEEP_INSTALLER">Installer inside a product folder</option>
-            <option value="ARCHIVE_EXTRACTED_SIBLING">Archive next to its extracted folder</option>
-            <option value="">All types</option>
+            <option value="DEEP_INSTALLER">{t("Installer inside a product folder")}</option>
+            <option value="ARCHIVE_EXTRACTED_SIBLING">{t("Archive next to its extracted folder")}</option>
+            <option value="">{t("All types")}</option>
           </LabeledSelect>
         </div>
         <p className="count-muted">
-          Showing {coexistence.length} of {coexistenceTotal.toLocaleString()}
+          {t("Showing")}{" "}{coexistence.length} of {coexistenceTotal.toLocaleString()}
         </p>
         <VirtualTable
           items={coexistence}
@@ -367,12 +365,12 @@ export function SpaceRecovery({ stamp }: Props) {
           emptyMessage="No rows for this filter."
           header={
             <tr>
-              <th>Item</th>
-              <th>Section</th>
-              <th>Archive / installer</th>
-              <th>Extracted</th>
-              <th>Suggested action</th>
-              <th>Path</th>
+              <th>{t("Item")}</th>
+              <th>{t("Section")}</th>
+              <th>{t("Archive / installer")}</th>
+              <th>{t("Extracted")}</th>
+              <th>{t("Suggested action")}</th>
+              <th>{t("Path")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (

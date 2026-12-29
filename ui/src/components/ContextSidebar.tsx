@@ -10,6 +10,7 @@ import {
 import type { TabId } from "../types";
 import { LabeledSelect } from "../ui";
 
+import { t } from "../i18n";
 export interface SidebarFilterDef {
   key: string;
   label: string;
@@ -185,19 +186,19 @@ export function ContextSidebar() {
   const filterDefs = useContext(SidebarDefsCtx);
   if (!SEARCH_TABS.has(tab) && !filterDefs.length) return null;
   return (
-    <section className="context-sidebar filter-line" aria-label="View filters">
+    <section className="context-sidebar filter-line" aria-label={t("View filters")}>
       {SEARCH_TABS.has(tab) && (
         <div className="context-field">
           <label className="context-field" htmlFor="context-sidebar-search">
-            <span className="context-label">Search</span>
+            <span className="context-label">{t("Search")}</span>
             <input
               id="context-sidebar-search"
               type="search"
               className="field-input"
-              placeholder="Filter this view…"
+              placeholder={t("Filter this view…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              title={TAB_HINTS[tab] ?? "Context search for the active tab"}
+              title={TAB_HINTS[tab] ?? t("Context search for the active tab")}
             />
           </label>
         </div>
@@ -205,7 +206,7 @@ export function ContextSidebar() {
 
       {filterDefs.length > 0 && (
         <div className="context-sidebar-section">
-          <span className="context-label">Filters</span>
+          <span className="context-label">{t("Filters")}</span>
           {filterDefs.map((def) => (
             <LabeledSelect
               key={def.key}

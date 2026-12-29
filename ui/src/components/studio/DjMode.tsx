@@ -44,6 +44,7 @@ import { DjChannelStrip, DjCrossfader, DjMasterSection } from "./DjMixer";
 import { download } from "./studioPrefs";
 import "./dj.css";
 
+import { t } from "../../i18n";
 type DeckStems = { files: { name: string; path: string }[]; playing: { name: string; level: number }[]; busy: boolean };
 const NO_STEMS: DeckStems = { files: [], playing: [], busy: false };
 
@@ -754,36 +755,36 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
     <div className="dj-recording">
       <p className="dj-muted" aria-live="polite">
         {recording === "recording"
-          ? "Recording the master mix."
+          ? t("Recording the master mix.")
           : recording === "finishing" || recording === "starting"
             ? ""
             : mix
-              ? "The recording is ready to add to the Workstation as an editable audio clip."
+              ? t("The recording is ready to add to the Workstation as an editable audio clip.")
               : loaded
-                ? "Record the master mix to add it to the Workstation timeline or download it."
-                : "Load a deck or connect a line input to record a mix."}
+                ? t("Record the master mix to add it to the Workstation timeline or download it.")
+                : t("Load a deck or connect a line input to record a mix.")}
       </p>
       <div className="dj-mix-actions">
         {recording === "recording" ? (
-          <Button size="sm" variant="danger" onClick={toggleRecording}>Stop mix recording</Button>
+          <Button size="sm" variant="danger" onClick={toggleRecording}>{t("Stop mix recording")}</Button>
         ) : (
           <Button size="sm" disabled={!loaded || recording !== "idle" || typeof MediaRecorder === "undefined"} onClick={toggleRecording}>
-            {recording === "finishing" ? "Finalizing mix…" : recording === "starting" ? "Starting recording…" : "Record mix"}
+            {recording === "finishing" ? t("Finalizing mix…") : recording === "starting" ? t("Starting recording…") : t("Record mix")}
           </Button>
         )}
         {mix && <>
           <Button size="sm" disabled={mixImportPending || recording !== "idle"} onClick={() => onAddMix(mix.file, mixTracklist().map(({ entry, offset }) => ({ time: offset, name: entry.name.replace(/\.[^.]+$/, "") })))}>
-            {mixImportPending ? "Adding mix…" : "Add mix to Workstation timeline"}
+            {mixImportPending ? t("Adding mix…") : t("Add mix to Workstation timeline")}
           </Button>
-          <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>Download mix</a>
+          <a href={mix.url} download={mix.file.name} onClick={() => setDownloaded(true)}>{t("Download mix")}</a>
           {!!mixTracklist().length && <>
-            <Button size="sm" variant="ghost" title="One line per track with its start time in the recording, as mix sites take it"
+            <Button size="sm" variant="ghost" title={t("One line per track with its start time in the recording, as mix sites take it")}
               onClick={() => download(new Blob([tracklistText(mixTracklist(), "Audiotheca DJ mix")], { type: "text/plain" }), mix.file.name.replace(/\.[^.]+$/, "") + " tracklist.txt")}>
-              Download tracklist
+              {t("Download tracklist")}
             </Button>
-            <Button size="sm" variant="ghost" title="A CUE sheet that splits the recording into its tracks"
+            <Button size="sm" variant="ghost" title={t("A CUE sheet that splits the recording into its tracks")}
               onClick={() => download(new Blob([cueSheet(mixTracklist(), mix.file.name, "Audiotheca DJ mix")], { type: "application/x-cue" }), mix.file.name.replace(/\.[^.]+$/, "") + ".cue")}>
-              Download CUE sheet
+              {t("Download CUE sheet")}
             </Button>
           </>}
         </>}
@@ -840,10 +841,10 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
   }
 
   return (
-    <section className="dj-mode" aria-label="DJ mode" data-surface={surface}>
+    <section className="dj-mode" aria-label={t("DJ mode")} data-surface={surface}>
       <div className="dj-toolbar">
         <label className="dj-field dj-surface-picker">
-          <span>DJ surface</span>
+          <span>{t("DJ surface")}</span>
           <select value={surface} onChange={(event) => {
             const next = SURFACES.find(({ id }) => id === event.target.value)?.id;
             if (!next) return;
@@ -855,68 +856,68 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           </select>
         </label>
         <label className="dj-field">
-          <span>Decks</span>
-          <select aria-label="Number of decks" value={setup.decks} onChange={(event) => changeSetup(withDeckCount(liveSetup.current, Number(event.target.value)))}>
+          <span>{t("Decks")}</span>
+          <select aria-label={t("Number of decks")} value={setup.decks} onChange={(event) => changeSetup(withDeckCount(liveSetup.current, Number(event.target.value)))}>
             {Array.from({ length: MAX_DECKS }, (_, n) => n + 1).map((count) => <option key={count} value={count}>{count}</option>)}
           </select>
         </label>
         {maxCrossfaders(setup.decks) > 1 && (
-          <label className="dj-field" title="A crossfader for each pair of decks: A and B on the first, C and D on the second">
-            <span>Crossfaders</span>
-            <select aria-label="Number of crossfaders" value={setup.crossfaders} onChange={(event) => setCrossfaderCount(Number(event.target.value))}>
+          <label className="dj-field" title={t("A crossfader for each pair of decks: A and B on the first, C and D on the second")}>
+            <span>{t("Crossfaders")}</span>
+            <select aria-label={t("Number of crossfaders")} value={setup.crossfaders} onChange={(event) => setCrossfaderCount(Number(event.target.value))}>
               {Array.from({ length: maxCrossfaders(setup.decks) }, (_, n) => n + 1).map((count) => <option key={count} value={count}>{count}</option>)}
             </select>
           </label>
         )}
         <label className="dj-field">
-          <span>Layout</span>
-          <select aria-label="DJ layout" value={layoutChoice} onChange={(event) => chooseLayout(event.target.value)}>
-            {!layoutChoice && <option value="">Custom</option>}
-            <optgroup label="Built in">
+          <span>{t("Layout")}</span>
+          <select aria-label={t("DJ layout")} value={layoutChoice} onChange={(event) => chooseLayout(event.target.value)}>
+            {!layoutChoice && <option value="">{t("Custom")}</option>}
+            <optgroup label={t("Built in")}>
               {DJ_ARRANGEMENTS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
             </optgroup>
             {!!setup.saved.length && (
-              <optgroup label="Saved">
+              <optgroup label={t("Saved")}>
                 {setup.saved.map((saved) => <option key={saved.name} value={saved.name}>{saved.name} ({saved.decks} {saved.decks === 1 ? "deck" : "decks"})</option>)}
               </optgroup>
             )}
           </select>
         </label>
         <Button size="sm" aria-pressed={arranging} onClick={() => setArranging(!arranging)}
-          title="Move decks, channels, the master section and the crossfader, and group them">
-          {arranging ? "Done arranging" : "Arrange"}
+          title={t("Move decks, channels, the master section and the crossfader, and group them")}>
+          {arranging ? t("Done arranging") : t("Arrange")}
         </Button>
-        {arranging && <Button size="sm" onClick={() => setNaming(true)}>Save layout…</Button>}
+        {arranging && <Button size="sm" onClick={() => setNaming(true)}>{t("Save layout…")}</Button>}
         {arranging && setup.saved.some((saved) => saved.name === layoutChoice) && (
           <Button size="sm" variant="ghost" onClick={() => changeSetup({ ...liveSetup.current, saved: liveSetup.current.saved.filter((saved) => saved.name !== layoutChoice) })}>
-            Delete saved layout
+            {t("Delete saved layout")}
           </Button>
         )}
-        <label className="dj-field dj-auto-level" title="Set each deck's trim from the track's loudness when it loads">
+        <label className="dj-field dj-auto-level" title={t("Set each deck's trim from the track's loudness when it loads")}>
           <input type="checkbox" checked={autoLevel} onChange={(event) => {
             const enabled = event.target.checked;
             setAutoLevel(enabled);
             try { localStorage.setItem(AUTO_LEVEL_KEY, enabled ? "on" : "off"); } catch { /* Optional preference. */ }
           }} />
-          <span>Auto-level tracks</span>
+          <span>{t("Auto-level tracks")}</span>
         </label>
         <details className="dj-keys">
           <summary>
-            Keyboard
-            {visible.length > 2 && <span className="dj-keys-pair" aria-live="polite"> · {keyDecks.length > 1 ? "Decks" : "Deck"} {keyDecks.join(" and ")}</span>}
+            {t("Keyboard")}
+            {visible.length > 2 && <span className="dj-keys-pair" aria-live="polite"> · {keyDecks.length > 1 ? t("Decks") : t("Deck")} {keyDecks.join(" and ")}</span>}
           </summary>
           <table>
-            <thead><tr><th scope="col">Action</th>{keyDecks.map((id) => <th key={id} scope="col">Deck {id}</th>)}</tr></thead>
+            <thead><tr><th scope="col">{t("Action")}</th>{keyDecks.map((id) => <th key={id} scope="col">{t("Deck")}{" "}{id}</th>)}</tr></thead>
             <tbody>
-              <tr><th scope="row">Play or pause</th><td><kbd>Q</kbd></td>{keyDecks.length > 1 && <td><kbd>P</kbd></td>}</tr>
-              <tr><th scope="row">Cue</th><td><kbd>W</kbd></td>{keyDecks.length > 1 && <td><kbd>O</kbd></td>}</tr>
-              <tr><th scope="row">Loop</th><td><kbd>E</kbd></td>{keyDecks.length > 1 && <td><kbd>I</kbd></td>}</tr>
-              <tr><th scope="row">Hot cues 1–4</th><td><kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
-              <tr><th scope="row">Hot cues 5–8</th><td><kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>Shift</kbd>+<kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
+              <tr><th scope="row">{t("Play or pause")}</th><td><kbd>Q</kbd></td>{keyDecks.length > 1 && <td><kbd>P</kbd></td>}</tr>
+              <tr><th scope="row">{t("Cue")}</th><td><kbd>W</kbd></td>{keyDecks.length > 1 && <td><kbd>O</kbd></td>}</tr>
+              <tr><th scope="row">{t("Loop")}</th><td><kbd>E</kbd></td>{keyDecks.length > 1 && <td><kbd>I</kbd></td>}</tr>
+              <tr><th scope="row">{t("Hot cues 1–4")}</th><td><kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
+              <tr><th scope="row">{t("Hot cues 5–8")}</th><td><kbd>{t("Shift")}</kbd>+<kbd>1</kbd>–<kbd>4</kbd></td>{keyDecks.length > 1 && <td><kbd>{t("Shift")}</kbd>+<kbd>7</kbd>–<kbd>0</kbd></td>}</tr>
               {visible.length > 2 && Array.from({ length: keyPairs(visible.length) }, (_, pair) => (
                 <tr key={pair} data-current={pair === shownKeyPair || undefined}>
-                  <th scope="row">Keys play {keyPairDecks(pair, visible.length).join(" and ")}</th>
-                  <td colSpan={2}><kbd>{DJ_PAIR_KEYS[pair].toUpperCase()}</kbd>{pair === shownKeyPair && " (now)"}</td>
+                  <th scope="row">{t("Keys play")}{" "}{keyPairDecks(pair, visible.length).join(" and ")}</th>
+                  <td colSpan={2}><kbd>{DJ_PAIR_KEYS[pair].toUpperCase()}</kbd>{pair === shownKeyPair && t(" (now)")}</td>
                 </tr>
               ))}
             </tbody>
@@ -924,11 +925,11 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
         </details>
         <DjMidiPanel active={active} dispatch={controls.dispatch} unlockAudio={unlockAudio} decks={visible} crossfaders={setup.crossfaders} />
         <Button size="sm" aria-expanded={showBooth} onClick={() => setShowBooth(!showBooth)}>
-          {showBooth ? "Close 3D DJ booth" : "Open 3D DJ booth"}
+          {showBooth ? t("Close 3D DJ booth") : t("Open 3D DJ booth")}
         </Button>
       </div>
       <DjAudioDevices active={active} getPlayer={currentEngine} onInput={setExternalInput} onCue={setHeadphones} onBooth={setBoothOn} decks={visible} />
-      <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.dj.eidolarium-sends.v1" options={djTapOptions(visible)}
+      <EidolariumSends heading={t("Send to Eidolarium")} storageKey="audiotheca.dj.eidolarium-sends.v1" options={djTapOptions(visible)}
         getContext={() => currentEngine().context} rewire={visible.join("")}
         attach={(source, input) => {
           const tap = djTapSource(source);
@@ -936,28 +937,28 @@ export default function DjMode({ active, onControls, onAddMix, mixImportPending 
           if (!tap || (typeof tap === "object" && !decksFor(liveSetup.current.decks).includes(tap.deck))) return () => undefined;
           return currentEngine().tap(tap, input);
         }} />
-      <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.dj.sync-out.v1"
+      <SyncOutPanel heading={t("Sync out (MIDI clock and time code)")} storageKey="audiotheca.dj.sync-out.v1"
         read={readDjClock} controls={readDjControls}>
         <label>
-          <span>Follow deck</span>
+          <span>{t("Follow deck")}</span>
           <select defaultValue={syncFollow.current} onChange={(e) => {
             syncFollow.current = e.target.value as "auto" | DeckId;
             try { localStorage.setItem("audiotheca.dj.sync-follow", syncFollow.current); } catch { /* Optional preference. */ }
           }}>
-            <option value="auto">Playing deck (crossfader side when several play)</option>
-            {visible.map((id) => <option key={id} value={id}>Deck {id}</option>)}
+            <option value="auto">{t("Playing deck (crossfader side when several play)")}</option>
+            {visible.map((id) => <option key={id} value={id}>{t("Deck")}{" "}{id}</option>)}
           </select>
         </label>
       </SyncOutPanel>
       <OscOutPanel storageKey="audiotheca.dj.osc-out.v1" read={readDjClock} controls={readDjControls} />
-      <ArrangeSurface className="dj-stage" layout={setup.layout} editing={arranging} label="DJ stage"
+      <ArrangeSurface className="dj-stage" layout={setup.layout} editing={arranging} label={t("DJ stage")}
         itemLabel={itemName} itemClass={itemClass} renderItem={renderItem}
         onChange={(layout) => changeSetup({ ...liveSetup.current, layout })} />
-      {naming && <NameDialog title="Save DJ layout" label="DJ layout name" action="Save" limit={40} required
+      {naming && <NameDialog title={t("Save DJ layout")} label={t("DJ layout name")} action={t("Save")} limit={40} required
         initial={layoutChoice && !DJ_ARRANGEMENTS.some((preset) => preset.id === layoutChoice) ? layoutChoice : ""}
         close={() => setNaming(false)}
         save={(name) => { changeSetup(saveDjLayout(liveSetup.current, name)); setNaming(false); }} />}
-      {active && showBooth && <Suspense fallback={<p role="status">Opening DJ booth…</p>}>
+      {active && showBooth && <Suspense fallback={<p role="status">{t("Opening DJ booth…")}</p>}>
         <DjBoothPanel state={{ surface, recording: recording === "recording",
           decks: visible.map((id) => ({ id, track: decks[id].track?.name ?? "", playing: reading.frames[id].playing })),
           crossfaders: crossfaders.slice(0, setup.crossfaders).map((value, xf) => ({ value,

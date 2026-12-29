@@ -1,16 +1,16 @@
 import { useDesktopCloseBehavior } from "../hooks/useDesktopCloseBehavior";
 
+import { t } from "../i18n";
 export function DesktopCloseBehaviorPanel() {
   const { settings, setAction, setConfirmOnClose } = useDesktopCloseBehavior();
 
   return (
     <div className="field-stack">
       <p className="count-muted">
-        Controls what happens when you click the window close button. The system tray icon can restore the
-        window or quit from its menu.
+        {t("Controls what happens when you click the window close button. The system tray icon can restore the window or quit from its menu.")}
       </p>
       <fieldset className="desktop-close-fieldset">
-        <legend className="context-label">Desktop close behavior</legend>
+        <legend className="context-label">{t("Desktop close behavior")}</legend>
         <label className="desktop-close-option">
           <input
             type="radio"
@@ -18,7 +18,7 @@ export function DesktopCloseBehaviorPanel() {
             checked={settings.action === "tray"}
             onChange={() => setAction("tray")}
           />
-          <span>Minimize to system tray</span>
+          <span>{t("Minimize to system tray")}</span>
         </label>
         <label className="desktop-close-option">
           <input
@@ -27,7 +27,7 @@ export function DesktopCloseBehaviorPanel() {
             checked={settings.action === "quit"}
             onChange={() => setAction("quit")}
           />
-          <span>Quit completely</span>
+          <span>{t("Quit completely")}</span>
         </label>
       </fieldset>
       <label className="desktop-close-option remember">
@@ -36,7 +36,7 @@ export function DesktopCloseBehaviorPanel() {
           checked={settings.confirmOnClose}
           onChange={(e) => setConfirmOnClose(e.target.checked)}
         />
-        <span>Ask every time before closing</span>
+        <span>{t("Ask every time before closing")}</span>
       </label>
     </div>
   );

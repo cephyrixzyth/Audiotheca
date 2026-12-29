@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { DeckFrame, DeckTrack } from "../../studio/dj/controls";
 import type { Loop } from "../../studio/dj/math";
 
+import { t } from "../../i18n";
 type Marks = {
   track: DeckTrack | null;
   frame: DeckFrame;
@@ -216,7 +217,7 @@ export function DjDetailWave({ marks, seconds, label, onSeek }: {
   });
   return (
     <canvas ref={canvas} className="dj-detail-wave" role="img" aria-label={label}
-      title="Drag to scrub"
+      title={t("Drag to scrub")}
       onPointerDown={(event) => {
         if (!marks.track || event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);

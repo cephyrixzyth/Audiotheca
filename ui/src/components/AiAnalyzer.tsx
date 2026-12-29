@@ -10,6 +10,7 @@ import type { AiLookupResult, AiLookupStatus, ProgressEvent } from "../types";
 import { Button } from "../ui";
 import { formatPct } from "../utils/format";
 
+import { t } from "../i18n";
 interface Props {
   libraryRoot?: string;
   events?: ProgressEvent[];
@@ -121,7 +122,7 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
       <div className="ai-analyzer-header">
         <div className="ai-token-meter">
           <div className="ai-token-top">
-            <span className="gauge-label">Token usage</span>
+            <span className="gauge-label">{t("Token usage")}</span>
             <span className="gauge-value">
               {tokenUsed.toLocaleString()} / {tokenLimit.toLocaleString()}
             </span>
@@ -134,14 +135,14 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
           <input
             type="text"
             className="field-input"
-            placeholder="Manual lookup path (relative or library path)"
-            aria-label="Manual lookup path"
+            placeholder={t("Manual lookup path (relative or library path)")}
+            aria-label={t("Manual lookup path")}
             value={queryPath}
             onChange={(e) => setQueryPath(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleQuery()}
           />
           <Button variant="primary" disabled={busy || !queryPath.trim()} onClick={handleQuery}>
-            {busy ? "Querying…" : "Query"}
+            {busy ? t("Querying…") : t("Query")}
           </Button>
         </div>
       </div>
@@ -150,7 +151,7 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
 
       {liveLines.length > 0 && (
         <div className="ai-live-block">
-          <h4 className="ai-section-title">Active lookups</h4>
+          <h4 className="ai-section-title">{t("Active lookups")}</h4>
           <ul className="ai-lookup-list">
             {liveLines.map((line) => (
               <li key={line.key} className={`ai-lookup-line state-${line.state}`}>
@@ -171,9 +172,9 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
       )}
 
       <div className="ai-results-block">
-        <h4 className="ai-section-title">Discoveries</h4>
+        <h4 className="ai-section-title">{t("Discoveries")}</h4>
         {merged.length === 0 ? (
-          <p className="count-muted">No AI lookup results yet — unknown targets queue during scan Phase 1b fallback.</p>
+          <p className="count-muted">{t("No AI lookup results yet — unknown targets queue during scan Phase 1b fallback.")}</p>
         ) : (
           <ul className="ai-result-cards">
             {merged.map((row) => (
@@ -193,19 +194,19 @@ export function AiAnalyzer({ libraryRoot, events = [] }: Props) {
                 <div className="ai-hover-detail">
                   {row.source_url && (
                     <a href={row.source_url} target="_blank" rel="noreferrer">
-                      Source
+                      {t("Source")}
                     </a>
                   )}
                   {row.developer?.vendor && (
-                    <span className="count-muted">Developer: {row.developer.vendor}</span>
+                    <span className="count-muted">{t("Developer:")}{" "}{row.developer.vendor}</span>
                   )}
                   {row.pending_verification && (
                     <div className="toolbar ai-confirm-row">
                       <Button variant="ghost" size="sm" onClick={() => handleConfirm(row.lookup_id, true)}>
-                        Accept metadata
+                        {t("Accept metadata")}
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => handleConfirm(row.lookup_id, false)}>
-                        Reject
+                        {t("Reject")}
                       </Button>
                     </div>
                   )}

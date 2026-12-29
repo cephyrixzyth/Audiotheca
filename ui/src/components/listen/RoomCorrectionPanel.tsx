@@ -25,6 +25,7 @@ import {
   type TargetSpec,
 } from "./roomCorrection";
 
+import { t } from "../../i18n";
 const GRID = logGrid(20, 20000, 48);
 const FILTER_TYPES: BiquadFilterType[] = ["peaking", "lowshelf", "highshelf", "lowpass", "highpass", "notch"];
 type Side = "left" | "right" | "both";
@@ -94,7 +95,7 @@ function Plot({ curves }: { curves: Array<{ db: number[]; className: string; lab
   const y = (db: number) => height / 2 - ((db - mid) / span) * height;
   const ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
   return (
-    <svg className="listen-rc-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Frequency response">
+    <svg className="listen-rc-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t("Frequency response")}>
       {ticks.map((f) => (
         <g key={f}>
           <line x1={x(f)} x2={x(f)} y1={0} y2={height} className="grid" />
@@ -243,49 +244,48 @@ export function RoomCorrectionPanel() {
 
   return (
     <section className="listen-card-block listen-rc">
-      <h3>Room and headphone correction</h3>
-      <p>Measure your speakers with a microphone and let Audiotheca build a correction EQ, or load a parametric EQ file made elsewhere
-        (Equalizer APO, AutoEq headphone profiles, REW filters). It plays after the normal equalizer, on this device only.</p>
+      <h3>{t("Room and headphone correction")}</h3>
+      <p>{t("Measure your speakers with a microphone and let Audiotheca build a correction EQ, or load a parametric EQ file made elsewhere (Equalizer APO, AutoEq headphone profiles, REW filters). It plays after the normal equalizer, on this device only.")}</p>
 
       <div className="listen-rc-profiles">
-        <label>Profile
+        <label>{t("Profile")}
           <input value={name} list="listen-rc-names" onChange={(e) => choose(e.target.value)} />
           <datalist id="listen-rc-names">{Object.keys(saved.profiles).map((n) => <option key={n} value={n} />)}</datalist>
         </label>
-        <Button onClick={() => apply()} variant={applied ? "secondary" : "primary"}>{applied ? "On" : "Save and apply"}</Button>
-        <Button onClick={turnOff} disabled={!saved.active}>Turn off</Button>
-        {saved.profiles[name] && <Button variant="danger" onClick={remove}>Delete</Button>}
-        <span className="listen-hint">{saved.active ? `Now on: ${saved.active}` : "No correction on"}</span>
+        <Button onClick={() => apply()} variant={applied ? "secondary" : "primary"}>{applied ? t("On") : t("Save and apply")}</Button>
+        <Button onClick={turnOff} disabled={!saved.active}>{t("Turn off")}</Button>
+        {saved.profiles[name] && <Button variant="danger" onClick={remove}>{t("Delete")}</Button>}
+        <span className="listen-hint">{saved.active ? `Now on: ${saved.active}` : t("No correction on")}</span>
       </div>
 
       <details open>
-        <summary>Measure</summary>
+        <summary>{t("Measure")}</summary>
         <div className="listen-form-grid">
-          <label>Microphone
+          <label>{t("Microphone")}
             <select value={mic} onChange={(e) => setMic(e.target.value)}>
-              <option value="">Default input</option>
-              {mics.map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label || "Microphone"}</option>)}
+              <option value="">{t("Default input")}</option>
+              {mics.map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label || t("Microphone")}</option>)}
             </select>
           </label>
-          <label>Speaker
+          <label>{t("Speaker")}
             <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
-              <option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>
+              <option value="both">{t("Both")}</option><option value="left">{t("Left")}</option><option value="right">{t("Right")}</option>
             </select>
           </label>
-          <label>Sweep length
+          <label>{t("Sweep length")}
             <select value={seconds} onChange={(e) => setSeconds(Number(e.target.value))}>
               {[3, 6, 10, 15].map((s) => <option key={s} value={s}>{s} s</option>)}
             </select>
           </label>
-          <label>Sweep level
-            <input type="range" min={0.05} max={0.7} step={0.05} value={level} onChange={(e) => setLevel(Number(e.target.value))} /> {Math.round(20 * Math.log10(level))} dBFS
+          <label>{t("Sweep level")}
+            <input type="range" min={0.05} max={0.7} step={0.05} value={level} onChange={(e) => setLevel(Number(e.target.value))} /> {Math.round(20 * Math.log10(level))}{" "}{t("dBFS")}
           </label>
         </div>
         <div className="listen-actions">
-          <Button onClick={() => void measure()} disabled={busy}>{busy ? "Measuring…" : "Measure"}</Button>
-          <Button onClick={() => calRef.current?.click()}>{calibration.length ? "Mic calibration loaded" : "Load mic calibration"}</Button>
-          <Button onClick={() => measRef.current?.click()}>Load a measurement</Button>
-          {measurements.length > 0 && <Button onClick={() => setMeasurements([])}>Clear {measurements.length} measurement{measurements.length > 1 ? "s" : ""}</Button>}
+          <Button onClick={() => void measure()} disabled={busy}>{busy ? t("Measuring…") : t("Measure")}</Button>
+          <Button onClick={() => calRef.current?.click()}>{calibration.length ? t("Mic calibration loaded") : t("Load mic calibration")}</Button>
+          <Button onClick={() => measRef.current?.click()}>{t("Load a measurement")}</Button>
+          {measurements.length > 0 && <Button onClick={() => setMeasurements([])}>{t("Clear")}{" "}{measurements.length} measurement{measurements.length > 1 ? "s" : ""}</Button>}
           <input ref={calRef} type="file" accept=".txt,.cal,.frd,.csv" hidden onChange={(e) => readFile(e.currentTarget, (t) => setCalibration(parseMeasurementText(t)))} />
           <input ref={measRef} type="file" accept=".txt,.frd,.csv" hidden onChange={(e) => readFile(e.currentTarget, (t) => {
             const points = parseMeasurementText(t);
@@ -293,7 +293,7 @@ export function RoomCorrectionPanel() {
             setMeasurements((list) => [...list, { label: "imported", side, db: interpolateDb(points, GRID) }]);
           })} />
         </div>
-        <p className="listen-hint">Put the microphone where your head is, pointing at the ceiling. Use a measurement microphone for the top end; a phone or laptop mic is fine for bass modes.</p>
+        <p className="listen-hint">{t("Put the microphone where your head is, pointing at the ceiling. Use a measurement microphone for the top end; a phone or laptop mic is fine for bass modes.")}</p>
         {(measured || profile.filters.length > 0) && (
           <>
             <Plot curves={[
@@ -302,58 +302,58 @@ export function RoomCorrectionPanel() {
               ...(predicted ? [{ db: predicted, className: "predicted", label: "With correction" }] : []),
               { db: eqCurve, className: "eq", label: "Correction" },
             ]} />
-            <p className="listen-rc-legend"><span className="measured">Measured</span> <span className="target">Target</span> <span className="predicted">With correction</span> <span className="eq">Correction</span></p>
+            <p className="listen-rc-legend"><span className="measured">{t("Measured")}</span> <span className="target">{t("Target")}</span> <span className="predicted">{t("With correction")}</span> <span className="eq">{t("Correction")}</span></p>
           </>
         )}
         <div className="listen-form-grid">
-          <label>Smoothing
+          <label>{t("Smoothing")}
             <select value={smoothing} onChange={(e) => setSmoothing(Number(e.target.value))}>
-              <option value={0}>None</option><option value={48}>1/48 octave</option><option value={12}>1/12</option><option value={6}>1/6</option><option value={3}>1/3</option><option value={1}>1 octave</option>
+              <option value={0}>{t("None")}</option><option value={48}>{t("1/48 octave")}</option><option value={12}>1/12</option><option value={6}>1/6</option><option value={3}>1/3</option><option value={1}>{t("1 octave")}</option>
             </select>
           </label>
-          <label>Target
+          <label>{t("Target")}
             <select value={targetName} onChange={(e) => { setTargetName(e.target.value); setTarget(TARGET_PRESETS[e.target.value]); }}>
               {Object.keys(TARGET_PRESETS).map((n) => <option key={n}>{n}</option>)}
             </select>
           </label>
-          <label>Tilt (dB per octave)
+          <label>{t("Tilt (dB per octave)")}
             <input type="number" step={0.1} value={target.tiltDbPerOctave} onChange={(e) => setTarget({ ...target, tiltDbPerOctave: Number(e.target.value) })} />
           </label>
-          <label>Bass lift (dB)
+          <label>{t("Bass lift (dB)")}
             <input type="number" step={0.5} value={target.bassDb} onChange={(e) => setTarget({ ...target, bassDb: Number(e.target.value) })} />
           </label>
-          <label>Filters
+          <label>{t("Filters")}
             <input type="number" min={1} max={30} value={fit.maxFilters} onChange={(e) => setFit({ ...fit, maxFilters: Number(e.target.value) })} />
           </label>
-          <label>Correct from (Hz)
+          <label>{t("Correct from (Hz)")}
             <input type="number" min={15} max={20000} value={fit.minHz} onChange={(e) => setFit({ ...fit, minHz: Number(e.target.value) })} />
           </label>
-          <label>Correct up to (Hz)
+          <label>{t("Correct up to (Hz)")}
             <input type="number" min={50} max={20000} value={fit.maxHz} onChange={(e) => setFit({ ...fit, maxHz: Number(e.target.value) })} />
-            <small>Room correction works best below about 500 Hz. Go higher for headphones or near-field speakers.</small>
+            <small>{t("Room correction works best below about 500 Hz. Go higher for headphones or near-field speakers.")}</small>
           </label>
-          <label>Largest boost (dB)
+          <label>{t("Largest boost (dB)")}
             <input type="number" min={0} max={12} step={0.5} value={fit.maxBoostDb} onChange={(e) => setFit({ ...fit, maxBoostDb: Number(e.target.value) })} />
           </label>
         </div>
-        <Button onClick={autoEq} disabled={!measurements.length}>Make correction</Button>
+        <Button onClick={autoEq} disabled={!measurements.length}>{t("Make correction")}</Button>
       </details>
 
       <details>
-        <summary>Load or save an EQ file</summary>
-        <textarea rows={5} value={importText} placeholder={"Preamp: -6.2 dB\nFilter 1: ON PK Fc 105 Hz Gain -2.1 dB Q 0.70"} onChange={(e) => setImportText(e.target.value)} />
+        <summary>{t("Load or save an EQ file")}</summary>
+        <textarea rows={5} value={importText} placeholder={t("Preamp: -6.2 dB\nFilter 1: ON PK Fc 105 Hz Gain -2.1 dB Q 0.70")} onChange={(e) => setImportText(e.target.value)} />
         <div className="listen-actions">
-          <Button onClick={() => doImport(importText)} disabled={!importText.trim()}>Read text</Button>
-          <Button onClick={() => fileRef.current?.click()}>Open file…</Button>
-          <Button onClick={download} disabled={!profile.filters.length}>Save as Equalizer APO text</Button>
+          <Button onClick={() => doImport(importText)} disabled={!importText.trim()}>{t("Read text")}</Button>
+          <Button onClick={() => fileRef.current?.click()}>{t("Open file…")}</Button>
+          <Button onClick={download} disabled={!profile.filters.length}>{t("Save as Equalizer APO text")}</Button>
           <input ref={fileRef} type="file" accept=".txt,.cfg" hidden onChange={(e) => readFile(e.currentTarget, doImport)} />
         </div>
       </details>
 
       <details open={profile.filters.length > 0}>
-        <summary>Filters ({profile.filters.length})</summary>
+        <summary>{t("Filters (")}{profile.filters.length})</summary>
         <table className="listen-table compact">
-          <thead><tr><th>Type</th><th>Hz</th><th>Gain dB</th><th>Q</th><th>Speaker</th><th /></tr></thead>
+          <thead><tr><th>{t("Type")}</th><th>{t("Hz")}</th><th>{t("Gain dB")}</th><th>Q</th><th>{t("Speaker")}</th><th /></tr></thead>
           <tbody>
             {profile.filters.map((f, i) => (
               <tr key={i}>
@@ -361,42 +361,42 @@ export function RoomCorrectionPanel() {
                 <td><input type="number" value={f.frequency} min={10} max={22000} onChange={(e) => setFilter(i, { frequency: Number(e.target.value) })} /></td>
                 <td><input type="number" value={f.gain} step={0.1} onChange={(e) => setFilter(i, { gain: Number(e.target.value) })} /></td>
                 <td><input type="number" value={f.q} step={0.05} min={0.1} onChange={(e) => setFilter(i, { q: Number(e.target.value) })} /></td>
-                <td><select value={f.channel ?? "both"} onChange={(e) => setFilter(i, { channel: e.target.value as Side })}><option value="both">Both</option><option value="left">Left</option><option value="right">Right</option></select></td>
+                <td><select value={f.channel ?? "both"} onChange={(e) => setFilter(i, { channel: e.target.value as Side })}><option value="both">{t("Both")}</option><option value="left">{t("Left")}</option><option value="right">{t("Right")}</option></select></td>
                 <td><Button size="sm" variant="danger" onClick={() => setProfile((p) => ({ ...p, filters: p.filters.filter((_, k) => k !== i) }))}>✕</Button></td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="listen-actions">
-          <Button size="sm" onClick={() => setProfile((p) => ({ ...p, filters: [...p.filters, { type: "peaking", frequency: 100, gain: -3, q: 2, channel: "both" }] }))}>Add filter</Button>
-          <label>Preamp <input type="number" step={0.1} max={0} value={profile.preampDb} onChange={(e) => setProfile({ ...profile, preampDb: Math.min(0, Number(e.target.value)) })} /> dB</label>
-          <Button size="sm" onClick={() => setProfile({ ...profile, preampDb: safePreamp(profile.filters) })}>Set preamp to avoid clipping</Button>
+          <Button size="sm" onClick={() => setProfile((p) => ({ ...p, filters: [...p.filters, { type: "peaking", frequency: 100, gain: -3, q: 2, channel: "both" }] }))}>{t("Add filter")}</Button>
+          <label>{t("Preamp")}{" "}<input type="number" step={0.1} max={0} value={profile.preampDb} onChange={(e) => setProfile({ ...profile, preampDb: Math.min(0, Number(e.target.value)) })} />{" "}{t("dB")}</label>
+          <Button size="sm" onClick={() => setProfile({ ...profile, preampDb: safePreamp(profile.filters) })}>{t("Set preamp to avoid clipping")}</Button>
         </div>
       </details>
 
       <details>
-        <summary>Speakers and headphones</summary>
+        <summary>{t("Speakers and headphones")}</summary>
         <div className="listen-form-grid">
-          <label>Left delay (ms)
+          <label>{t("Left delay (ms)")}
             <input type="number" min={0} max={50} step={0.1} value={delay.left} onChange={(e) => setProfile({ ...profile, delayMs: { ...delay, left: Number(e.target.value) } })} />
           </label>
-          <label>Right delay (ms)
+          <label>{t("Right delay (ms)")}
             <input type="number" min={0} max={50} step={0.1} value={delay.right} onChange={(e) => setProfile({ ...profile, delayMs: { ...delay, right: Number(e.target.value) } })} />
-            <small>Delay the nearer speaker by its extra distance: about 2.9 ms per metre.</small>
+            <small>{t("Delay the nearer speaker by its extra distance: about 2.9 ms per metre.")}</small>
           </label>
-          <label>Left level (dB)
+          <label>{t("Left level (dB)")}
             <input type="number" min={-24} max={12} step={0.5} value={levels.left} onChange={(e) => setProfile({ ...profile, levelDb: { ...levels, left: Number(e.target.value) } })} />
           </label>
-          <label>Right level (dB)
+          <label>{t("Right level (dB)")}
             <input type="number" min={-24} max={12} step={0.5} value={levels.right} onChange={(e) => setProfile({ ...profile, levelDb: { ...levels, right: Number(e.target.value) } })} />
           </label>
-          <label><input type="checkbox" checked={crossfeed.enabled} onChange={(e) => setProfile({ ...profile, crossfeed: { ...crossfeed, enabled: e.target.checked } })} /> Headphone crossfeed (less "inside your head" stereo)</label>
-          <label>Crossfeed amount
+          <label><input type="checkbox" checked={crossfeed.enabled} onChange={(e) => setProfile({ ...profile, crossfeed: { ...crossfeed, enabled: e.target.checked } })} />{" "}{t("Headphone crossfeed (less \"inside your head\" stereo)")}</label>
+          <label>{t("Crossfeed amount")}
             <select value={crossfeed.levelDb} onChange={(e) => setProfile({ ...profile, crossfeed: { ...crossfeed, levelDb: Number(e.target.value) } })}>
-              <option value={-9}>Light (-9 dB)</option><option value={-6}>Medium (-6 dB)</option><option value={-4.5}>Strong (-4.5 dB)</option>
+              <option value={-9}>{t("Light (-9 dB)")}</option><option value={-6}>{t("Medium (-6 dB)")}</option><option value={-4.5}>{t("Strong (-4.5 dB)")}</option>
             </select>
           </label>
-          <label>Crossfeed cut-off (Hz)
+          <label>{t("Crossfeed cut-off (Hz)")}
             <input type="number" min={300} max={2000} step={50} value={crossfeed.cutoffHz} onChange={(e) => setProfile({ ...profile, crossfeed: { ...crossfeed, cutoffHz: Number(e.target.value) } })} />
           </label>
         </div>

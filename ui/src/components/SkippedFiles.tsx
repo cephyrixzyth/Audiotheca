@@ -35,6 +35,7 @@ import { useContextSidebar } from "./ContextSidebar";
 import { count } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
   runs: RunListItem[];
@@ -175,11 +176,11 @@ export function SkippedFiles({ stamp, runs }: Props) {
 
   return (
     <div className="review-workspace">
-      <WorkScope title={subTabs.find(tab => tab.id === view)?.label ?? "Review skipped paths"}
-        detail={subTabs.find(tab => tab.id === view)?.title ?? "Choose a category to inspect scan coverage."} />
+      <WorkScope title={subTabs.find(tab => tab.id === view)?.label ?? t("Review skipped paths")}
+        detail={subTabs.find(tab => tab.id === view)?.title ?? t("Choose a category to inspect scan coverage.")} />
       {loadError && <WorkIssue message={loadError} retry={() => setRevision(v => v + 1)} />}
       <Tabs
-        aria-label="Skipped file views"
+        aria-label={t("Skipped file views")}
         value={view}
         onValueChange={(next) => setView(next as SubView)}
         items={subTabs.map((t) => ({
@@ -194,12 +195,12 @@ export function SkippedFiles({ stamp, runs }: Props) {
           {view === "hub" && (
             <select
               className="field-input"
-              aria-label="Filter by skip reason"
+              aria-label={t("Filter by skip reason")}
               value={reason}
-              title="Filter by why the engine skipped or deferred this path"
+              title={t("Filter by why the engine skipped or deferred this path")}
               onChange={(e) => setReason(e.target.value)}
             >
-              <option value="">All reasons</option>
+              <option value="">{t("All reasons")}</option>
               {Object.entries(counts).map(([key, n]) => (
                 <option key={key} value={key}>
                   {REASON_LABELS[key] ?? engineLabel(key)} ({n})
@@ -214,24 +215,24 @@ export function SkippedFiles({ stamp, runs }: Props) {
             </span>
           )}
           {(total > limit || offset > 0) && <>
-            <Button disabled={loading || offset === 0} onClick={() => setPage({ key: pageKey, offset: offset - limit })}>Previous</Button>
-            <Button disabled={loading || offset + limit >= total} onClick={() => setPage({ key: pageKey, offset: offset + limit })}>Next</Button>
+            <Button disabled={loading || offset === 0} onClick={() => setPage({ key: pageKey, offset: offset - limit })}>{t("Previous")}</Button>
+            <Button disabled={loading || offset + limit >= total} onClick={() => setPage({ key: pageKey, offset: offset + limit })}>{t("Next")}</Button>
           </>}
           {selected.size > 0 && (
             <>
               <Button
                 variant="primary"
-                title="Force a targeted rescan of selected paths on the next run"
+                title={t("Force a targeted rescan of selected paths on the next run")}
                 onClick={handleRescanSelected}
               >
-                Rescan selected ({selected.size})
+                {t("Rescan selected (")}{selected.size})
               </Button>
               <Button
                 variant="secondary"
-                title="Send selected paths to the investigation inbox"
+                title={t("Send selected paths to the investigation inbox")}
                 onClick={handleQueueInvestigation}
               >
-                Queue investigation
+                {t("Queue investigation")}
               </Button>
             </>
           )}
@@ -242,14 +243,14 @@ export function SkippedFiles({ stamp, runs }: Props) {
         <div className="banner u-mb-3" role="status" >
           {msg}
           <Button variant="secondary" size="sm" style={{ marginLeft: "0.5rem" }} onClick={() => setMsg(null)}>
-            Dismiss
+            {t("Dismiss")}
           </Button>
         </div>
       )}
 
       {skipImpact.length > 0 && view === "hub" && (
         <div className="banner u-mb-3" >
-          Phase skip impact:{" "}
+          {t("Phase skip impact:")}{" "}
           {skipImpact.map((p) => (
             <span key={p.phase} style={{ marginRight: "1rem" }}>
               <strong title={p.phase}>{engineLabel(p.phase)}</strong>: {p.count} — {p.detail}
@@ -258,7 +259,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
         </div>
       )}
 
-      {loading && <LoadingStatus>Loading…</LoadingStatus>}
+      {loading && <LoadingStatus>{t("Loading…")}</LoadingStatus>}
 
       {!loadError && !loading && view === "hub" && (
         <>
@@ -268,11 +269,11 @@ export function SkippedFiles({ stamp, runs }: Props) {
             header={
               <tr>
                 <th />
-                <th>Reason</th>
-                <th>Section</th>
-                <th>Item</th>
-                <th>Path</th>
-                <th>Detail</th>
+                <th>{t("Reason")}</th>
+                <th>{t("Section")}</th>
+                <th>{t("Item")}</th>
+                <th>{t("Path")}</th>
+                <th>{t("Detail")}</th>
               </tr>
             }
             renderRow={(row, _index, rowAttrs) => (
@@ -307,10 +308,10 @@ export function SkippedFiles({ stamp, runs }: Props) {
           header={
             <tr>
               <th />
-              <th>Section</th>
-              <th>Item</th>
-              <th>Path</th>
-              <th>Error</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Path")}</th>
+              <th>{t("Error")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -341,11 +342,11 @@ export function SkippedFiles({ stamp, runs }: Props) {
           header={
             <tr>
               <th />
-              <th>Reason</th>
-              <th>Section</th>
-              <th>Name</th>
-              <th>Path</th>
-              <th>Detail</th>
+              <th>{t("Reason")}</th>
+              <th>{t("Section")}</th>
+              <th>{t("Name")}</th>
+              <th>{t("Path")}</th>
+              <th>{t("Detail")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -379,9 +380,9 @@ export function SkippedFiles({ stamp, runs }: Props) {
           header={
             <tr>
               <th />
-              <th>Section</th>
-              <th>Name</th>
-              <th>Path</th>
+              <th>{t("Section")}</th>
+              <th>{t("Name")}</th>
+              <th>{t("Path")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -410,11 +411,11 @@ export function SkippedFiles({ stamp, runs }: Props) {
           colCount={5}
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Issue</th>
-              <th>Nested path</th>
-              <th>Fix</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Issue")}</th>
+              <th>{t("Nested path")}</th>
+              <th>{t("Fix")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -439,12 +440,12 @@ export function SkippedFiles({ stamp, runs }: Props) {
           colCount={6}
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Issue</th>
-              <th>Archive</th>
-              <th>Folder</th>
-              <th>Similarity</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Issue")}</th>
+              <th>{t("Archive")}</th>
+              <th>{t("Folder")}</th>
+              <th>{t("Similarity")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -468,12 +469,12 @@ export function SkippedFiles({ stamp, runs }: Props) {
           colCount={6}
           header={
             <tr>
-              <th>Bin</th>
-              <th>Item</th>
-              <th>Vendor</th>
+              <th>{t("Bin")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Vendor")}</th>
               <th>ID</th>
-              <th>Fingerprint</th>
-              <th>Type</th>
+              <th>{t("Fingerprint")}</th>
+              <th>{t("Type")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -495,12 +496,12 @@ export function SkippedFiles({ stamp, runs }: Props) {
           colCount={6}
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Kind</th>
-              <th>Truncated path</th>
-              <th>Depth / limit</th>
-              <th>Detail</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Kind")}</th>
+              <th>{t("Truncated path")}</th>
+              <th>{t("Depth / limit")}</th>
+              <th>{t("Detail")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -523,14 +524,14 @@ export function SkippedFiles({ stamp, runs }: Props) {
       {view === "compare" && (
         <div>
           <div className="toolbar">
-            <LabeledSelect disabled={loading} label="Run A" value={compareA} onChange={(e) => { setCompareA(e.target.value); setComparison(null); }}>
+            <LabeledSelect disabled={loading} label={t("Run A")} value={compareA} onChange={(e) => { setCompareA(e.target.value); setComparison(null); }}>
               {runs.map((r) => (
                 <option key={r.stamp} value={r.stamp}>
                   {r.stamp}
                 </option>
               ))}
             </LabeledSelect>
-            <LabeledSelect disabled={loading} label="Run B" value={compareB} onChange={(e) => { setCompareB(e.target.value); setComparison(null); }}>
+            <LabeledSelect disabled={loading} label={t("Run B")} value={compareB} onChange={(e) => { setCompareB(e.target.value); setComparison(null); }}>
               {runs.map((r) => (
                 <option key={r.stamp} value={r.stamp}>
                   {r.stamp}
@@ -538,20 +539,20 @@ export function SkippedFiles({ stamp, runs }: Props) {
               ))}
             </LabeledSelect>
             <Button variant="primary" disabled={loading || !compareA || !compareB || compareA === compareB} onClick={() => void handleCompare()}>
-              Compare
+              {t("Compare")}
             </Button>
           </div>
           {comparison && (
             <div className="dash-grid u-mt-4" >
               <section className="dash-panel">
                 <header className="dash-panel-header">
-                  <h3>Status changes</h3>
+                  <h3>{t("Status changes")}</h3>
                 </header>
                 <div className="dash-panel-body">
                   <p className="count-muted">{count(comparison.totals.deltas, "delta")}</p>
                   {comparison.totals.deltas > 50 && <>
-                    <Button disabled={comparison.offset === 0} onClick={() => void handleCompare(comparison.offset - 50)}>Previous changes</Button>
-                    <Button disabled={comparison.offset + 50 >= comparison.totals.deltas} onClick={() => void handleCompare(comparison.offset + 50)}>Next changes</Button>
+                    <Button disabled={comparison.offset === 0} onClick={() => void handleCompare(comparison.offset - 50)}>{t("Previous changes")}</Button>
+                    <Button disabled={comparison.offset + 50 >= comparison.totals.deltas} onClick={() => void handleCompare(comparison.offset + 50)}>{t("Next changes")}</Button>
                   </>}
                   <ul className="compact-list">
                     {comparison.deltas.map((d) => (
@@ -564,13 +565,13 @@ export function SkippedFiles({ stamp, runs }: Props) {
               </section>
               <section className="dash-panel">
                 <header className="dash-panel-header">
-                  <h3>Failures &amp; cache</h3>
+                  <h3>{t("Failures & cache")}</h3>
                 </header>
                 <div className="dash-panel-body">
-                  <p>New failures: {comparison.totals.new_failures}</p>
-                  <p>Resolved failures: {comparison.totals.resolved_failures}</p>
-                  <p>New cache hits: {comparison.totals.new_cache_hits}</p>
-                  <p>Fresh scans (was cached): {comparison.totals.fresh_scans}</p>
+                  <p>{t("New failures:")}{" "}{comparison.totals.new_failures}</p>
+                  <p>{t("Resolved failures:")}{" "}{comparison.totals.resolved_failures}</p>
+                  <p>{t("New cache hits:")}{" "}{comparison.totals.new_cache_hits}</p>
+                  <p>{t("Fresh scans (was cached):")}{" "}{comparison.totals.fresh_scans}</p>
                 </div>
               </section>
             </div>

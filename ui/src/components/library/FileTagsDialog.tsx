@@ -10,6 +10,7 @@ import { Button, Dialog, useToast } from "../../ui";
 import { count } from "../../utils/format";
 import { NAME_PATTERN_EXAMPLES, compileNamePattern, tagsFromName } from "../../utils/nameTags";
 
+import { t } from "../../i18n";
 interface Item {
   path: string;
   name: string;
@@ -143,19 +144,19 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={`File tags on ${count(items.length, "item")}`}
-      description="These tags are written to a small .audiotheca.json file beside each audio file, never into the audio itself. Every change is shown below before anything is written."
+      description={t("These tags are written to a small .audiotheca.json file beside each audio file, never into the audio itself. Every change is shown below before anything is written.")}
       footer={
         <>
           <span className="count-muted" role="status">
             {editing && preview
               ? `${count(preview.changed, "file")} will change`
-              : "Add or remove a tag to see the changes"}
+              : t("Add or remove a tag to see the changes")}
           </span>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="primary" disabled={!editing || !preview?.changed || writing} onClick={() => void write()}>
-            {writing ? "Writing…" : "Write tags"}
+            {writing ? t("Writing…") : t("Write tags")}
           </Button>
         </>
       }
@@ -164,7 +165,7 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
         {fields.map((field, index) => (
           <div className="file-tags-field" key={index}>
             <label>
-              <span>Tag</span>
+              <span>{t("Tag")}</span>
               <input
                 value={field.key}
                 placeholder="vendor"
@@ -172,32 +173,32 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
               />
             </label>
             <label>
-              <span>Value</span>
+              <span>{t("Value")}</span>
               <input
                 value={field.value}
-                placeholder="Acme Audio"
+                placeholder={t("Acme Audio")}
                 onChange={(e) => setFields((all) => all.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)))}
               />
             </label>
             {fields.length > 1 && (
               <Button size="sm" variant="ghost" aria-label={`Remove tag row ${index + 1}`} onClick={() => setFields((all) => all.filter((_, i) => i !== index))}>
-                Remove
+                {t("Remove")}
               </Button>
             )}
           </div>
         ))}
         <Button size="sm" variant="secondary" onClick={() => setFields((all) => [...all, { key: "", value: "" }])}>
-          Add another tag
+          {t("Add another tag")}
         </Button>
         <label className="file-tags-remove">
-          <span>Remove these tags (comma separated)</span>
-          <input value={removeText} placeholder="bpm, old_vendor" onChange={(e) => setRemoveText(e.target.value)} />
+          <span>{t("Remove these tags (comma separated)")}</span>
+          <input value={removeText} placeholder={t("bpm, old_vendor")} onChange={(e) => setRemoveText(e.target.value)} />
         </label>
         <label className="file-tags-remove">
-          <span>Read tags from file names</span>
+          <span>{t("Read tags from file names")}</span>
           <input
             value={namePattern}
-            placeholder="{artist} - {title}"
+            placeholder={t("{artist} - {title}")}
             list="file-tags-name-patterns"
             aria-describedby="file-tags-name-help"
             onChange={(e) => setNamePattern(e.target.value)}
@@ -212,25 +213,25 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
           {patternError ||
             (namePattern.trim()
               ? `The pattern fits ${count(nameMatches, "file name")} of ${paths.length}. Files that don't fit get only the tags above.`
-              : "Each {field} becomes a tag from that part of the name; {_} skips a part.")}
+              : t("Each {field} becomes a tag from that part of the name; {_} skips a part."))}
         </p>
       </div>
       {error && <p className="error-text" role="alert">{error}</p>}
       {preview && !editing && (
         <div className="tag-grid-scroll">
           <table className="data-table">
-            <caption className="visually-hidden">Current file tags</caption>
+            <caption className="visually-hidden">{t("Current file tags")}</caption>
             <thead>
               <tr>
-                <th>File</th>
-                <th>Current tags</th>
+                <th>{t("File")}</th>
+                <th>{t("Current tags")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.path}>
                   <td title={row.path}>{baseName(row.path)}</td>
-                  <td>{row.error ? "Not a file, skipped" : tagText(row.before)}</td>
+                  <td>{row.error ? t("Not a file, skipped") : tagText(row.before)}</td>
                 </tr>
               ))}
             </tbody>
@@ -241,13 +242,13 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
         <div className="tag-grid-scroll">
           {changed.length ? (
             <table className="data-table file-tags-diff">
-              <caption className="visually-hidden">Changes that will be written</caption>
+              <caption className="visually-hidden">{t("Changes that will be written")}</caption>
               <thead>
                 <tr>
-                  <th>File</th>
-                  <th>Tag</th>
-                  <th>Before</th>
-                  <th>After</th>
+                  <th>{t("File")}</th>
+                  <th>{t("Tag")}</th>
+                  <th>{t("Before")}</th>
+                  <th>{t("After")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -266,17 +267,17 @@ export function FileTagsDialog({ open, onClose, items }: { open: boolean; onClos
               </tbody>
             </table>
           ) : (
-            <p className="count-muted">No file would change: every file already has these tags.</p>
+            <p className="count-muted">{t("No file would change: every file already has these tags.")}</p>
           )}
           {preview.total - preview.changed - problems.length > 0 && changed.length > 0 && (
             <p className="count-muted">
-              {count(preview.total - preview.changed - problems.length, "file")} already match and will be left alone.
+              {count(preview.total - preview.changed - problems.length, "file")}{" "}{t("already match and will be left alone.")}
             </p>
           )}
         </div>
       )}
       {problems.length > 0 && (
-        <p className="count-muted">{count(problems.length, "item")} skipped because only files can have tags.</p>
+        <p className="count-muted">{count(problems.length, "item")}{" "}{t("skipped because only files can have tags.")}</p>
       )}
     </Dialog>
   );

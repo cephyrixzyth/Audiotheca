@@ -19,6 +19,7 @@ import type { Session, SessionMeta } from "../../studio/model";
 import { Button } from "../../ui";
 import { download } from "./studioPrefs";
 
+import { t as tl } from "../../i18n";
 export type ExportFormat = "wav" | "flac" | "wavpack" | LossyFormat;
 
 export type BounceSettings = {
@@ -177,8 +178,8 @@ const fmt = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : "-∞");
 export function ReportLine({ report }: { report: LoudnessReport }) {
   return (
     <span className="daw-report">
-      {fmt(report.lufs)} LUFS · peak {fmt(dbfs(report.peak))} dBFS · true peak {fmt(dbfs(report.truePeak))} dBTP
-      {dbfs(report.truePeak) > -1 && <b> · above -1 dBTP</b>}
+      {fmt(report.lufs)}{" "}{tl("LUFS · peak")}{" "}{fmt(dbfs(report.peak))}{" "}{tl("dBFS · true peak")}{" "}{fmt(dbfs(report.truePeak))}{" "}{tl("dBTP")}
+      {dbfs(report.truePeak) > -1 && <b>{" "}{tl("· above -1 dBTP")}</b>}
     </span>
   );
 }
@@ -264,124 +265,124 @@ export function ExportPanel({
   };
   return (
     <details className="daw-export" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Bounce mix or stems…</summary>
+      <summary>{tl("Bounce mix or stems…")}</summary>
       <div className="daw-export-grid">
         <label className="daw-field">
-          <span>Format</span>
-          <select aria-label="Export format" value={lossy ? o.format : o.format + o.bits} onChange={(e) => {
+          <span>{tl("Format")}</span>
+          <select aria-label={tl("Export format")} value={lossy ? o.format : o.format + o.bits} onChange={(e) => {
             const v = e.target.value;
             if (v === "mp3" || v === "aac" || v === "opus") set({ ...o, format: v, kbps: LOSSY_FORMATS.find((f) => f.id === v)!.bitrates.includes(o.kbps) ? o.kbps : 192, spatial: multichannel ? "stereo" : o.spatial });
             else set({ ...o, format: v.startsWith("flac") ? "flac" : v.startsWith("wavpack") ? "wavpack" : "wav", bits: Number(v.replace(/\D/g, "")) as BitDepth });
           }}>
-            <optgroup label="Lossless">
-              <option value="wav16">WAV 16-bit</option>
-              <option value="wav24">WAV 24-bit</option>
-              <option value="wav32">WAV 32-bit float</option>
-              <option value="flac16">FLAC 16-bit</option>
-              <option value="flac24">FLAC 24-bit</option>
-              <option value="wavpack16">WavPack 16-bit</option>
-              <option value="wavpack24">WavPack 24-bit</option>
-              <option value="wavpack32">WavPack 32-bit float</option>
+            <optgroup label={tl("Lossless")}>
+              <option value="wav16">{tl("WAV 16-bit")}</option>
+              <option value="wav24">{tl("WAV 24-bit")}</option>
+              <option value="wav32">{tl("WAV 32-bit float")}</option>
+              <option value="flac16">{tl("FLAC 16-bit")}</option>
+              <option value="flac24">{tl("FLAC 24-bit")}</option>
+              <option value="wavpack16">{tl("WavPack 16-bit")}</option>
+              <option value="wavpack24">{tl("WavPack 24-bit")}</option>
+              <option value="wavpack32">{tl("WavPack 32-bit float")}</option>
             </optgroup>
-            <optgroup label="Lossy">
+            <optgroup label={tl("Lossy")}>
               {LOSSY_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             </optgroup>
           </select>
         </label>
         {lossyInfo && (
           <label className="daw-field">
-            <span>Bitrate</span>
-            <select aria-label="Bitrate" value={o.kbps} onChange={(e) => field("kbps", Number(e.target.value))}>
+            <span>{tl("Bitrate")}</span>
+            <select aria-label={tl("Bitrate")} value={o.kbps} onChange={(e) => field("kbps", Number(e.target.value))}>
               {lossyInfo.bitrates.map((b) => <option key={b} value={b}>{b} kbps</option>)}
             </select>
           </label>
         )}
         <label className="daw-field">
-          <span>Sample rate</span>
+          <span>{tl("Sample rate")}</span>
           <select value={o.rate} onChange={(e) => field("rate", Number(e.target.value) as BounceSettings["rate"])}>
-            <option value={44100}>44.1 kHz</option>
-            <option value={48000}>48 kHz</option>
-            <option value={96000} disabled={lossy}>96 kHz</option>
+            <option value={44100}>{tl("44.1 kHz")}</option>
+            <option value={48000}>{tl("48 kHz")}</option>
+            <option value={96000} disabled={lossy}>{tl("96 kHz")}</option>
           </select>
         </label>
         <label className="daw-field">
-          <span>Range</span>
+          <span>{tl("Range")}</span>
           <select value={o.range} onChange={(e) => field("range", e.target.value as BounceSettings["range"])}>
-            <option value="session">Whole session</option>
+            <option value="session">{tl("Whole session")}</option>
             <option value="loop" disabled={!hasLoop}>
-              Loop range
+              {tl("Loop range")}
             </option>
           </select>
         </label>
         <label className="daw-field">
-          <span>Normalize</span>
-          <select aria-label="Normalise" value={o.normalize} onChange={(e) => field("normalize", e.target.value as BounceSettings["normalize"])}>
-            <option value="off">Off</option>
-            <option value="peak">Peak to -1 dBFS</option>
-            <option value="lufs14">-14 LUFS (streaming)</option>
-            <option value="lufs16">-16 LUFS (podcast)</option>
-            <option value="lufs23">-23 LUFS (broadcast)</option>
-            <option value="target">Delivery target…</option>
+          <span>{tl("Normalize")}</span>
+          <select aria-label={tl("Normalise")} value={o.normalize} onChange={(e) => field("normalize", e.target.value as BounceSettings["normalize"])}>
+            <option value="off">{tl("Off")}</option>
+            <option value="peak">{tl("Peak to -1 dBFS")}</option>
+            <option value="lufs14">{tl("-14 LUFS (streaming)")}</option>
+            <option value="lufs16">{tl("-16 LUFS (podcast)")}</option>
+            <option value="lufs23">{tl("-23 LUFS (broadcast)")}</option>
+            <option value="target">{tl("Delivery target…")}</option>
           </select>
         </label>
         <label className="daw-field">
-          <span>{o.normalize === "target" ? "Deliver for" : "Check against"}</span>
-          <select aria-label="Delivery target" value={o.target} onChange={(e) => field("target", e.target.value as TargetId)}>
+          <span>{o.normalize === "target" ? tl("Deliver for") : tl("Check against")}</span>
+          <select aria-label={tl("Delivery target")} value={o.target} onChange={(e) => field("target", e.target.value as TargetId)}>
             {GROUPS.map((g) => (
               <optgroup key={g} label={g}>
                 {DELIVERY_TARGETS.filter((t) => t.group === g).map((t) => (
-                  <option key={t.id} value={t.id}>{t.label} ({t.rms ? `RMS ${t.rms[0]} to ${t.rms[1]} dB` : t.lufs + " LUFS"}, {t.truePeak} dBTP)</option>
+                  <option key={t.id} value={t.id}>{t.label} ({t.rms ? `RMS ${t.rms[0]} to ${t.rms[1]} dB` : t.lufs + " LUFS"}, {t.truePeak}{" "}{tl("dBTP)")}</option>
                 ))}
               </optgroup>
             ))}
           </select>
         </label>
         <label className="daw-field">
-          <span>Tail</span>
+          <span>{tl("Tail")}</span>
           <select value={o.tail} onChange={(e) => field("tail", Number(e.target.value))}>
-            <option value={0}>None</option>
+            <option value={0}>{tl("None")}</option>
             <option value={1}>1 s</option>
             <option value={3}>3 s</option>
             <option value={6}>6 s</option>
           </select>
         </label>
         <label className="daw-field">
-          <span>Channels</span>
-          <select aria-label="Channels" value={o.mono ? "mono" : o.spatial} onChange={(e) => {
+          <span>{tl("Channels")}</span>
+          <select aria-label={tl("Channels")} value={o.mono ? "mono" : o.spatial} onChange={(e) => {
             const v = e.target.value;
             if (v === "mono") set({ ...o, mono: true, spatial: "stereo" });
             else set({ ...o, mono: false, spatial: v as SpatialFormat, ...(v !== "stereo" && v !== "binaural" && LOSSY.has(o.format) ? { format: "wav", bits: 24 } : {}) });
           }}>
-            <option value="mono">Mono</option>
+            <option value="mono">{tl("Mono")}</option>
             {SPATIAL_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
         </label>
         {o.normalize === "target" && (
           <label className="daw-check">
             <input type="checkbox" checked={o.limit} onChange={(e) => field("limit", e.target.checked)} />
-            True-peak limit to the target ceiling
+            {tl("True-peak limit to the target ceiling")}
           </label>
         )}
         <label className="daw-check">
           <input type="checkbox" checked={o.dither} disabled={o.bits !== 16 || lossy} onChange={(e) => field("dither", e.target.checked)} />
-          Dither (16-bit)
+          {tl("Dither (16-bit)")}
         </label>
         <label className="daw-check">
           <input type="checkbox" checked={o.stems} onChange={(e) => field("stems", e.target.checked)} />
-          Stems (one file per track, zipped)
+          {tl("Stems (one file per track, zipped)")}
         </label>
       </div>
       {target && (
         <p className="daw-hint">
           {target.label}: {target.note}{" "}
-          {target.format && <button type="button" className="daw-mini" onClick={useTargetFormat}>Use its format ({target.format.kind.toUpperCase()}{target.format.kbps ? " " + target.format.kbps + " kbps" : ""}{target.format.mono ? ", mono" : ""})</button>}
+          {target.format && <button type="button" className="daw-mini" onClick={useTargetFormat}>{tl("Use its format (")}{target.format.kind.toUpperCase()}{target.format.kbps ? " " + target.format.kbps + " kbps" : ""}{target.format.mono ? tl(", mono") : ""})</button>}
         </p>
       )}
-      {lossy && <p className="daw-hint">{o.format === "mp3" ? "MP3 is encoded in this page." : "Uses this browser's own encoder, or the server's ffmpeg when the browser has none."}</p>}
+      {lossy && <p className="daw-hint">{o.format === "mp3" ? tl("MP3 is encoded in this page.") : tl("Uses this browser's own encoder, or the server's ffmpeg when the browser has none.")}</p>}
       {multichannel && session && change && (
         <fieldset className="daw-export-spatial">
-          <legend>{LAYOUTS[o.spatial as "5.1"]?.label ?? "Ambisonics (AmbiX, W Y Z X)"}</legend>
-          <p className="daw-hint">Objects are placed by their position in the 3D room. Bed tracks go to fixed speakers. {masterIgnored(session) && "Master inserts and bus routing to the master are left out of surround renders."}</p>
+          <legend>{LAYOUTS[o.spatial as "5.1"]?.label ?? tl("Ambisonics (AmbiX, W Y Z X)")}</legend>
+          <p className="daw-hint">{tl("Objects are placed by their position in the 3D room. Bed tracks go to fixed speakers.")}{" "}{masterIgnored(session) && tl("Master inserts and bus routing to the master are left out of surround renders.")}</p>
           {session.tracks.filter((t) => t.kind !== "bus" && t.clips.length).map((t) => {
             const r = spatialRole(t);
             return (
@@ -400,16 +401,16 @@ export function ExportPanel({
           {o.spatial !== "ambix" && (
             <>
               <label className="daw-field">
-                <span>LFE send</span>
-                <select aria-label="LFE send" value={o.lfe} onChange={(e) => field("lfe", Number(e.target.value))}>
-                  <option value={0}>Off (bed LFE tracks only)</option>
-                  <option value={0.25}>-12 dB of every track</option>
-                  <option value={0.5}>-6 dB of every track</option>
+                <span>{tl("LFE send")}</span>
+                <select aria-label={tl("LFE send")} value={o.lfe} onChange={(e) => field("lfe", Number(e.target.value))}>
+                  <option value={0}>{tl("Off (bed LFE tracks only)")}</option>
+                  <option value={0.25}>{tl("-12 dB of every track")}</option>
+                  <option value={0.5}>{tl("-6 dB of every track")}</option>
                 </select>
               </label>
               <label className="daw-check">
                 <input type="checkbox" checked={o.upmix} onChange={(e) => field("upmix", e.target.checked)} />
-                Upmix the stereo front bed into center and surrounds
+                {tl("Upmix the stereo front bed into center and surrounds")}
               </label>
             </>
           )}
@@ -417,7 +418,7 @@ export function ExportPanel({
       )}
       {session && change && (
         <details className="daw-export-tags">
-          <summary>Tags, artwork and chapters</summary>
+          <summary>{tl("Tags, artwork and chapters")}</summary>
           <div className="daw-export-grid">
             {TAG_FIELDS.map((f) => (
               <label key={f.key} className="daw-field">
@@ -430,8 +431,8 @@ export function ExportPanel({
               </label>
             ))}
             <label className="daw-field">
-              <span>Artwork</span>
-              <input type="file" aria-label="Album artwork" accept="image/jpeg,image/png" onChange={async (e) => {
+              <span>{tl("Artwork")}</span>
+              <input type="file" aria-label={tl("Album artwork")} accept="image/jpeg,image/png" onChange={async (e) => {
                 const file = e.currentTarget.files?.[0];
                 if (!file) return;
                 if (file.size > 5 * 1024 * 1024) {
@@ -442,14 +443,14 @@ export function ExportPanel({
                 setCover?.({ mime: file.type === "image/png" ? "image/png" : "image/jpeg", bytes: new Uint8Array(await file.arrayBuffer()) });
               }} />
             </label>
-            {cover && <Button onClick={() => setCover?.(undefined)}>Remove artwork</Button>}
+            {cover && <Button onClick={() => setCover?.(undefined)}>{tl("Remove artwork")}</Button>}
             <label className="daw-check">
               <input type="checkbox" checked={o.chapters} onChange={(e) => field("chapters", e.target.checked)} />
-              Chapters from markers ({session.markers.length})
+              {tl("Chapters from markers (")}{session.markers.length})
             </label>
             <label className="daw-check">
               <input type="checkbox" checked={o.loudnessTags} onChange={(e) => field("loudnessTags", e.target.checked)} />
-              Loudness tags (ReplayGain)
+              {tl("Loudness tags (ReplayGain)")}
             </label>
           </div>
           {note && <p className="daw-hint" role="status">{note}</p>}
@@ -457,32 +458,32 @@ export function ExportPanel({
       )}
       <div className="daw-export-actions">
         <Button variant="primary" disabled={busy} onClick={run}>
-          {o.stems ? "Bounce stems" : "Bounce mix"}
+          {o.stems ? tl("Bounce stems") : tl("Bounce mix")}
         </Button>
         {last && (
           <a href={last.url} download={last.name}>
-            Download {last.name}
+            {tl("Download")}{" "}{last.name}
           </a>
         )}
         {last && session && last.results.length === 1 && last.results[0].stats && (
           <button type="button" className="daw-mini" onClick={() => download(new Blob([reportText(session, last.results[0])], { type: "text/plain" }), last.name.replace(/\.[^.]+$/, "") + " loudness report.txt")}>
-            Save loudness report
+            {tl("Save loudness report")}
           </button>
         )}
       </div>
       {last && save && (
         <div className="daw-export-library">
           <label className="daw-field">
-            <span>Library folder</span>
+            <span>{tl("Library folder")}</span>
             <input
-              aria-label="Library folder for bounces"
-              placeholder="Studio Bounces in your first library root"
+              aria-label={tl("Library folder for bounces")}
+              placeholder={tl("Studio Bounces in your first library root")}
               value={folder}
               onChange={(e) => setFolder(e.target.value)}
             />
           </label>
           <Button disabled={busy} onClick={() => save(folder)}>
-            Save to library
+            {tl("Save to library")}
           </Button>
           {saved && (
             <small role="status" className="daw-hint">
@@ -496,15 +497,15 @@ export function ExportPanel({
           {last.results.map((r) => (
             <li key={r.name}>
               <b>{r.name}</b> <ReportLine report={r.report} />
-              {r.stats && <small> · range {fmt(r.stats.range)} LU</small>}
-              {r.gain !== 1 && <small> · gain {fmt(dbfs(r.gain))} dB</small>}
-              {!!r.limited && <small> · limiter up to {r.limited.toFixed(1)} dB</small>}
-              {r.via === "server" && <small> · encoded by the server</small>}
+              {r.stats && <small>{" "}{tl("· range")}{" "}{fmt(r.stats.range)} LU</small>}
+              {r.gain !== 1 && <small>{" "}{tl("· gain")}{" "}{fmt(dbfs(r.gain))}{" "}{tl("dB")}</small>}
+              {!!r.limited && <small>{" "}{tl("· limiter up to")}{" "}{r.limited.toFixed(1)}{" "}{tl("dB")}</small>}
+              {r.via === "server" && <small>{" "}{tl("· encoded by the server")}</small>}
               {!!r.checks?.length && (
                 <ul className="daw-checks" aria-label={"Checks against " + r.target}>
                   {r.checks.map((c) => (
                     <li key={c.label} className={c.ok ? "is-ok" : "is-fail"}>
-                      {c.ok ? "✓" : "✗"} {c.label}: {c.value} <small>(want {c.want})</small>
+                      {c.ok ? "✓" : "✗"} {c.label}: {c.value} <small>{tl("(want")}{" "}{c.want})</small>
                     </li>
                   ))}
                 </ul>

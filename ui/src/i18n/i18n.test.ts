@@ -20,7 +20,7 @@ function sourceKeys(): Map<string, string> {
       if (!/\.tsx?$/.test(name) || name.includes(".test.")) continue;
       const text = readFileSync(path, "utf8");
       if (!/from "[./]*\/?i18n"/.test(text)) continue;
-      for (const match of text.matchAll(/(?<![\w.])(?:t|msg)\(\s*("(?:[^"\\]|\\.)*")/g)) {
+      for (const match of text.matchAll(/(?<![\w.])(?:t|tl|msg)\(\s*("(?:[^"\\]|\\.)*")/g)) {
         const key = JSON.parse(match[1]) as string;
         if (!keys.has(key)) keys.set(key, relative(SRC, path));
       }

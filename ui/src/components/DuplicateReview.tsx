@@ -40,6 +40,7 @@ import { count } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 import { KeeperRulesDialog } from "./review/KeeperRulesDialog";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -423,10 +424,10 @@ export function DuplicateReview({ stamp }: Props) {
       // The live request reports its own errors; the warning is best effort.
     }
     ask({title: "Stage duplicate copies?", detail: `Saved decisions for ${count(savedCount, "group")} in run ${stamp} apply, including groups outside this page. Their chosen keepers stay in place.`,
-      scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p>
+      scope: <><strong>{t("Library")}</strong><p>{libraryRoot || t("Configured library root")}</p>
         {inProjects > 0
-          ? <p role="alert" className="work-dialog-warning">{inProjects} {inProjects === 1 ? "copy is" : "copies are"} used by DAW projects{examples.length ? ` (${examples.join(", ")})` : ""}. Those projects will report missing files until you point them at the keeper or restore the copy.</p>
-          : <p>Preview staging to inspect the destination for each copy.</p>}</>,
+          ? <p role="alert" className="work-dialog-warning">{inProjects} {inProjects === 1 ? t("copy is") : t("copies are")}{" "}{t("used by DAW projects")}{examples.length ? ` (${examples.join(", ")})` : ""}{t(". Those projects will report missing files until you point them at the keeper or restore the copy.")}</p>
+          : <p>{t("Preview staging to inspect the destination for each copy.")}</p>}</>,
       writesFiles: true, action: "Stage copies", accept: handleStageDeletes});
   }
 
@@ -564,38 +565,38 @@ export function DuplicateReview({ stamp }: Props) {
           });
         }}
       />
-      <WorkScope title="Choose which copy to keep" detail="Compare each group and save one keeper. Preview the saved plan to see the other copies that would move to staging.">
+      <WorkScope title={t("Choose which copy to keep")} detail={t("Compare each group and save one keeper. Preview the saved plan to see the other copies that would move to staging.")}>
         <Button
           variant="primary"
           disabled={!dirty || !decisionsReady || saving}
-          title="Persist keeper choices to approved.json for staging"
+          title={t("Persist keeper choices to approved.json for staging")}
           onClick={() => void handleSave()}
         >
-          Save decisions
+          {t("Save decisions")}
         </Button>
         <Button
           variant="secondary"
           disabled={!decisionsReady || dirty || saving}
-          title={dirty ? "Save or undo your manual choices first" : "Pick a keeper in every group from an ordered list of rules"}
+          title={dirty ? t("Save or undo your manual choices first") : t("Pick a keeper in every group from an ordered list of rules")}
           onClick={() => setRulesOpen(true)}
         >
-          Choose keepers by rule…
+          {t("Choose keepers by rule…")}
         </Button>
         <Button
           variant="secondary"
           disabled={!decisionsReady || dirty || savedCount === 0 || saving}
-          title="Simulate moving non-keeper copies to _delete-canidates"
+          title={t("Simulate moving non-keeper copies to _delete-canidates")}
           onClick={() => void handlePreviewDeletes().catch((err: Error) => setActionMsg(err.message))}
         >
-          Dry run
+          {t("Dry run")}
         </Button>
         <Button
           variant="danger"
           disabled={!decisionsReady || dirty || savedCount === 0 || saving}
-          title="Move non-keeper duplicates to _delete-canidates on disk"
+          title={t("Move non-keeper duplicates to _delete-canidates on disk")}
           onClick={() => void confirmStageDeletes().catch((err: Error) => setActionMsg(err.message))}
         >
-          Stage deletes
+          {t("Stage deletes")}
         </Button>
       </WorkScope>
       {loadError && <WorkIssue message={loadError} retry={() => {
@@ -603,39 +604,39 @@ export function DuplicateReview({ stamp }: Props) {
         // Decisions are only fetched again when they never loaded; reloading them would drop unsaved picks.
         if (!decisionsReady) setRevision((v) => v + 1);
       }} />}
-      {total > 100 && <nav className="toolbar" aria-label="Duplicate group pages">
-        <Button variant="secondary" disabled={!offset} onClick={() => updateQueue({ offset: offset - 100 })}>Previous</Button>
+      {total > 100 && <nav className="toolbar" aria-label={t("Duplicate group pages")}>
+        <Button variant="secondary" disabled={!offset} onClick={() => updateQueue({ offset: offset - 100 })}>{t("Previous")}</Button>
         <span>{offset + 1}–{Math.min(offset + 100, total)} of {count(total, "group")}</span>
-        <Button variant="secondary" disabled={offset + 100 >= total} onClick={() => updateQueue({ offset: offset + 100 })}>Next</Button>
+        <Button variant="secondary" disabled={offset + 100 >= total} onClick={() => updateQueue({ offset: offset + 100 })}>{t("Next")}</Button>
       </nav>}
       <div className="toolbar">
         <LabeledSelect
-          label="Confidence"
+          label={t("Confidence")}
           labelTitle="Filter duplicate groups by engine confidence score"
           value={confidence}
           onChange={(e) => updateQueue({ confidence: e.target.value, offset: 0 })}
         >
-          <option value="">All</option>
-          <option value="HIGH">High</option>
-          <option value="MEDIUM">Medium</option>
-          <option value="LOW">Low</option>
+          <option value="">{t("All")}</option>
+          <option value="HIGH">{t("High")}</option>
+          <option value="MEDIUM">{t("Medium")}</option>
+          <option value="LOW">{t("Low")}</option>
         </LabeledSelect>
-        <label className="checkbox-label" title="Hide groups you marked as bad matches">
+        <label className="checkbox-label" title={t("Hide groups you marked as bad matches")}>
           <input
             type="checkbox"
             checked={hideRejected}
             onChange={(e) => updateQueue({ hideRejected: e.target.checked })}
           />
-          Hide bad matches
+          {t("Hide bad matches")}
         </label>
         <button
           type="button"
           className={`bucket-chip ${showReferenceExtras ? "active" : ""}`.trim()}
-          title="Show duplicate groups that also exist under configured reference library roots"
+          title={t("Show duplicate groups that also exist under configured reference library roots")}
           aria-pressed={showReferenceExtras}
           onClick={() => updateQueue({ showReferenceExtras: !showReferenceExtras })}
         >
-          Reference extras
+          {t("Reference extras")}
           {showReferenceExtras && referenceExtraGroups > 0 ? ` (${referenceExtraGroups})` : ""}
         </button>
         <span className="count-muted">
@@ -644,32 +645,32 @@ export function DuplicateReview({ stamp }: Props) {
             : `${count(total, "group")} · ${count(decidedCount, "keeper")} · ${rejections.length} rejected · ${manualFindings.length} manual`}
         </span>
       </div>
-      <details className="work-disclosure"><summary>Find similar items and export feedback</summary><div className="toolbar">
+      <details className="work-disclosure"><summary>{t("Find similar items and export feedback")}</summary><div className="toolbar">
         <Button
           variant="ghost"
-          title="Report a duplicate pair the engine missed — feeds next-scan tuning"
+          title={t("Report a duplicate pair the engine missed — feeds next-scan tuning")}
           onClick={() => setShowManual((v) => !v)}
         >
-          Report manual dupe
+          {t("Report manual dupe")}
         </Button>
         <Button
           variant="ghost"
           disabled={nearBusy || groups.length === 0}
-          title="Chromaprint / heuristic near-dupe pass across loaded group members (cross-format)"
+          title={t("Chromaprint / heuristic near-dupe pass across loaded group members (cross-format)")}
           onClick={() => void handleAcousticNearDupes()}
         >
-          {nearBusy ? "Near-dupes…" : "Acoustic near-dupes"}
+          {nearBusy ? t("Near-dupes…") : t("Acoustic near-dupes")}
         </Button>
         <Button
           variant="ghost"
           disabled={nearBusy || groups.length === 0}
-          title="ssdeep/TLSH/rolling fuzzy similarity for installer/pack near-dupes"
+          title={t("ssdeep/TLSH/rolling fuzzy similarity for installer/pack near-dupes")}
           onClick={() => void handleFuzzyPackDupes()}
         >
-          {nearBusy ? "Fuzzy…" : "Fuzzy pack dupes"}
+          {nearBusy ? t("Fuzzy…") : t("Fuzzy pack dupes")}
         </Button>
         <Button variant="ghost" onClick={() => void feedbackExportDownload(stamp)}>
-          Export feedback CSV
+          {t("Export feedback CSV")}
         </Button>
         {savedCount > 0 && (
           <Button variant="ghost" onClick={() => void downloadDecisionsDownload(stamp)}>
@@ -679,26 +680,26 @@ export function DuplicateReview({ stamp }: Props) {
       </div></details>
 
       {showReferenceExtras && (
-        <section className="reference-roots-panel" aria-label="Reference libraries">
+        <section className="reference-roots-panel" aria-label={t("Reference libraries")}>
           <p className="count-muted">
             {referenceSaved
               ? `Reference folders saved for this run: ${referenceRoots.length}.`
-              : "No reference folders saved for this run. The library roots are used until you save a list."}
-            {" "}Files outside these folders that match a reference file by name, size and date count as reference extras.
+              : t("No reference folders saved for this run. The library roots are used until you save a list.")}
+            {" "}{t("Files outside these folders that match a reference file by name, size and date count as reference extras.")}
           </p>
           <label className="reference-roots-field">
-            <span>Reference folders, one per line</span>
+            <span>{t("Reference folders, one per line")}</span>
             <textarea rows={Math.min(6, Math.max(2, draftRoots().length + 1))} value={referenceDraft}
               onChange={(event) => setReferenceDraft(event.target.value)} spellCheck={false} />
           </label>
           <div className="toolbar">
             <Button variant="primary" size="sm" disabled={referenceBusy} onClick={() => void handleSaveReferenceRoots()}>
-              Save for this run
+              {t("Save for this run")}
             </Button>
             <Button variant="ghost" size="sm" disabled={referenceBusy}
-              title="Walk the library now and list files that duplicate a file in the reference folders, without a new scan"
+              title={t("Walk the library now and list files that duplicate a file in the reference folders, without a new scan")}
               onClick={() => void handleCheckReferenceFolders()}>
-              {referenceBusy ? "Checking…" : "Check library now"}
+              {referenceBusy ? t("Checking…") : t("Check library now")}
             </Button>
           </div>
           {referenceMsg && <div className="banner dry" role="status">{referenceMsg}</div>}
@@ -706,7 +707,7 @@ export function DuplicateReview({ stamp }: Props) {
             <div className="reference-scan-results" role="status">
               <p>
                 {referenceScan.count === 0
-                  ? "No library files outside the reference folders duplicate a reference file."
+                  ? t("No library files outside the reference folders duplicate a reference file.")
                   : `${referenceScan.count}${referenceScan.truncated ? "+" : ""} ${referenceScan.count === 1 && !referenceScan.truncated ? "library file duplicates" : "library files duplicate"} a reference file${referenceScan.count > referenceScan.extras.length ? `. Showing the first ${referenceScan.extras.length}` : ""}.`}
               </p>
               {referenceScan.extras.length > 0 && (
@@ -756,7 +757,7 @@ export function DuplicateReview({ stamp }: Props) {
 
       {executeResults.length > 0 && (
         <ExecuteResultsPanel
-          title="Duplicate staging results"
+          title={t("Duplicate staging results")}
           dryRun={executeDryRun}
           results={executeResults}
           staged={executeSummary?.staged}
@@ -766,24 +767,24 @@ export function DuplicateReview({ stamp }: Props) {
 
       {showManual && (
         <div className="manual-panel">
-          <h3>Report a duplicate the engine missed</h3>
+          <h3>{t("Report a duplicate the engine missed")}</h3>
           <p className="count-muted">
-            Exported to feedback CSV / engine hints for next scan tuning.
+            {t("Exported to feedback CSV / engine hints for next scan tuning.")}
           </p>
           <label>
-            Path A
-            <input value={manualA} onChange={(e) => setManualA(e.target.value)} placeholder="Z:\...\ProductA" />
+            {t("Path A")}
+            <input value={manualA} onChange={(e) => setManualA(e.target.value)} placeholder={t("Z:\\...\\ProductA")} />
           </label>
           <label>
-            Path B
-            <input value={manualB} onChange={(e) => setManualB(e.target.value)} placeholder="Z:\...\ProductB" />
+            {t("Path B")}
+            <input value={manualB} onChange={(e) => setManualB(e.target.value)} placeholder={t("Z:\\...\\ProductB")} />
           </label>
           <label>
-            Note
-            <input value={manualNote} onChange={(e) => setManualNote(e.target.value)} placeholder="Why these are dupes" />
+            {t("Note")}
+            <input value={manualNote} onChange={(e) => setManualNote(e.target.value)} placeholder={t("Why these are dupes")} />
           </label>
           <Button variant="primary" disabled={!manualA.trim() || !manualB.trim()} onClick={() => void handleManualSubmit().catch((err: Error) => setActionMsg(err.message))}>
-            Submit finding
+            {t("Submit finding")}
           </Button>
         </div>
       )}
@@ -791,8 +792,8 @@ export function DuplicateReview({ stamp }: Props) {
       {!loadError && !loading && filteredGroups.length === 0 && (
         <div className="empty">
           {showReferenceExtras
-            ? "No reference-extra duplicate groups for configured library roots."
-            : "No duplicate groups match your filters."}
+            ? t("No reference-extra duplicate groups for configured library roots.")
+            : t("No duplicate groups match your filters.")}
         </div>
       )}
 
@@ -810,12 +811,12 @@ export function DuplicateReview({ stamp }: Props) {
                 {GROUP_KIND_LABELS[group.group_kind] ?? engineLabel(group.group_kind)}
               </Badge>
               {group.content_check && (
-                <span className="count-muted" title="Content verification result">
-                  Check: {CONTENT_CHECK_LABELS[group.content_check] ?? engineLabel(group.content_check).toLowerCase()}
+                <span className="count-muted" title={t("Content verification result")}>
+                  {t("Check:")}{" "}{CONTENT_CHECK_LABELS[group.content_check] ?? engineLabel(group.content_check).toLowerCase()}
                 </span>
               )}
-              {keepers[group.dedup_key] && <Badge tone="ready">keeper set</Badge>}
-              {rejected && <Badge tone="review">bad match</Badge>}
+              {keepers[group.dedup_key] && <Badge tone="ready">{t("keeper set")}</Badge>}
+              {rejected && <Badge tone="review">{t("bad match")}</Badge>}
               <HoverMenu
                 actions={rejectReasons.map((reason) => ({
                   id: reason,
@@ -824,7 +825,7 @@ export function DuplicateReview({ stamp }: Props) {
                   onClick: () => void handleReject(group, reason),
                 }))}
               >
-                <button type="button" className="row-actions-trigger" aria-label="Mark bad match">
+                <button type="button" className="row-actions-trigger" aria-label={t("Mark bad match")}>
                   ⋮
                 </button>
               </HoverMenu>
@@ -846,16 +847,16 @@ export function DuplicateReview({ stamp }: Props) {
                     disabled={!decisionsReady || saving || rejected}
                     active={isKeeper} aria-pressed={isKeeper} aria-label={`${isKeeper ? "Clear keeper" : "Keep"} ${member.item_name} at ${member.full_path}`}
                     onClick={() => pickKeeper(group.dedup_key, member.full_path)}
-                    title={isKeeper ? "Clear keeper choice" : "Mark as keeper"}
+                    title={isKeeper ? t("Clear keeper choice") : t("Mark as keeper")}
                   >
-                    {isKeeper ? "Keeper" : "Keep copy"}
+                    {isKeeper ? t("Keeper") : t("Keep copy")}
                   </Button>
                   <div>
                     <div>
                       <strong>{member.item_name}</strong>{" "}
                       <span className="count-muted">({member.section})</span>
                       {isSuggested && !isKeeper && (
-                        <span className="rec">engine pick</span>
+                        <span className="rec">{t("engine pick")}</span>
                       )}
                       {usage && (
                         <>

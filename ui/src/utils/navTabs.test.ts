@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TabId } from "../types";
 import {
   ALL_TABS,
+  LIBRARY_TAB_IDS,
   REVIEW_TAB_IDS,
   SYSTEM_TAB_IDS,
   asReviewTabId,
@@ -48,6 +49,7 @@ describe("primaryNavId", () => {
   it("groups review and system sub-tabs", () => {
     for (const id of REVIEW_TAB_IDS) expect(primaryNavId(id)).toBe("review");
     for (const id of SYSTEM_TAB_IDS) expect(primaryNavId(id)).toBe("system");
+    for (const id of LIBRARY_TAB_IDS) expect(primaryNavId(id)).toBe("library");
     expect(primaryNavId("dashboard")).toBe("dashboard");
     expect(primaryNavId("scan")).toBe("scan");
     expect(primaryNavId("help")).toBe("help");
@@ -65,6 +67,11 @@ describe("tabForPrimaryNav", () => {
 
   it("keeps the current system sub-tab when System is already active", () => {
     expect(tabForPrimaryNav("system", "vendors")).toBe("vendors");
+  });
+
+  it("keeps Library health or Library tools when Library is already active", () => {
+    expect(tabForPrimaryNav("library", "library-tools")).toBe("library-tools");
+    expect(tabForPrimaryNav("library", "scan")).toBe("library");
   });
 
   it("opens Space recovery when entering System from elsewhere", () => {

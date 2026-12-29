@@ -47,6 +47,7 @@ import type { ExtrasApi } from "./EffectExtras";
 import { EffectBuilder } from "./EffectBuilder";
 import { cleanGraph } from "../../studio/effectGraph";
 
+import { t as tl } from "../../i18n";
 /**
  * "switch" is a button such as mute: one press, no hold. During playback in
  * Touch, Latch or Write it starts a pass that keeps the new state until the
@@ -216,14 +217,14 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
     <section className="daw-fx-editor" aria-label={def.label + " settings"}>
       <header>
         <h4>
-          {def.label} <small>on {stripId === MASTER ? "Master" : (strip as Track).name}</small>
+          {def.label} <small>on {stripId === MASTER ? tl("Master") : (strip as Track).name}</small>
         </h4>
         <label className="daw-check">
           <input type="checkbox" checked={effect.bypass} onChange={(e) => update({ bypass: e.target.checked }, "Bypass effect")} />
-          Bypass
+          {tl("Bypass")}
         </label>
         <select
-          aria-label="Preset"
+          aria-label={tl("Preset")}
           value=""
           onChange={(e) => {
             const [kind, index] = e.target.value.split(":");
@@ -235,7 +236,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
             update({ params, ...graph }, "Load preset");
           }}
         >
-          <option value="">Presets…</option>
+          <option value="">{tl("Presets…")}</option>
           {PRESETS[effect.type].map((p, i) => (
             <option key={"b" + i} value={"builtin:" + i}>
               {p.name}
@@ -253,15 +254,15 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           className="daw-mini"
           onClick={() => setSavePreset(true)}
         >
-          Save preset
+          {tl("Save preset")}
         </button>
-        <button type="button" className="daw-mini" title="New random settings (the mix level stays)"
+        <button type="button" className="daw-mini" title={tl("New random settings (the mix level stays)")}
           onClick={() => update({ params: mutateParams(def.params, effect.params, 1, freshSeed()) }, "Randomize effect")}>
-          Randomize
+          {tl("Randomize")}
         </button>
-        <button type="button" className="daw-mini" title="Nudge every setting a little at random"
+        <button type="button" className="daw-mini" title={tl("Nudge every setting a little at random")}
           onClick={() => update({ params: mutateParams(def.params, effect.params, 0.15, freshSeed()) }, "Mutate effect")}>
-          Mutate
+          {tl("Mutate")}
         </button>
       </header>
       <div className="daw-fx-params">
@@ -276,7 +277,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
             <label key={spec.key} className={"daw-param" + (automated ? " is-automated" : "")}>
               <span>
                 {name}
-                {automated && <i title="Follows automation"> A</i>}
+                {automated && <i title={tl("Follows automation")}> A</i>}
               </span>
               <input
                 type="range"
@@ -299,7 +300,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
       </div>
       <EffectExtras api={api} stripId={stripId} effect={effect} update={update} userPresets={mine} />
       {effect.type === "graph" && <EffectBuilder effect={effect} update={update} />}
-      {savePreset && <NameDialog title="Save effect preset" label="Preset name" action="Save preset" limit={60} required
+      {savePreset && <NameDialog title={tl("Save effect preset")} label={tl("Preset name")} action={tl("Save preset")} limit={60} required
         close={() => {
           setSavePreset(false);
           requestAnimationFrame(() => saveButton.current?.focus());
@@ -331,7 +332,7 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
           <button
             type="button"
             className="daw-mini"
-            title={e.bypass ? "Turn on" : "Bypass"}
+            title={e.bypass ? tl("Turn on") : tl("Bypass")}
             aria-label={(e.bypass ? "Enable " : "Bypass ") + EFFECTS[e.type].label}
             onClick={() => set(inserts.map((x) => (x.id === e.id ? { ...x, bypass: !x.bypass } : x)), "Bypass effect")}
           >
@@ -340,7 +341,7 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
           <button
             type="button"
             className="daw-mini"
-            title="Move up"
+            title={tl("Move up")}
             aria-label={"Move " + EFFECTS[e.type].label + " up"}
             disabled={i === 0}
             onClick={() => {
@@ -354,7 +355,7 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
           <button
             type="button"
             className="daw-mini"
-            title="Remove"
+            title={tl("Remove")}
             aria-label={"Remove " + EFFECTS[e.type].label}
             onClick={() => {
               const next = withInserts(s, strip.id, inserts.filter((x) => x.id !== e.id));
@@ -390,13 +391,13 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
             setOpen(fx.id);
           }}
         >
-          <option value="">+ Insert…</option>
+          <option value="">{tl("+ Insert…")}</option>
           {EFFECT_TYPES.map((t) => (
             <option key={t} value={t}>
               {EFFECTS[t].label}
             </option>
           ))}
-          <optgroup label="Effect racks">
+          <optgroup label={tl("Effect racks")}>
             {BUILTIN_RACKS.map((r, i) => (
               <option key={"b" + i} value={"rack:" + i}>
                 {r.name} ({r.effects.length})
@@ -411,25 +412,25 @@ function Inserts({ api, strip, open, setOpen }: { api: MixerApi; strip: Strip; o
         </select>
       )}
       {inserts.length > 0 && (
-        <button type="button" className="daw-mini daw-rack-save" ref={saveButton} title="Keep this chain of inserts, with its settings, to add to any strip" onClick={() => setSaving(true)}>
-          Save as rack
+        <button type="button" className="daw-mini daw-rack-save" ref={saveButton} title={tl("Keep this chain of inserts, with its settings, to add to any strip")} onClick={() => setSaving(true)}>
+          {tl("Save as rack")}
         </button>
       )}
       {racks.length > 0 && (
-        <select aria-label="Remove a saved rack" className="daw-rack-remove" value=""
+        <select aria-label={tl("Remove a saved rack")} className="daw-rack-remove" value=""
           onChange={(e) => {
             const i = Number(e.target.value);
             if (!Number.isInteger(i) || !racks[i]) return;
             rackStore.set(racks.filter((_, j) => j !== i));
           }}>
-          <option value="">Remove a rack…</option>
+          <option value="">{tl("Remove a rack…")}</option>
           {racks.map((r, i) => (
             <option key={i} value={i}>{r.name}</option>
           ))}
         </select>
       )}
       {saving && (
-        <NameDialog title="Save effect rack" label="Rack name" action="Save rack" limit={60} required
+        <NameDialog title={tl("Save effect rack")} label={tl("Rack name")} action={tl("Save rack")} limit={60} required
           close={() => {
             setSaving(false);
             requestAnimationFrame(() => saveButton.current?.focus());
@@ -455,7 +456,7 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
         const level = automated ? valueAt(lane(track, "send:" + send.id)!.points, api.cursor) : send.level;
         return (
           <div key={send.id} className="daw-send">
-            <span title={bus?.name}>{bus?.name ?? "Bus"}</span>
+            <span title={bus?.name}>{bus?.name ?? tl("Bus")}</span>
             <input
               type="range"
               aria-label={`Send from ${track.name} to ${bus?.name ?? "bus"}`}
@@ -476,11 +477,11 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
               type="button"
               className={"daw-mini" + (send.pre ? " is-on" : "")}
               aria-pressed={send.pre}
-              title="Pre-fader send"
+              title={tl("Pre-fader send")}
               aria-label={"Pre-fader send to " + (bus?.name ?? "bus")}
               onClick={() => set(track.sends.map((x) => (x.id === send.id ? { ...x, pre: !x.pre } : x)), "Pre/post send")}
             >
-              Pre
+              {tl("Pre")}
             </button>
             <button
               type="button"
@@ -511,7 +512,7 @@ function Sends({ api, track }: { api: MixerApi; track: Track }) {
             set([...track.sends, { id: randomId(), target: e.target.value, level: 0.5, pre: false }], "Add send");
           }}
         >
-          <option value="">+ Send…</option>
+          <option value="">{tl("+ Send…")}</option>
           {targets
             .filter((id) => !track.sends.some((x) => x.target === id))
             .map((id) => (
@@ -551,17 +552,17 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
     >
       <header>
         <b title={strip.name}>{strip.name}</b>
-        <small>{strip.master ? "Master" : t?.kind === "bus" ? "Bus" : t?.kind === "midi" ? "MIDI" : "Audio"}</small>
+        <small>{strip.master ? tl("Master") : t?.kind === "bus" ? tl("Bus") : t?.kind === "midi" ? "MIDI" : tl("Audio")}</small>
       </header>
       {!compact && <Inserts api={api} strip={strip} open={open} setOpen={setOpen} />}
       {t && !compact && <Sends api={api} track={t} />}
       {t && !compact && (
         <label className="daw-route">
-          <span>Out</span>
+          <span>{tl("Out")}</span>
           <select aria-label={"Output of " + t.name} value={t.output} onChange={(e) => set({ output: e.target.value }, "Route output")}>
             {allowedOutputs(s, t.id).map((id) => (
               <option key={id} value={id}>
-                {id === MASTER ? "Master" : s.tracks.find((x) => x.id === id)?.name}
+                {id === MASTER ? tl("Master") : s.tracks.find((x) => x.id === id)?.name}
               </option>
             ))}
           </select>
@@ -570,8 +571,8 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
       {t && !compact && (
         <div className="daw-pan">
           {t.panMode === "3d" ? (
-            <button type="button" className="daw-mini" title="Panned in the 3D room. Click for stereo panning." onClick={() => set({ panMode: "stereo" }, "Stereo panning")}>
-              3D room
+            <button type="button" className="daw-mini" title={tl("Panned in the 3D room. Click for stereo panning.")} onClick={() => set({ panMode: "stereo" }, "Stereo panning")}>
+              {tl("3D room")}
             </button>
           ) : (
             <>
@@ -623,7 +624,7 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
           <button type="button" className={"daw-mini" + (t.solo ? " is-on is-solo" : "")} aria-pressed={t.solo} aria-label={"Solo " + t.name} onClick={() => set({ solo: !t.solo }, "Solo")}>
             S
           </button>
-          {!compact && <button type="button" className={"daw-mini" + (t.phase ? " is-on" : "")} aria-pressed={t.phase} aria-label={"Invert phase of " + t.name} title="Phase invert" onClick={() => set({ phase: !t.phase }, "Phase invert")}>
+          {!compact && <button type="button" className={"daw-mini" + (t.phase ? " is-on" : "")} aria-pressed={t.phase} aria-label={"Invert phase of " + t.name} title={tl("Phase invert")} onClick={() => set({ phase: !t.phase }, "Phase invert")}>
             Ø
           </button>}
         </div>
@@ -631,7 +632,7 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
       {!compact && <select
         aria-label={"Automation mode for " + strip.name}
         value={unit.automationMode}
-        title="Automation mode"
+        title={tl("Automation mode")}
         onChange={(e) => {
           const mode = e.target.value as AutomationMode;
           api.change(t ? editTrack(s, t.id, { automationMode: mode }) : { ...s, master: { ...s.master, automationMode: mode } }, "Automation mode");
@@ -644,13 +645,13 @@ function ChannelStrip({ api, strip, open, setOpen, compact }: { api: MixerApi; s
         ))}
       </select>}
       {strip.master && !compact && (
-        <label className="daw-check daw-softclip" title="Rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS">
+        <label className="daw-check daw-softclip" title={tl("Rounds off peaks above about -3 dBFS so the output never goes over 0 dBFS")}>
           <input
             type="checkbox"
             checked={!!s.master.softClip}
             onChange={(e) => api.change({ ...s, master: { ...s.master, softClip: e.target.checked } }, e.target.checked ? "Soft clipper on" : "Soft clipper off")}
           />
-          Soft clip
+          {tl("Soft clip")}
         </label>
       )}
     </section>
@@ -664,7 +665,7 @@ function GroupMute({ api, group, name }: { api: MixerApi; group: LayoutGroup; na
   const muted = strip ? muteShown(strip, api.cursor, api.writing?.(id, "mute")) : !!group.mute;
   return (
     <button type="button" className={"daw-mini" + (muted ? " is-on is-mute" : "")} aria-pressed={muted}
-      aria-label={"Mute group " + name} title="Mute every strip in the group"
+      aria-label={"Mute group " + name} title={tl("Mute every strip in the group")}
       onClick={() => api.control(id, "mute", muted ? 0 : 1, "switch")}>M</button>
   );
 }
@@ -682,7 +683,7 @@ function GroupFader({ api, group, name }: { api: MixerApi; group: LayoutGroup; n
       style={group.color ? ({ "--clip-color": group.color } as CSSProperties) : undefined}>
       <header>
         <b title={name}>{name}</b>
-        <small>Group</small>
+        <small>{tl("Group")}</small>
       </header>
       <div className="daw-fader-row">
         <FaderScale />
@@ -709,7 +710,7 @@ function GroupFader({ api, group, name }: { api: MixerApi; group: LayoutGroup; n
       <select
         aria-label={"Automation mode for group " + name}
         value={mode}
-        title="Automation mode of the group fader"
+        title={tl("Automation mode of the group fader")}
         onChange={(e) => api.change(mapStripAutomation(api.session, id, (t) => ({ ...t, automationMode: e.target.value as AutomationMode })), "Automation mode")}
       >
         {AUTOMATION_MODES.map((m) => (
@@ -755,28 +756,28 @@ export function Mixer({ api }: { api: MixerApi }) {
             api.change({ ...s, tracks: [...s.tracks, bus] }, "Add bus");
           }}
         >
-          Add bus
+          {tl("Add bus")}
         </button>
         <button type="button" className="daw-button" aria-pressed={arranging} onClick={() => setArranging(!arranging)}
-          title="Group strips, stack them in rows and move groups around">
-          {arranging ? "Done arranging" : "Arrange strips"}
+          title={tl("Group strips, stack them in rows and move groups around")}>
+          {arranging ? tl("Done arranging") : tl("Arrange strips")}
         </button>
         {s.mixerLayout && (
           <button type="button" className="daw-button" onClick={() => setLayout(mixerLayoutOf({ tracks: s.tracks }), "Reset")}>
-            Reset layout
+            {tl("Reset layout")}
           </button>
         )}
-        <small>Sends feed busses; a soloed track keeps its busses open. Double-click a fader for 0 dB.</small>
+        <small>{tl("Sends feed busses; a soloed track keeps its busses open. Double-click a fader for 0 dB.")}</small>
       </div>
-      <div className="daw-mixer" role="group" aria-label="Mixer" ref={setBox}
+      <div className="daw-mixer" role="group" aria-label={tl("Mixer")} ref={setBox}
         style={height ? (layout.rows.length > 1 ? { minHeight: height } : { height }) : undefined}>
-        <ArrangeSurface layout={layout} editing={arranging} label="Strip layout" onChange={setLayout}
+        <ArrangeSurface layout={layout} editing={arranging} label={tl("Strip layout")} onChange={setLayout}
           itemLabel={(id) => byId.get(id)?.name ?? id} allowCompact="Compact strips: fader, meter, mute and solo only"
           allowFader="Group fader: one fader, mute and solo for every strip in the group"
           groupHead={(group) => group.gain === undefined ? null : <>
             <GroupMute api={api} group={group} name={groupLabel(group)} />
             <button type="button" className={"daw-mini" + (group.solo ? " is-on is-solo" : "")} aria-pressed={!!group.solo}
-              aria-label={"Solo group " + groupLabel(group)} title="Solo every strip in the group"
+              aria-label={"Solo group " + groupLabel(group)} title={tl("Solo every strip in the group")}
               onClick={() => setLayout(updateGroup(layout, group.id, { solo: !group.solo }), group.solo ? "Unsolo group" : "Solo group")}>S</button>
             {group.collapsed && <output className="daw-group-db" aria-label={"Group level " + groupLabel(group)}>{formatDb(group.gain)}</output>}
           </>}

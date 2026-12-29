@@ -32,6 +32,7 @@ import { fetchTranscript, fetchTranscriptStatus, searchSpeech, startTranscripts,
 import { download } from "./studioPrefs";
 import type { EditApi } from "./EditPanels";
 
+import { t } from "../../i18n";
 export type VoiceApi = EditApi & {
   /** Re-renders the selected clips through a repair chain (null removes it). */
   repair: (steps: RepairStep[] | null, progress: (done: number, label: string) => void) => Promise<{ error: string }>;
@@ -140,15 +141,15 @@ export function SpeechPanel({ api }: { api: VoiceApi }) {
   };
 
   return (
-    <div className="daw-tool-panel" aria-label="Speech">
+    <div className="daw-tool-panel" aria-label={t("Speech")}>
       <p className="daw-tool-note">
-        {status?.available ? `Transcription engine: ${status.engine}.` : status?.install ? `No transcription engine on the server. ${status.install.summary}` : "Transcription needs the Audiotheca server."}
+        {status?.available ? `Transcription engine: ${status.engine}.` : status?.install ? `No transcription engine on the server. ${status.install.summary}` : t("Transcription needs the Audiotheca server.")}
         {status?.install?.command && !status.available && <code> {status.install.command}</code>}
       </p>
       <div className="daw-tool-row">
-        <button type="button" className="daw-mini" disabled={!clip || working || !status?.available} onClick={() => void transcribe()}>{transcriptOf(s, clip?.sourceId ?? "") ? "Transcribe again" : "Transcribe clip"}</button>
+        <button type="button" className="daw-mini" disabled={!clip || working || !status?.available} onClick={() => void transcribe()}>{transcriptOf(s, clip?.sourceId ?? "") ? t("Transcribe again") : t("Transcribe clip")}</button>
         <label className="daw-mini daw-file">
-          Import SRT/VTT
+          {t("Import SRT/VTT")}
           <input type="file" accept=".srt,.vtt,text/vtt" hidden disabled={!clip} onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
@@ -157,12 +158,12 @@ export function SpeechPanel({ api }: { api: VoiceApi }) {
         </label>
         <button type="button" className="daw-mini" onClick={() => exportAs("srt")}>SRT</button>
         <button type="button" className="daw-mini" onClick={() => exportAs("vtt")}>VTT</button>
-        <button type="button" className="daw-mini" onClick={() => exportAs("txt")}>Text</button>
+        <button type="button" className="daw-mini" onClick={() => exportAs("txt")}>{t("Text")}</button>
       </div>
 
       {words.length > 0 && (
         <>
-          <p className="daw-tool-note">Click a word to go there; Shift-click to pick words, then cut them out of the audio.</p>
+          <p className="daw-tool-note">{t("Click a word to go there; Shift-click to pick words, then cut them out of the audio.")}</p>
           <div className="daw-words" role="list">
             {words.map((w) => (
               <button key={key(w)} type="button" role="listitem"
@@ -182,26 +183,26 @@ export function SpeechPanel({ api }: { api: VoiceApi }) {
             ))}
           </div>
           <div className="daw-tool-row">
-            <button type="button" className="daw-mini" disabled={!picked.size} onClick={() => cut(words.filter((w) => picked.has(key(w))), "Cut words")}>Cut picked words</button>
-            <button type="button" className="daw-mini" onClick={() => cut(fillerIndexes(words).map((i) => words[i]), "Remove fillers")}>Remove fillers (um, uh…)</button>
-            <label className="daw-check"><input type="checkbox" checked={everyTrack} onChange={(e) => setEveryTrack(e.currentTarget.checked)} /> Cut every track</label>
+            <button type="button" className="daw-mini" disabled={!picked.size} onClick={() => cut(words.filter((w) => picked.has(key(w))), "Cut words")}>{t("Cut picked words")}</button>
+            <button type="button" className="daw-mini" onClick={() => cut(fillerIndexes(words).map((i) => words[i]), "Remove fillers")}>{t("Remove fillers (um, uh…)")}</button>
+            <label className="daw-check"><input type="checkbox" checked={everyTrack} onChange={(e) => setEveryTrack(e.currentTarget.checked)} />{" "}{t("Cut every track")}</label>
           </div>
           <div className="daw-tool-row">
-            <label className="daw-field"><span>Pauses longer than s</span><input type="number" step={0.1} value={pause} onChange={(e) => setPause(e.currentTarget.value)} /></label>
-            <label className="daw-field"><span>Shorten to s</span><input type="number" step={0.1} value={keep} onChange={(e) => setKeep(e.currentTarget.value)} /></label>
+            <label className="daw-field"><span>{t("Pauses longer than s")}</span><input type="number" step={0.1} value={pause} onChange={(e) => setPause(e.currentTarget.value)} /></label>
+            <label className="daw-field"><span>{t("Shorten to s")}</span><input type="number" step={0.1} value={keep} onChange={(e) => setKeep(e.currentTarget.value)} /></label>
             <button type="button" className="daw-mini" onClick={() => {
               const spans = longPauses(words, Number(pause) || 0.8, Number(keep) || 0.3);
               if (!spans.length) return setNote("No pauses that long.");
               api.change(cutSpans(s, spans, api.newId, everyTrack, api.track ? [api.track.id] : []), "Shorten pauses");
               setNote(`${spans.length} pause${spans.length === 1 ? "" : "s"} shortened.`);
-            }}>Shorten pauses</button>
+            }}>{t("Shorten pauses")}</button>
           </div>
         </>
       )}
 
       <details open={!!query}>
-        <summary>Find words in this project</summary>
-        <input type="search" aria-label="Find spoken words" placeholder="Words to find" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+        <summary>{t("Find words in this project")}</summary>
+        <input type="search" aria-label={t("Find spoken words")} placeholder={t("Words to find")} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
         <ul className="daw-tool-list">
           {found.slice(0, 100).map((hit, i) => (
             <li key={i}><button type="button" className="daw-link" onClick={() => {
@@ -209,12 +210,12 @@ export function SpeechPanel({ api }: { api: VoiceApi }) {
               api.select(hit[0].trackId, [hit[0].clipId]);
             }}>{formatClock(hit[0].at)} · {hit.map((w) => w.text).join(" ")}</button></li>
           ))}
-          {query.trim() && !found.length && <li>No matches.</li>}
+          {query.trim() && !found.length && <li>{t("No matches.")}</li>}
         </ul>
       </details>
 
       <details>
-        <summary>Search speech across the library</summary>
+        <summary>{t("Search speech across the library")}</summary>
         <form className="daw-tool-row" onSubmit={(e) => {
           e.preventDefault();
           searchSpeech(libQuery).then((r) => {
@@ -222,18 +223,18 @@ export function SpeechPanel({ api }: { api: VoiceApi }) {
             setNote(`${r.hits.length} hit${r.hits.length === 1 ? "" : "s"} in ${r.files} transcribed file${r.files === 1 ? "" : "s"}.`);
           }, (err) => setNote(message(err)));
         }}>
-          <input type="search" aria-label="Search library speech" placeholder="Spoken words" value={libQuery} onChange={(e) => setLibQuery(e.currentTarget.value)} />
-          <button type="submit" className="daw-mini" disabled={libQuery.trim().length < 2}>Search</button>
+          <input type="search" aria-label={t("Search library speech")} placeholder={t("Spoken words")} value={libQuery} onChange={(e) => setLibQuery(e.currentTarget.value)} />
+          <button type="submit" className="daw-mini" disabled={libQuery.trim().length < 2}>{t("Search")}</button>
         </form>
         <ul className="daw-tool-list">
           {hits.map((h, i) => (
             <li key={i}>
               <small>{h.path.split(/[\\/]/).pop()} {formatClock(h.time)}</small> {h.before} <mark>{h.match}</mark> {h.after}
-              <button type="button" className="daw-mini" onClick={() => api.openLibrary(h.path, api.cursor)}>Add to Studio</button>
+              <button type="button" className="daw-mini" onClick={() => api.openLibrary(h.path, api.cursor)}>{t("Add to Studio")}</button>
             </li>
           ))}
         </ul>
-        <p className="daw-tool-note">Transcribe library folders from the Library page or with the transcripts API; searched files stay on the server.</p>
+        <p className="daw-tool-note">{t("Transcribe library folders from the Library page or with the transcripts API; searched files stay on the server.")}</p>
       </details>
       {note && <p className="daw-tool-note" role="status">{note}</p>}
     </div>
@@ -294,20 +295,20 @@ export function PitchPanel({ api }: { api: VoiceApi }) {
   const drag = useRef<{ i: number; y: number; shift: number } | null>(null);
 
   return (
-    <div className="daw-tool-panel" aria-label="Pitch editor">
-      {!clip ? <p className="daw-tool-note">Select a sung or played audio clip (one voice or instrument at a time).</p> : (
+    <div className="daw-tool-panel" aria-label={t("Pitch editor")}>
+      {!clip ? <p className="daw-tool-note">{t("Select a sung or played audio clip (one voice or instrument at a time).")}</p> : (
         <>
           <div className="daw-tool-row">
-            <button type="button" className="daw-mini" disabled={working} onClick={analyse}>Find notes</button>
-            <label className="daw-field"><span>Key</span>
+            <button type="button" className="daw-mini" disabled={working} onClick={analyse}>{t("Find notes")}</button>
+            <label className="daw-field"><span>{t("Key")}</span>
               <select value={key} onChange={(e) => setKey(Number(e.currentTarget.value))}>{NOTE_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>
             </label>
-            <label className="daw-field"><span>Scale</span>
+            <label className="daw-field"><span>{t("Scale")}</span>
               <select value={scale} onChange={(e) => setScale(e.currentTarget.value)}>{SCALES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
             </label>
-            <label className="daw-field"><span>Correction {Math.round(amount * 100)}%</span><input type="range" min={0} max={1} step={0.05} value={amount} onChange={(e) => setAmount(Number(e.currentTarget.value))} /></label>
-            <label className="daw-field"><span>Flatten drift {Math.round(flatten * 100)}%</span><input type="range" min={0} max={1} step={0.05} value={flatten} onChange={(e) => setFlatten(Number(e.currentTarget.value))} /></label>
-            <button type="button" className="daw-mini" disabled={!notes.length} onClick={() => setShifts(autoShifts(notes, key, scale, amount, flatten))}>Correct to scale</button>
+            <label className="daw-field"><span>{t("Correction")}{" "}{Math.round(amount * 100)}%</span><input type="range" min={0} max={1} step={0.05} value={amount} onChange={(e) => setAmount(Number(e.currentTarget.value))} /></label>
+            <label className="daw-field"><span>{t("Flatten drift")}{" "}{Math.round(flatten * 100)}%</span><input type="range" min={0} max={1} step={0.05} value={flatten} onChange={(e) => setFlatten(Number(e.currentTarget.value))} /></label>
+            <button type="button" className="daw-mini" disabled={!notes.length} onClick={() => setShifts(autoShifts(notes, key, scale, amount, flatten))}>{t("Correct to scale")}</button>
           </div>
           <svg className="daw-pitch-view" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label={`${notes.length} notes. Drag a note up or down to move its pitch.`}
             onPointerMove={(e: ReactPointerEvent<SVGSVGElement>) => {
@@ -342,8 +343,8 @@ export function PitchPanel({ api }: { api: VoiceApi }) {
             })}
           </svg>
           <div className="daw-tool-row">
-            <button type="button" className="daw-button" disabled={working || !shifts.length} onClick={() => void apply(shifts)}>Apply pitch edits</button>
-            <button type="button" className="daw-mini" disabled={working || !existing} onClick={() => void apply(null)}>Remove pitch edits</button>
+            <button type="button" className="daw-button" disabled={working || !shifts.length} onClick={() => void apply(shifts)}>{t("Apply pitch edits")}</button>
+            <button type="button" className="daw-mini" disabled={working || !existing} onClick={() => void apply(null)}>{t("Remove pitch edits")}</button>
           </div>
         </>
       )}

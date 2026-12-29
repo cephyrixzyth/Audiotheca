@@ -7,6 +7,7 @@ import { formatDuration } from "../utils/scanDisplay";
 import { count } from "../utils/format";
 import { LoadingStatus } from "../ui/LoadingStatus";
 
+import { t } from "../i18n";
 const STATUS_TONE: Record<string, BadgeTone> = {
   done: "success",
   failed: "high",
@@ -60,21 +61,21 @@ export function ScanHistory({ refreshKey, onRetry }: { refreshKey?: unknown; onR
   return (
     <div className="scan-history">
       <div className="toolbar">
-        {jobs ? <span className="count-muted">{`${count(jobs.length, "recorded job")}, newest first`}</span> : error ? null : <LoadingStatus>Loading scan history…</LoadingStatus>}
-        <Button variant="ghost" size="sm" onClick={() => setRevision((value) => value + 1)}>Refresh</Button>
+        {jobs ? <span className="count-muted">{`${count(jobs.length, "recorded job")}, newest first`}</span> : error ? null : <LoadingStatus>{t("Loading scan history…")}</LoadingStatus>}
+        <Button variant="ghost" size="sm" onClick={() => setRevision((value) => value + 1)}>{t("Refresh")}</Button>
       </div>
       {error && <div className="banner review" role="alert">{error}</div>}
-      {jobs && jobs.length === 0 && <p className="count-muted">No scans have been recorded yet.</p>}
+      {jobs && jobs.length === 0 && <p className="count-muted">{t("No scans have been recorded yet.")}</p>}
       {jobs && jobs.length > 0 && (
         <table className="scan-history-table">
           <thead>
             <tr>
-              <th scope="col">Started</th>
-              <th scope="col">Status</th>
-              <th scope="col">Mode</th>
-              <th scope="col">Duration</th>
-              <th scope="col">Run</th>
-              <th scope="col">Library</th>
+              <th scope="col">{t("Started")}</th>
+              <th scope="col">{t("Status")}</th>
+              <th scope="col">{t("Mode")}</th>
+              <th scope="col">{t("Duration")}</th>
+              <th scope="col">{t("Run")}</th>
+              <th scope="col">{t("Library")}</th>
             </tr>
           </thead>
           <tbody>
@@ -88,25 +89,25 @@ export function ScanHistory({ refreshKey, onRetry }: { refreshKey?: unknown; onR
                   </Badge>
                   {job.exit_code != null && job.exit_code !== 0 && <span className="count-muted"> exit {job.exit_code}</span>}
                   <details>
-                    <summary>Run details</summary>
-                    {job.current_phase && <p>Last phase · {job.current_phase}</p>}
-                    {job.last_completed_phase && <p>Last completed · {job.last_completed_phase}</p>}
+                    <summary>{t("Run details")}</summary>
+                    {job.current_phase && <p>{t("Last phase ·")}{" "}{job.current_phase}</p>}
+                    {job.last_completed_phase && <p>{t("Last completed ·")}{" "}{job.last_completed_phase}</p>}
                     {job.error && <p>{job.error}</p>}
-                    {job.active_seconds != null && <p>Active {formatDuration(job.active_seconds)} · Paused {formatDuration(job.paused_seconds ?? 0)}</p>}
-                    {job.live_actions === "awaiting_approval" && <p>File actions were awaiting approval.</p>}
+                    {job.active_seconds != null && <p>{t("Active")}{" "}{formatDuration(job.active_seconds)}{" "}{t("· Paused")}{" "}{formatDuration(job.paused_seconds ?? 0)}</p>}
+                    {job.live_actions === "awaiting_approval" && <p>{t("File actions were awaiting approval.")}</p>}
                     {(job.live_actions === "applying" || job.live_actions === "finished") && (
-                      <a href="#/system/environment?workspace=recovery">Check file actions in transaction history</a>
+                      <a href="#/system/environment?workspace=recovery">{t("Check file actions in transaction history")}</a>
                     )}
-                    {job.stamp && <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>Open review</a>}
+                    {job.stamp && <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>{t("Open review")}</a>}
                     {job.status === "failed" && (
-                      <Button variant="ghost" size="sm" onClick={() => void downloadDiagnostics(job)}>Download diagnostics</Button>
+                      <Button variant="ghost" size="sm" onClick={() => void downloadDiagnostics(job)}>{t("Download diagnostics")}</Button>
                     )}
                     {job.status === "failed" && job.scan_options_json && job.root && onRetry && (
-                      <Button variant="secondary" size="sm" onClick={() => onRetry(job)}>Review retry settings</Button>
+                      <Button variant="secondary" size="sm" onClick={() => onRetry(job)}>{t("Review retry settings")}</Button>
                     )}
                   </details>
                 </td>
-                <td>{job.dry_run ? "Dry run" : "Live"}</td>
+                <td>{job.dry_run ? t("Dry run") : t("Live")}</td>
                 <td>{job.finished_at ? formatDuration(job.finished_at - job.started_at) : "—"}</td>
                 <td>{job.stamp ? <code>{job.stamp}</code> : "—"}</td>
                 <td className="scan-history-root" title={job.root ?? undefined}>{job.root ?? "—"}</td>

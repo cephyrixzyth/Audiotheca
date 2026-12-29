@@ -18,6 +18,7 @@ import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
 import { MidiFxEditor } from "./MidiFxEditor";
 import { freshSeed, mutateParams } from "../../studio/mutate";
 
+import { t as tl } from "../../i18n";
 const DEFAULT_TRACK_INSTRUMENT = instrumentFromPreset("Soft keys");
 
 export type InspectorApi = {
@@ -67,7 +68,7 @@ function ClipName({ clip, rename }: { clip: Clip; rename: InspectorApi["renameCl
     <input
       value={draft ?? clip.name}
       maxLength={120}
-      aria-label="Clip name"
+      aria-label={tl("Clip name")}
       onChange={(e) => {
         typed.current = e.target.value;
         setDraft(e.target.value);
@@ -93,12 +94,12 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
     else api.change(session, label);
   };
   return (
-    <section className="daw-instrument" aria-label="Instrument">
+    <section className="daw-instrument" aria-label={tl("Instrument")}>
       <div className="studio-current-clip">
         <i style={{ background: track.color }} />
-        Instrument
+        {tl("Instrument")}
       </div>
-      <InstrumentBrowser label="Instrument preset" instrument={inst} active={api.active} getMonitor={api.instrumentMonitor}
+      <InstrumentBrowser label={tl("Instrument preset")} instrument={inst} active={api.active} getMonitor={api.instrumentMonitor}
         select={(preset) => {
           const next = instrumentFromPreset(preset);
           // Switching between sample presets keeps the chosen sample.
@@ -107,9 +108,9 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
         }} />
       {(usesSample(inst) || inst.type === "wavetable") && (
         <label className="daw-field">
-          <span>Sample</span>
-          <select aria-label="Instrument sample" value={inst.sample ?? ""} onChange={(e) => set({ ...inst, sample: e.target.value || undefined }, "Instrument sample")}>
-            <option value="">None (silent)</option>
+          <span>{tl("Sample")}</span>
+          <select aria-label={tl("Instrument sample")} value={inst.sample ?? ""} onChange={(e) => set({ ...inst, sample: e.target.value || undefined }, "Instrument sample")}>
+            <option value="">{tl("None (silent)")}</option>
             {audio.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name} ({x.duration.toFixed(1)} s)
@@ -118,19 +119,19 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
           </select>
         </label>
       )}
-      {usesSample(inst) && !inst.sample && <p className="daw-hint">Choose a sample, or use "Play on a sampler" on any audio clip.</p>}
-      <label className="daw-check" title="The master's Shared pitch and Shared tone automation lanes move every MIDI track's instrument together">
+      {usesSample(inst) && !inst.sample && <p className="daw-hint">{tl("Choose a sample, or use \"Play on a sampler\" on any audio clip.")}</p>}
+      <label className="daw-check" title={tl("The master's Shared pitch and Shared tone automation lanes move every MIDI track's instrument together")}>
         <input type="checkbox" checked={!track.ignoreShared} onChange={(e) => api.change(editTrack(s, track.id, { ignoreShared: e.target.checked ? undefined : true }), "Follow shared lanes")} />
-        Follow the shared pitch and tone lanes
+        {tl("Follow the shared pitch and tone lanes")}
       </label>
       <div className="studio-switches">
-        <Button size="sm" title="New random settings for this instrument (its level stays)"
+        <Button size="sm" title={tl("New random settings for this instrument (its level stays)")}
           onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 1, freshSeed()) }, "Randomize instrument")}>
-          Randomize
+          {tl("Randomize")}
         </Button>
-        <Button size="sm" title="Nudge every setting a little at random"
+        <Button size="sm" title={tl("Nudge every setting a little at random")}
           onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 0.12, freshSeed()) }, "Mutate instrument")}>
-          Mutate
+          {tl("Mutate")}
         </Button>
       </div>
       <div className="studio-sliders">
@@ -182,10 +183,10 @@ function TimePitch({ api, clip }: { api: InspectorApi; clip: Clip }) {
   const changed = Math.abs(speed - current.speed) > 1e-4 || Math.abs(semitones - current.semitones) > 1e-4;
   return (
     <details className="daw-timepitch">
-      <summary>Time and pitch</summary>
+      <summary>{tl("Time and pitch")}</summary>
       <div className="studio-sliders">
         <Slider
-          label="Speed"
+          label={tl("Speed")}
           value={Math.log2(speed)}
           min={Math.log2(MIN_SPEED)}
           max={Math.log2(MAX_SPEED)}
@@ -194,13 +195,13 @@ function TimePitch({ api, clip }: { api: InspectorApi; clip: Clip }) {
           display={Math.round(speed * 1000) / 10 + "%"}
           set={(x) => setSpeed(Math.round(2 ** x * 1000) / 1000)}
         />
-        <Slider label="Pitch" value={semitones} min={-12} max={12} step={0.1} unit="st" display={(semitones > 0 ? "+" : "") + semitones.toFixed(1) + " st"} set={setSemitones} />
+        <Slider label={tl("Pitch")} value={semitones} min={-12} max={12} step={0.1} unit="st" display={(semitones > 0 ? "+" : "") + semitones.toFixed(1) + " st"} set={setSemitones} />
       </div>
       <label className="daw-field">
-        <span>Source tempo</span>
+        <span>{tl("Source tempo")}</span>
         <input
           type="number"
-          aria-label="Source tempo in BPM"
+          aria-label={tl("Source tempo in BPM")}
           placeholder="BPM"
           min={20}
           max={300}
@@ -209,17 +210,17 @@ function TimePitch({ api, clip }: { api: InspectorApi; clip: Clip }) {
         />
       </label>
       <div className="studio-switches">
-        <Button size="sm" disabled={!(Number(bpm) >= 20)} onClick={() => setSpeed(Math.min(MAX_SPEED, Math.max(MIN_SPEED, api.session.tempo / Number(bpm))))} title="Set the speed so the clip plays at the session tempo">
-          Match {api.session.tempo} BPM
+        <Button size="sm" disabled={!(Number(bpm) >= 20)} onClick={() => setSpeed(Math.min(MAX_SPEED, Math.max(MIN_SPEED, api.session.tempo / Number(bpm))))} title={tl("Set the speed so the clip plays at the session tempo")}>
+          {tl("Match")}{" "}{api.session.tempo} BPM
         </Button>
         <Button size="sm" variant="primary" disabled={!changed || api.busy} onClick={() => api.stretch(speed, semitones)}>
-          Apply
+          {tl("Apply")}
         </Button>
         <Button size="sm" variant="ghost" disabled={(current.speed === 1 && current.semitones === 0) || api.busy} onClick={() => api.stretch(1, 0)}>
-          Reset
+          {tl("Reset")}
         </Button>
       </div>
-      <p className="daw-hint">Changes the clip's speed without changing pitch, or pitch without changing speed. The original audio is kept, so you can reset or try again at any time.</p>
+      <p className="daw-hint">{tl("Changes the clip's speed without changing pitch, or pitch without changing speed. The original audio is kept, so you can reset or try again at any time.")}</p>
     </details>
   );
 }
@@ -299,7 +300,7 @@ function SourceWave({ clip, buffer, color }: { clip: Clip; buffer?: AudioBuffer;
 
 export function Inspector({ api }: { api: InspectorApi }) {
   const { session: s, track: t, clip: c } = api;
-  if (!t) return <p className="daw-empty">Select a track or clip.</p>;
+  if (!t) return <p className="daw-empty">{tl("Select a track or clip.")}</p>;
   const setTrack = (patch: Partial<Track>) => api.preview(editTrack(s, t.id, patch), "Edit track");
   const setClip = (patch: Partial<Clip>, label = "Edit clip") => c && api.preview(editClip(s, c.id, patch), label);
   const source = c && sourceOf(s, c.sourceId);
@@ -307,32 +308,32 @@ export function Inspector({ api }: { api: InspectorApi }) {
     <>
       <div className="studio-current-clip">
         <i style={{ background: t.color }} />
-        {t.kind === "bus" ? "Bus" : t.kind === "midi" ? "MIDI track" : "Track"} inspector
+        {t.kind === "bus" ? tl("Bus") : t.kind === "midi" ? tl("MIDI track") : tl("Track")} inspector
       </div>
       <header>
         <h3>{t.name}</h3>
       </header>
       <div className="studio-switches">
-        <Button size="sm" active={t.mute} aria-pressed={t.mute} title="Silence this track" onClick={() => api.change(editTrack(s, t.id, { mute: !t.mute }), "Mute")}>
-          Mute
+        <Button size="sm" active={t.mute} aria-pressed={t.mute} title={tl("Silence this track")} onClick={() => api.change(editTrack(s, t.id, { mute: !t.mute }), "Mute")}>
+          {tl("Mute")}
         </Button>
         <Button size="sm" active={t.solo} aria-pressed={t.solo} onClick={() => api.change(editTrack(s, t.id, { solo: !t.solo }), "Solo")}>
-          Solo
+          {tl("Solo")}
         </Button>
         {t.kind !== "bus" && (
-          <Button size="sm" disabled={api.busy || !t.clips.length} onClick={() => api.command("bounceTrack")} title="Render this track to audio on a new track and mute the original">
-            Bounce in place
+          <Button size="sm" disabled={api.busy || !t.clips.length} onClick={() => api.command("bounceTrack")} title={tl("Render this track to audio on a new track and mute the original")}>
+            {tl("Bounce in place")}
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={() => api.command("removeTrack")}>
-          Remove track
+          {tl("Remove track")}
         </Button>
       </div>
       <div className="studio-sliders">
-        <Slider label="Gain" value={Math.min(1.5, t.volume)} min={0} max={1.5} unit="%" set={(volume) => setTrack({ volume })} done={api.commit} />
+        <Slider label={tl("Gain")} value={Math.min(1.5, t.volume)} min={0} max={1.5} unit="%" set={(volume) => setTrack({ volume })} done={api.commit} />
         {t.panMode === "stereo" && (
           <Slider
-            label="Pan"
+            label={tl("Pan")}
             value={t.pan}
             min={-1}
             max={1}
@@ -349,11 +350,11 @@ export function Inspector({ api }: { api: InspectorApi }) {
           checked={t.panMode === "3d"}
           onChange={(e) => api.change(editTrack(s, t.id, { panMode: e.target.checked ? "3d" : "stereo" }), "Panning mode")}
         />
-        Place in the 3D listening room (binaural)
+        {tl("Place in the 3D listening room (binaural)")}
       </label>
       {t.panMode === "3d" && (
         <details className="studio-coordinates">
-          <summary>Speaker position</summary>
+          <summary>{tl("Speaker position")}</summary>
           <div className="studio-sliders">
             {(["Left / right", "Height", "Back / front"] as const).map((label, i) => (
               <Slider
@@ -377,17 +378,17 @@ export function Inspector({ api }: { api: InspectorApi }) {
       {t.kind !== "bus" && <TrackPluginEditor busy={api.busy} track={t} bounce={api.bounceThrough} />}
       {t.kind !== "bus" && (
         <div className="daw-choke">
-          <label className="daw-check" title={t.kind === "midi" ? "Each note stops when the next one starts (monophonic)" : "Each clip stops when the next one starts, like a hi-hat choke"}>
+          <label className="daw-check" title={t.kind === "midi" ? tl("Each note stops when the next one starts (monophonic)") : tl("Each clip stops when the next one starts, like a hi-hat choke")}>
             <input
               type="checkbox"
               checked={t.choke !== undefined}
               onChange={(e) => api.change(editTrack(s, t.id, { choke: e.target.checked ? 0.02 : undefined }), e.target.checked ? "Choke on" : "Choke off")}
             />
-            Choke: {t.kind === "midi" ? "each note cuts off the last" : "each clip cuts off the last"}
+            {tl("Choke:")}{" "}{t.kind === "midi" ? tl("each note cuts off the last") : tl("each clip cuts off the last")}
           </label>
           {t.choke !== undefined && t.kind === "audio" && (
             <Slider
-              label="Choke fade"
+              label={tl("Choke fade")}
               value={t.choke}
               min={0.001}
               max={0.5}
@@ -403,63 +404,63 @@ export function Inspector({ api }: { api: InspectorApi }) {
       {t.kind === "midi" && <MidiFxEditor api={{ session: s, bank: api.bank, track: t, clip: c, change: api.change, preview: api.preview, commit: api.commit }} />}
       {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
-        <section className="daw-clip-inspector" aria-label="Clip editor">
+        <section className="daw-clip-inspector" aria-label={tl("Clip editor")}>
           <div className="studio-current-clip">
             <i style={{ background: t.color }} />
-            Clip editor
+            {tl("Clip editor")}
           </div>
           <label className="daw-field">
-            <span>Clip name</span>
+            <span>{tl("Clip name")}</span>
             <ClipName key={c.id} clip={c} rename={api.renameClip} />
           </label>
           {!isMidi(c) && <SourceWave clip={c} buffer={api.bank.get(c.sourceId)} color={t.color} />}
           <p className="daw-hint">
-            {formatClock(c.start)} – {formatClock(clipEnd(c))} on the timeline
+            {formatClock(c.start)} – {formatClock(clipEnd(c))}{" "}{tl("on the timeline")}
           </p>
           <div className="studio-switches">
-            <Button size="sm" onClick={() => api.command("split")} title="Split at the playhead (S)">
-              Split
+            <Button size="sm" onClick={() => api.command("split")} title={tl("Split at the playhead (S)")}>
+              {tl("Split")}
             </Button>
-            <Button size="sm" onClick={() => api.command("duplicate")} title="Duplicate (Ctrl+D)">
-              Duplicate
+            <Button size="sm" onClick={() => api.command("duplicate")} title={tl("Duplicate (Ctrl+D)")}>
+              {tl("Duplicate")}
             </Button>
-            <Button size="sm" onClick={() => api.command("duplicateLinked")} title="Linked copy: edits to one copy change them all (Ctrl+Shift+D)">
-              Linked copy
+            <Button size="sm" onClick={() => api.command("duplicateLinked")} title={tl("Linked copy: edits to one copy change them all (Ctrl+Shift+D)")}>
+              {tl("Linked copy")}
             </Button>
             {c.link && (
-              <Button size="sm" variant="ghost" onClick={() => api.command("unlink")} title="Make this clip independent of its copies">
-                Unlink
+              <Button size="sm" variant="ghost" onClick={() => api.command("unlink")} title={tl("Make this clip independent of its copies")}>
+                {tl("Unlink")}
               </Button>
             )}
             {!isMidi(c) && (
-              <Button size="sm" onClick={() => api.command("sampleClip")} title="Make a MIDI track whose sampler plays this clip's audio at any pitch">
-                Play on a sampler
+              <Button size="sm" onClick={() => api.command("sampleClip")} title={tl("Make a MIDI track whose sampler plays this clip's audio at any pitch")}>
+                {tl("Play on a sampler")}
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => api.command("delete")} title="Delete (Del)">
-              Delete clip
+            <Button size="sm" variant="ghost" onClick={() => api.command("delete")} title={tl("Delete (Del)")}>
+              {tl("Delete clip")}
             </Button>
             <label className="daw-check">
               <input type="checkbox" checked={!!c.mute} onChange={(e) => api.change(editClip(s, c.id, { mute: e.target.checked }), "Mute clip")} />
-              Mute clip
+              {tl("Mute clip")}
             </label>
             {!isMidi(c) && (
               <label className="daw-check">
                 <input type="checkbox" checked={!!c.reverse} onChange={() => api.command("reverse")} />
-                Reverse
+                {tl("Reverse")}
               </label>
             )}
             {!isMidi(c) && (
-              <label className="daw-check" title="Your MIDI keyboard plays this clip, pitched from middle C, until you turn this off">
+              <label className="daw-check" title={tl("Your MIDI keyboard plays this clip, pitched from middle C, until you turn this off")}>
                 <input type="checkbox" checked={api.keyClip === c.id} onChange={(e) => api.setKeyClip(e.target.checked ? c.id : null)} />
-                Play from the keyboard
+                {tl("Play from the keyboard")}
               </label>
             )}
           </div>
-          {c.link && <p className="daw-hint">Linked with {linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}: changes to contents apply to all of them.</p>}
+          {c.link && <p className="daw-hint">{tl("Linked with")}{" "}{linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}{tl(": changes to contents apply to all of them.")}</p>}
           <div className="studio-sliders">
             <Slider
-              label={isMidi(c) ? "Clip velocity" : "Clip gain"}
+              label={isMidi(c) ? tl("Clip velocity") : tl("Clip gain")}
               value={Math.max(-36, toDb(c.gain))}
               min={-36}
               max={12}
@@ -470,7 +471,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
               done={api.commit}
             />
             <Slider
-              label="Clip pan"
+              label={tl("Clip pan")}
               value={c.pan ?? 0}
               min={-1}
               max={1}
@@ -482,7 +483,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
             />
             {isMidi(c) && (
               <Slider
-                label="Clip transpose"
+                label={tl("Clip transpose")}
                 value={c.pitch ?? 0}
                 min={-24}
                 max={24}
@@ -494,7 +495,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
               />
             )}
             <Slider
-              label="Timeline position"
+              label={tl("Timeline position")}
               value={c.start}
               min={0}
               max={Math.max(30, c.start + 10)}
@@ -505,7 +506,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
             />
             <Slider
               step={0.001}
-              label="Trim in"
+              label={tl("Trim in")}
               value={c.offset}
               min={0}
               max={c.offset + c.length - 0.01}
@@ -515,7 +516,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
             />
             <Slider
               step={0.001}
-              label="Trim out"
+              label={tl("Trim out")}
               value={c.offset + c.length}
               min={c.offset + 0.01}
               max={isMidi(c) ? Math.max(c.offset + c.length * 2, c.offset + c.length + 8) : (source?.duration ?? c.offset + c.length)}
@@ -523,8 +524,8 @@ export function Inspector({ api }: { api: InspectorApi }) {
               set={(end) => api.preview(trimEnd(s, c.id, c.start + (end - c.offset)), "Trim clip end")}
               done={api.commit}
             />
-            {!isMidi(c) && <Slider label="Fade in" value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />}
-            {!isMidi(c) && <Slider label="Fade out" value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />}
+            {!isMidi(c) && <Slider label={tl("Fade in")} value={c.fadeIn} min={0} max={c.length} step={0.001} unit="s" set={(fadeIn) => setClip({ fadeIn }, "Fade in")} done={api.commit} />}
+            {!isMidi(c) && <Slider label={tl("Fade out")} value={c.fadeOut} min={0} max={c.length} step={0.001} unit="s" set={(fadeOut) => setClip({ fadeOut }, "Fade out")} done={api.commit} />}
           </div>
           <EnvelopeEditor api={api} clip={c} buffer={isMidi(c) ? undefined : api.bank.get(c.sourceId)} color={t.color} />
           {!isMidi(c) && <TimePitch api={api} clip={c} />}
@@ -534,7 +535,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           {!isMidi(c) && <div className="daw-fade-shapes">
             {(["fadeInShape", "fadeOutShape"] as const).map((key) => (
               <label key={key} className="daw-field">
-                <span>{key === "fadeInShape" ? "Fade-in shape" : "Fade-out shape"}</span>
+                <span>{key === "fadeInShape" ? tl("Fade-in shape") : tl("Fade-out shape")}</span>
                 <select value={c[key]} onChange={(e) => api.change(editClip(s, c.id, { [key]: e.target.value as FadeShape }), "Fade shape")}>
                   {FADE_SHAPES.map((f) => (
                     <option key={f.id} value={f.id}>

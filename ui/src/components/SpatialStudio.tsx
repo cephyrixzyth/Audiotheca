@@ -189,6 +189,7 @@ import {
 import "./SpatialStudio.css";
 import "./studio/daw.css";
 
+import { t } from "../i18n";
 const DEFAULT_ROOM_VOICE = "Concert grand";
 const DEFAULT_ROOM_INSTRUMENT = instrumentFromPreset(DEFAULT_ROOM_VOICE);
 
@@ -2973,7 +2974,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   return (
     <section
       className="spatial-studio daw"
-      aria-label="Studio"
+      aria-label={t("Studio")}
       aria-busy={!ready && !error}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
@@ -2991,36 +2992,36 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     >
       <div className="daw-header">
       <div className="studio-transport daw-transport">
-        <Button variant="primary" disabled={!ready || (!duration && !recording)} onClick={() => void playback()} title="Play or pause (Space)">
-          {recording ? "Stop recording" : playing ? "Pause mix" : "Play mix"}
+        <Button variant="primary" disabled={!ready || (!duration && !recording)} onClick={() => void playback()} title={t("Play or pause (Space)")}>
+          {recording ? t("Stop recording") : playing ? t("Pause mix") : t("Play mix")}
         </Button>
-        <Button disabled={!ready} onClick={() => (playing ? (recording ? stopRecording() : stop()) : seek(0))} title="Return to start (Enter)">
-          Return to start
+        <Button disabled={!ready} onClick={() => (playing ? (recording ? stopRecording() : stop()) : seek(0))} title={t("Return to start (Enter)")}>
+          {t("Return to start")}
         </Button>
         <Button
           className={recording ? "daw-rec is-on" : "daw-rec"}
           disabled={!ready || (!!recordingBlocked && !session.tracks.some((t) => t.kind === "midi"))}
           aria-pressed={recording}
           onClick={() => void (recording ? stopRecording() : startRecording())}
-          title={recordingBlocked && !session.tracks.some((t) => t.kind === "midi") ? recordingBlocked : "Record onto the armed track (R)"}
+          title={recordingBlocked && !session.tracks.some((t) => t.kind === "midi") ? recordingBlocked : t("Record onto the armed track (R)")}
         >
-          ● Record
+          {t("● Record")}
         </Button>
-        <Button active={loopOn} aria-pressed={loopOn} disabled={!ready} onClick={() => editCommand("loop")} title="Loop playback (L). Shift-drag the ruler to set the range.">
-          Loop
+        <Button active={loopOn} aria-pressed={loopOn} disabled={!ready} onClick={() => editCommand("loop")} title={t("Loop playback (L). Shift-drag the ruler to set the range.")}>
+          {t("Loop")}
         </Button>
-        <Button active={metronome} aria-pressed={metronome} disabled={!ready} onClick={() => setMetronome((m) => !m)} title="Metronome (K)">
-          Click
+        <Button active={metronome} aria-pressed={metronome} disabled={!ready} onClick={() => setMetronome((m) => !m)} title={t("Metronome (K)")}>
+          {t("Click")}
         </Button>
         <div className="daw-counter" aria-live="off">
           <b>{formatBars(session, cursor)}</b>
           <span>{formatClock(cursor)}</span>
         </div>
         <label className="daw-field daw-tempo">
-          <span>Tempo</span>
+          <span>{t("Tempo")}</span>
           <input
             type="number"
-            aria-label="Tempo"
+            aria-label={t("Tempo")}
             min={20}
             max={300}
             step={0.1}
@@ -3035,9 +3036,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           />
         </label>
         <label className="daw-field daw-meter-sig">
-          <span>Meter</span>
+          <span>{t("Meter")}</span>
           <select
-            aria-label="Time signature"
+            aria-label={t("Time signature")}
             value={session.meter.join("/")}
             onChange={(e) => {
               const [a, b] = e.target.value.split("/").map(Number);
@@ -3050,9 +3051,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           </select>
         </label>
         <label className="studio-seek">
-          <span>Playhead</span>
+          <span>{t("Playhead")}</span>
           <input
-            aria-label="Playhead"
+            aria-label={t("Playhead")}
             type="range"
             min="0"
             max={Math.max(duration, cursor) || 1}
@@ -3063,19 +3064,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           />
         </label>
         <Button size="sm" disabled={!ready || !!busy || !duration} onClick={exportMix}>
-          Export stereo WAV
+          {t("Export stereo WAV")}
         </Button>
         {rendered?.session === session && (
           <a href={rendered.url} download={sessionFilename(session) + ".wav"}>
-            Download rendered WAV
+            {t("Download rendered WAV")}
           </a>
         )}
       </div>
       <div className="studio-project">
         <label className="studio-session-name">
-          <span>Project</span>
+          <span>{t("Project")}</span>
           <input
-            aria-label="Project name"
+            aria-label={t("Project name")}
             key={sessionName(session)}
             maxLength={100}
             defaultValue={sessionName(session)}
@@ -3091,11 +3092,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           />
         </label>
         <div className="studio-status" title={busy ? undefined : saveNote}>{busy ? <LoadingStatus>{busy}</LoadingStatus> : <span role="status">{saveNote}</span>}</div>
-        <Button size="sm" disabled={!history.past.length} onClick={() => undo()} title={history.undoLabel ? "Undo " + history.undoLabel : "Nothing to undo"}>
-          Undo
+        <Button size="sm" disabled={!history.past.length} onClick={() => undo()} title={history.undoLabel ? "Undo " + history.undoLabel : t("Nothing to undo")}>
+          {t("Undo")}
         </Button>
-        <Button size="sm" disabled={!history.future.length} onClick={() => undo(true)} title={history.redoLabel ? "Redo " + history.redoLabel : "Nothing to redo"}>
-          Redo
+        <Button size="sm" disabled={!history.future.length} onClick={() => undo(true)} title={history.redoLabel ? "Redo " + history.redoLabel : t("Nothing to redo")}>
+          {t("Redo")}
         </Button>
         <ProjectMenu
           api={{
@@ -3132,16 +3133,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           }}
         />
         <span className="studio-save-target" title={projectFile?.kind === "path" ? projectFile.path : projectFile?.name}>
-          {projectFile ? (projectFile.kind === "account" ? "Account · " : "File · ") + projectFile.name : "No save target"}
+          {projectFile ? (projectFile.kind === "account" ? "Account · " : "File · ") + projectFile.name : t("No save target")}
         </span>
-        <Button size="sm" disabled={!ready || !!busy} onClick={() => saveFile()} title={projectFile ? "Save to " + projectFile.name + " (Ctrl+S)" : "Save a portable .audiotheca file (Ctrl+S)"}>
-          Save
+        <Button size="sm" disabled={!ready || !!busy} onClick={() => saveFile()} title={projectFile ? "Save to " + projectFile.name + " (Ctrl+S)" : t("Save a portable .audiotheca file (Ctrl+S)")}>
+          {t("Save")}
         </Button>
         <input
           className="studio-hidden"
           type="file"
           ref={projectInput}
-          aria-label="Open portable project"
+          aria-label={t("Open portable project")}
           accept={PROJECT_EXTENSION}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
@@ -3153,7 +3154,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           className="studio-hidden"
           type="file"
           ref={importInput}
-          aria-label="Import a project into this session"
+          aria-label={t("Import a project into this session")}
           accept={PROJECT_EXTENSION}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
@@ -3169,7 +3170,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         </p>
       )}
       <div className="daw-viewbar">
-        <div role="tablist" aria-label="Studio views" className="daw-tabs">
+        <div role="tablist" aria-label={t("Studio views")} className="daw-tabs">
           {(
             [
               ["arrange", "Arrange"],
@@ -3185,17 +3186,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         {layout.panels.some((panel) => panel.id === "arrangement" && !panel.hidden) && (
           <div className="daw-edit-tools">
             <label className="daw-field">
-              <span>Edit mode</span>
-              <select aria-label="Edit mode" value={editMode} onChange={(e) => setEditMode(e.target.value as EditMode)}>
-                <option value="grid">Grid (snap)</option>
-                <option value="slip">Slip (free)</option>
-                <option value="shuffle">Shuffle (close gaps)</option>
-                <option value="magnet">Magnetic (pull to grid and clips when close)</option>
+              <span>{t("Edit mode")}</span>
+              <select aria-label={t("Edit mode")} value={editMode} onChange={(e) => setEditMode(e.target.value as EditMode)}>
+                <option value="grid">{t("Grid (snap)")}</option>
+                <option value="slip">{t("Slip (free)")}</option>
+                <option value="shuffle">{t("Shuffle (close gaps)")}</option>
+                <option value="magnet">{t("Magnetic (pull to grid and clips when close)")}</option>
               </select>
             </label>
             <label className="daw-field">
-              <span>Grid</span>
-              <select aria-label="Grid size" value={grid} onChange={(e) => setGrid(e.target.value as GridSize)}>
+              <span>{t("Grid")}</span>
+              <select aria-label={t("Grid size")} value={grid} onChange={(e) => setGrid(e.target.value as GridSize)}>
                 {GRID_SIZES.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.label}
@@ -3203,52 +3204,52 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 ))}
               </select>
             </label>
-            <button type="button" className="daw-button" onClick={() => setRulerMode((m) => (m === "bars" ? "clock" : "bars"))} title="Ruler units">
-              {rulerMode === "bars" ? "Bars|Beats" : "Min:Sec"}
+            <button type="button" className="daw-button" onClick={() => setRulerMode((m) => (m === "bars" ? "clock" : "bars"))} title={t("Ruler units")}>
+              {rulerMode === "bars" ? t("Bars|Beats") : t("Min:Sec")}
             </button>
             <span className="daw-zoom">
-              <button type="button" className="daw-button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.5)}>
+              <button type="button" className="daw-button" aria-label={t("Zoom out")} onClick={() => zoomBy(1 / 1.5)}>
                 −
               </button>
-              <button type="button" className="daw-button" onClick={zoomFit} title="Fit the session">
-                Fit
+              <button type="button" className="daw-button" onClick={zoomFit} title={t("Fit the session")}>
+                {t("Fit")}
               </button>
-              <button type="button" className="daw-button" aria-label="Zoom in" onClick={() => zoomBy(1.5)}>
+              <button type="button" className="daw-button" aria-label={t("Zoom in")} onClick={() => zoomBy(1.5)}>
                 +
               </button>
             </span>
             <label className="daw-field">
-              <span>Track height</span>
+              <span>{t("Track height")}</span>
               <select value={trackHeight} onChange={(event) => chooseTrackHeight(event.target.value as TrackHeight)}>
-                <option value="fit">Fit to window</option>
-                <option value="compact">Compact</option>
-                <option value="standard">Standard</option>
-                <option value="large">Large</option>
-                <option value="expanded">Expanded</option>
+                <option value="fit">{t("Fit to window")}</option>
+                <option value="compact">{t("Compact")}</option>
+                <option value="standard">{t("Standard")}</option>
+                <option value="large">{t("Large")}</option>
+                <option value="expanded">{t("Expanded")}</option>
               </select>
             </label>
             <label className="daw-waveform-toggle">
               <input type="checkbox" checked={showWaveforms} onChange={(event) => setShowWaveforms(event.target.checked)} />
-              Show waveforms
+              {t("Show waveforms")}
             </label>
             <span className="daw-edit-buttons">
-              <button type="button" className="daw-button" onClick={() => editCommand("split")} title="Split at playhead (S)">
-                Split
+              <button type="button" className="daw-button" onClick={() => editCommand("split")} title={t("Split at playhead (S)")}>
+                {t("Split")}
               </button>
-              <button type="button" className="daw-button" onClick={() => editCommand("copy")} title="Copy (Ctrl+C)">
-                Copy
+              <button type="button" className="daw-button" onClick={() => editCommand("copy")} title={t("Copy (Ctrl+C)")}>
+                {t("Copy")}
               </button>
-              <button type="button" className="daw-button" onClick={() => editCommand("paste")} disabled={!clipboard.current} title="Paste at playhead (Ctrl+V)">
-                Paste
+              <button type="button" className="daw-button" onClick={() => editCommand("paste")} disabled={!clipboard.current} title={t("Paste at playhead (Ctrl+V)")}>
+                {t("Paste")}
               </button>
-              <button type="button" className="daw-button" onClick={() => editCommand("crossfade")} title="Crossfade touching clips (F)">
-                Crossfade
+              <button type="button" className="daw-button" onClick={() => editCommand("crossfade")} title={t("Crossfade touching clips (F)")}>
+                {t("Crossfade")}
               </button>
-              <button type="button" className="daw-button" onClick={() => editCommand("marker")} title="Add marker at playhead (M)">
-                Marker
+              <button type="button" className="daw-button" onClick={() => editCommand("marker")} title={t("Add marker at playhead (M)")}>
+                {t("Marker")}
               </button>
-              <button type="button" className="daw-button" onClick={() => editCommand("loopSelection")} title="Loop the selected clips">
-                Loop selection
+              <button type="button" className="daw-button" onClick={() => editCommand("loopSelection")} title={t("Loop the selected clips")}>
+                {t("Loop selection")}
               </button>
             </span>
           </div>
@@ -3259,7 +3260,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             chooseInput={chooseInput} recording={recording} />
         )}
         {ready && transport.current && (
-          <EidolariumSends heading="Send to Eidolarium" storageKey="audiotheca.studio.eidolarium-sends.v1"
+          <EidolariumSends heading={t("Send to Eidolarium")} storageKey="audiotheca.studio.eidolarium-sends.v1"
             options={studioTapOptions(session.tracks)}
             getContext={() => transport.current!.context}
             attach={(source, input) => {
@@ -3268,7 +3269,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }} />
         )}
         {ready && transport.current && (
-          <SyncOutPanel heading="Sync out (MIDI clock and time code)" storageKey="audiotheca.studio.sync-out.v1"
+          <SyncOutPanel heading={t("Sync out (MIDI clock and time code)")} storageKey="audiotheca.studio.sync-out.v1"
             markers={() => session.markers} read={readStudioClock} />
         )}
         {ready && transport.current && (
@@ -3289,7 +3290,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         className="studio-hidden"
         ref={videoInput}
         type="file"
-        aria-label="Import video file"
+        aria-label={t("Import video file")}
         accept="video/*,.mp4,.m4v,.mov,.webm,.mkv"
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
@@ -3301,7 +3302,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         className="studio-hidden"
         ref={fileInput}
         type="file"
-        aria-label="Import audio files"
+        aria-label={t("Import audio files")}
         accept={supportedFiles}
         multiple
         onChange={(e) => {
@@ -3313,29 +3314,29 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
       <StudioDocks layout={layout} content={{
         arrangement: (
-          <section className="studio-tracklist daw-arrangement" aria-label="Arrangement">
+          <section className="studio-tracklist daw-arrangement" aria-label={t("Arrangement")}>
             <header>
               <div>
-                <h3>Arrangement</h3>
+                <h3>{t("Arrangement")}</h3>
                 <small>
                   {count(session.tracks.length, "track")} · {formatClock(duration)} · {session.tempo} BPM
                 </small>
               </div>
               <div className="daw-track-actions">
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("audio")}>
-                  Add track
+                  {t("Add track")}
                 </Button>
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("midi")}>
-                  Add MIDI track
+                  {t("Add MIDI track")}
                 </Button>
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("bus")}>
-                  Add bus
+                  {t("Add bus")}
                 </Button>
-                <Button size="sm" disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
-                  Import audio
+                <Button size="sm" disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title={t("Audio files, or MIDI files (.mid)")}>
+                  {t("Import audio")}
                 </Button>
-                <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title="A film to score; its sound lands on an audio track">
-                  Import video
+                <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title={t("A film to score; its sound lands on an audio track")}>
+                  {t("Import video")}
                 </Button>
               </div>
             </header>
@@ -3404,22 +3405,22 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   }}
                 />
               )}
-              {!ready && !error && <LoadingStatus>Opening your studio…</LoadingStatus>}
+              {!ready && !error && <LoadingStatus>{t("Opening your studio…")}</LoadingStatus>}
             </div>
             {layout.showTips && <p className="daw-hint">
-              Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.
+              {t("Drag clips to move (Alt for no snap), edges to trim, top corners to fade, the bottom bar for clip gain. Shift-click selects several. Drop audio, MIDI or video files onto a track. Double-click a MIDI clip to edit its notes.")}
             </p>}
           </section>
         ),
         library: (<>
             <div className="studio-browse-link">
-              <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>Browse library</Link>
+              <Link to={{ pathname: "/library", search: run ? new URLSearchParams({ run }).toString() : "" }}>{t("Browse library")}</Link>
             </div>
             <details className="studio-library" open={suppliedPath ? true : undefined}>
-              <summary>Add from library</summary>
+              <summary>{t("Add from library")}</summary>
               {suppliedPath && (
                 <Button disabled={!ready || !!busy} onClick={() => addLibrary(suppliedPath)}>
-                  Add {suppliedPath.split(/[\\/]/).pop()}
+                  {t("Add")}{" "}{suppliedPath.split(/[\\/]/).pop()}
                 </Button>
               )}
               <form
@@ -3428,15 +3429,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   void searchLibrary(query);
                 }}
               >
-                <input type="search" aria-label="Search library audio" placeholder="Name or extension" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+                <input type="search" aria-label={t("Search library audio")} placeholder={t("Name or extension")} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
                 <Button type="submit" disabled={!ready || query.trim().length < 2}>
-                  Search
+                  {t("Search")}
                 </Button>
               </form>
               <p role="status">{libraryNote}</p>
               {files.length > 0 && (
                 <>
-                  <select aria-label="Library audio results" value={fileIndex} onChange={(e) => setFileIndex(Number(e.currentTarget.value))}>
+                  <select aria-label={t("Library audio results")} value={fileIndex} onChange={(e) => setFileIndex(Number(e.currentTarget.value))}>
                     {files.map((f, i) => (
                       <option key={f.path} value={i}>
                         {f.path}
@@ -3444,7 +3445,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     ))}
                   </select>
                   <Button disabled={!ready || !!busy} onClick={() => addLibrary(files[fileIndex].path)}>
-                    Add selected audio
+                    {t("Add selected audio")}
                   </Button>
                 </>
               )}
@@ -3587,13 +3588,13 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         ) : null,
         recording: (
             <details className="daw-record-panel" open={recording || undefined}>
-              <summary>Recording</summary>
+              <summary>{t("Recording")}</summary>
               <div className="daw-midi-input">
-                <Button size="sm" disabled={!ready || !!midiSupport()} onClick={() => void connectMidi()} title={midiSupport() ?? "Play and record MIDI tracks from a keyboard"}>
-                  {midiNote ? "Reconnect MIDI keyboard" : "Connect MIDI keyboard"}
+                <Button size="sm" disabled={!ready || !!midiSupport()} onClick={() => void connectMidi()} title={midiSupport() ?? t("Play and record MIDI tracks from a keyboard")}>
+                  {midiNote ? t("Reconnect MIDI keyboard") : t("Connect MIDI keyboard")}
                 </Button>
                 <small className="daw-hint" role="status">
-                  {midiSupport() ?? (midiNote || "Notes play on the armed MIDI track, or the selected one.")}
+                  {midiSupport() ?? (midiNote || t("Notes play on the armed MIDI track, or the selected one."))}
                 </small>
               </div>
               {ready && <MidiLearn session={session} learning={learning} learn={learnControl} change={change} />}
@@ -3618,15 +3619,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               ) : (
                 <>
                   <label className="daw-field">
-                    <span>Input</span>
+                    <span>{t("Input")}</span>
                     <select
-                      aria-label="Recording input"
+                      aria-label={t("Recording input")}
                       value={inputId}
                       disabled={recording}
                       onChange={(e) => chooseInput(e.target.value)}
                       onFocus={() => void listInputs().then(setInputs)}
                     >
-                      <option value="">Default input</option>
+                      <option value="">{t("Default input")}</option>
                       {inputs.map((d, i) => (
                         <option key={d.deviceId || i} value={d.deviceId}>
                           {d.label || "Input " + (i + 1)}
@@ -3636,7 +3637,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   </label>
                   <label className="daw-check">
                     <input type="checkbox" checked={countIn} onChange={(e) => setCountIn(e.target.checked)} />
-                    One-bar count-in
+                    {t("One-bar count-in")}
                   </label>
                   <label className="daw-check">
                     <input
@@ -3647,12 +3648,12 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                         if (e.target.checked) void ensureRecorder().catch((err) => setError(message(err)));
                       }}
                     />
-                    Monitor input (use headphones)
+                    {t("Monitor input (use headphones)")}
                   </label>
                   <div className="daw-input-meter" aria-hidden="true">
                     <i ref={inputMeter} />
                   </div>
-                  <p className="daw-hint">Arm a track with R in its header, then press Record. Audio lands on the first armed audio track and MIDI on the first armed MIDI track. Record with the loop on to capture one take per pass, then show the takes (T) and swipe across them to comp.</p>
+                  <p className="daw-hint">{t("Arm a track with R in its header, then press Record. Audio lands on the first armed audio track and MIDI on the first armed MIDI track. Record with the loop on to capture one take per pass, then show the takes (T) and swipe across them to comp.")}</p>
                 </>
               )}
             </details>
@@ -3683,11 +3684,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         />
         ) : null,
         room: (
-        <section className="studio-room-panel" aria-label="Listening room">
+        <section className="studio-room-panel" aria-label={t("Listening room")}>
           <div className="studio-room-top">
             <div>
-              <h3>Listening room</h3>
-              <span>{session.tracks.filter((t) => t.kind === "audio").length} sources · tracks set to 3D are placed here</span>
+              <h3>{t("Listening room")}</h3>
+              <span>{session.tracks.filter((t) => t.kind === "audio").length}{" "}{t("sources · tracks set to 3D are placed here")}</span>
             </div>{" "}
             <Button
               variant="primary"
@@ -3697,19 +3698,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 void room.current?.enter().catch((e) => setError(message(e)));
               }}
             >
-              {inVR ? "In headset" : "Enter VR"}
+              {inVR ? t("In headset") : t("Enter VR")}
             </Button>
           </div>
           <div className="studio-scene" ref={setRoomHost} style={roomHeight ? { height: roomHeight } : undefined}>
             {!roomReady && !roomError && (
-              <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? "Preparing the 3D room…" : "Opening your studio…"}</LoadingStatus>}</div>
+              <div className="studio-scene-message">{error ? error : <LoadingStatus>{ready ? t("Preparing the 3D room…") : t("Opening your studio…")}</LoadingStatus>}</div>
             )}
             {roomError && <p className="studio-scene-message">{roomError}</p>}
           </div>
           <details className="studio-room-help">
-            <summary>Room controls</summary>
-            <p>Drag a source speaker to switch its track to 3D panning. Use the console and rack to mix, the playing surface to perform, and the shelf to add audio from the library. In VR, point and use the trigger to select gear or grab a source.</p>
-            {!canEnter && <p>Headset mode requires a WebXR browser on HTTPS or localhost.</p>}
+            <summary>{t("Room controls")}</summary>
+            <p>{t("Drag a source speaker to switch its track to 3D panning. Use the console and rack to mix, the playing surface to perform, and the shelf to add audio from the library. In VR, point and use the trigger to select gear or grab a source.")}</p>
+            {!canEnter && <p>{t("Headset mode requires a WebXR browser on HTTPS or localhost.")}</p>}
           </details>
           {roomStrip && <RoomGearControls consoleId={roomConsole} changeConsole={setRoomConsole} finish={findGearSkin("console", gearSkins.console)?.name} strip={roomStrip} strips={roomStrips}
             select={setRoomStripId} edit={editRoomGear} instrument={roomInstrument ?? DEFAULT_ROOM_INSTRUMENT} selectInstrument={roomInstrumentTrack}
@@ -3811,14 +3812,14 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       }} />
       <ContextMenu menu={menu} close={() => setMenu(null)} />
       {namingTrack && (
-        <NameDialog title="Rename track" label="Track name" action="Rename track" initial={namingTrack.name} limit={100} required
+        <NameDialog title={t("Rename track")} label={t("Track name")} action={t("Rename track")} initial={namingTrack.name} limit={100} required
           close={() => setNaming(null)}
           save={(name) => {
             if (name !== namingTrack.name) change(editTrack(current.current, namingTrack.id, { name }), "Rename track");
           }} />
       )}
       {namingClip && (
-        <NameDialog title="Rename clip" label="Clip name" action="Rename clip" initial={namingClip.name} limit={200} required
+        <NameDialog title={t("Rename clip")} label={t("Clip name")} action={t("Rename clip")} initial={namingClip.name} limit={200} required
           close={() => setNaming(null)}
           save={(name) => {
             if (name !== namingClip.name) change(editClip(current.current, namingClip.id, { name }), "Rename clip");

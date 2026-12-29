@@ -6,6 +6,7 @@ import type { BoothActions, BoothState } from "../../studio/dj/booth";
 import { Button } from "../../ui";
 import "../SpatialStudio.css";
 
+import { t } from "../../i18n";
 export default function DjBoothPanel({ state, actions }: { state: BoothState; actions: BoothActions }) {
   const { activeTheme, gearOverrides } = useTheme();
   const gearSkins = useMemo(() => resolveGear(activeTheme.gear, gearOverrides), [activeTheme, gearOverrides]);
@@ -47,12 +48,12 @@ export default function DjBoothPanel({ state, actions }: { state: BoothState; ac
   useEffect(() => room.current?.setGearSkins(gearSkins), [gearSkins]);
   useEffect(() => room.current?.setBooth(state), [state]);
   return (
-    <section className="studio-room-panel" aria-label="DJ booth">
+    <section className="studio-room-panel" aria-label={t("DJ booth")}>
       <div className="studio-room-top">
         <Button disabled={!canEnter || inHeadset} onClick={() => {
           setProblem("");
           void room.current?.enter().catch((error) => setProblem(String(error)));
-        }}>{inHeadset ? "DJ booth in headset" : "Enter DJ booth in VR"}</Button>
+        }}>{inHeadset ? t("DJ booth in headset") : t("Enter DJ booth in VR")}</Button>
       </div>
       <div className="studio-scene" ref={host} />
       {problem && <p role="alert">{problem}</p>}

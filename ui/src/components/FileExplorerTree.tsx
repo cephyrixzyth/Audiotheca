@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { explorerBreadcrumbs } from "../utils/explorerBreadcrumbs";
 import { browseTreeChildren, type BrowseEntry } from "../api/client";
 
+import { t } from "../i18n";
 interface TreeNodeProps {
   entry: BrowseEntry;
   depth: number;
@@ -93,8 +94,8 @@ function TreeNode({ entry, depth, selectedPath, expandedPaths, onToggle, onSelec
           ))}
         </ul>
       )}
-      {expanded && cursor && <button disabled={loading} onClick={() => load(cursor)}>More folders</button>}
-      {expanded && error && <span role="status">{error} <button onClick={() => load()}>Refresh folders</button></span>}
+      {expanded && cursor && <button disabled={loading} onClick={() => load(cursor)}>{t("More folders")}</button>}
+      {expanded && error && <span role="status">{error} <button onClick={() => load()}>{t("Refresh folders")}</button></span>}
     </li>
   );
 }
@@ -129,7 +130,7 @@ export function FileExplorerTree({ roots, selectedPath, onSelect }: Props) {
   }, [selectedPath]);
 
   return (
-    <nav className="explorer-tree" aria-label="Folder tree">
+    <nav className="explorer-tree" aria-label={t("Folder tree")}>
       <ul className="explorer-tree-roots" role="tree">
         {roots.map((root) => (
           <TreeNode

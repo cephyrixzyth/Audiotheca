@@ -13,6 +13,7 @@ import { Badge, Button } from "../ui";
 
 import { PathLink } from "./PathLink";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
   row?: ArchivePeekItem | null;
@@ -97,39 +98,39 @@ export function ArchiveDiffWizard({
   const title = archiveName ?? row?.archive_name ?? archivePath.split(/[/\\]/).pop() ?? "Archive";
 
   return (
-    <WorkDialog wide title="Compare archive contents" detail={title} close={onClose}>
+    <WorkDialog wide title={t("Compare archive contents")} detail={title} close={onClose}>
         <div className="archive-diff-paths">
           <div>
-            <span className="label">Archive</span>
+            <span className="label">{t("Archive")}</span>
             <PathLink path={archivePath} />
           </div>
           <div>
-            <span className="label">Extracted folder</span>
+            <span className="label">{t("Extracted folder")}</span>
             <PathLink path={folderPath} />
           </div>
         </div>
 
-        {loading && <LoadingStatus>Loading diff…</LoadingStatus>}
+        {loading && <LoadingStatus>{t("Loading diff…")}</LoadingStatus>}
         {error && <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />}
 
         {!loading && !error && data && (
           <>
             <div className="archive-diff-summary">
-              <Badge tone={data.complete ? "neutral" : "review"}>{data.complete ? "Inventory complete" : "Partial inventory"}</Badge>
+              <Badge tone={data.complete ? "neutral" : "review"}>{data.complete ? t("Inventory complete") : t("Partial inventory")}</Badge>
               <span className="count-muted">
-                {data.matched.length} matching paths · {data.checksums_checked ?? 0} file checksums checked · {data.only_in_archive.length} only in archive · {data.only_on_disk.length} only on disk
+                {data.matched.length}{" "}{t("matching paths ·")}{" "}{data.checksums_checked ?? 0}{" "}{t("file checksums checked ·")}{" "}{data.only_in_archive.length}{" "}{t("only in archive ·")}{" "}{data.only_on_disk.length}{" "}{t("only on disk")}
               </span>
-              {data.report_verdict && <span className="count-muted">Earlier scan: {data.report_verdict}</span>}
+              {data.report_verdict && <span className="count-muted">{t("Earlier scan:")}{" "}{data.report_verdict}</span>}
               {data.folder_error && <span className="error">{data.folder_error}</span>}
-              {Boolean(data.different_contents?.length) && <p className="error">Different contents: {data.different_contents?.join(", ")}</p>}
+              {Boolean(data.different_contents?.length) && <p className="error">{t("Different contents:")}{" "}{data.different_contents?.join(", ")}</p>}
               {data.archive_error && (
-                <span className="count-muted">Archive list: {data.archive_error}</span>
+                <span className="count-muted">{t("Archive list:")}{" "}{data.archive_error}</span>
               )}
             </div>
 
             <div className="archive-diff-columns">
               <section>
-                <h3>Only in archive</h3>
+                <h3>{t("Only in archive")}</h3>
                 <ul className="archive-diff-list">
                   {data.only_in_archive.length === 0 ? (
                     <li className="count-muted">—</li>
@@ -139,7 +140,7 @@ export function ArchiveDiffWizard({
                 </ul>
               </section>
               <section>
-                <h3>Matched</h3>
+                <h3>{t("Matched")}</h3>
                 <ul className="archive-diff-list">
                   {data.matched.length === 0 ? (
                     <li className="count-muted">—</li>
@@ -157,7 +158,7 @@ export function ArchiveDiffWizard({
                 </ul>
               </section>
               <section>
-                <h3>Only on disk</h3>
+                <h3>{t("Only on disk")}</h3>
                 <ul className="archive-diff-list">
                   {data.only_on_disk.length === 0 ? (
                     <li className="count-muted">—</li>
@@ -170,16 +171,16 @@ export function ArchiveDiffWizard({
 
             <div className="toolbar">
               <Button variant="secondary" disabled={working || !data.complete || !data.matched.length || Boolean(data.only_in_archive.length || data.different_contents?.length)} onClick={() => void record(handleConfirm)}>
-                Approve archive for staging
+                {t("Approve archive for staging")}
               </Button>
               <Button variant="secondary" disabled={working} onClick={() => void record(handleReject)}>
-                Not redundant
+                {t("Not redundant")}
               </Button>
               <Button variant="secondary" disabled={working} onClick={() => void record(() => handleKeeper("folder"))}>
-                Keep folder
+                {t("Keep folder")}
               </Button>
               <Button variant="secondary" disabled={working} onClick={() => void record(() => handleKeeper("archive"))}>
-                Keep archive
+                {t("Keep archive")}
               </Button>
               {msg && <span className="count-muted" role="status">{msg}</span>}
             </div>

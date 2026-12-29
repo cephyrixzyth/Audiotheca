@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { Button } from "../ui";
 
+import { t } from "../i18n";
 type Props = {
   defaultPath?: string;
 };
@@ -98,32 +99,32 @@ export function InvestigationLookupPanel({ defaultPath = "" }: Props) {
 
   return (
     <div className="investigation-lookup-panel">
-      <h4 className="ai-section-title">Investigation lookup (WEB-SPDR / TAG-GEN / NFO-PARSE)</h4>
+      <h4 className="ai-section-title">{t("Investigation lookup (WEB-SPDR / TAG-GEN / NFO-PARSE)")}</h4>
       {stripStatus && (
         <p className="count-muted strip-data-status">
-          STRIP-DATA: {stripStatus.ready_for_external ? "anonymized" : "blocked"} · id{" "}
-          {String(stripStatus.target_id ?? "—")} · redacted{" "}
+          {t("STRIP-DATA:")}{" "}{stripStatus.ready_for_external ? "anonymized" : "blocked"}{" "}{t("· id")}{" "}
+          {String(stripStatus.target_id ?? "—")}{" "}{t("· redacted")}{" "}
           {((stripStatus.fields_redacted as string[]) ?? []).join(", ") || "paths"}
         </p>
       )}
       <div className="log-toolbar">
         <input
           className="field-input log-search-input"
-          placeholder="Vendor or product query"
-          aria-label="Vendor or product query"
+          placeholder={t("Vendor or product query")}
+          aria-label={t("Vendor or product query")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <Button variant="ghost" disabled={!!busy} onClick={() => void handlePlan()}>
-          Plan
+          {t("Plan")}
         </Button>
         <Button variant="primary" disabled={!!busy} onClick={() => void handleRun()}>
-          Run lookup
+          {t("Run lookup")}
         </Button>
       </div>
       {plan && (
         <p className="count-muted">
-          Preset {String(plan.preset)} · outbound {plan.outbound_allowed ? "allowed" : "blocked"}
+          {t("Preset")}{" "}{String(plan.preset)}{" "}{t("· outbound")}{" "}{plan.outbound_allowed ? "allowed" : "blocked"}
         </p>
       )}
       {results && (
@@ -139,32 +140,32 @@ export function InvestigationLookupPanel({ defaultPath = "" }: Props) {
       <div className="log-toolbar u-mt-3" >
         <input
           className="field-input log-search-input"
-          placeholder="NFO path or paste release text"
-          aria-label="NFO path"
+          placeholder={t("NFO path or paste release text")}
+          aria-label={t("NFO path")}
           value={path}
           onChange={(e) => setPath(e.target.value)}
         />
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleNfo()}>
-          Parse NFO
+          {t("Parse NFO")}
         </Button>
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleTags()}>
-          Generate tags
+          {t("Generate tags")}
         </Button>
       </div>
       <textarea
         className="env-manifest-editor"
         rows={3}
-        placeholder="Optional release text for tag generation"
-        aria-label="Release text for tag generation"
+        placeholder={t("Optional release text for tag generation")}
+        aria-label={t("Release text for tag generation")}
         value={nfoText}
         onChange={(e) => setNfoText(e.target.value)}
       />
       {nfoParsed && (
         <p className="count-muted">
-          NFO: group {String(nfoParsed.release_group ?? "—")} · product {String(nfoParsed.product_hint ?? "—")}
+          {t("NFO: group")}{" "}{String(nfoParsed.release_group ?? "—")}{" "}{t("· product")}{" "}{String(nfoParsed.product_hint ?? "—")}
         </p>
       )}
-      {tags.length > 0 && <p className="count-muted">Tags: {tags.join(", ")}</p>}
+      {tags.length > 0 && <p className="count-muted">{t("Tags:")}{" "}{tags.join(", ")}</p>}
       {error && <p className="error-text">{error}</p>}
     </div>
   );

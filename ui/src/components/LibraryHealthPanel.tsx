@@ -44,6 +44,7 @@ import { PathLink } from "./PathLink";
 import { useConfirm, WorkIssue, WorkScope } from "./ReviewWorkbench";
 import "./LibraryHealthPanel.css";
 
+import { t } from "../i18n";
 const TONE: Record<HealthStatus, BadgeTone> = { ok: "success", info: "neutral", warning: "medium", error: "high" };
 const STATUS_LABEL: Record<HealthStatus, string> = { ok: "OK", info: "Note", warning: "Warning", error: "Damaged" };
 
@@ -116,7 +117,7 @@ export function LibraryHealthPanel() {
       <Tabs
         value={view}
         onValueChange={setView}
-        aria-label="Library health views"
+        aria-label={t("Library health views")}
         items={[
           { value: "checks", label: "Health checks" },
           { value: "loudness", label: "Loudness report" },
@@ -190,17 +191,17 @@ function ChecksView() {
   return (
     <section className="health-view">
       <WorkScope
-        title="Health checks"
-        detail="Plays every audio file from start to end without changing it, and reports damaged or cut-short files, clipping, DC offset, silence, phase problems, lossless files made from MP3s, upsampled audio and loudness. Files that have not changed since their last check are skipped."
+        title={t("Health checks")}
+        detail={t("Plays every audio file from start to end without changing it, and reports damaged or cut-short files, clipping, DC offset, silence, phase problems, lossless files made from MP3s, upsampled audio and loudness. Files that have not changed since their last check are skipped.")}
       />
       {server?.note && <div className="banner dry">{server.note}</div>}
-      {server && !server.loudness && <div className="banner dry">Loudness and true peak need the scipy package on the server. Other checks still run.</div>}
+      {server && !server.loudness && <div className="banner dry">{t("Loudness and true peak need the scipy package on the server. Other checks still run.")}</div>}
       {error && <WorkIssue message={error} />}
       {options && (
         <div className="health-controls">
-          <FolderField label="Folder to check" value={folder} onChange={setFolder} />
+          <FolderField label={t("Folder to check")} value={folder} onChange={setFolder} />
           <fieldset className="health-checks">
-            <legend>Checks</legend>
+            <legend>{t("Checks")}</legend>
             {([
               ["decode", "Damage (decode every file, FLAC checksums)"],
               ["qc", "QC (clipping, DC offset, silence, phase)"],
@@ -214,7 +215,7 @@ function ChecksView() {
             ))}
           </fieldset>
           <Button size="sm" variant="ghost" onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced}>
-            {advanced ? "Hide thresholds" : "Thresholds…"}
+            {advanced ? t("Hide thresholds") : t("Thresholds…")}
           </Button>
           {advanced && (
             <div className="form-grid">
@@ -236,13 +237,13 @@ function ChecksView() {
           )}
           <div className="health-actions">
             {running ? (
-              <Button variant="secondary" onClick={() => job && void cancelHealthJob(job.id).then(follow)}>Stop</Button>
+              <Button variant="secondary" onClick={() => job && void cancelHealthJob(job.id).then(follow)}>{t("Stop")}</Button>
             ) : (
-              <Button variant="primary" onClick={() => void start()}>Check {folder.trim() ? "this folder" : "the library"}</Button>
+              <Button variant="primary" onClick={() => void start()}>{t("Check")}{" "}{folder.trim() ? t("this folder") : t("the library")}</Button>
             )}
             {job && (
               <span className="count-muted" aria-live="polite">
-                {running ? "Checking" : job.status === "done" ? "Finished" : job.status === "failed" ? "Failed" : "Stopped"}:{" "}
+                {running ? t("Checking") : job.status === "done" ? t("Finished") : job.status === "failed" ? t("Failed") : t("Stopped")}:{" "}
                 {count(job.done, "file")} of {job.total.toLocaleString()}
                 {job.skipped ? `, ${job.skipped.toLocaleString()} unchanged` : ""}
                 {job.counts.error ? `, ${count(job.counts.error, "damaged file")}` : ""}
@@ -256,9 +257,9 @@ function ChecksView() {
       )}
 
       {counts && (
-        <div className="health-chips" role="group" aria-label="Filter results">
+        <div className="health-chips" role="group" aria-label={t("Filter results")}>
           <button type="button" className={`chip${!filter.issue && !filter.status ? " is-active" : ""}`} onClick={() => setFilter({ search: filter.search })}>
-            All {counts.files.toLocaleString()}
+            {t("All")}{" "}{counts.files.toLocaleString()}
           </button>
           {(["error", "warning", "info", "ok"] as HealthStatus[]).map((s) => counts.status[s] ? (
             <button key={s} type="button" className={`chip${filter.status === s ? " is-active" : ""}`} onClick={() => setFilter({ status: s, search: filter.search })}>
@@ -271,20 +272,20 @@ function ChecksView() {
               {meta?.label ?? code} {n.toLocaleString()}
             </button>
           ))}
-          <input className="field-input health-search" placeholder="Filter by path" value={filter.search ?? ""}
-            onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))} aria-label="Filter by path" />
+          <input className="field-input health-search" placeholder={t("Filter by path")} value={filter.search ?? ""}
+            onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))} aria-label={t("Filter by path")} />
         </div>
       )}
       <div className="health-actions">
-        <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("csv", { folder: folder.trim() || undefined, issue: filter.issue })}>Export CSV</Button>
-        <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("json", { folder: folder.trim() || undefined, issue: filter.issue })}>Export JSON</Button>
+        <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("csv", { folder: folder.trim() || undefined, issue: filter.issue })}>{t("Export CSV")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("json", { folder: folder.trim() || undefined, issue: filter.issue })}>{t("Export JSON")}</Button>
       </div>
       {rows.length === 0 ? (
-        <p className="count-muted">{counts?.files ? "No files match this filter." : "No files checked yet."}</p>
+        <p className="count-muted">{counts?.files ? t("No files match this filter.") : t("No files checked yet.")}</p>
       ) : (
         <table className="data-table health-table">
           <thead>
-            <tr><th>Status</th><th>File</th><th>Findings</th><th>LUFS</th><th>True peak</th><th>DR</th><th>Format</th></tr>
+            <tr><th>{t("Status")}</th><th>{t("File")}</th><th>{t("Findings")}</th><th>LUFS</th><th>{t("True peak")}</th><th>DR</th><th>{t("Format")}</th></tr>
           </thead>
           <tbody>
             {rows.map((row) => {
@@ -296,7 +297,7 @@ function ChecksView() {
                   <td><Badge tone={TONE[row.status]}>{STATUS_LABEL[row.status]}</Badge></td>
                   <td className="health-path"><PathLink path={row.path} /></td>
                   <td>
-                    {row.issues.length === 0 ? <span className="count-muted">No problems found</span> : (
+                    {row.issues.length === 0 ? <span className="count-muted">{t("No problems found")}</span> : (
                       <button type="button" className="health-findings" aria-expanded={open} onClick={() => setExpanded(open ? null : row.path)}>
                         {row.issues.map((i) => i.label).join(", ")}
                       </button>
@@ -304,9 +305,9 @@ function ChecksView() {
                     {open && (
                       <ul className="health-details">
                         {row.issues.map((i) => <li key={i.code + i.detail}><strong>{i.label}:</strong> {i.detail}</li>)}
-                        {m.spectrum && <li>Spectrum reaches {(m.spectrum.cutoff_hz / 1000).toFixed(1)} kHz of {(m.spectrum.nyquist_hz / 1000).toFixed(1)} kHz.</li>}
-                        {m.effective_bits ? <li>Uses {m.effective_bits} bits.</li> : null}
-                        <li>LRA {num(m.lra, 1, " LU")}, PLR {num(m.plr_db, 1, " dB")}, sample peak {num(m.sample_peak_db, 1, " dBFS")}.</li>
+                        {m.spectrum && <li>{t("Spectrum reaches")}{" "}{(m.spectrum.cutoff_hz / 1000).toFixed(1)}{" "}{t("kHz of")}{" "}{(m.spectrum.nyquist_hz / 1000).toFixed(1)}{" "}{t("kHz.")}</li>}
+                        {m.effective_bits ? <li>{t("Uses")}{" "}{m.effective_bits} bits.</li> : null}
+                        <li>LRA {num(m.lra, 1, " LU")}{t(", PLR")}{" "}{num(m.plr_db, 1, " dB")}{t(", sample peak")}{" "}{num(m.sample_peak_db, 1, " dBFS")}.</li>
                       </ul>
                     )}
                   </td>
@@ -320,7 +321,7 @@ function ChecksView() {
           </tbody>
         </table>
       )}
-      {rows.length < total && <Button variant="secondary" onClick={() => load(rows.length)}>Show more ({(total - rows.length).toLocaleString()} left)</Button>}
+      {rows.length < total && <Button variant="secondary" onClick={() => load(rows.length)}>{t("Show more (")}{(total - rows.length).toLocaleString()}{" "}{t("left)")}</Button>}
     </section>
   );
 }
@@ -350,18 +351,18 @@ function LoudnessView() {
   return (
     <section className="health-view">
       <WorkScope
-        title="Loudness report"
-        detail="One row per folder from the last health check: the album's integrated loudness (EBU R128), the quietest and loudest track, the widest loudness range, the highest true peak and the dynamic range (DR) value. Run a health check with loudness turned on to fill it."
+        title={t("Loudness report")}
+        detail={t("One row per folder from the last health check: the album's integrated loudness (EBU R128), the quietest and loudest track, the widest loudness range, the highest true peak and the dynamic range (DR) value. Run a health check with loudness turned on to fill it.")}
       />
       {error && <WorkIssue message={error} />}
       <div className="health-controls">
-        <FolderField label="Folder" value={folder} onChange={setFolder} />
+        <FolderField label={t("Folder")} value={folder} onChange={setFolder} />
         <div className="health-actions">
-          <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("dr", { folder: folder.trim() || undefined })}>Download DR log</Button>
-          <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("csv", { folder: folder.trim() || undefined })}>Export every file (CSV)</Button>
+          <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("dr", { folder: folder.trim() || undefined })}>{t("Download DR log")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => void downloadHealthExport("csv", { folder: folder.trim() || undefined })}>{t("Export every file (CSV)")}</Button>
         </div>
       </div>
-      {rows && rows.length === 0 && <p className="count-muted">No measured folders yet.</p>}
+      {rows && rows.length === 0 && <p className="count-muted">{t("No measured folders yet.")}</p>}
       {sorted.length > 0 && (
         <table className="data-table health-table">
           <thead>
@@ -385,7 +386,7 @@ function LoudnessView() {
                 <td>{r.dr === null ? "—" : `DR${r.dr}`}</td>
                 <td>
                   {r.errors ? <Badge tone="high">{r.errors} damaged</Badge> : null}{" "}
-                  {r.fake_lossless ? <Badge tone="medium">{r.fake_lossless} lossy source</Badge> : null}{" "}
+                  {r.fake_lossless ? <Badge tone="medium">{r.fake_lossless}{" "}{t("lossy source")}</Badge> : null}{" "}
                   {r.clipping ? <Badge tone="medium">{r.clipping} clipping</Badge> : null}
                   {!r.errors && !r.fake_lossless && !r.clipping && (r.problems ? `${r.problems}` : "—")}
                 </td>
@@ -478,66 +479,66 @@ function VolumeTagsView() {
     <section className="health-view">
       {dialog}
       <WorkScope
-        title="Volume tags"
-        detail="Writes ReplayGain 2 tags (and R128 gains for Opus) so players play every track, or every album, at the same volume. Only tags change, never the audio. Gains come from the health check's loudness, so measure first."
+        title={t("Volume tags")}
+        detail={t("Writes ReplayGain 2 tags (and R128 gains for Opus) so players play every track, or every album, at the same volume. Only tags change, never the audio. Gains come from the health check's loudness, so measure first.")}
       />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Files to tag" value={folder} onChange={(v) => { setFolder(v); setPlan(null); }} />
+        <FolderField label={t("Files to tag")} value={folder} onChange={(v) => { setFolder(v); setPlan(null); }} />
         <div className="form-grid">
           <label className="form-field">
-            <span>Target</span>
+            <span>{t("Target")}</span>
             <select className="field-input" value={options.preset} onChange={(e) => set({ preset: e.target.value })}>
               {Object.entries(presets).map(([key, p]) => <option key={key} value={key}>{p.label}</option>)}
-              <option value="custom">Custom…</option>
+              <option value="custom">{t("Custom…")}</option>
             </select>
           </label>
           {options.preset === "custom" && (
             <label className="form-field">
-              <span>Target loudness (LUFS)</span>
+              <span>{t("Target loudness (LUFS)")}</span>
               <input className="field-input" type="number" step={0.5} min={-40} max={-5} value={options.target_lufs ?? -18}
                 onChange={(e) => set({ target_lufs: Number(e.target.value) })} />
             </label>
           )}
           <label className="form-field">
-            <span>Write</span>
+            <span>{t("Write")}</span>
             <select className="field-input" value={options.mode} onChange={(e) => set({ mode: e.target.value as VolumeTagOptions["mode"] })}>
-              <option value="both">Track and album gain</option>
-              <option value="track">Track gain only</option>
-              <option value="album">Album gain only</option>
-              <option value="remove">Remove volume tags</option>
+              <option value="both">{t("Track and album gain")}</option>
+              <option value="track">{t("Track gain only")}</option>
+              <option value="album">{t("Album gain only")}</option>
+              <option value="remove">{t("Remove volume tags")}</option>
             </select>
           </label>
           <label className="form-field">
-            <span>Peak</span>
+            <span>{t("Peak")}</span>
             <select className="field-input" value={options.peak} onChange={(e) => set({ peak: e.target.value as VolumeTagOptions["peak"] })}>
-              <option value="sample">Sample peak (most players)</option>
-              <option value="true">True peak</option>
+              <option value="sample">{t("Sample peak (most players)")}</option>
+              <option value="true">{t("True peak")}</option>
             </select>
           </label>
           <label className="form-field">
-            <span>Album is</span>
+            <span>{t("Album is")}</span>
             <select className="field-input" value={options.album_by} onChange={(e) => set({ album_by: e.target.value as VolumeTagOptions["album_by"] })}>
-              <option value="folder">Each folder</option>
-              <option value="tag">Files with the same album tag in a folder</option>
+              <option value="folder">{t("Each folder")}</option>
+              <option value="tag">{t("Files with the same album tag in a folder")}</option>
             </select>
           </label>
         </div>
         <p>
-          <label className="checkbox-label"><input type="checkbox" checked={options.prevent_clipping} onChange={(e) => set({ prevent_clipping: e.target.checked })} /> Lower gains that would clip</label>{" "}
-          <label className="checkbox-label"><input type="checkbox" checked={options.skip_existing} onChange={(e) => set({ skip_existing: e.target.checked })} /> Skip files that already have tags</label>{" "}
-          <label className="checkbox-label"><input type="checkbox" checked={options.reference_tag} onChange={(e) => set({ reference_tag: e.target.checked })} /> Write the reference loudness tag</label>
+          <label className="checkbox-label"><input type="checkbox" checked={options.prevent_clipping} onChange={(e) => set({ prevent_clipping: e.target.checked })} />{" "}{t("Lower gains that would clip")}</label>{" "}
+          <label className="checkbox-label"><input type="checkbox" checked={options.skip_existing} onChange={(e) => set({ skip_existing: e.target.checked })} />{" "}{t("Skip files that already have tags")}</label>{" "}
+          <label className="checkbox-label"><input type="checkbox" checked={options.reference_tag} onChange={(e) => set({ reference_tag: e.target.checked })} />{" "}{t("Write the reference loudness tag")}</label>
         </p>
         <div className="health-actions">
-          <Button variant="secondary" disabled={busy} onClick={() => void preview()}>{busy ? "Working…" : "Preview"}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => void preview()}>{busy ? t("Working…") : t("Preview")}</Button>
           {needsCheck.length > 0 && (
             <Button variant="secondary" disabled={measuring} onClick={() => void measure()}>
               {measuring ? `Measuring ${job?.done ?? 0} of ${job?.total ?? needsCheck.length}…` : `Measure ${count(needsCheck.length, "file")}`}
             </Button>
           )}
           <Button variant="primary" disabled={!ready || busy} onClick={write}>
-            {options.mode === "remove" ? "Remove" : "Write"} tags{ready ? ` (${ready.toLocaleString()})` : ""}
+            {options.mode === "remove" ? t("Remove") : t("Write")} tags{ready ? ` (${ready.toLocaleString()})` : ""}
           </Button>
         </div>
       </div>
@@ -548,12 +549,12 @@ function VolumeTagsView() {
             {plan.albums ? ` · ${count(plan.albums, "album")}` : ""}
           </p>
           <table className="data-table health-table">
-            <thead><tr><th>File</th><th>Status</th><th>LUFS</th><th>Track gain</th><th>Album gain</th><th>Now</th></tr></thead>
+            <thead><tr><th>{t("File")}</th><th>{t("Status")}</th><th>LUFS</th><th>{t("Track gain")}</th><th>{t("Album gain")}</th><th>{t("Now")}</th></tr></thead>
             <tbody>
               {plan.rows.slice(0, 500).map((r) => (
                 <tr key={r.path}>
                   <td className="health-path"><PathLink path={r.path} /></td>
-                  <td>{r.status === "ready" ? <Badge tone="ready">Ready</Badge> : <span className="count-muted">{r.reason}</span>}{r.limited ? " (lowered to avoid clipping)" : ""}</td>
+                  <td>{r.status === "ready" ? <Badge tone="ready">{t("Ready")}</Badge> : <span className="count-muted">{r.reason}</span>}{r.limited ? t(" (lowered to avoid clipping)") : ""}</td>
                   <td>{num(r.lufs)}</td>
                   <td className="health-num">{gain(r.track_gain)}</td>
                   <td className="health-num">{gain(r.album_gain)}</td>
@@ -562,14 +563,14 @@ function VolumeTagsView() {
               ))}
             </tbody>
           </table>
-          {plan.rows.length > 500 && <p className="count-muted">Showing the first 500 of {plan.rows.length.toLocaleString()} files.</p>}
+          {plan.rows.length > 500 && <p className="count-muted">{t("Showing the first 500 of")}{" "}{plan.rows.length.toLocaleString()} files.</p>}
         </>
       )}
       {batches.length > 0 && (
         <>
-          <h3>Earlier batches</h3>
+          <h3>{t("Earlier batches")}</h3>
           <table className="data-table">
-            <thead><tr><th>When</th><th>Files</th><th>Target</th><th /></tr></thead>
+            <thead><tr><th>{t("When")}</th><th>{t("Files")}</th><th>{t("Target")}</th><th /></tr></thead>
             <tbody>
               {batches.map((b) => (
                 <tr key={b.batch}>
@@ -577,7 +578,7 @@ function VolumeTagsView() {
                   <td>{b.files}</td>
                   <td>{b.options ? `${b.options.mode === "remove" ? "Removed" : num(b.options.target_lufs, 0, " LUFS")}` : ""}</td>
                   <td>
-                    {b.undone ? <span className="count-muted">Undone</span> : (
+                    {b.undone ? <span className="count-muted">{t("Undone")}</span> : (
                       <Button size="sm" variant="ghost" onClick={() => confirm({
                         title: "Undo this batch?",
                         detail: "Puts back the volume tags these files had before. Files whose tags changed since are left alone.",
@@ -588,7 +589,7 @@ function VolumeTagsView() {
                           setMsg(`Restored ${count(r.restored, "file")}${r.conflicts.length ? `, left ${r.conflicts.length} that changed since` : ""}.`);
                           reloadBatches();
                         },
-                      })}>Undo</Button>
+                      })}>{t("Undo")}</Button>
                     )}
                   </td>
                 </tr>
@@ -689,69 +690,69 @@ function ChecksumView() {
     <section className="health-view">
       {dialog}
       <WorkScope
-        title="Checksum watch"
-        detail="Remembers a checksum for every library file and checks them again on a schedule. A file whose bytes changed while its size and date stayed the same was damaged by the disk or a copy, not edited, so it is reported. Edited, moved and missing files are listed too. Files are only read."
+        title={t("Checksum watch")}
+        detail={t("Remembers a checksum for every library file and checks them again on a schedule. A file whose bytes changed while its size and date stayed the same was damaged by the disk or a copy, not edited, so it is reported. Edited, moved and missing files are listed too. Files are only read.")}
       />
-      {data && !data.scheduler_enabled && <div className="banner dry">The scheduler is off on this server (AUDIOTHECA_SCHEDULER=0), so checks only run when you start one.</div>}
+      {data && !data.scheduler_enabled && <div className="banner dry">{t("The scheduler is off on this server (AUDIOTHECA_SCHEDULER=0), so checks only run when you start one.")}</div>}
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       {data && s && (
         <>
           <div className="health-stats">
-            <span><strong>{data.files.toLocaleString()}</strong> files tracked ({bytes(data.bytes)})</span>
-            <span><strong>{(data.states.corrupt ?? 0).toLocaleString()}</strong> changed without an edit</span>
+            <span><strong>{data.files.toLocaleString()}</strong>{" "}{t("files tracked (")}{bytes(data.bytes)})</span>
+            <span><strong>{(data.states.corrupt ?? 0).toLocaleString()}</strong>{" "}{t("changed without an edit")}</span>
             <span><strong>{(data.states.missing ?? 0).toLocaleString()}</strong> missing</span>
-            <span>Oldest check: {stamp(data.oldest_check)}</span>
-            <span>{s.enabled && data.next_run ? `Next check: ${new Date(data.next_run).toLocaleString()}` : "No check planned"}</span>
+            <span>{t("Oldest check:")}{" "}{stamp(data.oldest_check)}</span>
+            <span>{s.enabled && data.next_run ? `Next check: ${new Date(data.next_run).toLocaleString()}` : t("No check planned")}</span>
           </div>
           <p>
             <label className="checkbox-label">
               <input type="checkbox" checked={s.enabled} onChange={(e) => void act(() => saveIntegritySettings({ enabled: e.target.checked }),
-                e.target.checked ? "Scheduled checksum checks are on." : "Scheduled checksum checks are off.")} /> Check on a schedule
+                e.target.checked ? "Scheduled checksum checks are on." : "Scheduled checksum checks are off.")} />{" "}{t("Check on a schedule")}
             </label>{" "}
             <label className="checkbox-label">
-              <input type="checkbox" checked={s.notify} onChange={(e) => void act(() => saveIntegritySettings({ notify: e.target.checked }))} /> Notify me about damaged or missing files
+              <input type="checkbox" checked={s.notify} onChange={(e) => void act(() => saveIntegritySettings({ notify: e.target.checked }))} />{" "}{t("Notify me about damaged or missing files")}
             </label>{" "}
             <label className="checkbox-label">
-              <input type="checkbox" checked={s.accept_edits} onChange={(e) => void act(() => saveIntegritySettings({ accept_edits: e.target.checked }))} /> Accept edited files (new date) automatically
+              <input type="checkbox" checked={s.accept_edits} onChange={(e) => void act(() => saveIntegritySettings({ accept_edits: e.target.checked }))} />{" "}{t("Accept edited files (new date) automatically")}
             </label>{" "}
             <label className="checkbox-label">
-              <input type="checkbox" checked={s.audio_only} onChange={(e) => void act(() => saveIntegritySettings({ audio_only: e.target.checked }))} /> Audio files only
+              <input type="checkbox" checked={s.audio_only} onChange={(e) => void act(() => saveIntegritySettings({ audio_only: e.target.checked }))} />{" "}{t("Audio files only")}
             </label>{" "}
             <label className="checkbox-label">
-              <input type="checkbox" checked={s.embedded} onChange={(e) => void act(() => saveIntegritySettings({ embedded: e.target.checked }))} /> Also check MD5s stored inside WAV files
+              <input type="checkbox" checked={s.embedded} onChange={(e) => void act(() => saveIntegritySettings({ embedded: e.target.checked }))} />{" "}{t("Also check MD5s stored inside WAV files")}
             </label>
           </p>
           <div className="form-grid">
             <label className="form-field">
-              <span>When to check</span>
-              <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder="0 4 * * 0 or @weekly" />
+              <span>{t("When to check")}</span>
+              <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder={t("0 4 * * 0 or @weekly")} />
             </label>
             <label className="form-field">
-              <span>Read at most (GB per run, 0 = all)</span>
+              <span>{t("Read at most (GB per run, 0 = all)")}</span>
               <input className="field-input" type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} />
             </label>
             <label className="form-field">
-              <span>Read speed limit (MB/s, 0 = none)</span>
+              <span>{t("Read speed limit (MB/s, 0 = none)")}</span>
               <input className="field-input" type="number" min={0} value={throttle} onChange={(e) => setThrottle(e.target.value)} />
             </label>
             <label className="form-field health-roots">
-              <span>Folders (one per line, empty = all library folders)</span>
+              <span>{t("Folders (one per line, empty = all library folders)")}</span>
               <textarea className="field-input" rows={3} value={roots} onChange={(e) => setRoots(e.target.value)} />
             </label>
             <Button variant="primary" onClick={() => void act(() => saveIntegritySettings({
               cron: cron.trim(), max_gb_per_run: Number(budget) || 0, throttle_mb_s: Number(throttle) || 0,
               roots: roots.split("\n").map((r) => r.trim()).filter(Boolean),
-            }), "Checksum settings saved.")}>Save</Button>
+            }), "Checksum settings saved.")}>{t("Save")}</Button>
           </div>
-          <p className="count-muted">A GB limit spreads a big library over several runs: each run checks the files checked longest ago. New files are always added.</p>
+          <p className="count-muted">{t("A GB limit spreads a big library over several runs: each run checks the files checked longest ago. New files are always added.")}</p>
           <div className="health-controls">
-            <FolderField label="Check now" value={runFolder} onChange={setRunFolder} placeholder="The folders above" />
+            <FolderField label={t("Check now")} value={runFolder} onChange={setRunFolder} placeholder={t("The folders above")} />
             <div className="health-actions">
               {running ? (
-                <Button variant="secondary" onClick={() => job && void cancelIntegrity(job.id).then(follow)}>Stop</Button>
+                <Button variant="secondary" onClick={() => job && void cancelIntegrity(job.id).then(follow)}>{t("Stop")}</Button>
               ) : (
-                <Button variant="primary" onClick={() => void act(async () => follow(await runIntegrity(runFolder.trim() ? [runFolder.trim()] : undefined)))}>Run now</Button>
+                <Button variant="primary" onClick={() => void act(async () => follow(await runIntegrity(runFolder.trim() ? [runFolder.trim()] : undefined)))}>{t("Run now")}</Button>
               )}
               {job && (
                 <span className="count-muted" aria-live="polite">
@@ -763,16 +764,16 @@ function ChecksumView() {
           </div>
         </>
       )}
-      <h3>Needs attention</h3>
-      {problems.length === 0 ? <p className="count-muted">Nothing to report.</p> : (
+      <h3>{t("Needs attention")}</h3>
+      {problems.length === 0 ? <p className="count-muted">{t("Nothing to report.")}</p> : (
         <>
           <div className="health-actions">
-            <Button size="sm" variant="secondary" disabled={!selected.size} onClick={() => resolve("accept")}>Accept current version</Button>
-            <Button size="sm" variant="ghost" disabled={!selected.size} onClick={() => resolve("forget")}>Forget</Button>
-            <Button size="sm" variant="ghost" disabled={!selected.size} onClick={() => resolve("dismiss")}>Dismiss</Button>
+            <Button size="sm" variant="secondary" disabled={!selected.size} onClick={() => resolve("accept")}>{t("Accept current version")}</Button>
+            <Button size="sm" variant="ghost" disabled={!selected.size} onClick={() => resolve("forget")}>{t("Forget")}</Button>
+            <Button size="sm" variant="ghost" disabled={!selected.size} onClick={() => resolve("dismiss")}>{t("Dismiss")}</Button>
           </div>
           <table className="data-table health-table">
-            <thead><tr><th aria-label="Select" /><th>What</th><th>File</th><th>Details</th><th>Found</th></tr></thead>
+            <thead><tr><th aria-label={t("Select")} /><th>{t("What")}</th><th>{t("File")}</th><th>{t("Details")}</th><th>{t("Found")}</th></tr></thead>
             <tbody>
               {problems.map((p) => (
                 <tr key={p.id} className={p.kind === "corrupt" ? "health-row is-error" : undefined}>
@@ -787,9 +788,9 @@ function ChecksumView() {
           </table>
         </>
       )}
-      <h3>Checksum files</h3>
+      <h3>{t("Checksum files")}</h3>
       <div className="health-controls">
-        <FolderField label="Export checksums for" value={manifestFolder} onChange={setManifestFolder} placeholder="Choose a folder" />
+        <FolderField label={t("Export checksums for")} value={manifestFolder} onChange={setManifestFolder} placeholder={t("Choose a folder")} />
         <div className="health-actions">
           {(["sha256", "md5", "sfv"] as const).map((algo) => (
             <Button key={algo} size="sm" variant="ghost" disabled={!manifestFolder.trim()} onClick={() => void downloadManifest(manifestFolder.trim(), algo)}>
@@ -798,23 +799,23 @@ function ChecksumView() {
           ))}
         </div>
         <label className="form-field">
-          <span>Verify a .sha256, .sha1, .md5 or .sfv file in the library</span>
+          <span>{t("Verify a .sha256, .sha1, .md5 or .sfv file in the library")}</span>
           <div className="health-folder-row">
-            <input className="field-input" value={checkFile} onChange={(e) => setCheckFile(e.target.value)} placeholder="/library/Album/album.md5" />
+            <input className="field-input" value={checkFile} onChange={(e) => setCheckFile(e.target.value)} placeholder={t("/library/Album/album.md5")} />
             <Button size="sm" variant="secondary" disabled={!checkFile.trim()} onClick={() => void act(async () => {
               const r = await verifyChecksumFile(checkFile.trim());
               setCheckResult(`${r.counts.ok} match, ${r.counts.mismatch} differ, ${r.counts.missing} missing` +
                 (r.problems.length ? `: ${r.problems.slice(0, 5).map((p) => `${p.name} (${p.status})`).join(", ")}` : ""));
-            })}>Verify</Button>
+            })}>{t("Verify")}</Button>
           </div>
         </label>
         {checkResult && <p className="count-muted">{checkResult}</p>}
       </div>
       {data && data.runs.length > 0 && (
         <>
-          <h3>Recent runs</h3>
+          <h3>{t("Recent runs")}</h3>
           <table className="data-table">
-            <thead><tr><th>Started</th><th>Folder</th><th>How</th><th>Result</th><th>Read</th></tr></thead>
+            <thead><tr><th>{t("Started")}</th><th>{t("Folder")}</th><th>{t("How")}</th><th>{t("Result")}</th><th>{t("Read")}</th></tr></thead>
             <tbody>
               {data.runs.map((r) => (
                 <tr key={r.id}>

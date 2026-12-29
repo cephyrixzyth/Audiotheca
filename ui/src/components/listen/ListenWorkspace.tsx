@@ -35,6 +35,7 @@ import { ListenSettingsView } from "./ListenSettingsView";
 import { PodcastsView } from "./PodcastsView";
 import { ShareDialog } from "./ShareDialog";
 
+import { t } from "../../i18n";
 export type ListenView =
   | { kind: "home" }
   | { kind: "albums"; order: AlbumOrder; genre?: string; audiobooks?: boolean }
@@ -51,7 +52,7 @@ export type ListenView =
 
 function Stars({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
-    <span className="listen-stars" role="group" aria-label="Rating">
+    <span className="listen-stars" role="group" aria-label={t("Rating")}>
       {[1, 2, 3, 4, 5].map((n) => (
         <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={value >= n}
           onClick={(e) => { e.stopPropagation(); onChange(value === n ? 0 : n); }}>{value >= n ? "★" : "☆"}</button>
@@ -80,9 +81,9 @@ function TrackTable({
   const state = usePlayerState();
   const playingId = state.queue[state.index]?.id;
   const player = listenPlayer();
-  if (!tracks.length) return <p className="listen-empty">No songs here yet.</p>;
+  if (!tracks.length) return <p className="listen-empty">{t("No songs here yet.")}</p>;
   return (
-    <div className="listen-table" role="table" aria-label="Songs">
+    <div className="listen-table" role="table" aria-label={t("Songs")}>
       {tracks.map((track, index) => (
         <div key={`${track.id}-${index}`} role="row" className={`listen-row${track.id === playingId ? " playing" : ""}`}
           onDoubleClick={() => onPlay(index)}>
@@ -103,7 +104,7 @@ function TrackTable({
           </span>
           <span role="cell" className="d">{formatTime(track.duration)}</span>
           <span role="cell" className="a">
-            <button type="button" className="listen-icon-btn" aria-label={track.starred ? "Unstar" : "Star"} aria-pressed={track.starred}
+            <button type="button" className="listen-icon-btn" aria-label={track.starred ? t("Unstar") : t("Star")} aria-pressed={track.starred}
               onClick={() => void setStarred([track.id], !track.starred).then(onChanged)}>{track.starred ? "♥" : "♡"}</button>
             <RowMenu track={track} playlists={playlists} canShare={canShare}
               onNext={() => player.enqueue([track], true)} onQueue={() => player.enqueue([track])}
@@ -132,17 +133,17 @@ function RowMenu({ track, playlists, canShare, onNext, onQueue, onShare, onChang
       <button type="button" className="listen-icon-btn" aria-label={`More for ${track.title}`} aria-expanded={open} onClick={() => setOpen(!open)}>⋯</button>
       {open && (
         <div className="listen-menu-pop" role="menu">
-          <button role="menuitem" type="button" onClick={() => { onNext(); setOpen(false); }}>Play next</button>
-          <button role="menuitem" type="button" onClick={() => { onQueue(); setOpen(false); }}>Add to queue</button>
+          <button role="menuitem" type="button" onClick={() => { onNext(); setOpen(false); }}>{t("Play next")}</button>
+          <button role="menuitem" type="button" onClick={() => { onQueue(); setOpen(false); }}>{t("Add to queue")}</button>
           {mine.map((p) => (
             <button key={p.id} role="menuitem" type="button" onClick={() => { void savePlaylist({ id: p.id, add_ids: [track.id] }).then(onChanged); setOpen(false); }}>
-              Add to {p.name}
+              {t("Add to")}{" "}{p.name}
             </button>
           ))}
           <button role="menuitem" type="button" onClick={() => { const name = window.prompt("New playlist name", track.album); if (name) void savePlaylist({ name, track_ids: [track.id] }).then(onChanged); setOpen(false); }}>
-            New playlist with this song
+            {t("New playlist with this song")}
           </button>
-          {canShare && <button role="menuitem" type="button" onClick={() => { onShare(); setOpen(false); }}>Share link…</button>}
+          {canShare && <button role="menuitem" type="button" onClick={() => { onShare(); setOpen(false); }}>{t("Share link…")}</button>}
           {track.file && <span className="listen-menu-path" title={track.file}>{track.file}</span>}
         </div>
       )}
@@ -151,9 +152,9 @@ function RowMenu({ track, playlists, canShare, onNext, onQueue, onShare, onChang
 }
 
 function AlbumGrid({ albums, onOpen }: { albums: ListenAlbum[]; onOpen: (id: string) => void }) {
-  if (!albums.length) return <p className="listen-empty">No albums here yet.</p>;
+  if (!albums.length) return <p className="listen-empty">{t("No albums here yet.")}</p>;
   return (
-    <ul className="listen-grid" aria-label="Albums">
+    <ul className="listen-grid" aria-label={t("Albums")}>
       {albums.map((album) => (
         <li key={album.id}>
           <button type="button" className="listen-card" onClick={() => onOpen(album.id)} title={`${album.name} by ${album.artist}`}>
@@ -233,19 +234,19 @@ export default function ListenWorkspace() {
 
   return (
     <div className={`listen-workspace panel-${panel}`}>
-      <aside className="listen-nav" aria-label="Listen sections">
+      <aside className="listen-nav" aria-label={t("Listen sections")}>
         <form role="search" onSubmit={(e) => { e.preventDefault(); if (query.trim()) go({ kind: "search", q: query.trim() }); }}>
-          <input type="search" placeholder="Search music" title="Search songs, albums and artists" aria-label="Search music" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" placeholder={t("Search music")} title={t("Search songs, albums and artists")} aria-label={t("Search music")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </form>
-        <NavButton active={view.kind === "home"} onClick={() => go({ kind: "home" })}>Home</NavButton>
-        <NavButton active={view.kind === "albums" && !view.audiobooks} onClick={() => go({ kind: "albums", order: "alphabeticalByName" })}>Albums</NavButton>
-        <NavButton active={view.kind === "artists" || view.kind === "artist"} onClick={() => go({ kind: "artists" })}>Artists</NavButton>
-        <NavButton active={view.kind === "genres"} onClick={() => go({ kind: "genres" })}>Genres</NavButton>
-        <NavButton active={view.kind === "starred"} onClick={() => go({ kind: "starred" })}>Loved</NavButton>
-        <NavButton active={view.kind === "playlists" || view.kind === "playlist"} onClick={() => go({ kind: "playlists" })}>Playlists</NavButton>
-        <NavButton active={view.kind === "albums" && !!view.audiobooks} onClick={() => go({ kind: "albums", order: "alphabeticalByName", audiobooks: true })}>Audiobooks</NavButton>
-        <NavButton active={view.kind === "podcasts"} onClick={() => go({ kind: "podcasts" })}>Podcasts and radio</NavButton>
-        <NavButton active={view.kind === "settings"} onClick={() => go({ kind: "settings" })}>Players and settings</NavButton>
+        <NavButton active={view.kind === "home"} onClick={() => go({ kind: "home" })}>{t("Home")}</NavButton>
+        <NavButton active={view.kind === "albums" && !view.audiobooks} onClick={() => go({ kind: "albums", order: "alphabeticalByName" })}>{t("Albums")}</NavButton>
+        <NavButton active={view.kind === "artists" || view.kind === "artist"} onClick={() => go({ kind: "artists" })}>{t("Artists")}</NavButton>
+        <NavButton active={view.kind === "genres"} onClick={() => go({ kind: "genres" })}>{t("Genres")}</NavButton>
+        <NavButton active={view.kind === "starred"} onClick={() => go({ kind: "starred" })}>{t("Loved")}</NavButton>
+        <NavButton active={view.kind === "playlists" || view.kind === "playlist"} onClick={() => go({ kind: "playlists" })}>{t("Playlists")}</NavButton>
+        <NavButton active={view.kind === "albums" && !!view.audiobooks} onClick={() => go({ kind: "albums", order: "alphabeticalByName", audiobooks: true })}>{t("Audiobooks")}</NavButton>
+        <NavButton active={view.kind === "podcasts"} onClick={() => go({ kind: "podcasts" })}>{t("Podcasts and radio")}</NavButton>
+        <NavButton active={view.kind === "settings"} onClick={() => go({ kind: "settings" })}>{t("Players and settings")}</NavButton>
         <InstallAppButton />
         {status && (
           <p className="listen-nav-stats">
@@ -254,7 +255,7 @@ export default function ListenWorkspace() {
         )}
         {playlists.length > 0 && (
           <div className="listen-nav-playlists">
-            <h3>Playlists</h3>
+            <h3>{t("Playlists")}</h3>
             {playlists.slice(0, 20).map((p) => (
               <NavButton key={p.id} active={view.kind === "playlist" && view.id === p.id} onClick={() => go({ kind: "playlist", id: p.id })}>{p.name}</NavButton>
             ))}
@@ -262,13 +263,13 @@ export default function ListenWorkspace() {
         )}
       </aside>
       <section className="listen-main" aria-live="polite">
-        {history.length > 0 && <button type="button" className="listen-back" onClick={back}>← Back</button>}
+        {history.length > 0 && <button type="button" className="listen-back" onClick={back}>{t("← Back")}</button>}
         {error && <p className="listen-error" role="alert">{error}</p>}
         {empty && view.kind !== "settings" && (
           <div className="listen-onboard">
-            <h2>Build your listening library</h2>
-            <p>Audiotheca indexes the music in your library folders: albums, artists, cover art, lyrics and ReplayGain. Files shorter than {status?.settings.min_seconds ?? 20} seconds (one-shots and loops) stay out.</p>
-            {status?.is_admin ? <Button variant="primary" onClick={() => go({ kind: "settings" })}>Choose music folders and index</Button> : <p>Ask an admin to index the music folders.</p>}
+            <h2>{t("Build your listening library")}</h2>
+            <p>{t("Audiotheca indexes the music in your library folders: albums, artists, cover art, lyrics and ReplayGain. Files shorter than")}{" "}{status?.settings.min_seconds ?? 20}{" "}{t("seconds (one-shots and loops) stay out.")}</p>
+            {status?.is_admin ? <Button variant="primary" onClick={() => go({ kind: "settings" })}>{t("Choose music folders and index")}</Button> : <p>{t("Ask an admin to index the music folders.")}</p>}
           </div>
         )}
         {!empty && <ViewBody view={view} go={go} canShare={canShare} onShare={openShare} playlists={playlists} refreshPlaylists={refreshPlaylists} />}
@@ -285,7 +286,7 @@ export default function ListenWorkspace() {
 function InstallAppButton() {
   const { canInstall, install } = usePwaInstall();
   if (!canInstall) return null;
-  return <button type="button" className="listen-nav-btn install" onClick={() => void install()} title="Add Audiotheca to your home screen or desktop">⤓ Install as an app</button>;
+  return <button type="button" className="listen-nav-btn install" onClick={() => void install()} title={t("Add Audiotheca to your home screen or desktop")}>{t("⤓ Install as an app")}</button>;
 }
 
 function NavButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
@@ -335,16 +336,16 @@ function HomeView({ go, canShare, onShare, playlists }: { go: (v: ListenView) =>
   return (
     <div className="listen-home">
       <header className="listen-head">
-        <h2>Listen</h2>
+        <h2>{t("Listen")}</h2>
         <div className="listen-actions">
-          <Button variant="primary" onClick={() => void fetchRandomTracks(100).then((r) => listenPlayer().playQueue(r.tracks))}>Shuffle everything</Button>
+          <Button variant="primary" onClick={() => void fetchRandomTracks(100).then((r) => listenPlayer().playQueue(r.tracks))}>{t("Shuffle everything")}</Button>
         </div>
       </header>
-      {!!recent?.albums.length && <Shelf title="Recently played" more={() => go({ kind: "albums", order: "recent" })}><AlbumGrid albums={recent.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
-      {!!added?.albums.length && <Shelf title="Recently added" more={() => go({ kind: "albums", order: "newest" })}><AlbumGrid albums={added.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
-      {!!frequent?.albums.length && <Shelf title="Most played" more={() => go({ kind: "albums", order: "frequent" })}><AlbumGrid albums={frequent.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
+      {!!recent?.albums.length && <Shelf title={t("Recently played")} more={() => go({ kind: "albums", order: "recent" })}><AlbumGrid albums={recent.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
+      {!!added?.albums.length && <Shelf title={t("Recently added")} more={() => go({ kind: "albums", order: "newest" })}><AlbumGrid albums={added.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
+      {!!frequent?.albums.length && <Shelf title={t("Most played")} more={() => go({ kind: "albums", order: "frequent" })}><AlbumGrid albums={frequent.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
       {mix && (
-        <Shelf title="Random mix" action={<Button size="sm" onClick={reloadMix}>New mix</Button>}>
+        <Shelf title={t("Random mix")} action={<Button size="sm" onClick={reloadMix}>{t("New mix")}</Button>}>
           <TrackTable tracks={mix.tracks} onPlay={(i) => void listenPlayer().playQueue(mix.tracks, i)} canShare={canShare} onShare={onShare} playlists={playlists} onChanged={reloadMix} />
         </Shelf>
       )}
@@ -355,7 +356,7 @@ function HomeView({ go, canShare, onShare, playlists }: { go: (v: ListenView) =>
 function Shelf({ title, more, action, children }: { title: string; more?: () => void; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="listen-shelf">
-      <header><h3>{title}</h3>{action}{more && <button type="button" className="listen-link" onClick={more}>See all</button>}</header>
+      <header><h3>{title}</h3>{action}{more && <button type="button" className="listen-link" onClick={more}>{t("See all")}</button>}</header>
       {children}
     </section>
   );
@@ -376,15 +377,15 @@ function AlbumsView({ view, go }: { view: Extract<ListenView, { kind: "albums" }
   return (
     <div>
       <header className="listen-head">
-        <h2>{view.audiobooks ? "Audiobooks" : view.genre ? view.genre : "Albums"}</h2>
-        <div className="listen-chips" role="group" aria-label="Sort albums">
+        <h2>{view.audiobooks ? t("Audiobooks") : view.genre ? view.genre : t("Albums")}</h2>
+        <div className="listen-chips" role="group" aria-label={t("Sort albums")}>
           {ORDERS.map((o) => (
             <button key={o.id} type="button" className="listen-chip" aria-pressed={order === o.id} onClick={() => setOrder(o.id)}>{o.label}</button>
           ))}
         </div>
       </header>
       <AlbumGrid albums={albums} onOpen={(id) => go({ kind: "album", id })} />
-      {!done && albums.length > 0 && <Button onClick={() => load(albums.length)}>Show more</Button>}
+      {!done && albums.length > 0 && <Button onClick={() => load(albums.length)}>{t("Show more")}</Button>}
     </div>
   );
 }
@@ -396,7 +397,7 @@ function AlbumView({ id, go, canShare, onShare, playlists, refreshPlaylists }: {
   const tracks = useMemo(() => data?.tracks ?? [], [data]);
   const discs = useMemo(() => new Set(tracks.map((t) => t.disc_no ?? 1)).size, [tracks]);
   if (error) return <p className="listen-error">{error}</p>;
-  if (!data) return <p className="listen-empty">Loading…</p>;
+  if (!data) return <p className="listen-empty">{t("Loading…")}</p>;
   const { album } = data;
   const total = tracks.reduce((s, t) => s + (t.duration || 0), 0);
   const formats = [...new Set(tracks.map((t) => t.suffix.toUpperCase()))].join(", ");
@@ -406,24 +407,24 @@ function AlbumView({ id, go, canShare, onShare, playlists, refreshPlaylists }: {
       <header className="listen-hero">
         <Cover id={album.id} size={600} label={album.name} />
         <div>
-          <small>{book ? "Audiobook" : "Album"}</small>
+          <small>{book ? t("Audiobook") : t("Album")}</small>
           <h2>{album.name}</h2>
           <p><button type="button" className="listen-link" onClick={() => go({ kind: "artist", id: album.artist_id })}>{album.artist}</button>
-            {album.year ? ` · ${album.year}` : ""}{album.genre ? ` · ${album.genre}` : ""} · {tracks.length} songs · {formatTime(total)}{discs > 1 ? ` · ${discs} discs` : ""} · {formats}</p>
+            {album.year ? ` · ${album.year}` : ""}{album.genre ? ` · ${album.genre}` : ""} · {tracks.length}{" "}{t("songs ·")}{" "}{formatTime(total)}{discs > 1 ? ` · ${discs} discs` : ""} · {formats}</p>
           <div className="listen-actions">
-            <Button variant="primary" onClick={() => void listenPlayer().playQueue(tracks)}>Play</Button>
-            <Button onClick={() => { listenPlayer().updateSettings({ shuffle: true }); void listenPlayer().playQueue(tracks); }}>Shuffle</Button>
-            <Button onClick={() => listenPlayer().enqueue(tracks)}>Add to queue</Button>
-            <Button aria-pressed={album.starred} onClick={() => void setStarred([album.id], !album.starred).then(reload)}>{album.starred ? "♥ Loved" : "♡ Love"}</Button>
-            <Button onClick={() => { const name = window.prompt("Playlist name", album.name); if (name) void savePlaylist({ name, track_ids: tracks.map((t) => t.id) }).then(refreshPlaylists); }}>Save as playlist</Button>
-            {canShare && <Button onClick={() => onShare([album.id], album.name)}>Share link</Button>}
+            <Button variant="primary" onClick={() => void listenPlayer().playQueue(tracks)}>{t("Play")}</Button>
+            <Button onClick={() => { listenPlayer().updateSettings({ shuffle: true }); void listenPlayer().playQueue(tracks); }}>{t("Shuffle")}</Button>
+            <Button onClick={() => listenPlayer().enqueue(tracks)}>{t("Add to queue")}</Button>
+            <Button aria-pressed={album.starred} onClick={() => void setStarred([album.id], !album.starred).then(reload)}>{album.starred ? t("♥ Loved") : t("♡ Love")}</Button>
+            <Button onClick={() => { const name = window.prompt("Playlist name", album.name); if (name) void savePlaylist({ name, track_ids: tracks.map((t) => t.id) }).then(refreshPlaylists); }}>{t("Save as playlist")}</Button>
+            {canShare && <Button onClick={() => onShare([album.id], album.name)}>{t("Share link")}</Button>}
           </div>
         </div>
       </header>
       <TrackTable tracks={tracks} showAlbum={false} onPlay={(i) => void listenPlayer().playQueue(tracks, i)} onChanged={reload} canShare={canShare} onShare={onShare} playlists={playlists} />
       {book && Array.isArray(tracks[0]?.chapters) && tracks[0].chapters.length > 0 && (
         <section className="listen-shelf">
-          <h3>Chapters</h3>
+          <h3>{t("Chapters")}</h3>
           <ol className="listen-chapters">
             {tracks[0].chapters.map((c, i) => (
               <li key={i}><button type="button" className="listen-link" onClick={() => void listenPlayer().playQueue(tracks, 0, c.start)}>{formatTime(c.start)} {c.title}</button></li>
@@ -450,7 +451,7 @@ function ArtistsView({ go }: { go: (v: ListenView) => void }) {
   }, [artists]);
   return (
     <div>
-      <header className="listen-head"><h2>Artists</h2><input type="search" aria-label="Filter artists" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} /></header>
+      <header className="listen-head"><h2>{t("Artists")}</h2><input type="search" aria-label={t("Filter artists")} placeholder={t("Filter")} value={filter} onChange={(e) => setFilter(e.target.value)} /></header>
       {groups.map(([letter, list]) => (
         <section key={letter} className="listen-shelf">
           <h3>{letter}</h3>
@@ -469,7 +470,7 @@ function ArtistsView({ go }: { go: (v: ListenView) => void }) {
 
 function ArtistView({ id, go }: { id: string; go: (v: ListenView) => void }) {
   const [data, reload] = useLoad(() => fetchArtist(id), [id]);
-  if (!data) return <p className="listen-empty">Loading…</p>;
+  if (!data) return <p className="listen-empty">{t("Loading…")}</p>;
   const playAll = async (shuffle: boolean) => {
     const all = (await Promise.all(data.albums.map((a) => fetchAlbum(a.id)))).flatMap((r) => r.tracks);
     if (shuffle) listenPlayer().updateSettings({ shuffle: true });
@@ -480,12 +481,12 @@ function ArtistView({ id, go }: { id: string; go: (v: ListenView) => void }) {
       <header className="listen-hero">
         <Cover id={data.artist.id} size={400} label={data.artist.name} round />
         <div>
-          <small>Artist</small><h2>{data.artist.name}</h2>
-          <p>{data.albums.length} albums · {data.artist.song_count} songs</p>
+          <small>{t("Artist")}</small><h2>{data.artist.name}</h2>
+          <p>{data.albums.length}{" "}{t("albums ·")}{" "}{data.artist.song_count} songs</p>
           <div className="listen-actions">
-            <Button variant="primary" onClick={() => void playAll(false)}>Play all</Button>
-            <Button onClick={() => void playAll(true)}>Shuffle</Button>
-            <Button onClick={() => void setStarred([data.artist.id], !data.artist.starred).then(reload)}>{data.artist.starred ? "♥ Loved" : "♡ Love"}</Button>
+            <Button variant="primary" onClick={() => void playAll(false)}>{t("Play all")}</Button>
+            <Button onClick={() => void playAll(true)}>{t("Shuffle")}</Button>
+            <Button onClick={() => void setStarred([data.artist.id], !data.artist.starred).then(reload)}>{data.artist.starred ? t("♥ Loved") : t("♡ Love")}</Button>
           </div>
         </div>
       </header>
@@ -496,29 +497,29 @@ function ArtistView({ id, go }: { id: string; go: (v: ListenView) => void }) {
 
 function SearchView({ q, go, canShare, onShare, playlists }: { q: string; go: (v: ListenView) => void; canShare: boolean; onShare: (ids: string[], l: string) => void; playlists: ListenPlaylist[] }) {
   const [data, reload] = useLoad(() => searchListen(q), [q]);
-  if (!data) return <p className="listen-empty">Searching…</p>;
+  if (!data) return <p className="listen-empty">{t("Searching…")}</p>;
   return (
     <div>
-      <header className="listen-head"><h2>Results for “{q}”</h2></header>
-      {data.artists.length > 0 && <Shelf title="Artists"><ul className="listen-grid artists">{data.artists.map((a) => (
+      <header className="listen-head"><h2>{t("Results for “")}{q}”</h2></header>
+      {data.artists.length > 0 && <Shelf title={t("Artists")}><ul className="listen-grid artists">{data.artists.map((a) => (
         <li key={a.id}><button type="button" className="listen-card" onClick={() => go({ kind: "artist", id: a.id })}><Cover id={a.id} label={a.name} round /><strong>{a.name}</strong></button></li>
       ))}</ul></Shelf>}
-      {data.albums.length > 0 && <Shelf title="Albums"><AlbumGrid albums={data.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
-      <Shelf title="Songs"><TrackTable tracks={data.songs} onPlay={(i) => void listenPlayer().playQueue(data.songs, i)} onChanged={reload} canShare={canShare} onShare={onShare} playlists={playlists} /></Shelf>
+      {data.albums.length > 0 && <Shelf title={t("Albums")}><AlbumGrid albums={data.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
+      <Shelf title={t("Songs")}><TrackTable tracks={data.songs} onPlay={(i) => void listenPlayer().playQueue(data.songs, i)} onChanged={reload} canShare={canShare} onShare={onShare} playlists={playlists} /></Shelf>
     </div>
   );
 }
 
 function StarredView({ go, canShare, onShare, playlists }: { go: (v: ListenView) => void; canShare: boolean; onShare: (ids: string[], l: string) => void; playlists: ListenPlaylist[] }) {
   const [data, reload] = useLoad(() => fetchStarred(), []);
-  if (!data) return <p className="listen-empty">Loading…</p>;
+  if (!data) return <p className="listen-empty">{t("Loading…")}</p>;
   return (
     <div>
-      <header className="listen-head"><h2>Loved</h2>
-        {data.songs.length > 0 && <Button variant="primary" onClick={() => void listenPlayer().playQueue(data.songs)}>Play loved songs</Button>}
+      <header className="listen-head"><h2>{t("Loved")}</h2>
+        {data.songs.length > 0 && <Button variant="primary" onClick={() => void listenPlayer().playQueue(data.songs)}>{t("Play loved songs")}</Button>}
       </header>
-      {data.albums.length > 0 && <Shelf title="Albums"><AlbumGrid albums={data.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
-      <Shelf title="Songs"><TrackTable tracks={data.songs} onPlay={(i) => void listenPlayer().playQueue(data.songs, i)} onChanged={reload} canShare={canShare} onShare={onShare} playlists={playlists} /></Shelf>
+      {data.albums.length > 0 && <Shelf title={t("Albums")}><AlbumGrid albums={data.albums} onOpen={(id) => go({ kind: "album", id })} /></Shelf>}
+      <Shelf title={t("Songs")}><TrackTable tracks={data.songs} onPlay={(i) => void listenPlayer().playQueue(data.songs, i)} onChanged={reload} canShare={canShare} onShare={onShare} playlists={playlists} /></Shelf>
     </div>
   );
 }
@@ -527,7 +528,7 @@ function GenresView({ go }: { go: (v: ListenView) => void }) {
   const [data] = useLoad(() => fetchGenres(), []);
   return (
     <div>
-      <header className="listen-head"><h2>Genres</h2></header>
+      <header className="listen-head"><h2>{t("Genres")}</h2></header>
       <div className="listen-chips wrap">
         {(data?.genres ?? []).map((g) => (
           <span key={g.name} className="listen-genre">
@@ -543,14 +544,14 @@ function GenresView({ go }: { go: (v: ListenView) => void }) {
 function PlaylistsView({ go, playlists, refresh }: { go: (v: ListenView) => void; playlists: ListenPlaylist[]; refresh: () => void }) {
   return (
     <div>
-      <header className="listen-head"><h2>Playlists</h2>
-        <Button variant="primary" onClick={() => { const name = window.prompt("Playlist name"); if (name) void savePlaylist({ name }).then(refresh); }}>New playlist</Button>
+      <header className="listen-head"><h2>{t("Playlists")}</h2>
+        <Button variant="primary" onClick={() => { const name = window.prompt("Playlist name"); if (name) void savePlaylist({ name }).then(refresh); }}>{t("New playlist")}</Button>
       </header>
-      {!playlists.length && <p className="listen-empty">No playlists yet. Use ⋯ on any song, or “Save as playlist” on an album.</p>}
+      {!playlists.length && <p className="listen-empty">{t("No playlists yet. Use ⋯ on any song, or “Save as playlist” on an album.")}</p>}
       <ul className="listen-grid">
         {playlists.map((p) => (
           <li key={p.id}><button type="button" className="listen-card" onClick={() => go({ kind: "playlist", id: p.id })}>
-            <Cover id={p.id} label={p.name} /><strong>{p.name}</strong><small>{p.song_count} songs{p.mine ? "" : ` · by ${p.owner_name}`}{p.public ? " · shared" : ""}</small>
+            <Cover id={p.id} label={p.name} /><strong>{p.name}</strong><small>{p.song_count} songs{p.mine ? "" : ` · by ${p.owner_name}`}{p.public ? t(" · shared") : ""}</small>
           </button></li>
         ))}
       </ul>
@@ -563,7 +564,7 @@ function PlaylistView({ id, canShare, onShare, playlists, refreshPlaylists, go }
 }) {
   const [data, reload, error] = useLoad(() => fetchPlaylist(id), [id]);
   if (error) return <p className="listen-error">{error}</p>;
-  if (!data) return <p className="listen-empty">Loading…</p>;
+  if (!data) return <p className="listen-empty">{t("Loading…")}</p>;
   const { playlist, tracks } = data;
   const update = (body: Parameters<typeof savePlaylist>[0]) => void savePlaylist({ id, ...body }).then(() => { reload(); refreshPlaylists(); });
   return (
@@ -571,16 +572,16 @@ function PlaylistView({ id, canShare, onShare, playlists, refreshPlaylists, go }
       <header className="listen-hero">
         <Cover id={playlist.id} size={400} label={playlist.name} />
         <div>
-          <small>Playlist{playlist.mine ? "" : ` by ${playlist.owner_name}`}</small><h2>{playlist.name}</h2>
-          <p>{tracks.length} songs · {formatTime(tracks.reduce((s, t) => s + t.duration, 0))}{playlist.comment ? ` · ${playlist.comment}` : ""}</p>
+          <small>{t("Playlist")}{playlist.mine ? "" : ` by ${playlist.owner_name}`}</small><h2>{playlist.name}</h2>
+          <p>{tracks.length}{" "}{t("songs ·")}{" "}{formatTime(tracks.reduce((s, t) => s + t.duration, 0))}{playlist.comment ? ` · ${playlist.comment}` : ""}</p>
           <div className="listen-actions">
-            <Button variant="primary" onClick={() => void listenPlayer().playQueue(tracks)}>Play</Button>
-            <Button onClick={() => { listenPlayer().updateSettings({ shuffle: true }); void listenPlayer().playQueue(tracks); }}>Shuffle</Button>
-            {playlist.mine && <Button onClick={() => { const name = window.prompt("Rename playlist", playlist.name); if (name) update({ name }); }}>Rename</Button>}
-            {playlist.mine && <Button aria-pressed={!!playlist.public} onClick={() => update({ public: !playlist.public })}>{playlist.public ? "Shared with everyone here" : "Only me"}</Button>}
-            {playlist.mine && <Button onClick={() => update({ track_ids: listenPlayer().state.queue.map((t) => t.id) })} title="Replace this playlist with the current play queue">Save queue here</Button>}
-            {canShare && <Button onClick={() => onShare([playlist.id], playlist.name)}>Share link</Button>}
-            {playlist.mine && <Button variant="danger" onClick={() => { if (window.confirm(`Delete the playlist “${playlist.name}”? The songs stay in the library.`)) void deletePlaylist(id).then(() => { refreshPlaylists(); go({ kind: "playlists" }); }); }}>Delete</Button>}
+            <Button variant="primary" onClick={() => void listenPlayer().playQueue(tracks)}>{t("Play")}</Button>
+            <Button onClick={() => { listenPlayer().updateSettings({ shuffle: true }); void listenPlayer().playQueue(tracks); }}>{t("Shuffle")}</Button>
+            {playlist.mine && <Button onClick={() => { const name = window.prompt("Rename playlist", playlist.name); if (name) update({ name }); }}>{t("Rename")}</Button>}
+            {playlist.mine && <Button aria-pressed={!!playlist.public} onClick={() => update({ public: !playlist.public })}>{playlist.public ? t("Shared with everyone here") : t("Only me")}</Button>}
+            {playlist.mine && <Button onClick={() => update({ track_ids: listenPlayer().state.queue.map((t) => t.id) })} title={t("Replace this playlist with the current play queue")}>{t("Save queue here")}</Button>}
+            {canShare && <Button onClick={() => onShare([playlist.id], playlist.name)}>{t("Share link")}</Button>}
+            {playlist.mine && <Button variant="danger" onClick={() => { if (window.confirm(`Delete the playlist “${playlist.name}”? The songs stay in the library.`)) void deletePlaylist(id).then(() => { refreshPlaylists(); go({ kind: "playlists" }); }); }}>{t("Delete")}</Button>}
           </div>
         </div>
       </header>
@@ -594,10 +595,10 @@ function QueuePanel({ onClose }: { onClose: () => void }) {
   const player = listenPlayer();
   const [drag, setDrag] = useState(-1);
   return (
-    <aside className="listen-side" aria-label="Play queue">
-      <header><h3>Queue</h3><span>{state.queue.length} songs</span>
-        <Button size="sm" onClick={() => player.clearQueue()}>Clear</Button>
-        <button type="button" className="listen-icon-btn" aria-label="Close queue" onClick={onClose}>×</button>
+    <aside className="listen-side" aria-label={t("Play queue")}>
+      <header><h3>{t("Queue")}</h3><span>{state.queue.length} songs</span>
+        <Button size="sm" onClick={() => player.clearQueue()}>{t("Clear")}</Button>
+        <button type="button" className="listen-icon-btn" aria-label={t("Close queue")} onClick={onClose}>×</button>
       </header>
       <ol className="listen-queue">
         {state.queue.map((t, i) => (

@@ -9,6 +9,7 @@ import { PathLink } from "./PathLink";
 import { useContextSidebar, useSidebarFilters } from "./ContextSidebar";
 import { engineLabel } from "../utils/labels";
 
+import { t } from "../i18n";
 const STATUS_FILTER_DEFS = [
   {
     key: "status",
@@ -122,21 +123,21 @@ export function ScanAudit({ stamp }: Props) {
   return (
     <div className="review-workspace">
       {dialog}
-      <WorkScope title="Find routes that need attention" detail="Filter the scan by its outcome, inspect the path and vendor evidence, and save corrections for the next scan." />
+      <WorkScope title={t("Find routes that need attention")} detail={t("Filter the scan by its outcome, inspect the path and vendor evidence, and save corrections for the next scan.")} />
       {loadError && <WorkIssue message={loadError} retry={() => setRevision(v => v + 1)} />}
       {insightsStatus === "loading" && (
         <div className="count-muted u-mb-4" >
-          <LoadingStatus>Loading scan insights…</LoadingStatus>
+          <LoadingStatus>{t("Loading scan insights…")}</LoadingStatus>
         </div>
       )}
       {insightsStatus === "error" && (
         <div className="banner warn u-mb-4" >
-          Scan insights could not be loaded for this run.
+          {t("Scan insights could not be loaded for this run.")}
         </div>
       )}
       {insightsStatus === "empty" && (
         <div className="count-muted u-mb-4" >
-          This run recorded no tuning suggestions.
+          {t("This run recorded no tuning suggestions.")}
         </div>
       )}
       {insightsStatus === "ready" &&
@@ -145,7 +146,7 @@ export function ScanAudit({ stamp }: Props) {
         insights.recommendations.length > 0 && (
         <details className="log-panel u-mb-4" >
           <summary>
-            Scan insights ({insights.recommendations.length} recommendation
+            {t("Scan insights (")}{insights.recommendations.length} recommendation
             {insights.recommendations.length === 1 ? "" : "s"})
           </summary>
           <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.25rem" }}>
@@ -183,17 +184,17 @@ export function ScanAudit({ stamp }: Props) {
         ))}
         <Button
           variant="secondary"
-          title="Clear status and flag filters"
+          title={t("Clear status and flag filters")}
           onClick={clearRowFilters}
         >
-          All rows
+          {t("All rows")}
         </Button>
         <Button
           variant="secondary"
-          title="Show only routes ready to move on next live run"
+          title={t("Show only routes ready to move on next live run")}
           onClick={() => { setFilter("status", "READY"); setFlags(""); }}
         >
-          Ready only
+          {t("Ready only")}
         </Button>
       </div>
 
@@ -207,13 +208,13 @@ export function ScanAudit({ stamp }: Props) {
 
       {!loading && !loadError && items.length === 0 && (
         hasFilters ? (
-          <WorkScope title="No matching audit rows" detail="Clear the search and filters to see all audit rows from this scan.">
-            <Button variant="secondary" size="sm" onClick={() => { clearRowFilters(); setQuery(""); }}>Clear filters</Button>
+          <WorkScope title={t("No matching audit rows")} detail={t("Clear the search and filters to see all audit rows from this scan.")}>
+            <Button variant="secondary" size="sm" onClick={() => { clearRowFilters(); setQuery(""); }}>{t("Clear filters")}</Button>
           </WorkScope>
         ) : (
-          <WorkScope title="No audit rows in this scan" detail="Choose another run above, or open Scan to check your library again.">
+          <WorkScope title={t("No audit rows in this scan")} detail={t("Choose another run above, or open Scan to check your library again.")}>
             <Button asChild variant="secondary" size="sm">
-              <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>Open Scan</Link>
+              <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>{t("Open Scan")}</Link>
             </Button>
           </WorkScope>
         )
@@ -226,13 +227,13 @@ export function ScanAudit({ stamp }: Props) {
           estimateSize={72}
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Vendor / ID</th>
-              <th>Status</th>
-              <th>Flags</th>
-              <th>Destination</th>
-              <th>Actions</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Vendor / ID")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Flags")}</th>
+              <th>{t("Destination")}</th>
+              <th>{t("Actions")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => (
@@ -263,10 +264,10 @@ export function ScanAudit({ stamp }: Props) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Override vendor for this path on the next scan"
+                  title={t("Override vendor for this path on the next scan")}
                   onClick={() => void handleSetVendor(row)}
                 >
-                  Set vendor
+                  {t("Set vendor")}
                 </Button>
               </td>
             </tr>
@@ -276,7 +277,7 @@ export function ScanAudit({ stamp }: Props) {
 
       {bucketOptions.length > 0 && (
         <p className="count-muted u-mt-4" >
-          Tip: use Investigation tab for bucket reassignment and parent links.
+          {t("Tip: use Investigation tab for bucket reassignment and parent links.")}
         </p>
       )}
     </div>

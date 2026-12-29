@@ -9,6 +9,7 @@ import type { Score, ScoreEvent, ScoreMeasure, Staff } from "../../studio/notati
 import { download } from "./studioPrefs";
 import "./sequencing.css";
 
+import { t as tl } from "../../i18n";
 export type ScoreViewApi = {
   session: Session;
   track?: Track;
@@ -260,8 +261,8 @@ export function ScoreView({ api }: { api: ScoreViewApi }) {
 
   if (!midi || !score) {
     return (
-      <section className="seq-panel score-panel" aria-label="Score">
-        <p className="daw-hint">Select a MIDI clip to see it as a score. Notes from middle C up go on the treble staff, the rest on the bass staff.</p>
+      <section className="seq-panel score-panel" aria-label={tl("Score")}>
+        <p className="daw-hint">{tl("Select a MIDI clip to see it as a score. Notes from middle C up go on the treble staff, the rest on the bass staff.")}</p>
       </section>
     );
   }
@@ -295,54 +296,54 @@ export function ScoreView({ api }: { api: ScoreViewApi }) {
         <b>{midi.name}</b>
         <small>{score.measures.length} bars</small>
         <label className="daw-field">
-          <span>Key</span>
-          <select aria-label="Score key" value={String(keyChoice)} onChange={(e) => setKeyChoice(e.currentTarget.value === "auto" ? "auto" : Number(e.currentTarget.value))}>
-            <option value="auto">Auto ({KEYS.find((k) => k.fifths === score.fifths)?.name.split(" / ")[0]})</option>
+          <span>{tl("Key")}</span>
+          <select aria-label={tl("Score key")} value={String(keyChoice)} onChange={(e) => setKeyChoice(e.currentTarget.value === "auto" ? "auto" : Number(e.currentTarget.value))}>
+            <option value="auto">{tl("Auto (")}{KEYS.find((k) => k.fifths === score.fifths)?.name.split(" / ")[0]})</option>
             {KEYS.map((k) => (
               <option key={k.fifths} value={k.fifths}>{k.name}</option>
             ))}
           </select>
         </label>
         <label className="daw-field">
-          <span>Shortest note</span>
-          <select aria-label="Score grid" value={division} onChange={(e) => setDivision(Number(e.currentTarget.value))}>
+          <span>{tl("Shortest note")}</span>
+          <select aria-label={tl("Score grid")} value={division} onChange={(e) => setDivision(Number(e.currentTarget.value))}>
             {SCORE_DIVISIONS.map((d) => (
               <option key={d.value} value={d.value}>{d.label}</option>
             ))}
           </select>
         </label>
         <label className="daw-field">
-          <span>Treble from</span>
-          <select aria-label="Staff split" value={split} onChange={(e) => setSplit(Number(e.currentTarget.value))}>
+          <span>{tl("Treble from")}</span>
+          <select aria-label={tl("Staff split")} value={split} onChange={(e) => setSplit(Number(e.currentTarget.value))}>
             {SPLITS.map((p) => (
               <option key={p} value={p}>{noteName(p)}</option>
             ))}
           </select>
         </label>
         <label className="daw-field">
-          <span>Width</span>
-          <select aria-label="Score width" value={width} onChange={(e) => setWidth(Number(e.currentTarget.value))}>
+          <span>{tl("Width")}</span>
+          <select aria-label={tl("Score width")} value={width} onChange={(e) => setWidth(Number(e.currentTarget.value))}>
             {[600, 900, 1200, 1600].map((w) => (
               <option key={w} value={w}>{w}px</option>
             ))}
           </select>
         </label>
         <span className="daw-edit-buttons">
-          <button type="button" className="daw-button" title="MusicXML opens in score editors and notation apps" onClick={() => download(new Blob([scoreToMusicXml(score)], { type: "application/vnd.recordare.musicxml+xml" }), fileName(midi.name, ".musicxml"))}>
-            Export MusicXML
+          <button type="button" className="daw-button" title={tl("MusicXML opens in score editors and notation apps")} onClick={() => download(new Blob([scoreToMusicXml(score)], { type: "application/vnd.recordare.musicxml+xml" }), fileName(midi.name, ".musicxml"))}>
+            {tl("Export MusicXML")}
           </button>
           <button type="button" className="daw-button" onClick={() => download(new Blob([svgText()], { type: "image/svg+xml" }), fileName(midi.name, ".svg"))}>
-            Export SVG
+            {tl("Export SVG")}
           </button>
           <button type="button" className="daw-button" onClick={print}>
-            Print
+            {tl("Print")}
           </button>
         </span>
       </header>
       <div className="score-scroll" ref={box}>
         <ScoreSvg score={score} width={width} cursorBar={cursorBar} onBar={(bar) => api.seek(barTime(s, bar))} />
       </div>
-      <p className="daw-hint">Click a bar to move the playhead there. The score follows the clip's notes, step pattern and MIDI effects; change the notes in the piano roll.</p>
+      <p className="daw-hint">{tl("Click a bar to move the playhead there. The score follows the clip's notes, step pattern and MIDI effects; change the notes in the piano roll.")}</p>
     </section>
   );
 }

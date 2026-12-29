@@ -4,6 +4,7 @@ import type { Transport } from "../../studio/engine";
 import { INSTRUMENT_PRESETS, playNote, usesSample, type Instrument, type Voice } from "../../studio/instrument";
 import "./instrumentBrowser.css";
 
+import { t } from "../../i18n";
 export type InstrumentMonitor = () => Pick<Transport, "context" | "monitor" | "bank"> | null;
 
 type Preset = (typeof INSTRUMENT_PRESETS)[number];
@@ -137,14 +138,14 @@ export function InstrumentBrowser({ label, instrument, select, getMonitor, activ
       <div className="studio-instrument-readout" aria-hidden="true" data-playing={playing || undefined}
         data-name={selected ? selected.name : "Custom"} data-family={selected ? presetFamily(selected) : ""} />
       <label className="daw-field">
-        <span>Find an instrument</span>
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, family, or variant" />
+        <span>{t("Find an instrument")}</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Name, family, or variant")} />
       </label>
       <div className="studio-instrument-browser-controls">
         <label className="daw-field">
           <span>{label}</span>
           <select value={selected?.name ?? ""} onChange={(event) => select(event.target.value)}>
-            {!selected && <option value="" disabled>Custom</option>}
+            {!selected && <option value="" disabled>{t("Custom")}</option>}
             {selected && !matching.includes(selected) && <option value={selected.name}>{presetLabel(selected)}</option>}
             {Array.from(groups, ([group, presets]) => (
               <optgroup key={group} label={group}>
@@ -154,15 +155,15 @@ export function InstrumentBrowser({ label, instrument, select, getMonitor, activ
           </select>
         </label>
         <Button size="sm" disabled={!active || (usesSample(instrument) && !instrument.sample)}
-          onClick={togglePreview} title="Audition through the Studio monitor">
-          {playing ? "Stop instrument preview" : "Preview instrument"}
+          onClick={togglePreview} title={t("Audition through the Studio monitor")}>
+          {playing ? t("Stop instrument preview") : t("Preview instrument")}
         </Button>
       </div>
       {terms.length > 0 && (
-        <small className="daw-hint" role="status">{matching.length ? `${matching.length} matching presets` : "No matching presets."}</small>
+        <small className="daw-hint" role="status">{matching.length ? `${matching.length} matching presets` : t("No matching presets.")}</small>
       )}
       {usesSample(instrument) && !instrument.sample && (
-        <small className="daw-hint">Choose an audio sample to enable the preview.</small>
+        <small className="daw-hint">{t("Choose an audio sample to enable the preview.")}</small>
       )}
       {error && <small className="daw-hint" role="status">{error}</small>}
     </div>

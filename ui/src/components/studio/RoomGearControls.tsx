@@ -9,6 +9,7 @@ import { EFFECTS } from "../../studio/effects";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
 import "./roomGear.css";
 
+import { t } from "../../i18n";
 export function RoomGearControls({ consoleId, changeConsole, finish, strip, strips, select, edit, instrument, selectInstrument, instrumentMonitor, active, sample, samples, setSample, note, midi, midiNote, recording, record }: {
   consoleId: RoomConsoleId;
   changeConsole: (id: RoomConsoleId) => void;
@@ -52,31 +53,31 @@ export function RoomGearControls({ consoleId, changeConsole, finish, strip, stri
 
   return (
     <div className="studio-room-gear">
-      <section aria-label="Room console">
+      <section aria-label={t("Room console")}>
         <div className="studio-gear-row">
           <label className="daw-field">
-            <span>Console design</span>
+            <span>{t("Console design")}</span>
             <select value={consoleId} onChange={(event) => changeConsole(event.target.value as RoomConsoleId)}>
               {ROOM_CONSOLE_IDS.map((id) => <option key={id} value={id}>{ROOM_CONSOLES[id].name}</option>)}
             </select>
           </label>
           <label className="daw-field">
-            <span>Console channel</span>
+            <span>{t("Console channel")}</span>
             <select value={strip.id} onChange={(event) => select(event.target.value)}>
               {strips.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
             </select>
           </label>
-          <Button size="sm" aria-label="Lower room channel gain" onClick={() => edit(strip.id, { kind: "gain", delta: -1 })}>−</Button>
-          <output aria-label="Room channel gain">{formatDb(strip.volume)}</output>
-          <Button size="sm" aria-label="Raise room channel gain" onClick={() => edit(strip.id, { kind: "gain", delta: 1 })}>+</Button>
+          <Button size="sm" aria-label={t("Lower room channel gain")} onClick={() => edit(strip.id, { kind: "gain", delta: -1 })}>−</Button>
+          <output aria-label={t("Room channel gain")}>{formatDb(strip.volume)}</output>
+          <Button size="sm" aria-label={t("Raise room channel gain")} onClick={() => edit(strip.id, { kind: "gain", delta: 1 })}>+</Button>
           {strip.id !== MASTER && <>
-            <Button size="sm" aria-pressed={strip.mute} onClick={() => edit(strip.id, { kind: "mute" })}>Mute channel</Button>
-            <Button size="sm" aria-pressed={strip.solo} onClick={() => edit(strip.id, { kind: "solo" })}>Solo channel</Button>
+            <Button size="sm" aria-pressed={strip.mute} onClick={() => edit(strip.id, { kind: "mute" })}>{t("Mute channel")}</Button>
+            <Button size="sm" aria-pressed={strip.solo} onClick={() => edit(strip.id, { kind: "solo" })}>{t("Solo channel")}</Button>
           </>}
         </div>
-        {finish && <small className="daw-hint">Finish: {finish}. Change it under Theme studio → Gear.</small>}
+        {finish && <small className="daw-hint">{t("Finish:")}{" "}{finish}{t(". Change it under Theme studio → Gear.")}</small>}
       </section>
-      <section aria-label="Equipment rack" className="studio-rack-controls">
+      <section aria-label={t("Equipment rack")} className="studio-rack-controls">
         {ROOM_RACK.map((item) => {
           const setting = roomRackSetting(strip, item);
           const spec = EFFECTS[item.type].params.find((param) => param.key === setting.key)!;
@@ -92,25 +93,25 @@ export function RoomGearControls({ consoleId, changeConsole, finish, strip, stri
                     onChange={(event) => edit(strip.id, { kind: "parameter", id, key: setting.key, value: Number(event.target.value) })} />
                 </label>
                 <Button size="sm" aria-pressed={setting.effect?.bypass}
-                  onClick={() => edit(strip.id, { kind: "bypass", id })}>Bypass {EFFECTS[item.type].label}</Button>
-              </> : <Button size="sm" onClick={() => edit(strip.id, { kind: "insert", type: item.type })}>Add {EFFECTS[item.type].label}</Button>}
+                  onClick={() => edit(strip.id, { kind: "bypass", id })}>{t("Bypass")}{" "}{EFFECTS[item.type].label}</Button>
+              </> : <Button size="sm" onClick={() => edit(strip.id, { kind: "insert", type: item.type })}>{t("Add")}{" "}{EFFECTS[item.type].label}</Button>}
             </div>
           );
         })}
       </section>
-      <section aria-label="Room instrument" className="studio-instrument-controls">
-        <InstrumentBrowser label="Virtual instrument" instrument={instrument} select={selectInstrument}
+      <section aria-label={t("Room instrument")} className="studio-instrument-controls">
+        <InstrumentBrowser label={t("Virtual instrument")} instrument={instrument} select={selectInstrument}
           active={active} getMonitor={instrumentMonitor} />
         <div className="studio-gear-row">
           {sample !== undefined && <label className="daw-field">
-            <span>Session audio sample</span>
+            <span>{t("Session audio sample")}</span>
             <select value={sample} onChange={(event) => setSample(event.target.value)}>
-              <option value="">None</option>
+              <option value="">{t("None")}</option>
               {samples.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
             </select>
           </label>}
-          <Button size="sm" onClick={midi}>Connect MIDI controller</Button>
-          <Button size="sm" aria-pressed={recording} onClick={record}>{recording ? "Stop room recording" : "Record room instrument"}</Button>
+          <Button size="sm" onClick={midi}>{t("Connect MIDI controller")}</Button>
+          <Button size="sm" aria-pressed={recording} onClick={record}>{recording ? t("Stop room recording") : t("Record room instrument")}</Button>
           {midiNote && <span role="status">{midiNote}</span>}
         </div>
         <div className="studio-instrument-notes" data-instrument-surface={surface.kind}>

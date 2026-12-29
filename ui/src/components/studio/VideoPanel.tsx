@@ -3,6 +3,7 @@ import { formatClock } from "../../studio/model";
 import type { Session } from "../../studio/model";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 /** How far the picture may drift from the playhead before it is corrected, in seconds. */
 const DRIFT = 0.08;
 
@@ -51,20 +52,20 @@ export function VideoPanel({
 
   if (!v || !source) return null;
   return (
-    <section className="daw-video" aria-label="Video">
+    <section className="daw-video" aria-label={t("Video")}>
       <div className="studio-current-clip">
         <i />
-        Video
+        {t("Video")}
       </div>
       <div className={"daw-video-frame" + (inside ? "" : " is-outside")}>
         <video ref={ref} src={url} muted playsInline preload="auto" aria-label={"Video " + source.name} />
-        {!inside && <span>{local < 0 ? "Video starts at " + formatClock(v.start) : "Video ended"}</span>}
+        {!inside && <span>{local < 0 ? "Video starts at " + formatClock(v.start) : t("Video ended")}</span>}
       </div>
       <p className="daw-hint">
-        {source.name} · starts at {formatClock(v.start)}. Drag the video bar on the timeline to line it up.
+        {source.name}{" "}{t("· starts at")}{" "}{formatClock(v.start)}{t(". Drag the video bar on the timeline to line it up.")}
       </p>
       <Button size="sm" variant="ghost" onClick={remove}>
-        Remove video
+        {t("Remove video")}
       </Button>
     </section>
   );

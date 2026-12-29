@@ -4,6 +4,7 @@ import { getApiBase } from "../platform";
 import { Button } from "../ui";
 import { useConfirm } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 export function DawSidecarPanel() {
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -69,19 +70,16 @@ export function DawSidecarPanel() {
   return (
     <div className="env-section">
       {confirmDialog}
-      <h3>DAW Sidecar (VST3 / AU)</h3>
+      <h3>{t("DAW Sidecar (VST3 / AU)")}</h3>
       <p className="muted">
-        Export the Audiotheca Sidecar plugin (VST3/AU) to build with JUCE. In your DAW it searches this library, previews hits on the track and lets you drag them onto the timeline.
-        Use <strong>Auto-install</strong> to export (if needed), compile with CMake, and copy VST3 (plus AU on macOS)
-        into your system plugin folder. Requires CMake 3.22+, a C++17 compiler, and JUCE 7. Builds time out after 45
-        minutes.
+        {t("Export the Audiotheca Sidecar plugin (VST3/AU) to build with JUCE. In your DAW it searches this library, previews hits on the track and lets you drag them onto the timeline. Use")}{" "}<strong>{t("Auto-install")}</strong>{" "}{t("to export (if needed), compile with CMake, and copy VST3 (plus AU on macOS) into your system plugin folder. Requires CMake 3.22+, a C++17 compiler, and JUCE 7. Builds time out after 45 minutes.")}
       </p>
       <div className="btn-row">
         <Button variant="primary" disabled={busy} onClick={() => void exportBlueprint()}>
-          {busy ? "Working…" : "Export blueprint"}
+          {busy ? t("Working…") : t("Export blueprint")}
         </Button>
         <Button variant="secondary" disabled={busy} onClick={() => void runInstall(false)}>
-          Preview auto-install
+          {t("Preview auto-install")}
         </Button>
         <Button
           variant="primary"
@@ -95,7 +93,7 @@ export function DawSidecarPanel() {
             });
           }}
         >
-          Auto-install VST3/AU
+          {t("Auto-install VST3/AU")}
         </Button>
       </div>
       {error && <p className="error-text">{error}</p>}
@@ -104,14 +102,14 @@ export function DawSidecarPanel() {
           {result && (
             <>
               <div>
-                <strong>Plugin directory:</strong> {String(result.plugin_dir ?? "")}
+                <strong>{t("Plugin directory:")}</strong> {String(result.plugin_dir ?? "")}
               </div>
               <div>
-                <strong>Build script:</strong> {String(result.build_script ?? "")}
+                <strong>{t("Build script:")}</strong> {String(result.build_script ?? "")}
               </div>
               {result.built === true && (
                 <div>
-                  <strong>{result.installed_vst3 ? "Installed VST3:" : "Built VST3 (not installed):"}</strong>{" "}
+                  <strong>{result.installed_vst3 ? t("Installed VST3:") : t("Built VST3 (not installed):")}</strong>{" "}
                   {String(result.installed_vst3 || result.artefacts_dir || "see build log")}
                 </div>
               )}
@@ -123,7 +121,7 @@ export function DawSidecarPanel() {
                 ))}
               {Boolean(result.installed_au) && (
                 <div>
-                  <strong>Installed AU:</strong> {String(result.installed_au)}
+                  <strong>{t("Installed AU:")}</strong> {String(result.installed_au)}
                 </div>
               )}
             </>

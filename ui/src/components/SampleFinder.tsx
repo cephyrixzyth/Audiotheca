@@ -14,20 +14,21 @@ import { Button } from "../ui";
 import { PathLink } from "./PathLink";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 function seconds(value: number | null | undefined): string {
   if (value == null) return "—";
   return value >= 10 ? `${value.toFixed(0)} s` : `${value.toFixed(2)} s`;
 }
 
 function SimilarTable({ rows }: { rows: SimilarSample[] }) {
-  if (rows.length === 0) return <p className="empty">No close matches in the index.</p>;
+  if (rows.length === 0) return <p className="empty">{t("No close matches in the index.")}</p>;
   return (
     <table className="data-table">
       <thead>
         <tr>
-          <th>Match</th>
-          <th>Sound</th>
-          <th>Length</th>
+          <th>{t("Match")}</th>
+          <th>{t("Sound")}</th>
+          <th>{t("Length")}</th>
         </tr>
       </thead>
       <tbody>
@@ -104,21 +105,21 @@ export function SampleFinderView() {
   return (
     <section>
       <WorkScope
-        title="Sample finder"
-        detail="Find sounds that sound alike, across packs and vendors. Audiotheca measures each sample's tone, brightness, noisiness and shape on this computer; nothing is uploaded. Index your sample folders once, then pick a sound to see its closest matches. Select an audio file in the Library to do the same from there."
+        title={t("Sample finder")}
+        detail={t("Find sounds that sound alike, across packs and vendors. Audiotheca measures each sample's tone, brightness, noisiness and shape on this computer; nothing is uploaded. Index your sample folders once, then pick a sound to see its closest matches. Select an audio file in the Library to do the same from there.")}
       />
       {error && <WorkIssue message={error} />}
       <label className="form-field">
-        <span>Sample folders (one per line, inside a library root)</span>
+        <span>{t("Sample folders (one per line, inside a library root)")}</span>
         <textarea className="field-input" rows={3} value={roots} onChange={(e) => setRoots(e.target.value)} />
       </label>
       <div className="toolbar">
         <Button variant="primary" disabled={busy || !roots.trim()} onClick={() => void index()}>
-          {busy ? "Indexing…" : status?.remaining ? "Index the next batch" : "Save and index"}
+          {busy ? t("Indexing…") : status?.remaining ? t("Index the next batch") : t("Save and index")}
         </Button>
         {status && (
           <span className="count-muted">
-            {status.count.toLocaleString()} sounds indexed
+            {status.count.toLocaleString()}{" "}{t("sounds indexed")}
             {status.skipped > 0 && ` · ${status.skipped.toLocaleString()} skipped`}
             {status.remaining ? ` · ${status.remaining.toLocaleString()} still to analyze` : ""}
             {" · "}
@@ -129,7 +130,7 @@ export function SampleFinderView() {
       </div>
       {status && status.skipped > 0 && (
         <details className="work-disclosure">
-          <summary>Why some files were skipped</summary>
+          <summary>{t("Why some files were skipped")}</summary>
           <ul>
             {Object.entries(status.skip_reasons).map(([reason, n]) => (
               <li key={reason}>
@@ -137,7 +138,7 @@ export function SampleFinderView() {
               </li>
             ))}
           </ul>
-          <p className="count-muted">FLAC, MP3, OGG and M4A need the optional soundfile package.</p>
+          <p className="count-muted">{t("FLAC, MP3, OGG and M4A need the optional soundfile package.")}</p>
         </details>
       )}
       <form
@@ -149,16 +150,15 @@ export function SampleFinderView() {
       >
         <input
           className="field-input"
-          placeholder="Find a sound in the index by name, e.g. kick 808"
+          placeholder={t("Find a sound in the index by name, e.g. kick 808")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <Button type="submit" disabled={!query.trim() || !status?.count}>
-          Search
+          {t("Search")}
         </Button>
         <label>
-          <input type="checkbox" checked={otherFolders} onChange={(e) => setOtherFolders(e.target.checked)} /> Only
-          other folders
+          <input type="checkbox" checked={otherFolders} onChange={(e) => setOtherFolders(e.target.checked)} />{" "}{t("Only other folders")}
         </label>
       </form>
       {matches.length > 0 && (
@@ -175,8 +175,8 @@ export function SampleFinderView() {
       )}
       {picked && (
         <>
-          <h3>Sounds like {picked.split(/[\\/]/).pop()}</h3>
-          {results ? <SimilarTable rows={results} /> : <p className="count-muted">Comparing…</p>}
+          <h3>{t("Sounds like")}{" "}{picked.split(/[\\/]/).pop()}</h3>
+          {results ? <SimilarTable rows={results} /> : <p className="count-muted">{t("Comparing…")}</p>}
         </>
       )}
     </section>
@@ -271,7 +271,7 @@ export function SimilarSounds({ path, onPick }: { path: string; onPick?: (path: 
   return (
     <div className="library-similar">
       {tags.length > 0 && (
-        <p className="sound-tags" aria-label="Sounds">
+        <p className="sound-tags" aria-label={t("Sounds")}>
           {tags.map((tag) => (
             <span key={tag} className="sound-tag">
               {tag}
@@ -281,7 +281,7 @@ export function SimilarSounds({ path, onPick }: { path: string; onPick?: (path: 
       )}
       <div className="library-similar-actions">
         <Button size="sm" disabled={busy || !!indexing || empty} onClick={() => void run()}>
-          {busy ? "Comparing…" : "Find similar sounds"}
+          {busy ? t("Comparing…") : t("Find similar sounds")}
         </Button>
         {(empty || !covered) && status && (
           <Button
@@ -291,25 +291,24 @@ export function SimilarSounds({ path, onPick }: { path: string; onPick?: (path: 
             title={`Analyze the sounds in ${folderOf(path)} so they can be compared and described`}
             onClick={() => void indexFolder()}
           >
-            {indexing ? "Indexing…" : "Index this folder"}
+            {indexing ? t("Indexing…") : t("Index this folder")}
           </Button>
         )}
       </div>
       {indexing && <p className="count-muted" role="status">{indexing}</p>}
       {empty && !indexing && (status?.skipped ?? 0) > 0 && (
         <p className="count-muted">
-          No usable sounds yet: {status!.skipped} skipped (
+          {t("No usable sounds yet:")}{" "}{status!.skipped}{" "}{t("skipped (")}
           {Object.keys(status!.skip_reasons).join(", ") || "unreadable"}).
         </p>
       )}
       {empty && !indexing && !status?.skipped && (
         <p className="count-muted">
-          Sounds need to be indexed once before they can be compared. Index this folder, or choose
-          folders in System → Automation → Sample finder.
+          {t("Sounds need to be indexed once before they can be compared. Index this folder, or choose folders in System → Automation → Sample finder.")}
         </p>
       )}
       {error && <p className="error">{error}</p>}
-      {rows && rows.length === 0 && <p className="count-muted">No close matches in the index.</p>}
+      {rows && rows.length === 0 && <p className="count-muted">{t("No close matches in the index.")}</p>}
       {rows && rows.length > 0 && (
         <ul className="similar-results">
           {rows.map((r) => (

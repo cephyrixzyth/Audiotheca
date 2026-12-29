@@ -54,7 +54,7 @@ test("splits an album with a CUE sheet and finds MIDI files", async ({ page }) =
   ].join("\n"));
   writeFileSync(join(midiFolder, "arp C 120bpm.mid"), midiBytes());
   try {
-    await page.goto("/#/system/library-tools");
+    await page.goto("/#/library/tools");
     await page.getByRole("tab", { name: "CUE sheets" }).click();
     const folder = page.getByPlaceholder("Choose a folder").first();
     await folder.fill(cueFolder);
@@ -90,7 +90,7 @@ test("splits an album with a CUE sheet and finds MIDI files", async ({ page }) =
 test("opens every library tool", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/#/system/library-tools");
+  await page.goto("/#/library/tools");
   for (const [tab, heading] of [
     ["Album lookup", "Album lookup"], ["Tempo and key", "Tempo and key"], ["Rename from tags", "Rename from tags"], ["CUE sheets", "CUE sheets"],
     ["UCS editor", "UCS editor"], ["Sample packs", "Sample packs"], ["MIDI files", "MIDI files"], ["Presets", "Presets"],

@@ -3,6 +3,7 @@ import { EXPLORER_PATH_MIME } from "../../contexts/FileExplorerContext";
 import { Button } from "../../ui";
 import { appendPathLine } from "../../utils/folderPicker";
 
+import { t } from "../../i18n";
 export function readDroppedPath(e: React.DragEvent): string | null {
   e.preventDefault();
   const raw =
@@ -60,7 +61,7 @@ export function PathField({ label, value, onChange, onBrowse, browseLabel, place
           />
         )}
         <Button variant="secondary" size="sm" aria-label={browseLabel} title={browseLabel} onClick={onBrowse}>
-          Choose…
+          {t("Choose…")}
         </Button>
       </div>
     </div>

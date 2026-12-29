@@ -11,6 +11,7 @@ import { count } from "../../utils/format";
 import { insidePolygon, pathSpan, type Pt } from "../../utils/lasso";
 import { indexFolderForFinder } from "../SampleFinder";
 
+import { t } from "../../i18n";
 const RADIUS = 4;
 const HIT = 10;
 const PAD = 24;
@@ -200,25 +201,25 @@ export function SoundMap({ under, selectedPath, onPick, picked = [], onPickMany 
     }
   }
 
-  if (loading) return <LoadingStatus>Laying out sounds…</LoadingStatus>;
+  if (loading) return <LoadingStatus>{t("Laying out sounds…")}</LoadingStatus>;
 
   return (
-    <section className="sound-map" aria-label="Sound map">
+    <section className="sound-map" aria-label={t("Sound map")}>
       <p className="count-muted sound-map-intro">
         {points.length
           ? `${count(total, "indexed sound")} below this folder. Nearby points sound alike; choose a group to highlight it, click a point to select it${onPickMany ? ", or drag a loop around points to pick them all" : ""}.`
-          : "No indexed sounds below this folder yet. Index it to see a map of how the sounds relate."}
+          : t("No indexed sounds below this folder yet. Index it to see a map of how the sounds relate.")}
         {points.length > 0 && points.length < total ? ` Showing ${points.length}.` : ""}
       </p>
       {error && <p className="error">{error}</p>}
       {indexing && <p className="count-muted" role="status">{indexing}</p>}
       {!points.length ? (
         <Button size="sm" disabled={!under || !!indexing} onClick={() => void indexHere()}>
-          {indexing ? "Indexing…" : "Index this folder"}
+          {indexing ? t("Indexing…") : t("Index this folder")}
         </Button>
       ) : (
         <>
-          <div className="sound-map-groups" role="group" aria-label="Sound groups">
+          <div className="sound-map-groups" role="group" aria-label={t("Sound groups")}>
             {clusters.map((c) => (
               <button
                 key={c.id}
@@ -234,7 +235,7 @@ export function SoundMap({ under, selectedPath, onPick, picked = [], onPickMany 
                 type="button"
                 onClick={() => onPickMany(points.filter((p) => p.cluster === focus).map((p) => ({ path: p.path, name: p.name })))}
               >
-                Pick this group
+                {t("Pick this group")}
               </button>
             )}
           </div>
@@ -297,13 +298,13 @@ export function SoundMap({ under, selectedPath, onPick, picked = [], onPickMany 
             )}
           </div>
           <details className="sound-map-table">
-            <summary>Show as a list</summary>
+            <summary>{t("Show as a list")}</summary>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Sound</th>
-                  <th>Group</th>
-                  <th>Length</th>
+                  <th>{t("Sound")}</th>
+                  <th>{t("Group")}</th>
+                  <th>{t("Length")}</th>
                 </tr>
               </thead>
               <tbody>

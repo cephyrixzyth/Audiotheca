@@ -16,6 +16,7 @@ import { EXPLORER_PATH_MIME } from "../contexts/FileExplorerContext";
 import { needsRender, previewPlan, renderName, renderPreview, type PreviewPlan } from "../utils/previewRender";
 import { CLIP_RANGE_MIME } from "../utils/libraryDrag";
 
+import { t } from "../i18n";
 const AUDIO_EXT = /\.(wav|wave|mp3|flac|ogg|aif|aiff|m4a)$/i;
 
 export function isAuditionableFile(name: string): boolean {
@@ -425,7 +426,7 @@ export function AudioPreviewStrip({
       <button
         type="button"
         className="icon-btn audio-play-btn hvr-hl"
-        title={playing ? "Stop preview" : "Preview audio"}
+        title={playing ? t("Stop preview") : t("Preview audio")}
         aria-label={playing ? `Stop preview of ${name}` : `Preview ${name}`}
         onClick={(e) => {
           e.stopPropagation();
@@ -443,7 +444,7 @@ export function AudioPreviewStrip({
           className="audio-waveform-svg axis-resize"
           viewBox={`0 0 ${Math.max(visiblePeaks.length, 1)} 1`}
           preserveAspectRatio="none"
-          aria-label="Waveform trim: click start, shift-click end"
+          aria-label={t("Waveform trim: click start, shift-click end")}
           onClick={(e) => {
             e.stopPropagation();
             const rect = e.currentTarget.getBoundingClientRect();
@@ -488,12 +489,12 @@ export function AudioPreviewStrip({
           <span>
             {duration
               ? currentTime.toFixed(2) + " / " + duration.toFixed(2) + " s"
-              : "Audition range"}
+              : t("Audition range")}
           </span>
           <label>
-            In{" "}
+            {t("In")}{" "}
             <input
-              aria-label="Audition trim in"
+              aria-label={t("Audition trim in")}
               type="range"
               min={0}
               max={trimEnd - 0.001}
@@ -504,9 +505,9 @@ export function AudioPreviewStrip({
             {Math.round(trimStart * 100)}%
           </label>
           <label>
-            Out{" "}
+            {t("Out")}{" "}
             <input
-              aria-label="Audition trim out"
+              aria-label={t("Audition trim out")}
               type="range"
               min={trimStart + 0.001}
               max={1}
@@ -531,7 +532,7 @@ export function AudioPreviewStrip({
               title={
                 loudnessEngine
                   ? `Loudness engine: ${loudnessEngine}`
-                  : "Integrated loudness"
+                  : t("Integrated loudness")
               }
             >
               {assetLufs} LUFS
@@ -548,7 +549,7 @@ export function AudioPreviewStrip({
           {assetKey ? (
             <Badge
               tone="review"
-              title={keySource ? `Key source: ${keySource}` : "Key"}
+              title={keySource ? `Key source: ${keySource}` : t("Key")}
             >
               {assetKey}
             </Badge>
@@ -563,7 +564,7 @@ export function AudioPreviewStrip({
               title={
                 loudnessEngine
                   ? `Loudness engine: ${loudnessEngine}`
-                  : "Integrated loudness"
+                  : t("Integrated loudness")
               }
             >
               {assetLufs} LUFS
@@ -580,13 +581,13 @@ export function AudioPreviewStrip({
           {assetKey ? (
             <Badge
               tone="review"
-              title={keySource ? `Key source: ${keySource}` : "Key"}
+              title={keySource ? `Key source: ${keySource}` : t("Key")}
             >
               {assetKey}
             </Badge>
           ) : null}
           {vendorHints.slice(0, 2).map((hint) => (
-            <Badge key={hint} tone="accent" title="SFX-MAP BWF library hint">
+            <Badge key={hint} tone="accent" title={t("SFX-MAP BWF library hint")}>
               {hint}
             </Badge>
           ))}
@@ -594,37 +595,37 @@ export function AudioPreviewStrip({
         </span>
       )}
       {!compact && (
-        <div className="library-preview-match" role="group" aria-label="Preview in the project's tempo and key">
-          <label className="checkbox-label" title={assetBpm ? `This sound is ${assetBpm} BPM` : "This sound has no known tempo"}>
+        <div className="library-preview-match" role="group" aria-label={t("Preview in the project's tempo and key")}>
+          <label className="checkbox-label" title={assetBpm ? `This sound is ${assetBpm} BPM` : t("This sound has no known tempo")}>
             <input
               type="checkbox"
               checked={session.tempoSync}
               disabled={!assetBpm}
               onChange={(e) => patch({ tempoSync: e.target.checked })}
             />
-            Play at
+            {t("Play at")}
           </label>
           <input
             className="library-preview-bpm"
             type="number"
             min={20}
             max={300}
-            aria-label="Project tempo in BPM"
+            aria-label={t("Project tempo in BPM")}
             value={session.projectBpm}
             onChange={(e) => patch({ projectBpm: Math.max(20, Math.min(300, Number(e.target.value) || 120)) })}
           />
           <span>BPM</span>
-          <label className="checkbox-label" title={assetKey ? `This sound is in ${assetKey}` : "This sound has no known key"}>
+          <label className="checkbox-label" title={assetKey ? `This sound is in ${assetKey}` : t("This sound has no known key")}>
             <input
               type="checkbox"
               checked={session.keySync}
               disabled={!assetKey}
               onChange={(e) => patch({ keySync: e.target.checked })}
             />
-            In key
+            {t("In key")}
           </label>
           <select
-            aria-label="Project key"
+            aria-label={t("Project key")}
             value={session.projectKey}
             onChange={(e) => patch({ projectKey: e.target.value })}
           >
@@ -636,7 +637,7 @@ export function AudioPreviewStrip({
           </select>
           <span className="count-muted" role="status">
             {rendering
-              ? "Matching…"
+              ? t("Matching…")
               : plan.speed !== 1 || plan.semitones
                 ? [
                     plan.speed !== 1 ? `${Math.round(plan.speed * 100)}% speed` : "",
@@ -644,12 +645,12 @@ export function AudioPreviewStrip({
                   ]
                     .filter(Boolean)
                     .join(", ")
-                : "As recorded"}
+                : t("As recorded")}
           </span>
           <span
             className="library-preview-drag"
             draggable
-            title="Drag the selected range into Studio, or to your desktop as a WAV, as you hear it"
+            title={t("Drag the selected range into Studio, or to your desktop as a WAV, as you hear it")}
             onPointerEnter={() => {
               // Render ahead so the drag can carry a WAV file; a drag must set its data synchronously.
               if (rendered.current?.key !== renderKey(plan)) void renderRange(plan).catch(() => undefined);
@@ -665,13 +666,13 @@ export function AudioPreviewStrip({
               }
             }}
           >
-            <span aria-hidden>⠿</span> Drag out
+            <span aria-hidden>⠿</span>{" "}{t("Drag out")}
           </span>
         </div>
       )}
       {!compact && broadcast && (
         <details className="audio-preview-bwf">
-          <summary>Broadcast WAV metadata</summary>
+          <summary>{t("Broadcast WAV metadata")}</summary>
           <dl>
             {broadcast.rows.map(([label, value]) => (
               <div key={label}>
@@ -688,10 +689,10 @@ export function AudioPreviewStrip({
             variant="ghost"
             size="sm"
             disabled={acoustIdBusy}
-            title="Optional MusicBrainz/AcoustID lookup (needs ACOUSTID_CLIENT_KEY; skipped in air-gap)"
+            title={t("Optional MusicBrainz/AcoustID lookup (needs ACOUSTID_CLIENT_KEY; skipped in air-gap)")}
             onClick={() => void handleAcoustIdLookup()}
           >
-            {acoustIdBusy ? "AcoustID…" : "AcoustID"}
+            {acoustIdBusy ? t("AcoustID…") : t("AcoustID")}
           </Button>
           {acoustIdMsg ? (
             <span className="count-muted">{acoustIdMsg}</span>

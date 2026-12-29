@@ -10,6 +10,7 @@ import {
   type GearSkins,
 } from "../themes/gear";
 
+import { t } from "../i18n";
 const PREVIEW_PARTS: Record<GearPiece, string[]> = {
   console: ["b", "i", "em", "b", "i", "em", "b", "i"],
   deck: ["i", "b"],
@@ -56,10 +57,9 @@ export function GearPanel() {
   return (
     <section className="gear-panel" aria-labelledby="gear-panel-title">
       <header>
-        <h4 id="gear-panel-title">Gear</h4>
+        <h4 id="gear-panel-title">{t("Gear")}</h4>
         <p className="count-muted">
-          Skin the console, decks, keys, racks and instrument browser after classic studio and stage gear. The 3D rooms use the same skins. Rig themes set all of them;
-          pick per piece here to mix and match.
+          {t("Skin the console, decks, keys, racks and instrument browser after classic studio and stage gear. The 3D rooms use the same skins. Rig themes set all of them; pick per piece here to mix and match.")}
         </p>
       </header>
       {GEAR_PIECES.map((piece) => {

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Button } from "../ui";
 import "./review-workspaces.css";
 
+import { t } from "../i18n";
 export function WorkScope({ title, detail, children }: { title: string; detail: ReactNode; children?: ReactNode }) {
   return <section className="work-scope" aria-label={title}>
     <div><h3>{title}</h3><p>{detail}</p></div>
@@ -29,7 +30,7 @@ export function WorkDialog({ title, detail, children, close, wide }: {
           event.clientY < bounds.top || event.clientY > bounds.bottom) close();
     }}>
     <header><div><h2 id={id}>{title}</h2>{detail && <p id={id + "-detail"}>{detail}</p>}</div>
-      <Button aria-label="Close dialog" variant="ghost" onClick={close}>Close</Button></header>
+      <Button aria-label={t("Close dialog")} variant="ghost" onClick={close}>{t("Close")}</Button></header>
     {children}
   </dialog>;
 }
@@ -67,10 +68,10 @@ export function useReviewDecision() {
           onChange={event => setValues(current => current.map((value, i) => i === index ? event.target.value : value))} />
       </label>)}
       {error && <p role="alert" className="error">{error}</p>}
-      <footer><Button variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
+      <footer><Button variant="secondary" disabled={busy} onClick={close}>{t("Cancel")}</Button>
         <Button type="submit" variant={decision.writesFiles ? "danger" : "primary"} disabled={busy ||
           decision.fields?.some((field, index) => !field.optional && !values[index]?.trim())}>
-          {busy ? "Working…" : decision.action}</Button></footer>
+          {busy ? t("Working…") : decision.action}</Button></footer>
     </form>
   </WorkDialog>;
   return { ask, dialog };
@@ -78,7 +79,7 @@ export function useReviewDecision() {
 
 export function WorkIssue({ message, retry }: { message: string; retry?: () => void }) {
   return <div className="work-issue" role="alert"><span>{message}</span>
-    {retry && <Button variant="secondary" size="sm" onClick={retry}>Try again</Button>}</div>;
+    {retry && <Button variant="secondary" size="sm" onClick={retry}>{t("Try again")}</Button>}</div>;
 }
 
 /** In-app replacement for window.confirm: same dialog as the review queues. */

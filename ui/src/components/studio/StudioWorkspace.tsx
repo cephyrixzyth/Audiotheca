@@ -4,6 +4,7 @@ import type { StudioMixImport } from "../SpatialStudio";
 import { LoadingStatus } from "../../ui/LoadingStatus";
 import "./workspace.css";
 
+import { t } from "../../i18n";
 const SpatialStudio = lazy(() => import("../SpatialStudio"));
 const DjMode = lazy(() => import("./DjMode"));
 
@@ -36,13 +37,13 @@ export default function StudioWorkspace({ active }: { active: boolean }) {
 
   return (
     <div className="studio-workspace">
-      <nav className="studio-mode-nav" aria-label="Studio modes">
-        <Link to={target(false)} aria-current={showDj ? undefined : "page"}>Workstation</Link>
-        <Link to={target(true)} aria-current={showDj ? "page" : undefined}>DJ mode</Link>
+      <nav className="studio-mode-nav" aria-label={t("Studio modes")}>
+        <Link to={target(false)} aria-current={showDj ? undefined : "page"}>{t("Workstation")}</Link>
+        <Link to={target(true)} aria-current={showDj ? "page" : undefined}>{t("DJ mode")}</Link>
       </nav>
       {(workstationActive || workstationOpened) && (
         <div hidden={!workstationActive}>
-          <Suspense fallback={<LoadingStatus>Opening workstation…</LoadingStatus>}>
+          <Suspense fallback={<LoadingStatus>{t("Opening workstation…")}</LoadingStatus>}>
             <SpatialStudio active={workstationActive} mixImport={mixImport}
               libraryPath={workstationActive ? params.get("path") || undefined : undefined} />
           </Suspense>
@@ -50,7 +51,7 @@ export default function StudioWorkspace({ active }: { active: boolean }) {
       )}
       {(djActive || djOpened) && (
         <div hidden={!djActive}>
-          <Suspense fallback={<LoadingStatus>Opening DJ mode…</LoadingStatus>}>
+          <Suspense fallback={<LoadingStatus>{t("Opening DJ mode…")}</LoadingStatus>}>
             <DjMode active={djActive} onAddMix={addMix} mixImportPending={!!mixImport} />
           </Suspense>
         </div>

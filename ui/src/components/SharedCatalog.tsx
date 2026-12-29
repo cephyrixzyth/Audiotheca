@@ -19,6 +19,7 @@ import {
 import { Button } from "../ui";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 const SIGNATURE_TEXT: Record<CatalogPreview["signature"]["state"], { label: string; cls: string }> = {
   trusted: { label: "Signed by a publisher you trust", cls: "env-ok" },
   valid: { label: "Signed (publisher not yet trusted)", cls: "env-degraded" },
@@ -69,8 +70,8 @@ function CatalogReview({
   return (
     <div className="work-disclosure">
       <p>
-        <strong>{preview.name || "Untitled catalog"}</strong>
-        {preview.publisher && <span className="count-muted"> · by {preview.publisher}</span>}
+        <strong>{preview.name || t("Untitled catalog")}</strong>
+        {preview.publisher && <span className="count-muted">{" "}{t("· by")}{" "}{preview.publisher}</span>}
         {preview.created && <span className="count-muted"> · {when(preview.created)}</span>}
       </p>
       {preview.description && <p>{preview.description}</p>}
@@ -81,16 +82,16 @@ function CatalogReview({
           <>
             {" "}
             <Button size="sm" variant="ghost" onClick={() => void onTrust()}>
-              Trust this publisher
+              {t("Trust this publisher")}
             </Button>
           </>
         )}
       </p>
       {preview.dropped > 0 && (
-        <p className="count-muted">{preview.dropped} entries were ignored because they were malformed or unsafe.</p>
+        <p className="count-muted">{preview.dropped}{" "}{t("entries were ignored because they were malformed or unsafe.")}</p>
       )}
       {preview.changes === 0 ? (
-        <p className="empty">Nothing new: you already have everything in this catalog.</p>
+        <p className="empty">{t("Nothing new: you already have everything in this catalog.")}</p>
       ) : (
         <>
           {changedRules.length > 0 && (
@@ -98,9 +99,9 @@ function CatalogReview({
               <thead>
                 <tr>
                   <th />
-                  <th>Vendor</th>
-                  <th>Keywords to add</th>
-                  <th>Change</th>
+                  <th>{t("Vendor")}</th>
+                  <th>{t("Keywords to add")}</th>
+                  <th>{t("Change")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -116,7 +117,7 @@ function CatalogReview({
                     </td>
                     <td>{r.company}</td>
                     <td>{r.new_keywords.join(", ")}</td>
-                    <td>{r.change === "new" ? "New vendor" : "More keywords"}</td>
+                    <td>{r.change === "new" ? t("New vendor") : t("More keywords")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -127,8 +128,8 @@ function CatalogReview({
               <thead>
                 <tr>
                   <th />
-                  <th>Release feed</th>
-                  <th>Vendor</th>
+                  <th>{t("Release feed")}</th>
+                  <th>{t("Vendor")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,9 +163,9 @@ function CatalogReview({
                 }
               }}
             >
-              Apply {rules.size + feeds.size} selected
+              {t("Apply")}{" "}{rules.size + feeds.size} selected
             </Button>
-            <span className="count-muted">Vendor keywords take effect on the next scan.</span>
+            <span className="count-muted">{t("Vendor keywords take effect on the next scan.")}</span>
           </div>
         </>
       )}
@@ -219,13 +220,13 @@ export function SharedCatalogView() {
   return (
     <section>
       <WorkScope
-        title="Shared catalog"
-        detail="Share vendor keyword rules and release feeds with other Audiotheca users, and pick up theirs. A catalog is a signed JSON file you can post on any HTTPS host or pass around. Nothing changes until you review the entries and apply the ones you want. Paths, plugin lists and licenses are never included."
+        title={t("Shared catalog")}
+        detail={t("Share vendor keyword rules and release feeds with other Audiotheca users, and pick up theirs. A catalog is a signed JSON file you can post on any HTTPS host or pass around. Nothing changes until you review the entries and apply the ones you want. Paths, plugin lists and licenses are never included.")}
       />
       {error && <WorkIssue message={error} />}
       {notice && <p className="banner dry">{notice}</p>}
 
-      <h3>Subscriptions</h3>
+      <h3>{t("Subscriptions")}</h3>
       <form
         className="toolbar"
         onSubmit={(e) => {
@@ -243,17 +244,17 @@ export function SharedCatalogView() {
           onChange={(e) => setUrl(e.target.value)}
         />
         <Button type="submit" disabled={!url.trim() || busy === "subscribe"}>
-          Subscribe
+          {t("Subscribe")}
         </Button>
       </form>
-      {data && data.subscriptions.length === 0 && <p className="empty">No subscriptions yet.</p>}
+      {data && data.subscriptions.length === 0 && <p className="empty">{t("No subscriptions yet.")}</p>}
       {data && data.subscriptions.length > 0 && (
         <table className="data-table">
           <thead>
             <tr>
-              <th>Catalog</th>
-              <th>Checked</th>
-              <th>New entries</th>
+              <th>{t("Catalog")}</th>
+              <th>{t("Checked")}</th>
+              <th>{t("New entries")}</th>
               <th />
             </tr>
           </thead>
@@ -264,7 +265,7 @@ export function SharedCatalogView() {
                   {s.name || s.url}
                   <div className="count-muted u-break-all" >
                     {s.url}
-                    {s.pinned_fingerprint && <> · key {s.pinned_fingerprint}</>}
+                    {s.pinned_fingerprint && <>{" "}{t("· key")}{" "}{s.pinned_fingerprint}</>}
                   </div>
                   {s.last_error && <div className="error">{s.last_error}</div>}
                 </td>
@@ -282,7 +283,7 @@ export function SharedCatalogView() {
                         })
                       }
                     >
-                      {busy === s.id ? "Checking…" : "Check now"}
+                      {busy === s.id ? t("Checking…") : t("Check now")}
                     </Button>
                     {s.last_checked && (
                       <Button
@@ -295,7 +296,7 @@ export function SharedCatalogView() {
                           })
                         }
                       >
-                        Review
+                        {t("Review")}
                       </Button>
                     )}
                     <Button
@@ -308,7 +309,7 @@ export function SharedCatalogView() {
                         })
                       }
                     >
-                      Remove
+                      {t("Remove")}
                     </Button>
                   </div>
                 </td>
@@ -335,7 +336,7 @@ export function SharedCatalogView() {
         />
       )}
 
-      <h3>Import a catalog file</h3>
+      <h3>{t("Import a catalog file")}</h3>
       <input type="file" accept="application/json,.json" onChange={(e) => void onFile(e.target.files?.[0])} />
       {fileBundle && filePreview && (
         <CatalogReview
@@ -359,23 +360,22 @@ export function SharedCatalogView() {
         />
       )}
 
-      <h3>Publish your own</h3>
+      <h3>{t("Publish your own")}</h3>
       <p className="count-muted">
-        Exports your {data?.local.vendor_rules ?? 0} vendor rules and {data?.local.release_feeds ?? 0} release feeds,
-        signed with this computer's catalog key
+        {t("Exports your")}{" "}{data?.local.vendor_rules ?? 0}{" "}{t("vendor rules and")}{" "}{data?.local.release_feeds ?? 0}{" "}{t("release feeds, signed with this computer's catalog key")}
         {data?.publisher && (
           <>
             {" "}
             (<code>{data.publisher.fingerprint}</code>)
           </>
         )}
-        . Share the fingerprint with people who subscribe so they can check it.
+        {t(". Share the fingerprint with people who subscribe so they can check it.")}
       </p>
       <div className="toolbar">
-        <input className="field-input" placeholder="Catalog name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="field-input" placeholder={t("Catalog name")} value={name} onChange={(e) => setName(e.target.value)} />
         <input
           className="field-input"
-          placeholder="Publisher (optional)"
+          placeholder={t("Publisher (optional)")}
           value={publisher}
           onChange={(e) => setPublisher(e.target.value)}
         />
@@ -383,7 +383,7 @@ export function SharedCatalogView() {
       <textarea
         className="field-input"
         rows={2}
-        placeholder="Description (optional)"
+        placeholder={t("Description (optional)")}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
       />
@@ -397,17 +397,17 @@ export function SharedCatalogView() {
             })
           }
         >
-          Export signed catalog
+          {t("Export signed catalog")}
         </Button>
       </div>
 
       {data && data.applied.length > 0 && (
         <details className="work-disclosure">
-          <summary>Recently applied</summary>
+          <summary>{t("Recently applied")}</summary>
           <ul className="count-muted">
             {data.applied.map((a) => (
               <li key={`${a.at}-${a.source}`}>
-                {when(a.at)} · {a.name || a.source} · {a.vendor_rules} rules, {a.release_feeds} feeds
+                {when(a.at)} · {a.name || a.source} · {a.vendor_rules}{" "}{t("rules,")}{" "}{a.release_feeds} feeds
               </li>
             ))}
           </ul>

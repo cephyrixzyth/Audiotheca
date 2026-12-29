@@ -3,7 +3,7 @@ import type { MouseEventHandler } from "react";
 import type { TabId } from "../types";
 import { pathForTab, workspaceLocation } from "../routes";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
-import { REVIEW_TAB_IDS, SYSTEM_TAB_IDS, primaryNavId, tabDef, tabForPrimaryNav, type PrimaryNavId } from "../utils/navTabs";
+import { LIBRARY_TAB_IDS, REVIEW_TAB_IDS, SYSTEM_TAB_IDS, primaryNavId, tabDef, tabForPrimaryNav, type PrimaryNavId } from "../utils/navTabs";
 
 import { msg, t } from "../i18n";
 export type { TabDef } from "../utils/navTabs";
@@ -35,9 +35,9 @@ export function NavTabs({ tab, onNavigate, scanActive }: Props) {
 export function SectionTabs({ tab }: Props) {
   const { search } = useLocation();
   const family = primaryNavId(tab);
-  const ids = family === "review" ? REVIEW_TAB_IDS : family === "system" ? SYSTEM_TAB_IDS : [];
+  const ids = family === "review" ? REVIEW_TAB_IDS : family === "system" ? SYSTEM_TAB_IDS : family === "library" ? LIBRARY_TAB_IDS : [];
   if (!ids.length) return null;
-  return <nav aria-label={family === "review" ? t("Review sections") : t("System sections")} className="workspace-sections">
+  return <nav aria-label={family === "review" ? t("Review sections") : family === "library" ? t("Library sections") : t("System sections")} className="workspace-sections">
     {ids.map(id => <Link key={id} to={workspaceLocation(pathForTab(id), search)} className="workspace-section"
       aria-current={tab === id ? "page" : undefined} data-state={tab === id ? "active" : "inactive"}
       title={t(tabDef(id).title)}>{t(tabDef(id).label)}</Link>)}

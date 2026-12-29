@@ -27,6 +27,7 @@ import {
 import type { EffectGraph, GraphTarget } from "../../studio/effectGraph";
 import { formatParam, fromSlider, toSlider } from "./Mixer";
 
+import { t as tl } from "../../i18n";
 const encode = (t: GraphTarget) => `${t.lane}:${t.slot}:${t.param}`;
 const decode = (v: string): GraphTarget | null => {
   const [lane, slot, param] = v.split(":");
@@ -57,39 +58,39 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
   const macroTargets = targetOptions(graph, "macro");
 
   return (
-    <div className="daw-builder" role="group" aria-label="Effect builder">
+    <div className="daw-builder" role="group" aria-label={tl("Effect builder")}>
       <div className="daw-builder-row">
-        <select aria-label="Start the builder from" value=""
+        <select aria-label={tl("Start the builder from")} value=""
           onChange={(e) => {
             const preset = graphPresets()[Number(e.target.value)];
             if (preset) set(cleanGraph(structuredClone(preset.graph), graphEffectId), "Load builder preset");
           }}>
-          <option value="">Start from…</option>
+          <option value="">{tl("Start from…")}</option>
           {graphPresets().map((p, i) => (
             <option key={p.name} value={i} title={p.about}>{p.name}</option>
           ))}
         </select>
-        <small className="daw-hint">Lanes run side by side and are mixed together. An empty lane passes the dry sound.</small>
+        <small className="daw-hint">{tl("Lanes run side by side and are mixed together. An empty lane passes the dry sound.")}</small>
       </div>
 
       <div className="daw-builder-lanes">
         {graph.lanes.map((lane, l) => (
           <section key={l} className={"daw-builder-lane" + (lane.mute ? " is-off" : "")} aria-label={`Lane ${l + 1}`}>
             <header>
-              <strong>Lane {l + 1}</strong>
+              <strong>{tl("Lane")}{" "}{l + 1}</strong>
               <label className="daw-check">
                 <input type="checkbox" checked={lane.mute} onChange={(e) => setLane(l, { mute: e.target.checked }, "Mute lane")} />
-                Mute
+                {tl("Mute")}
               </label>
               <button type="button" className="daw-mini" aria-label={`Remove lane ${l + 1}`} disabled={graph.lanes.length < 2} onClick={() => set(removeLane(graph, l), "Remove lane")}>×</button>
             </header>
             <label className="daw-param">
-              <span>Level</span>
+              <span>{tl("Level")}</span>
               <input type="range" aria-label={`Lane ${l + 1} level`} min={-60} max={12} step={0.5} value={lane.level} onChange={(e) => setLane(l, { level: e.currentTarget.valueAsNumber }, "Lane level")} />
-              <output>{lane.level <= -60 ? "-∞" : lane.level.toFixed(1)} dB</output>
+              <output>{lane.level <= -60 ? "-∞" : lane.level.toFixed(1)}{" "}{tl("dB")}</output>
             </label>
             <label className="daw-param">
-              <span>Pan</span>
+              <span>{tl("Pan")}</span>
               <input type="range" aria-label={`Lane ${l + 1} pan`} min={-1} max={1} step={0.01} value={lane.pan} onChange={(e) => setLane(l, { pan: e.currentTarget.valueAsNumber }, "Lane pan")} />
               <output>{lane.pan === 0 ? "C" : (lane.pan < 0 ? "L" : "R") + Math.round(Math.abs(lane.pan) * 100)}</output>
             </label>
@@ -114,7 +115,7 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
                       <div className="daw-builder-params">
                         <label className="daw-check">
                           <input type="checkbox" checked={e.bypass} onChange={(ev) => setInner(l, slot, { bypass: ev.target.checked }, "Bypass effect")} />
-                          Bypass
+                          {tl("Bypass")}
                         </label>
                         {EFFECTS[e.type].params.map((spec) => {
                           const value = e.params[spec.key] ?? spec.value;
@@ -150,19 +151,19 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
                   setLane(l, { effects: [...lane.effects, defaultEffect(type, graphEffectId())] }, "Add effect to lane");
                   setOpen(`${l}:${lane.effects.length}`);
                 }}>
-                <option value="">+ Effect…</option>
+                <option value="">{tl("+ Effect…")}</option>
                 {EFFECT_TYPES.filter((t) => t !== "graph").map((t) => <option key={t} value={t}>{EFFECTS[t].label}</option>)}
               </select>
             )}
           </section>
         ))}
         {graph.lanes.length < MAX_GRAPH_LANES && (
-          <button type="button" className="daw-mini daw-builder-add" onClick={() => set({ ...graph, lanes: [...graph.lanes, emptyLane()] }, "Add lane")}>+ Lane</button>
+          <button type="button" className="daw-mini daw-builder-add" onClick={() => set({ ...graph, lanes: [...graph.lanes, emptyLane()] }, "Add lane")}>{tl("+ Lane")}</button>
         )}
       </div>
 
       <fieldset className="daw-builder-mods">
-        <legend>LFOs</legend>
+        <legend>{tl("LFOs")}</legend>
         {graph.mods.map((m, i) => (
           <div key={i} className="daw-builder-row">
             <select aria-label={`LFO ${i + 1} target`} value={encode(m)}
@@ -176,13 +177,13 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
               {MOD_SHAPES.map((s, k) => <option key={s} value={k}>{s}</option>)}
             </select>
             <label className="daw-param">
-              <span>Rate</span>
+              <span>{tl("Rate")}</span>
               <input type="range" aria-label={`LFO ${i + 1} rate`} min={0} max={1} step={0.001} value={Math.log(m.rate / 0.01) / Math.log(4000)}
                 onChange={(e) => set({ ...graph, mods: graph.mods.map((x, j) => (j === i ? { ...x, rate: Math.round(0.01 * 4000 ** e.currentTarget.valueAsNumber * 1000) / 1000 } : x)) }, "LFO rate")} />
-              <output>{m.rate < 1 ? m.rate.toFixed(2) : m.rate.toFixed(1)} Hz</output>
+              <output>{m.rate < 1 ? m.rate.toFixed(2) : m.rate.toFixed(1)}{" "}{tl("Hz")}</output>
             </label>
             <label className="daw-param">
-              <span>Depth</span>
+              <span>{tl("Depth")}</span>
               <input type="range" aria-label={`LFO ${i + 1} depth`} min={0} max={1} step={0.01} value={m.depth}
                 onChange={(e) => set({ ...graph, mods: graph.mods.map((x, j) => (j === i ? { ...x, depth: e.currentTarget.valueAsNumber } : x)) }, "LFO depth")} />
               <output>{Math.round(m.depth * 100)}%</output>
@@ -192,15 +193,15 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
         ))}
         {modTargets.length ? (
           graph.mods.length < MAX_GRAPH_MODS && (
-            <button type="button" className="daw-mini" onClick={() => set({ ...graph, mods: [...graph.mods, { ...decode(modTargets[0].value)!, shape: 0, rate: 1, depth: 0.3 }] }, "Add LFO")}>+ LFO</button>
+            <button type="button" className="daw-mini" onClick={() => set({ ...graph, mods: [...graph.mods, { ...decode(modTargets[0].value)!, shape: 0, rate: 1, depth: 0.3 }] }, "Add LFO")}>{tl("+ LFO")}</button>
           )
         ) : (
-          <small className="daw-hint">Add an effect to a lane to give an LFO something to move.</small>
+          <small className="daw-hint">{tl("Add an effect to a lane to give an LFO something to move.")}</small>
         )}
       </fieldset>
 
       <fieldset className="daw-builder-macros">
-        <legend>Macros</legend>
+        <legend>{tl("Macros")}</legend>
         {graph.macros.slice(0, GRAPH_MACROS).map((m, i) => (
           <div key={i} className="daw-builder-macro">
             <input type="text" aria-label={`Macro ${i + 1} name`} value={m.name} maxLength={24}
@@ -220,13 +221,13 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
                     {macroTargets.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                   <label className="daw-param">
-                    <span>From</span>
+                    <span>{tl("From")}</span>
                     <input type="range" aria-label={`Macro ${i + 1} link ${k + 1} from`} min={spec.log ? 0 : spec.min} max={spec.log ? 1 : spec.max} step={spec.log ? 0.001 : spec.step}
                       value={toSlider(spec, t.min)} onChange={(e) => put({ min: fromSlider(spec, e.currentTarget.valueAsNumber) })} />
                     <output>{formatParam(spec, t.min)}</output>
                   </label>
                   <label className="daw-param">
-                    <span>To</span>
+                    <span>{tl("To")}</span>
                     <input type="range" aria-label={`Macro ${i + 1} link ${k + 1} to`} min={spec.log ? 0 : spec.min} max={spec.log ? 1 : spec.max} step={spec.log ? 0.001 : spec.step}
                       value={toSlider(spec, t.max)} onChange={(e) => put({ max: fromSlider(spec, e.currentTarget.valueAsNumber) })} />
                     <output>{formatParam(spec, t.max)}</output>
@@ -242,11 +243,11 @@ export function EffectBuilder({ effect, update }: { effect: Effect; update: (pat
                   const t = decode(macroTargets[0].value)!;
                   const spec = macroable(targetEffect(graph, t)).find((p) => p.key === t.param)!;
                   set({ ...graph, macros: graph.macros.map((x, j) => (j === i ? { ...x, targets: [...x.targets, { ...t, min: spec.min, max: spec.max }] } : x)) }, "Link macro");
-                }}>+ Link a control</button>
+                }}>{tl("+ Link a control")}</button>
             )}
           </div>
         ))}
-        <small className="daw-hint">Turn the macros with the Macro knobs above; they can be automated like any control.</small>
+        <small className="daw-hint">{tl("Turn the macros with the Macro knobs above; they can be automated like any control.")}</small>
       </fieldset>
     </div>
   );

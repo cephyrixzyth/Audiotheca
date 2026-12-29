@@ -8,6 +8,7 @@ import { Spectrum } from "./EffectExtras";
 import type { ListenMode, StudioTapSource } from "../../studio/engine";
 import { kWeighting } from "../../studio/loudness";
 
+import { t } from "../../i18n";
 export type AnalyserApi = {
   tap?: (source: StudioTapSource, target: AudioNode) => () => void;
   audioContext?: BaseAudioContext;
@@ -142,10 +143,10 @@ export function AnalyserPanel({ api }: { api: AnalyserApi }) {
     };
   }, [tap, audioContext, thirds]);
   const f = (v: number, u: string) => (Number.isFinite(v) && v > -70 ? v.toFixed(1) + " " + u : "–");
-  if (!tap || !audioContext) return <p className="daw-empty">Start the audio engine to see the analyzer.</p>;
+  if (!tap || !audioContext) return <p className="daw-empty">{t("Start the audio engine to see the analyzer.")}</p>;
   return (
-    <section className="daw-analyser" aria-label="Master analyzer">
-      <span className="daw-fx-row" role="group" aria-label="Listen">
+    <section className="daw-analyser" aria-label={t("Master analyzer")}>
+      <span className="daw-fx-row" role="group" aria-label={t("Listen")}>
         {(Object.keys(MODES) as ListenMode[]).map((m) => (
           <button key={m} type="button" className={"daw-mini" + (mode === m ? " is-on" : "")} aria-pressed={mode === m} onClick={() => {
             setMode(m);
@@ -156,24 +157,24 @@ export function AnalyserPanel({ api }: { api: AnalyserApi }) {
         ))}
         <label className="daw-check">
           <input type="checkbox" checked={thirds} onChange={(e) => setThirds(e.target.checked)} />
-          Third-octave bars
+          {t("Third-octave bars")}
         </label>
       </span>
-      {thirds ? <canvas ref={bars} className="daw-spectrum" width={480} height={96} role="img" aria-label="Third-octave spectrum" /> : <Spectrum tap={tap} context={audioContext} source="master" label="Master spectrum" />}
+      {thirds ? <canvas ref={bars} className="daw-spectrum" width={480} height={96} role="img" aria-label={t("Third-octave spectrum")} /> : <Spectrum tap={tap} context={audioContext} source="master" label={t("Master spectrum")} />}
       <div className="daw-analyser-row">
-        <canvas ref={scope} className="daw-vectorscope" width={140} height={140} role="img" aria-label="Vectorscope" />
+        <canvas ref={scope} className="daw-vectorscope" width={140} height={140} role="img" aria-label={t("Vectorscope")} />
         <dl className="daw-readouts">
-          <dt>Momentary</dt>
+          <dt>{t("Momentary")}</dt>
           <dd>{f(read.momentary, "LUFS")}</dd>
-          <dt>Short-term</dt>
+          <dt>{t("Short-term")}</dt>
           <dd>{f(read.short, "LUFS")}</dd>
-          <dt>Loudest momentary</dt>
+          <dt>{t("Loudest momentary")}</dt>
           <dd>{f(read.maxMomentary, "LUFS")}</dd>
-          <dt>Peak (2 s hold)</dt>
+          <dt>{t("Peak (2 s hold)")}</dt>
           <dd>{f(read.peak, "dBFS")}</dd>
-          <dt>Correlation</dt>
+          <dt>{t("Correlation")}</dt>
           <dd>
-            <meter min={-1} max={1} low={0} optimum={1} value={read.corr} aria-label="Phase correlation" /> {read.corr.toFixed(2)}
+            <meter min={-1} max={1} low={0} optimum={1} value={read.corr} aria-label={t("Phase correlation")} /> {read.corr.toFixed(2)}
           </dd>
         </dl>
       </div>

@@ -7,6 +7,7 @@ import type { FieldKind, FieldSpec } from "../../studio/textureField";
 import { PITCH_NAMES, SCALES } from "../../studio/theory";
 import "./sequencing.css";
 
+import { t } from "../../i18n";
 export type TextureFieldApi = {
   session: Session;
   rate: number;
@@ -101,7 +102,7 @@ export function TextureField({ api }: { api: TextureFieldApi }) {
   };
 
   return (
-    <section className="seq-panel field-panel" aria-label="Texture field">
+    <section className="seq-panel field-panel" aria-label={t("Texture field")}>
       <div className="field-body">
         <svg
           ref={svg}
@@ -155,14 +156,14 @@ export function TextureField({ api }: { api: TextureFieldApi }) {
         <div className="field-controls">
           <div className="field-row">
             <button type="button" className="daw-button" disabled={working} onClick={() => reroll()}>
-              Randomize
+              {t("Randomize")}
             </button>
             <label className="daw-check">
               <input type="checkbox" checked={field.frozen} onChange={(e) => setField((f) => ({ ...f, frozen: e.currentTarget.checked }))} />
-              Freeze
+              {t("Freeze")}
             </label>
             <button type="button" className="daw-button" onClick={() => setField((f) => ({ ...f, nodes: f.nodes.map((n) => ({ ...n, on: true })) }))}>
-              All on
+              {t("All on")}
             </button>
           </div>
           <div className="field-row">
@@ -184,63 +185,63 @@ export function TextureField({ api }: { api: TextureFieldApi }) {
             ))}
           </div>
           <label className="daw-field">
-            <span>Nodes · {count}</span>
-            <input type="range" aria-label="Number of nodes" min={2} max={16} value={count} onChange={(e) => { const n = e.currentTarget.valueAsNumber; setCount(n); reroll(field.seed, n); }} />
+            <span>{t("Nodes ·")}{" "}{count}</span>
+            <input type="range" aria-label={t("Number of nodes")} min={2} max={16} value={count} onChange={(e) => { const n = e.currentTarget.valueAsNumber; setCount(n); reroll(field.seed, n); }} />
           </label>
           <label className="daw-field">
-            <span>Coupling · {Math.round(field.coupling * 100)}%</span>
-            <input type="range" aria-label="Coupling" min={0} max={1} step={0.01} value={field.coupling} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, coupling: v })); }} />
+            <span>{t("Coupling ·")}{" "}{Math.round(field.coupling * 100)}%</span>
+            <input type="range" aria-label={t("Coupling")} min={0} max={1} step={0.01} value={field.coupling} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, coupling: v })); }} />
           </label>
           <label className="daw-field">
-            <span>Reach · {Math.round(field.reach * 100)}%</span>
-            <input type="range" aria-label="Reach" min={0.05} max={1.4} step={0.01} value={field.reach} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, reach: v })); }} />
+            <span>{t("Reach ·")}{" "}{Math.round(field.reach * 100)}%</span>
+            <input type="range" aria-label={t("Reach")} min={0.05} max={1.4} step={0.01} value={field.reach} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, reach: v })); }} />
           </label>
           <label className="daw-field">
-            <span>Drift · {Math.round(field.drift * 100)}%</span>
-            <input type="range" aria-label="Drift" min={0} max={1} step={0.01} value={field.drift} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, drift: v })); }} />
+            <span>{t("Drift ·")}{" "}{Math.round(field.drift * 100)}%</span>
+            <input type="range" aria-label={t("Drift")} min={0} max={1} step={0.01} value={field.drift} onChange={(e) => { const v = e.currentTarget.valueAsNumber; setField((f) => ({ ...f, drift: v })); }} />
           </label>
           <div className="field-row">
             <label className="daw-field">
-              <span>Key</span>
-              <select aria-label="Field key" value={field.root % 12} onChange={(e) => { const root = 48 + Number(e.currentTarget.value); setField((f) => ({ ...randomField(f.seed, count, { kinds, root, scale: f.scale, coupling: f.coupling, reach: f.reach, drift: f.drift }), frozen: f.frozen })); }}>
+              <span>{t("Key")}</span>
+              <select aria-label={t("Field key")} value={field.root % 12} onChange={(e) => { const root = 48 + Number(e.currentTarget.value); setField((f) => ({ ...randomField(f.seed, count, { kinds, root, scale: f.scale, coupling: f.coupling, reach: f.reach, drift: f.drift }), frozen: f.frozen })); }}>
                 {PITCH_NAMES.map((p, i) => <option key={p} value={i}>{p}</option>)}
               </select>
             </label>
             <label className="daw-field">
-              <span>Scale</span>
-              <select aria-label="Field scale" value={field.scale} onChange={(e) => { const scale = e.currentTarget.value; setField((f) => ({ ...randomField(f.seed, count, { kinds, root: f.root, scale, coupling: f.coupling, reach: f.reach, drift: f.drift }), frozen: f.frozen })); }}>
+              <span>{t("Scale")}</span>
+              <select aria-label={t("Field scale")} value={field.scale} onChange={(e) => { const scale = e.currentTarget.value; setField((f) => ({ ...randomField(f.seed, count, { kinds, root: f.root, scale, coupling: f.coupling, reach: f.reach, drift: f.drift }), frozen: f.frozen })); }}>
                 {SCALES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
           </div>
           <label className="daw-field">
-            <span>Grains play</span>
-            <select aria-label="Grain sample" value={sampleId} onChange={(e) => setSampleId(e.currentTarget.value)}>
-              <option value="">No sample (grain nodes become pads)</option>
+            <span>{t("Grains play")}</span>
+            <select aria-label={t("Grain sample")} value={sampleId} onChange={(e) => setSampleId(e.currentTarget.value)}>
+              <option value="">{t("No sample (grain nodes become pads)")}</option>
               {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
           <div className="field-row">
             <label className="daw-field">
-              <span>Length</span>
-              <select aria-label="Field length" value={seconds} onChange={(e) => setSeconds(Number(e.currentTarget.value))}>
+              <span>{t("Length")}</span>
+              <select aria-label={t("Field length")} value={seconds} onChange={(e) => setSeconds(Number(e.currentTarget.value))}>
                 {[4, 8, 12, 20, 30, 60].map((s) => <option key={s} value={s}>{s} s</option>)}
               </select>
             </label>
             <button type="button" className="daw-button" disabled={working} onClick={() => void preview()}>
-              {working ? "Rendering…" : "Preview"}
+              {working ? t("Rendering…") : t("Preview")}
             </button>
             <button type="button" className="daw-button" onClick={() => { setStarted(null); setTime(0); api.audition(null, api.rate); }}>
-              Stop
+              {t("Stop")}
             </button>
             <button type="button" className="daw-button daw-primary" disabled={working || api.busy} onClick={() => void record()}>
-              Add to timeline
+              {t("Add to timeline")}
             </button>
           </div>
           {error && <p className="daw-error" role="alert">{error}</p>}
         </div>
       </div>
-      <p className="daw-hint">Each node is a sound. Nodes closer than their reach bend each other's pitch and level, and drift slowly unless frozen. Drag a node to move it, click it to switch it off. Add to timeline records the field onto a new track at the playhead.</p>
+      <p className="daw-hint">{t("Each node is a sound. Nodes closer than their reach bend each other's pitch and level, and drift slowly unless frozen. Drag a node to move it, click it to switch it off. Add to timeline records the field onto a new track at the playhead.")}</p>
     </section>
   );
 }

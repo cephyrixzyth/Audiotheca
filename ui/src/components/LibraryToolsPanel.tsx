@@ -7,6 +7,7 @@ import { AnalysisView, LookupView, RenameView, UcsView } from "./libraryTools/Ta
 import "./LibraryHealthPanel.css";
 import "./LibraryToolsPanel.css";
 
+import { t } from "../i18n";
 export function LibraryToolsPanel() {
   const [view, setView] = useState("lookup");
   const { state } = useAccount();
@@ -16,7 +17,7 @@ export function LibraryToolsPanel() {
       <Tabs
         value={view}
         onValueChange={setView}
-        aria-label="Library tool views"
+        aria-label={t("Library tool views")}
         items={[
           { value: "lookup", label: "Album lookup" },
           { value: "analysis", label: "Tempo and key" },

@@ -6,6 +6,7 @@ import { MAX_CHAIN, editPlugin, knownPlugins, pluginSupport, scanPlugins, slotFo
 import type { PluginInfo, PluginSlot } from "../../studio/plugins";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 type PluginApi = {
   session: Session;
   busy: boolean;
@@ -137,7 +138,7 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
     return (
       <details className="daw-plugins">
         <summary>{summary}</summary>
-        <p className="daw-hint">{support === undefined ? "Checking for the plugin host…" : support}</p>
+        <p className="daw-hint">{support === undefined ? t("Checking for the plugin host…") : support}</p>
       </details>
     );
   }
@@ -147,19 +148,19 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
       <summary>{summary}</summary>
       <p className="daw-hint">{hint}</p>
       {chain.length > 0 && (
-        <ol className="daw-plugin-chain" aria-label="Plugin chain">
+        <ol className="daw-plugin-chain" aria-label={t("Plugin chain")}>
           {chain.map((slot, i) => (
             <li key={i + ":" + slot.id} className={slot.bypass ? "is-bypassed" : undefined}>
               <span className="daw-plugin-name" title={slot.path}>
                 {slot.name} <small>{slot.format}</small>
               </span>
               <span className="daw-plugin-actions">
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void edit(i)} title="Open the plugin's window">
-                  Edit
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void edit(i)} title={t("Open the plugin's window")}>
+                  {t("Edit")}
                 </Button>
                 <label className="daw-check">
                   <input type="checkbox" checked={!!slot.bypass} disabled={busy} onChange={(e) => setChain((c) => c.map((x, j) => (j === i ? { ...x, bypass: e.target.checked || undefined } : x)))} />
-                  Bypass
+                  {t("Bypass")}
                 </label>
                 <Button size="sm" variant="ghost" disabled={busy || i === 0 || (midi && i === 1)} onClick={() => move(i, -1)} aria-label={"Move " + slot.name + " up"}>
                   ↑
@@ -176,8 +177,8 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
         </ol>
       )}
       <div className="daw-plugin-add">
-        <select aria-label={needsInstrument ? "Instrument plugin" : "Effect plugin"} value={pick} disabled={busy || !choices.length} onChange={(e) => setPick(e.target.value)}>
-          <option value="">{choices.length ? (needsInstrument ? "Choose an instrument…" : "Add an effect…") : known.length ? "No matching plugins" : "Scan to find plugins"}</option>
+        <select aria-label={needsInstrument ? t("Instrument plugin") : t("Effect plugin")} value={pick} disabled={busy || !choices.length} onChange={(e) => setPick(e.target.value)}>
+          <option value="">{choices.length ? (needsInstrument ? t("Choose an instrument…") : t("Add an effect…")) : known.length ? t("No matching plugins") : t("Scan to find plugins")}</option>
           {choices.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} ({p.format}{p.vendor ? ", " + p.vendor : ""})
@@ -185,10 +186,10 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
           ))}
         </select>
         <Button size="sm" disabled={busy || !pick || chain.length >= MAX_CHAIN} onClick={add}>
-          Add
+          {t("Add")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void scan(known.length > 0)} title="Look for VST3, AU and LV2 plugins in the standard folders">
-          {known.length ? "Rescan" : "Scan for plugins"}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void scan(known.length > 0)} title={t("Look for VST3, AU and LV2 plugins in the standard folders")}>
+          {known.length ? t("Rescan") : t("Scan for plugins")}
         </Button>
       </div>
       {status && (
@@ -206,8 +207,8 @@ function ChainEditor({ subject, applied, instrument: midi, busy: outerBusy, summ
           {renderLabel}
         </Button>
         {remove && (
-          <Button size="sm" variant="ghost" disabled={busy || !applied} onClick={remove} title="Go back to the audio before the plugins">
-            Remove plugins
+          <Button size="sm" variant="ghost" disabled={busy || !applied} onClick={remove} title={t("Go back to the audio before the plugins")}>
+            {t("Remove plugins")}
           </Button>
         )}
       </div>
@@ -228,10 +229,10 @@ export function PluginChainEditor({ api, clip }: { api: PluginApi; clip: Clip })
       summary={"Plugins" + (applied ? ": " + applied.chain.map((p) => p.name).join(", ") : "")}
       hint={
         applied?.midi
-          ? "This audio was played from MIDI notes through these plugins. Change the chain and render again; the notes are kept with it."
+          ? t("This audio was played from MIDI notes through these plugins. Change the chain and render again; the notes are kept with it.")
           : midi
-            ? "Play this clip's notes through an instrument plugin, with effects after it. The result goes on a new audio track and the MIDI clip is muted."
-            : "Run this clip's audio through effect plugins. The result is new audio, so the original stays and the plugins can be changed or removed later."
+            ? t("Play this clip's notes through an instrument plugin, with effects after it. The result goes on a new audio track and the MIDI clip is muted.")
+            : t("Run this clip's audio through effect plugins. The result is new audio, so the original stays and the plugins can be changed or removed later.")
       }
       renderLabel={midi ? "Render to audio" : applied ? "Render again" : "Render plugins"}
       renderTitle={midi ? "Render the notes to audio on a new track" : "Render the clip through the chain"}
@@ -250,7 +251,7 @@ export function TrackPluginEditor({ busy, track, bounce }: { busy: boolean; trac
       instrument={false}
       busy={busy || !track.clips.length}
       summary="Track plugins"
-      hint="Bounce this track through effect plugins onto a new track, like Bounce in place. The original is muted, and the new clip keeps the chain, so it can be changed, rendered again or removed from its clip inspector."
+      hint={t("Bounce this track through effect plugins onto a new track, like Bounce in place. The original is muted, and the new clip keeps the chain, so it can be changed, rendered again or removed from its clip inspector.")}
       renderLabel="Bounce through plugins"
       renderTitle="Render the track through the chain onto a new track"
       windowTitle={track.name}

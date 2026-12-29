@@ -11,6 +11,7 @@ import type { RepairStep } from "../../studio/restore";
 import { repairInWorker } from "../../studio/restoreClient";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 const AUDIO = /\.(wav|wave|bwf|aif|aiff|aifc|mp3|flac|ogg|oga|m4a|aac|opus|caf)$/i;
 const MAX_FILES = 2000;
 
@@ -127,41 +128,41 @@ export function BatchRepair({ steps, folderHint }: { steps: RepairStep[]; folder
 
   return (
     <details className="daw-batch">
-      <summary>Batch: run this chain over a library folder</summary>
+      <summary>{t("Batch: run this chain over a library folder")}</summary>
       <p className="daw-hint">
-        Every audio file in the folder goes through the chain above and is saved as a new 24-bit WAV in a "Restored" folder inside it. The originals are never changed.
+        {t("Every audio file in the folder goes through the chain above and is saved as a new 24-bit WAV in a \"Restored\" folder inside it. The originals are never changed.")}
       </p>
       <div className="daw-restore-actions">
         <label className="daw-param daw-batch-folder">
-          <span>Library folder</span>
-          <input type="text" aria-label="Library folder to restore" value={folder} placeholder="/music/transfers" disabled={running} onChange={(e) => setFolder(e.target.value)} />
+          <span>{t("Library folder")}</span>
+          <input type="text" aria-label={t("Library folder to restore")} value={folder} placeholder="/music/transfers" disabled={running} onChange={(e) => setFolder(e.target.value)} />
         </label>
         <label className="daw-check">
           <input type="checkbox" checked={deep} disabled={running} onChange={(e) => setDeep(e.target.checked)} />
-          Include subfolders
+          {t("Include subfolders")}
         </label>
         {running ? (
-          <Button size="sm" onClick={() => stop.current?.abort()}>Stop</Button>
+          <Button size="sm" onClick={() => stop.current?.abort()}>{t("Stop")}</Button>
         ) : (
           <Button size="sm" variant="primary" disabled={!folder.trim() || !usable.length} onClick={() => void run()}>
-            Restore every file
+            {t("Restore every file")}
           </Button>
         )}
       </div>
       {dropped > 0 && (
         <small className="daw-hint">
-          {dropped} {dropped === 1 ? "module works" : "modules work"} on one clip only ({[...new Set(clipOnly.map((s) => REPAIRS[s.kind].label))].join(", ")}) and {dropped === 1 ? "is" : "are"} left out of the batch.
+          {dropped} {dropped === 1 ? t("module works") : t("modules work")}{" "}{t("on one clip only (")}{[...new Set(clipOnly.map((s) => REPAIRS[s.kind].label))].join(", ")}{t(") and")}{" "}{dropped === 1 ? "is" : "are"}{" "}{t("left out of the batch.")}
         </small>
       )}
       {status && <small role="status">{status}</small>}
       {rows.length > 0 && (
-        <ol className="daw-batch-list" aria-label="Batch files">
+        <ol className="daw-batch-list" aria-label={t("Batch files")}>
           {rows.slice(0, 400).map((r) => (
             <li key={r.path} className={"is-" + r.state}>
-              <span>{r.name}</span> <small>{r.state === "waiting" ? "" : r.state === "working" ? "working…" : r.note ?? r.state}</small>
+              <span>{r.name}</span> <small>{r.state === "waiting" ? "" : r.state === "working" ? t("working…") : r.note ?? r.state}</small>
             </li>
           ))}
-          {rows.length > 400 && <li className="daw-hint">…and {rows.length - 400} more</li>}
+          {rows.length > 400 && <li className="daw-hint">{t("…and")}{" "}{rows.length - 400} more</li>}
         </ol>
       )}
     </details>

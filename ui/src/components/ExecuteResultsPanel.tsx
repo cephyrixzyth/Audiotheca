@@ -3,6 +3,7 @@ import { Badge, VirtualTable } from "../ui";
 import { PathLink } from "./PathLink";
 import { projectUsageLabel } from "../utils/projectUsage";
 
+import { t } from "../i18n";
 export type ExecuteResultRow = {
   path: string;
   action: string;
@@ -54,11 +55,11 @@ export function ExecuteResultsPanel({
       <header className="execute-results-header">
         <h3>{title}</h3>
         <span className="count-muted" role="status">
-          {dryRun ? "Preview" : "Completed"} · {okCount} {dryRun ? "planned" : "applied"}
+          {dryRun ? t("Preview") : t("Completed")} · {okCount} {dryRun ? "planned" : "applied"}
           {failCount ? ` · ${failCount} failed` : ""}
         </span>
       </header>
-      {!dryRun && okCount > 0 && <Link to={{pathname: "/system/environment", search: recoveryParams.toString()}}>View history and restore options</Link>}
+      {!dryRun && okCount > 0 && <Link to={{pathname: "/system/environment", search: recoveryParams.toString()}}>{t("View history and restore options")}</Link>}
       <VirtualTable
         items={results}
         colCount={4}
@@ -66,10 +67,10 @@ export function ExecuteResultsPanel({
         tableClassName="data-table compact execute-results-table"
         header={
           <tr>
-            <th>Source</th>
-            <th>Action</th>
-            <th>Status</th>
-            <th>Destination or reason</th>
+            <th>{t("Source")}</th>
+            <th>{t("Action")}</th>
+            <th>{t("Status")}</th>
+            <th>{t("Destination or reason")}</th>
           </tr>
         }
         renderRow={(row, _index, rowAttrs) => (

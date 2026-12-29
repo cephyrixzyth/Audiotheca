@@ -3,6 +3,7 @@ import { runKeeperRules, type KeeperRule, type KeeperRuleKind, type KeeperRulesR
 import { Button, Dialog } from "../../ui";
 import { count } from "../../utils/format";
 
+import { t } from "../../i18n";
 export const RULE_LABELS: Record<KeeperRuleKind, string> = {
   prefer_folder: "Keep the copy in a preferred folder",
   avoid_words: "Avoid copies with backup or copy markers in the path",
@@ -108,27 +109,27 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
     <Dialog
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title="Choose keepers by rule"
-      description="Rules run in order. The first rule that picks a single copy decides; when copies tie, the next rule breaks the tie. Preview first, nothing is saved until you choose Apply."
+      title={t("Choose keepers by rule")}
+      description={t("Rules run in order. The first rule that picks a single copy decides; when copies tie, the next rule breaks the tie. Preview first, nothing is saved until you choose Apply.")}
       footer={
         <>
           <span className="count-muted" role="status">
             {preview
               ? `${count(preview.summary.chosen, "group")} will get a keeper`
-              : "Preview to see what would change"}
+              : t("Preview to see what would change")}
           </span>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="secondary" disabled={busy || !rules.length} onClick={() => void run(false)}>
-            {busy && !preview ? "Checking…" : "Preview"}
+            {busy && !preview ? t("Checking…") : t("Preview")}
           </Button>
           <Button
             variant="primary"
             disabled={busy || !preview || !preview.summary.chosen}
             onClick={() => void run(true)}
           >
-            Apply
+            {t("Apply")}
           </Button>
         </>
       }
@@ -145,16 +146,16 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
                 ↓
               </Button>
               <Button size="sm" variant="ghost" aria-label={`Remove "${RULE_LABELS[rule.kind]}"`} onClick={() => update(rules.filter((_, i) => i !== index))}>
-                Remove
+                {t("Remove")}
               </Button>
             </div>
             {rule.kind === "prefer_folder" && (
               <label className="keeper-rule-detail">
-                <span>Preferred folders, best first (one per line)</span>
+                <span>{t("Preferred folders, best first (one per line)")}</span>
                 <textarea
                   rows={2}
                   value={(rule.folders ?? []).join("\n")}
-                  placeholder="D:\Samples\Main"
+                  placeholder={t("D:\\Samples\\Main")}
                   onChange={(e) =>
                     update(rules.map((r, i) => (i === index ? { ...r, folders: e.target.value.split("\n") } : r)))
                   }
@@ -166,10 +167,10 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
             )}
             {rule.kind === "avoid_words" && (
               <label className="keeper-rule-detail">
-                <span>Words that mark a copy (comma separated, blank for the defaults)</span>
+                <span>{t("Words that mark a copy (comma separated, blank for the defaults)")}</span>
                 <input
                   value={(rule.words ?? []).join(", ")}
-                  placeholder="backup, copy, (1), old"
+                  placeholder={t("backup, copy, (1), old")}
                   onChange={(e) =>
                     update(rules.map((r, i) => (i === index ? { ...r, words: e.target.value.split(",").map((w) => w.trimStart()) } : r)))
                   }
@@ -181,7 +182,7 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
       </ol>
       <div className="keeper-rules-add">
         <label>
-          <span>Add a rule</span>
+          <span>{t("Add a rule")}</span>
           <select
             value=""
             disabled={!unused.length}
@@ -190,7 +191,7 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
               if (kind) update([...rules, kind === "prefer_folder" ? { kind, folders: [] } : { kind }]);
             }}
           >
-            <option value="">Choose…</option>
+            <option value="">{t("Choose…")}</option>
             {unused.map((kind) => (
               <option key={kind} value={kind}>
                 {RULE_LABELS[kind]}
@@ -207,7 +208,7 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
               setPreview(null);
             }}
           />
-          Also replace keepers I already chose
+          {t("Also replace keepers I already chose")}
         </label>
       </div>
       {error && <p className="error-text" role="alert">{error}</p>}
@@ -215,7 +216,7 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
         <div className="keeper-rules-preview">
           <p>
             {count(preview.summary.groups, "group")}: {count(preview.summary.chosen, "new keeper")},{" "}
-            {preview.summary.already_decided} already decided, {preview.summary.undecided} left for you to pick
+            {preview.summary.already_decided}{" "}{t("already decided,")}{" "}{preview.summary.undecided}{" "}{t("left for you to pick")}
             {preview.summary.rejected_skipped ? `, ${count(preview.summary.rejected_skipped, "bad match", "bad matches")} skipped` : ""}.
           </p>
           {changedRows.length > 0 && (
@@ -223,9 +224,9 @@ export function KeeperRulesDialog({ stamp, open, onClose, onApplied }: Props) {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Keeper</th>
-                    <th>Copies</th>
-                    <th>Why</th>
+                    <th>{t("Keeper")}</th>
+                    <th>{t("Copies")}</th>
+                    <th>{t("Why")}</th>
                   </tr>
                 </thead>
                 <tbody>

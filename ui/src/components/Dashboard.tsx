@@ -31,6 +31,7 @@ import { EnvironmentSummaryWidget } from "./EnvironmentPanel";
 import { InstallationSummaryWidget } from "./InstallLifecyclePanel";
 import { DashboardHome } from "./DashboardHome";
 
+import { t } from "../i18n";
 interface Props {
   summary?: RunSummary | null;
   summaryLoading?: boolean;
@@ -60,7 +61,7 @@ function BarChart({
           <span className="bar-count">{formatCompact(row.value)}</span>
         </div>
       ))}
-      {sorted.length === 0 && <p className="count-muted">No data</p>}
+      {sorted.length === 0 && <p className="count-muted">{t("No data")}</p>}
     </div>
   );
 }
@@ -79,7 +80,7 @@ function RunSparkline({ runs }: { runs: RunListItem[] }) {
           </div>
         );
       })}
-      {recent.length === 0 && <p className="count-muted">No run history</p>}
+      {recent.length === 0 && <p className="count-muted">{t("No run history")}</p>}
       </div>
   );
 }
@@ -110,7 +111,7 @@ export function Dashboard(props: Props) {
   if (props.summaryLoading) {
     return (
       <div className="dash dash-loading">
-        <LoadingStatus>Loading run summary…</LoadingStatus>
+        <LoadingStatus>{t("Loading run summary…")}</LoadingStatus>
       </div>
     );
   }
@@ -219,43 +220,43 @@ function DashboardRun({
         content: identifyOnly ? (
           <div className="stat-grid compact">
             <StatTile
-              label="Deep identified"
+              label={t("Deep identified")}
               value={formatCompact(summary.deep_identified ?? 0)}
               tone="accent"
-              title="Open Deep identify review"
+              title={t("Open Deep identify review")}
               onClick={() => onNavigate?.("deep-identify")}
             />
             <StatTile
-              label="Reconciled vendors"
+              label={t("Reconciled vendors")}
               value={formatCompact(summary.reconciled_vendors ?? 0)}
               tone="accent"
-              title="Open Vendor tools"
+              title={t("Open Vendor tools")}
               onClick={() => onNavigate?.("vendors")}
             />
             <StatTile
-              label="Vendor conflicts"
+              label={t("Vendor conflicts")}
               value={formatCompact(summary.vendor_conflicts ?? 0)}
               tone={(summary.vendor_conflicts ?? 0) > 0 ? "warning" : undefined}
-              title="Open Vendor tools"
+              title={t("Open Vendor tools")}
               onClick={() => onNavigate?.("vendors")}
             />
             <StatTile
-              label="Coverage gaps"
+              label={t("Coverage gaps")}
               value={formatCompact(summary.coverage_gaps ?? 0)}
               tone={(summary.coverage_gaps ?? 0) > 0 ? "warning" : undefined}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
-              label="Nested issues"
+              label={t("Nested issues")}
               value={formatCompact(summary.nested_issues)}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
-              label="Coexistence"
+              label={t("Coexistence")}
               value={formatCompact(summary.coexistence_findings)}
-              title="Open Space recovery"
+              title={t("Open Space recovery")}
               onClick={() => onNavigate?.("space-recovery")}
             />
           </div>
@@ -263,19 +264,19 @@ function DashboardRun({
           <>
             <div className="gauge-stack">
               <Gauge
-                label="Route-ready"
+                label={t("Route-ready")}
                 value={routeReadyPct ?? 0}
                 detail={routeReadyPct != null ? `${routeReadyPct}%` : "—"}
                 tone={(routeReadyPct ?? 0) < 50 ? "warning" : "accent"}
               />
               <Gauge
-                label="Identified"
+                label={t("Identified")}
                 value={identificationPct ?? 0}
                 detail={identificationPct != null ? `${identificationPct}% have vendor guess` : "—"}
                 tone="accent"
               />
               <Gauge
-                label="Bulk-fixable"
+                label={t("Bulk-fixable")}
                 value={oneActionPct ?? 0}
                 detail={
                   oneActionPct != null
@@ -286,22 +287,22 @@ function DashboardRun({
               />
             </div>
             <div className="stat-grid compact u-mt-3" >
-              <StatTile label="Ready routes" value={formatCompact(summary.ready_count ?? 0)} tone="accent" />
+              <StatTile label={t("Ready routes")} value={formatCompact(summary.ready_count ?? 0)} tone="accent" />
               <StatTile
-                label="Needs review"
+                label={t("Needs review")}
                 value={formatCompact(summary.needs_review_count ?? summary.investigation)}
                 tone="warning"
               />
               <StatTile
-                label="Unverified vendor"
+                label={t("Unverified vendor")}
                 value={formatCompact(summary.investigation_buckets._unverified_vendor ?? 0)}
               />
               <StatTile
-                label="Unknown vendor"
+                label={t("Unknown vendor")}
                 value={formatCompact(summary.investigation_buckets._unknown_vendor ?? 0)}
               />
               <StatTile
-                label="Sample pack parts"
+                label={t("Sample pack parts")}
                 value={formatCompact(summary.investigation_buckets._sample_pack ?? 0)}
               />
             </div>
@@ -316,11 +317,11 @@ function DashboardRun({
         content: (
           <>
             <LabeledSelect
-              label="Baseline run"
+              label={t("Baseline run")}
               value={compareStamp}
               onChange={(e) => setCompareStamp(e.target.value)}
             >
-              <option value="">Select prior run…</option>
+              <option value="">{t("Select prior run…")}</option>
               {runs.filter((r) => r.stamp !== summary.stamp).map((r) => (
                 <option key={r.stamp} value={r.stamp}>
                   {r.stamp}
@@ -328,7 +329,7 @@ function DashboardRun({
               ))}
             </LabeledSelect>
             {compareError && (
-              <div role="alert">{compareError} <Button size="sm" onClick={() => setCompareRetry(n => n + 1)}>Retry</Button></div>
+              <div role="alert">{compareError} <Button size="sm" onClick={() => setCompareRetry(n => n + 1)}>{t("Retry")}</Button></div>
             )}
             {compareResult?.metrics ? (
               <div className="stat-grid compact u-mt-3" >
@@ -372,57 +373,57 @@ function DashboardRun({
         content: (
           <div className="stat-grid">
             <StatTile
-              label="Scanned"
+              label={t("Scanned")}
               value={formatCompact(summary.scanned)}
-              title="Open Scan audit"
+              title={t("Open Scan audit")}
               onClick={() => onNavigate?.("scan-audit")}
             />
             <StatTile
-              label="Ready"
+              label={t("Ready")}
               value={formatCompact(summary.ready_count ?? 0)}
               sub={routeReadyPct != null ? `${routeReadyPct}% route-ready` : undefined}
               tone="accent"
-              title="Open Restructure"
+              title={t("Open Restructure")}
               onClick={() => onNavigate?.("restructure")}
             />
             <StatTile
-              label="Investigation"
+              label={t("Investigation")}
               value={formatCompact(summary.investigation)}
               sub={invPct != null ? `${invPct}% needs review` : undefined}
               tone={invPct != null && invPct > 15 ? "warning" : undefined}
-              title="Open Investigation"
+              title={t("Open Investigation")}
               onClick={() => onNavigate?.("investigation")}
             />
             <StatTile
-              label="Routes planned"
+              label={t("Routes planned")}
               value={formatCompact(summary.routes_planned)}
-              title="Open Restructure"
+              title={t("Open Restructure")}
               onClick={() => onNavigate?.("restructure")}
             />
             <StatTile
-              label="Cache hits"
+              label={t("Cache hits")}
               value={formatCompact(summary.cache_hits)}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
-              label="Scan failures"
+              label={t("Scan failures")}
               value={formatCompact(summary.scan_failures ?? 0)}
               tone={(summary.scan_failures ?? 0) > 0 ? "danger" : undefined}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
-              label="Coverage gaps"
+              label={t("Coverage gaps")}
               value={formatCompact(summary.coverage_gaps ?? 0)}
               tone={(summary.coverage_gaps ?? 0) > 0 ? "warning" : undefined}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
-              label="Nested issues"
+              label={t("Nested issues")}
               value={formatCompact(summary.nested_issues)}
-              title="Open Skipped"
+              title={t("Open Skipped")}
               onClick={() => onNavigate?.("skipped")}
             />
           </div>
@@ -462,14 +463,14 @@ function DashboardRun({
                   />
                 )}
                 <Gauge
-                  label="Disk"
+                  label={t("Disk")}
                   value={metrics.disk_used_pct ?? 0}
                   detail={formatDiskFree(metrics)}
                   tone={(metrics.disk_free_pct ?? 100 - (metrics.disk_used_pct ?? 0)) < 10 ? "danger" : "accent"}
                 />
                 {metrics.disk_read_mb != null && (
                   <Gauge
-                    label="Disk read"
+                    label={t("Disk read")}
                     value={Math.min(100, metrics.disk_read_mb / 100)}
                     detail={`${metrics.disk_read_mb.toLocaleString()} MB`}
                     tone="accent"
@@ -499,10 +500,10 @@ function DashboardRun({
                     ))}
                   </div>
                 )}
-                {!metrics.psutil && <p className="count-muted">Install psutil for CPU/RAM metrics</p>}
+                {!metrics.psutil && <p className="count-muted">{t("Install psutil for CPU/RAM metrics")}</p>}
               </div>
             ) : (
-              <LoadingStatus>Loading metrics…</LoadingStatus>
+              <LoadingStatus>{t("Loading metrics…")}</LoadingStatus>
             )}
             <div className="stat-grid compact u-mt-3" >
               <EnvironmentSummaryWidget onNavigate={() => onNavigate?.("environment")} />
@@ -519,22 +520,22 @@ function DashboardRun({
           <>
             <div className="stat-grid compact">
               <StatTile
-                label="Probe truncations"
+                label={t("Probe truncations")}
                 value={formatCompact(summary.probe_truncations ?? 0)}
                 tone={(summary.probe_truncations ?? 0) > 0 ? "warning" : undefined}
               />
               <StatTile
-                label="Cache hit paths"
+                label={t("Cache hit paths")}
                 value={formatCompact(summary.cache_hit_paths ?? summary.cache_hits)}
               />
-              <StatTile label="Feedback skipped" value={formatCompact(summary.feedback_skipped ?? 0)} />
+              <StatTile label={t("Feedback skipped")} value={formatCompact(summary.feedback_skipped ?? 0)} />
             </div>
             <Button
               variant="primary"
               className="u-mt-3"
               onClick={() => onNavigate?.("skipped")}
             >
-              Open skipped files hub
+              {t("Open skipped files hub")}
             </Button>
           </>
         ),
@@ -546,12 +547,12 @@ function DashboardRun({
         tone: "accent" as const,
         content: (
           <div className="stat-grid compact">
-            <StatTile label="Dupe groups" value={summary.duplicate_groups} />
-            <StatTile label="HIGH confidence" value={summary.duplicate_high} tone="danger" />
+            <StatTile label={t("Dupe groups")} value={summary.duplicate_groups} />
+            <StatTile label={t("HIGH confidence")} value={summary.duplicate_high} tone="danger" />
             <StatTile label="MEDIUM" value={summary.duplicate_medium} tone="warning" />
-            <StatTile label="Coexistence" value={formatCompact(summary.coexistence_findings)} />
-            <StatTile label="Scene renames" value={summary.scene_renames_planned} />
-            <StatTile label="Merge candidates" value={formatCompact(summary.merge_count ?? 0)} />
+            <StatTile label={t("Coexistence")} value={formatCompact(summary.coexistence_findings)} />
+            <StatTile label={t("Scene renames")} value={summary.scene_renames_planned} />
+            <StatTile label={t("Merge candidates")} value={formatCompact(summary.merge_count ?? 0)} />
           </div>
         ),
       },
@@ -572,30 +573,30 @@ function DashboardRun({
         content: activeJob ? (
           <div className="job-card">
             <div className="job-row">
-              <span className="count-muted">Job</span>
+              <span className="count-muted">{t("Job")}</span>
               <code>{activeJob.job_id}</code>
             </div>
             <div className="job-row">
-              <span className="count-muted">Status</span>
+              <span className="count-muted">{t("Status")}</span>
               <Badge tone={activeJob.status === "running" ? "ready" : "review"}>
                 {activeJob.status}
               </Badge>
             </div>
             {activeJob.current_phase && (
               <div className="job-row">
-                <span className="count-muted">Phase</span>
+                <span className="count-muted">{t("Phase")}</span>
                 <span className="job-phase">{activeJob.current_phase}</span>
               </div>
             )}
             <Button variant="primary" onClick={() => onNavigate?.("scan")}>
-              Open scan controls
+              {t("Open scan controls")}
             </Button>
           </div>
         ) : (
           <div className="job-card idle">
-            <p>No scan running</p>
+            <p>{t("No scan running")}</p>
             <Button variant="primary" onClick={() => onNavigate?.("scan")}>
-              Start dry-run scan
+              {t("Start dry-run scan")}
             </Button>
           </div>
         ),
@@ -611,13 +612,13 @@ function DashboardRun({
         content: (
           <>
             <div className="stat-grid compact">
-              <StatTile label="Total feedback" value={feedback?.total ?? "—"} />
-              <StatTile label="Investigation" value={feedback?.investigation ?? "—"} />
-              <StatTile label="Duplicates" value={feedback?.duplicate ?? "—"} />
-              <StatTile label="Restructure" value={feedback?.restructure ?? "—"} />
-              <StatTile label="Archive" value={feedback?.archive ?? "—"} />
+              <StatTile label={t("Total feedback")} value={feedback?.total ?? "—"} />
+              <StatTile label={t("Investigation")} value={feedback?.investigation ?? "—"} />
+              <StatTile label={t("Duplicates")} value={feedback?.duplicate ?? "—"} />
+              <StatTile label={t("Restructure")} value={feedback?.restructure ?? "—"} />
+              <StatTile label={t("Archive")} value={feedback?.archive ?? "—"} />
               <StatTile
-                label="Research inbox"
+                label={t("Research inbox")}
                 value={harvestPending}
                 tone={harvestPending > 0 ? "warning" : undefined}
               />
@@ -626,18 +627,18 @@ function DashboardRun({
             Object.keys(feedbackEstimate.estimated_delta).length > 0 ? (
               <div className="stat-grid compact u-mt-3" >
                 <StatTile
-                  label="Est. investigation Δ"
+                  label={t("Est. investigation Δ")}
                   value={feedbackEstimate.estimated_delta.investigation ?? 0}
                   tone={
                     (feedbackEstimate.estimated_delta.investigation ?? 0) < 0 ? "accent" : undefined
                   }
                 />
                 <StatTile
-                  label="Est. dupe groups Δ"
+                  label={t("Est. dupe groups Δ")}
                   value={feedbackEstimate.estimated_delta.duplicate_groups ?? 0}
                 />
                 <StatTile
-                  label="Est. restructure Δ"
+                  label={t("Est. restructure Δ")}
                   value={feedbackEstimate.estimated_delta.restructure_rows ?? 0}
                 />
               </div>
@@ -650,7 +651,7 @@ function DashboardRun({
             {executeHistory && executeHistory.total > 0 ? (
               <div className="execute-results-panel u-mt-3" >
                 <header className="execute-results-header">
-                  <h3>Recent execute activity</h3>
+                  <h3>{t("Recent execute activity")}</h3>
                   <span className="count-muted">
                     {summary.stamp}
                     {executeHistory.last_at ? ` · last ${executeHistory.last_at.slice(0, 19)}` : ""}
@@ -674,7 +675,7 @@ function DashboardRun({
               </div>
             ) : (
               <p className="count-muted" style={{ marginTop: "0.75rem", fontSize: "0.8rem" }}>
-                No execute activity for {summary.stamp} — stage or move from review tabs below.
+                {t("No execute activity for")}{" "}{summary.stamp}{" "}{t("— stage or move from review tabs below.")}
               </p>
             )}
             <div className="quick-links u-mt-3" >
@@ -722,15 +723,15 @@ function DashboardRun({
         span: 2,
         content: (
           <div className="quick-links">
-            <QuickLink label="Scan audit" tab="scan-audit" onNavigate={onNavigate} />
-            <QuickLink label="Deep identify" tab="deep-identify" onNavigate={onNavigate} />
-            <QuickLink label="Skipped" tab="skipped" onNavigate={onNavigate} />
-            <QuickLink label="Investigation" tab="investigation" onNavigate={onNavigate} />
-            <QuickLink label="Duplicates" tab="duplicates" onNavigate={onNavigate} />
-            <QuickLink label="Restructure" tab="restructure" onNavigate={onNavigate} />
-            <QuickLink label="Archive peek" tab="archives" onNavigate={onNavigate} />
-            <QuickLink label="Scene renames" tab="scene-renames" onNavigate={onNavigate} />
-            <QuickLink label="Vendor tools" tab="vendors" onNavigate={onNavigate} />
+            <QuickLink label={t("Scan audit")} tab="scan-audit" onNavigate={onNavigate} />
+            <QuickLink label={t("Deep identify")} tab="deep-identify" onNavigate={onNavigate} />
+            <QuickLink label={t("Skipped")} tab="skipped" onNavigate={onNavigate} />
+            <QuickLink label={t("Investigation")} tab="investigation" onNavigate={onNavigate} />
+            <QuickLink label={t("Duplicates")} tab="duplicates" onNavigate={onNavigate} />
+            <QuickLink label={t("Restructure")} tab="restructure" onNavigate={onNavigate} />
+            <QuickLink label={t("Archive peek")} tab="archives" onNavigate={onNavigate} />
+            <QuickLink label={t("Scene renames")} tab="scene-renames" onNavigate={onNavigate} />
+            <QuickLink label={t("Vendor tools")} tab="vendors" onNavigate={onNavigate} />
           </div>
         ),
       },
@@ -744,11 +745,11 @@ function DashboardRun({
             <table className="data-table dash-table">
               <thead>
                 <tr>
-                  <th>Run</th>
-                  <th>Engine</th>
-                  <th>Scanned</th>
-                  <th>Investigation</th>
-                  <th>Mode</th>
+                  <th>{t("Run")}</th>
+                  <th>{t("Engine")}</th>
+                  <th>{t("Scanned")}</th>
+                  <th>{t("Investigation")}</th>
+                  <th>{t("Mode")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -782,33 +783,33 @@ function DashboardRun({
           <>
             <div className="gauge-stack">
               <Gauge
-                label="Identification"
+                label={t("Identification")}
                 value={scorecard.identification_rate_pct ?? 0}
                 detail={`${scorecard.identification_rate_pct ?? 0}% (${scorecard.confirmed_rate_pct ?? 0}% confirmed)`}
                 tone={(scorecard.identification_rate_pct ?? 0) < 80 ? "warning" : "accent"}
               />
               <Gauge
-                label="Dedupe-eligible"
+                label={t("Dedupe-eligible")}
                 value={scorecard.dedupe_eligible_pct ?? 0}
                 detail={`${scorecard.dedupe_eligible_pct ?? 0}% have a dedupe key`}
                 tone={(scorecard.dedupe_eligible_pct ?? 0) < 60 ? "warning" : "accent"}
               />
               <Gauge
-                label="Routes ready"
+                label={t("Routes ready")}
                 value={scorecard.route_ready_pct ?? 0}
                 detail={`${scorecard.route_ready_pct ?? 0}%`}
                 tone={(scorecard.route_ready_pct ?? 0) < 50 ? "warning" : "accent"}
               />
             </div>
             <div className="stat-grid compact u-mt-3" >
-              <StatTile label="Unknown items" value={formatCompact(scorecard.identified_unknown ?? 0)} />
+              <StatTile label={t("Unknown items")} value={formatCompact(scorecard.identified_unknown ?? 0)} />
               <StatTile
-                label="Warnings"
+                label={t("Warnings")}
                 value={scorecard.findings_warnings ?? 0}
                 tone={(scorecard.findings_warnings ?? 0) > 0 ? "warning" : undefined}
               />
-              <StatTile label="Suggestions" value={scorecard.findings_suggestions ?? 0} />
-              <StatTile label="Dupe groups" value={scorecard.duplicate_groups ?? 0} />
+              <StatTile label={t("Suggestions")} value={scorecard.findings_suggestions ?? 0} />
+              <StatTile label={t("Dupe groups")} value={scorecard.duplicate_groups ?? 0} />
       </div>
             {findings.length > 0 && (
               <ul className="finding-list">
@@ -821,14 +822,14 @@ function DashboardRun({
                   </li>
                 ))}
                 {findings.length > 6 && (
-                  <li className="count-muted">… and {findings.length - 6} more in Verification CSV</li>
+                  <li className="count-muted">{t("… and")}{" "}{findings.length - 6}{" "}{t("more in Verification CSV")}</li>
                 )}
               </ul>
             )}
           </>
         ) : (
           <p className="count-muted">
-            No scorecard for this run — run a scan with the verification phase enabled.
+            {t("No scorecard for this run — run a scan with the verification phase enabled.")}
           </p>
         ),
       },
@@ -862,18 +863,18 @@ function DashboardRun({
     <div className="dash">
       <div className={`dash-run-banner ${summary.dry_run ? "dry" : "live"}`}>
         <div>
-          <strong>{summary.dry_run ? "Dry run" : "Live run"}</strong>
+          <strong>{summary.dry_run ? t("Dry run") : t("Live run")}</strong>
           <span className="count-muted">
             {" "}
             · {summary.stamp} · {formatEngineVersion(summary.engine_version)}
           </span>
         </div>
         <div className="dash-run-meta">
-          {routeReadyPct != null && <Badge tone="ready">{routeReadyPct}% route-ready</Badge>}
+          {routeReadyPct != null && <Badge tone="ready">{routeReadyPct}{t("% route-ready")}</Badge>}
           {summary.dry_run ? (
-            <Badge tone="accent">no filesystem changes</Badge>
+            <Badge tone="accent">{t("no filesystem changes")}</Badge>
           ) : (
-            <Badge tone="high">live changes</Badge>
+            <Badge tone="high">{t("live changes")}</Badge>
           )}
         </div>
       </div>

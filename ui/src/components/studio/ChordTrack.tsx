@@ -10,6 +10,7 @@ import { instrumentFromPreset } from "../../studio/instrument";
 import { randomId } from "../../utils/randomId";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 export type ChordTrackApi = {
   session: Session;
   cursor: number;
@@ -66,7 +67,7 @@ export function ChordTrack({ api }: { api: ChordTrackApi }) {
     write([...chords.filter((c) => c.time < midi.start || c.time >= midi.start + midi.length), ...found], "Chords from clip");
   };
   return (
-    <section className="daw-chords" aria-label="Chord track">
+    <section className="daw-chords" aria-label={t("Chord track")}>
       <div className="daw-chord-lane" aria-hidden="true">
         {chords.map((c, i) => {
           const to = chords[i + 1]?.time ?? end;
@@ -83,36 +84,36 @@ export function ChordTrack({ api }: { api: ChordTrackApi }) {
       {chords.length > 0 && (
         <table className="daw-chord-table">
           <thead>
-            <tr><th>At</th><th>Root</th><th>Chord</th><th>Bass</th><th /></tr>
+            <tr><th>{t("At")}</th><th>{t("Root")}</th><th>{t("Chord")}</th><th>{t("Bass")}</th><th /></tr>
           </thead>
           <tbody>
             {chords.map((c) => (
               <tr key={c.id} className={current?.id === c.id ? "is-now" : ""}>
-                <td><button type="button" className="daw-mini" onClick={() => api.seek(c.time)} title="Move the playhead here">{formatBars(s, c.time)}</button></td>
+                <td><button type="button" className="daw-mini" onClick={() => api.seek(c.time)} title={t("Move the playhead here")}>{formatBars(s, c.time)}</button></td>
                 <td>
-                  <select aria-label="Chord root" value={c.root} onChange={(e) => edit(c.id, { root: Number(e.target.value) }, "Chord root")}>
+                  <select aria-label={t("Chord root")} value={c.root} onChange={(e) => edit(c.id, { root: Number(e.target.value) }, "Chord root")}>
                     {PITCH_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
                   </select>
                 </td>
                 <td>
-                  <select aria-label="Chord quality" value={c.quality} onChange={(e) => edit(c.id, { quality: e.target.value }, "Chord quality")}>
+                  <select aria-label={t("Chord quality")} value={c.quality} onChange={(e) => edit(c.id, { quality: e.target.value }, "Chord quality")}>
                     {CHORDS.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
                   </select>
                 </td>
                 <td>
-                  <select aria-label="Bass note" value={c.bass ?? ""} onChange={(e) => {
+                  <select aria-label={t("Bass note")} value={c.bass ?? ""} onChange={(e) => {
                     const next = { ...c };
                     if (e.target.value === "") delete next.bass;
                     else next.bass = Number(e.target.value);
                     write(chords.map((x) => (x.id === c.id ? next : x)), "Chord bass");
                   }}>
-                    <option value="">Root</option>
+                    <option value="">{t("Root")}</option>
                     {PITCH_NAMES.map((n, i) => <option key={n} value={i}>/{n}</option>)}
                   </select>
                 </td>
                 <td>
-                  <button type="button" className="daw-mini" aria-label="Play chord" onClick={() => play(c)}>▶</button>
-                  <button type="button" className="daw-mini" aria-label="Remove chord" onClick={() => write(chords.filter((x) => x.id !== c.id), "Remove chord")}>×</button>
+                  <button type="button" className="daw-mini" aria-label={t("Play chord")} onClick={() => play(c)}>▶</button>
+                  <button type="button" className="daw-mini" aria-label={t("Remove chord")} onClick={() => write(chords.filter((x) => x.id !== c.id), "Remove chord")}>×</button>
                 </td>
               </tr>
             ))}
@@ -121,18 +122,18 @@ export function ChordTrack({ api }: { api: ChordTrackApi }) {
       )}
       <div className="studio-switches">
         <Button size="sm" onClick={() => write([...chords.filter((c) => Math.abs(c.time - barTime(s, cursorBar)) > 1e-6), { id: "chord-" + randomId(), time: barTime(s, cursorBar), root: current?.root ?? key, quality: current?.quality ?? "maj" }], "Add chord")}>
-          Add chord at bar {cursorBar + 1}
+          {t("Add chord at bar")}{" "}{cursorBar + 1}
         </Button>
-        <Button size="sm" disabled={!midi} onClick={detect} title="Name the chords the selected MIDI clip plays, every half bar">Chords from the selected clip</Button>
-        {chords.length > 0 && <Button size="sm" variant="ghost" onClick={() => write([], "Clear chord track")}>Clear</Button>}
+        <Button size="sm" disabled={!midi} onClick={detect} title={t("Name the chords the selected MIDI clip plays, every half bar")}>{t("Chords from the selected clip")}</Button>
+        {chords.length > 0 && <Button size="sm" variant="ghost" onClick={() => write([], "Clear chord track")}>{t("Clear")}</Button>}
       </div>
       <details>
-        <summary>Write a progression</summary>
+        <summary>{t("Write a progression")}</summary>
         <div className="studio-switches">
-          <select aria-label="Key" value={key} onChange={(e) => setKey(Number(e.target.value))}>
+          <select aria-label={t("Key")} value={key} onChange={(e) => setKey(Number(e.target.value))}>
             {PITCH_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
           </select>
-          <select aria-label="Progression" value={progression} onChange={(e) => setProgression(e.target.value)}>
+          <select aria-label={t("Progression")} value={progression} onChange={(e) => setProgression(e.target.value)}>
             {PROGRESSIONS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <Button size="sm" onClick={() => {
@@ -140,20 +141,20 @@ export function ChordTrack({ api }: { api: ChordTrackApi }) {
             const until = barTime(s, cursorBar + (PROGRESSIONS.find((p) => p.id === progression)?.chords.reduce((n, c) => n + (c.bars ?? 1), 0) ?? 4));
             write([...chords.filter((c) => c.time < made[0].time - 1e-6 || c.time >= until - 1e-6), ...made], "Write progression");
           }}>
-            Write from bar {cursorBar + 1}
+            {t("Write from bar")}{" "}{cursorBar + 1}
           </Button>
         </div>
       </details>
       <details>
-        <summary>Make a part from the chords</summary>
+        <summary>{t("Make a part from the chords")}</summary>
         <div className="studio-switches">
-          <select aria-label="Part style" value={voicing} onChange={(e) => setVoicing(e.target.value as ChordVoicing)}>
+          <select aria-label={t("Part style")} value={voicing} onChange={(e) => setVoicing(e.target.value as ChordVoicing)}>
             {CHORD_VOICINGS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
-          <Button size="sm" disabled={!chords.length} onClick={makePart}>Add as a new MIDI track</Button>
+          <Button size="sm" disabled={!chords.length} onClick={makePart}>{t("Add as a new MIDI track")}</Button>
         </div>
       </details>
-      <p className="daw-hint">Add the Follow chord track MIDI effect to a track to keep its notes on the chords, or have it transpose with each root.</p>
+      <p className="daw-hint">{t("Add the Follow chord track MIDI effect to a track to keep its notes on the chords, or have it transpose with each root.")}</p>
     </section>
   );
 }

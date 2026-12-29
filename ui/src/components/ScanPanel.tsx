@@ -44,6 +44,7 @@ import { appendPathLine } from "../utils/folderPicker";
 import { count } from "../utils/format";
 
 
+import { t } from "../i18n";
 type PickerTarget = { field: "root" | "staging" | "extra" | "reference"; title: string };
 
 interface Props {
@@ -468,42 +469,42 @@ export function ScanPanel({ onRunComplete }: Props) {
         content: (
           <div className="field-stack">
             <PathField
-              label="Library root"
+              label={t("Library root")}
               value={root}
               onChange={setRoot}
               browseLabel="Choose library root folder"
               onBrowse={() => setPicker({ field: "root", title: "Choose library root" })}
             />
             <PathField
-              label="Alternate staging root"
-              placeholder="e.g. D:\audiotheca_staging"
+              label={t("Alternate staging root")}
+              placeholder={t("e.g. D:\\audiotheca_staging")}
               value={stagingRoot}
               onChange={setStagingRoot}
               browseLabel="Choose alternate staging root folder"
               onBrowse={() => setPicker({ field: "staging", title: "Choose alternate staging root" })}
             />
             <PathField
-              label="Extra scan roots"
+              label={t("Extra scan roots")}
               multiline
-              placeholder="Z:\other_library"
+              placeholder={t("Z:\\other_library")}
               value={extraRoots}
               onChange={setExtraRoots}
               browseLabel="Add extra scan root folder"
               onBrowse={() => setPicker({ field: "extra", title: "Add extra scan root" })}
             />
-            <label className="checkbox-inline" title="Compare scan library against canonical reference trees (Phase 2b)">
+            <label className="checkbox-inline" title={t("Compare scan library against canonical reference trees (Phase 2b)")}>
               <input
                 type="checkbox"
                 checked={referenceDedupe}
                 onChange={(e) => setReferenceDedupe(e.target.checked)}
               />
-              Reference dedupe (keep reference copies)
+              {t("Reference dedupe (keep reference copies)")}
             </label>
             {referenceDedupe && (
               <PathField
-                label="Reference library roots"
+                label={t("Reference library roots")}
                 multiline
-                placeholder="Z:\canonical_library"
+                placeholder={t("Z:\\canonical_library")}
                 value={referenceRoots}
                 onChange={setReferenceRoots}
                 browseLabel="Add reference library root folder"
@@ -522,54 +523,54 @@ export function ScanPanel({ onRunComplete }: Props) {
         content: (
           <>
             <p>
-              <strong>Next run</strong> · {root || "Default library"} · Malware heuristics {skipPhases.includes("malware_scan") ? "off" : "on"}
-              {" · "}{pauseBetweenPhases ? "Pause after phases" : "Scan continuously"}
-              {" · Staging: "}{stagingRoot.trim() || "Library default"}
+              <strong>{t("Next run")}</strong> · {root || t("Default library")}{" "}{t("· Malware heuristics")}{" "}{skipPhases.includes("malware_scan") ? "off" : "on"}
+              {" · "}{pauseBetweenPhases ? t("Pause after phases") : t("Scan continuously")}
+              {t(" · Staging: ")}{stagingRoot.trim() || t("Library default")}
             </p>
             <details>
-              <summary>Next-run settings</summary>
+              <summary>{t("Next-run settings")}</summary>
               <dl>
-                <dt>Additional roots</dt><dd>{extraRoots.trim() || "None"}</dd>
-                <dt>Reference roots</dt><dd>{referenceDedupe ? referenceRoots.trim() || "None selected" : "Off"}</dd>
-                <dt>Skipped phases</dt><dd>{skipPhases.length ? skipPhases.map(formatPhaseLabel).join(", ") : "None"}</dd>
-                <dt>File actions</dt><dd>Dry runs write reports. Live runs require approval before staging, moves, or purge.</dd>
+                <dt>{t("Additional roots")}</dt><dd>{extraRoots.trim() || t("None")}</dd>
+                <dt>{t("Reference roots")}</dt><dd>{referenceDedupe ? referenceRoots.trim() || t("None selected") : t("Off")}</dd>
+                <dt>{t("Skipped phases")}</dt><dd>{skipPhases.length ? skipPhases.map(formatPhaseLabel).join(", ") : t("None")}</dd>
+                <dt>{t("File actions")}</dt><dd>{t("Dry runs write reports. Live runs require approval before staging, moves, or purge.")}</dd>
               </dl>
             </details>
             {retry && (
               <div className="banner dry">
-                <strong>Retry {retry.id}</strong> · {retry.root} · {retry.live ? "Live" : "Dry run"}
-                <details><summary>Saved options</summary><pre>{JSON.stringify(retry.options, null, 2)}</pre></details>
-                <Button variant="ghost" onClick={() => { setRetry(null); setLiveConfirmOpen(false); }}>Use next-run draft</Button>
+                <strong>{t("Retry")}{" "}{retry.id}</strong> · {retry.root} · {retry.live ? t("Live") : t("Dry run")}
+                <details><summary>{t("Saved options")}</summary><pre>{JSON.stringify(retry.options, null, 2)}</pre></details>
+                <Button variant="ghost" onClick={() => { setRetry(null); setLiveConfirmOpen(false); }}>{t("Use next-run draft")}</Button>
               </div>
             )}
             <div className="toolbar">
               <Button
                 variant="primary"
                 disabled={starting || isActive || retry?.live === true}
-                title="Queue a dry-run scan — no files moved; reports written to dedupe_reports"
+                title={t("Queue a dry-run scan — no files moved; reports written to dedupe_reports")}
                 onClick={() => void handleStart(false)}
               >
-                {starting && !liveConfirmOpen ? "Starting…" : "Start dry-run scan"}
+                {starting && !liveConfirmOpen ? t("Starting…") : t("Start dry-run scan")}
               </Button>
-              <label className="checkbox-inline staging-day-toggle" title="Enable live staging with extra safety checkpoints">
+              <label className="checkbox-inline staging-day-toggle" title={t("Enable live staging with extra safety checkpoints")}>
                 <input type="checkbox" checked={stagingDay} onChange={(e) => setStagingDay(e.target.checked)} />
-                Staging day (live)
+                {t("Staging day (live)")}
               </label>
               <label
                 className="checkbox-inline"
-                title="Emit step-level events (function/sub-step) into the progress log"
+                title={t("Emit step-level events (function/sub-step) into the progress log")}
               >
                 <input type="checkbox" checked={verboseLog} onChange={(e) => setVerboseLog(e.target.checked)} />
-                Verbose step log
+                {t("Verbose step log")}
               </label>
               {(stagingDay || retry?.live) && retry?.live !== false && (
                 <Button
                   variant="danger"
                   disabled={starting || isActive}
-                  title="Filesystem changes — moves, quarantine, duplicate staging"
+                  title={t("Filesystem changes — moves, quarantine, duplicate staging")}
                   onClick={() => setLiveConfirmOpen(true)}
                 >
-                  Start LIVE staging run
+                  {t("Start LIVE staging run")}
                 </Button>
               )}
               {isActive && (
@@ -577,22 +578,22 @@ export function ScanPanel({ onRunComplete }: Props) {
                   <Button
                     variant="secondary"
                     disabled={pausePending || paused}
-                    title="Finish the current phase, then wait for you to continue"
+                    title={t("Finish the current phase, then wait for you to continue")}
                     onClick={() => void handleControl("pause")}
                   >
-                    {pausePending ? "Pause pending…" : "Pause at next checkpoint"}
+                    {pausePending ? t("Pause pending…") : t("Pause at next checkpoint")}
                   </Button>
                   <Button
                     variant="danger"
                     disabled={stopPending}
-                    title="Finish the current phase, then stop the scan job"
+                    title={t("Finish the current phase, then stop the scan job")}
                     onClick={() => void handleControl("stop")}
                   >
-                    {stopPending ? "Stop pending…" : "Stop at next checkpoint"}
+                    {stopPending ? t("Stop pending…") : t("Stop at next checkpoint")}
                   </Button>
                   {(paused || showContinue) && (
                     <Button variant="primary" onClick={() => void handleControl("continue")}>
-                      {activePhase === "Approve live file actions" ? "Approve live file actions" : "Continue scan"}
+                      {activePhase === "Approve live file actions" ? t("Approve live file actions") : t("Continue scan")}
                     </Button>
                   )}
                 </>
@@ -601,47 +602,46 @@ export function ScanPanel({ onRunComplete }: Props) {
             {error && <div className="error">{error}</div>}
             {pausePending && !paused && (
               <div className="banner dry">
-                Pause requested — finishing current item/phase (<strong>{formatPhaseLabel(activePhase)}</strong>).
+                {t("Pause requested — finishing current item/phase (")}<strong>{formatPhaseLabel(activePhase)}</strong>).
               </div>
             )}
             {stopPending && !paused && (
               <div className="banner live">
-                Stop requested — run will end after the current checkpoint (<strong>{formatPhaseLabel(activePhase)}</strong>).
+                {t("Stop requested — run will end after the current checkpoint (")}<strong>{formatPhaseLabel(activePhase)}</strong>).
               </div>
             )}
             {paused && (
               <div className="banner dry">
                 {activePhase === "Approve live file actions"
-                  ? "Discovery finished. Inspect the live preflight in the log and approve file actions, or stop to keep the library unchanged."
-                  : <>Paused at <strong>{formatPhaseLabel(activePhase)}</strong>. Review progress, then continue or stop.</>}
+                  ? t("Discovery finished. Inspect the live preflight in the log and approve file actions, or stop to keep the library unchanged.")
+                  : <>{t("Paused at")}{" "}<strong>{formatPhaseLabel(activePhase)}</strong>{t(". Review progress, then continue or stop.")}</>}
                 {activePhase === "Approve live file actions" && livePreflight && (
-                  <p>{count(livePreflight.duplicate_groups, "duplicate group")} · {count(livePreflight.staging_candidates, "staging candidate")} · {count(livePreflight.restructure_routes, "planned route")} · Empty-folder purge {livePreflight.purge_enabled ? "on" : "off"}</p>
+                  <p>{count(livePreflight.duplicate_groups, "duplicate group")} · {count(livePreflight.staging_candidates, "staging candidate")} · {count(livePreflight.restructure_routes, "planned route")}{" "}{t("· Empty-folder purge")}{" "}{livePreflight.purge_enabled ? "on" : "off"}</p>
                 )}
               </div>
             )}
             {stagingDay && !isActive && (
               <div className="banner live staging-banner">
-                <strong>Staging day mode</strong> — live runs will move files, stage duplicates, and apply
-                restructure when enabled. Always dry-run first and review CSV reports.
+                <strong>{t("Staging day mode")}</strong>{" "}{t("— live runs will move files, stage duplicates, and apply restructure when enabled. Always dry-run first and review CSV reports.")}
               </div>
             )}
             {liveConfirmOpen && (
               <div className="live-confirm-panel">
-                <h4>Confirm LIVE staging run</h4>
+                <h4>{t("Confirm LIVE staging run")}</h4>
                 <ul className="live-warn-list">
-                  <li>Library: {launchRoot || "Default library"}</li>
-                  <li>Staging: {String(launchOptions.staging_root || "Library default")}</li>
-                  <li>Files will be moved on disk — not reversible without backups.</li>
-                  {!launchSkipped.includes("duplicates") && <li>Duplicates may be staged to <code>_delete-canidates</code>.</li>}
+                  <li>{t("Library:")}{" "}{launchRoot || t("Default library")}</li>
+                  <li>{t("Staging:")}{" "}{String(launchOptions.staging_root || "Library default")}</li>
+                  <li>{t("Files will be moved on disk — not reversible without backups.")}</li>
+                  {!launchSkipped.includes("duplicates") && <li>{t("Duplicates may be staged to")}{" "}<code>_delete-canidates</code>.</li>}
                   {!launchSkipped.includes("quarantine") && !launchSkipped.includes("restructure") && !launchSkipped.includes("restructure_live") && (
-                    <li>OS-lane items route to <code>_mac</code> / <code>_linux</code> / <code>_windows</code>.</li>
+                    <li>{t("OS-lane items route to")}{" "}<code>_mac</code> / <code>_linux</code> / <code>_windows</code>.</li>
                   )}
-                  <li>Discovery pauses for a separate approval before any live file actions.</li>
-                  <li>Malware heuristics {launchSkipped.includes("malware_scan") ? "off" : "on"} · {launchOptions.pause_between_phases ? "Pause after phases" : "Scan continuously"}</li>
-                  {launchSkipped.length > 0 && <li>Skipped phases: {launchSkipped.map(formatPhaseLabel).join(", ")}</li>}
+                  <li>{t("Discovery pauses for a separate approval before any live file actions.")}</li>
+                  <li>{t("Malware heuristics")}{" "}{launchSkipped.includes("malware_scan") ? "off" : "on"} · {launchOptions.pause_between_phases ? t("Pause after phases") : t("Scan continuously")}</li>
+                  {launchSkipped.length > 0 && <li>{t("Skipped phases:")}{" "}{launchSkipped.map(formatPhaseLabel).join(", ")}</li>}
                 </ul>
                 <label className="context-field">
-                  <span className="context-label">Type STAGE LIVE to confirm</span>
+                  <span className="context-label">{t("Type STAGE LIVE to confirm")}</span>
                   <input
                     type="text"
                     className="field-input"
@@ -652,10 +652,10 @@ export function ScanPanel({ onRunComplete }: Props) {
                 </label>
                 <div className="toolbar">
                   <Button variant="danger" disabled={starting} onClick={() => void handleStart(true)}>
-                    {starting ? "Starting…" : "Execute LIVE run"}
+                    {starting ? t("Starting…") : t("Execute LIVE run")}
                   </Button>
                   <Button variant="ghost" onClick={() => setLiveConfirmOpen(false)}>
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </div>
               </div>
@@ -703,55 +703,55 @@ export function ScanPanel({ onRunComplete }: Props) {
         hidden: !job,
         content: job ? (
           <div className="scan-status">
-            <p><strong>{isActive ? "Running now" : "Selected run"}</strong> · {job.dry_run ? "Dry run" : "Live"} · {job.root}
+            <p><strong>{isActive ? t("Running now") : t("Selected run")}</strong> · {job.dry_run ? t("Dry run") : t("Live")} · {job.root}
               {Array.isArray(job.scan_options?.skip_phases) && ` · Malware heuristics ${job.scan_options.skip_phases.includes("malware_scan") ? "off" : "on"}`}
             </p>
             {job.status === "failed" && (
               <div className="banner review" role="alert">
-                <strong>{job.error ?? "Scan failed"}</strong>
-                {job.current_phase && <div>Last phase · {formatPhaseLabel(job.current_phase)}</div>}
-                {job.last_completed_phase && <div>Last completed · {formatPhaseLabel(job.last_completed_phase)}</div>}
-                <div>{job.stamp ? `Report reference · ${job.stamp}` : "No report reference was recorded."}</div>
-                <div>{job.dry_run ? "Dry run. No live file actions requested."
+                <strong>{job.error ?? t("Scan failed")}</strong>
+                {job.current_phase && <div>{t("Last phase ·")}{" "}{formatPhaseLabel(job.current_phase)}</div>}
+                {job.last_completed_phase && <div>{t("Last completed ·")}{" "}{formatPhaseLabel(job.last_completed_phase)}</div>}
+                <div>{job.stamp ? `Report reference · ${job.stamp}` : t("No report reference was recorded.")}</div>
+                <div>{job.dry_run ? t("Dry run. No live file actions requested.")
                   : job.scan_options?.approve_live_actions && (!job.live_actions || job.live_actions === "awaiting_approval")
-                    ? "The engine did not reach live file execution."
-                    : "File actions may have taken effect. Check the transaction ledger before retrying."}</div>
-                <Button variant="secondary" onClick={handleDownloadLog}>Download diagnostics</Button>
+                    ? t("The engine did not reach live file execution.")
+                    : t("File actions may have taken effect. Check the transaction ledger before retrying.")}</div>
+                <Button variant="secondary" onClick={handleDownloadLog}>{t("Download diagnostics")}</Button>
               </div>
             )}
             {job.stamp && !isActive && (
               <div className="toolbar">
-                <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>Review restructure</a>
-                <a href={`#/review/duplicates?run=${encodeURIComponent(job.stamp)}`}>Review duplicates</a>
-                <a href={`#/review/scene-renames?run=${encodeURIComponent(job.stamp)}`}>Review scene renames</a>
-                {!job.dry_run && <a href="#/system/environment?workspace=recovery">Transaction history and recovery</a>}
+                <a href={`#/review/restructure?run=${encodeURIComponent(job.stamp)}`}>{t("Review restructure")}</a>
+                <a href={`#/review/duplicates?run=${encodeURIComponent(job.stamp)}`}>{t("Review duplicates")}</a>
+                <a href={`#/review/scene-renames?run=${encodeURIComponent(job.stamp)}`}>{t("Review scene renames")}</a>
+                {!job.dry_run && <a href="#/system/environment?workspace=recovery">{t("Transaction history and recovery")}</a>}
               </div>
             )}
             {job.active_seconds != null && job.runtime_limit_seconds != null && (
               <p className="count-muted">
-                Active {formatDuration(job.active_seconds)} · Paused {formatDuration(job.paused_seconds ?? 0)}
+                {t("Active")}{" "}{formatDuration(job.active_seconds)}{" "}{t("· Paused")}{" "}{formatDuration(job.paused_seconds ?? 0)}
                 {isActive && ` · Active budget remaining ${formatDuration(Math.max(0, job.runtime_limit_seconds - job.active_seconds))}`}
               </p>
             )}
             {isActive && job.worker_seen_at != null && (
-              <p className="count-muted">Worker last seen {formatDuration(Math.max(0, Date.now() / 1000 - job.worker_seen_at))} ago</p>
+              <p className="count-muted">{t("Worker last seen")}{" "}{formatDuration(Math.max(0, Date.now() / 1000 - job.worker_seen_at))} ago</p>
             )}
             <div className="kpi-grid">
               <div className="kpi">
-                <div className="label">Job</div>
+                <div className="label">{t("Job")}</div>
                 <div className="value kpi-mono" style={{ fontSize: "0.85rem" }}>
                   {job.job_id}
                 </div>
               </div>
               <div className="kpi">
-                <div className="label">Status</div>
+                <div className="label">{t("Status")}</div>
                 <div className="value" style={{ fontSize: "1.1rem" }}>
                   {job.status}
                 </div>
               </div>
               {activePhase && (
                 <div className="kpi kpi-compact">
-                  <div className="label">Phase</div>
+                  <div className="label">{t("Phase")}</div>
                   <div className="value" title={activePhase}>
                     {formatPhaseLabel(activePhase)}
                   </div>
@@ -759,7 +759,7 @@ export function ScanPanel({ onRunComplete }: Props) {
               )}
               {latestProgress && (
                 <div className="kpi">
-                  <div className="label">Progress</div>
+                  <div className="label">{t("Progress")}</div>
                   <div className="value" style={{ fontSize: "1rem" }}>
                     {latestProgress.done?.toLocaleString()} / {latestProgress.total?.toLocaleString()}
                     {latestProgress.pct != null ? ` (${latestProgress.pct}%)` : ""}
@@ -784,26 +784,26 @@ export function ScanPanel({ onRunComplete }: Props) {
                   </div>
                 )}
                 <div className="kpi kpi-compact">
-                  <div className="label">Disk free</div>
+                  <div className="label">{t("Disk free")}</div>
                   <div className="value" title={formatDiskFree(metrics)}>
                     {formatDiskFree(metrics)}
                   </div>
                 </div>
                 {metrics.disk_read_mb != null && (
                   <div className="kpi kpi-compact">
-                    <div className="label">Disk read</div>
+                    <div className="label">{t("Disk read")}</div>
                     <div className="value">{formatGb(metrics.disk_read_mb / 1024, 1)}</div>
                   </div>
                 )}
                 {metrics.disk_write_mb != null && (
                   <div className="kpi kpi-compact">
-                    <div className="label">Disk write</div>
+                    <div className="label">{t("Disk write")}</div>
                     <div className="value">{formatGb(metrics.disk_write_mb / 1024, 1)}</div>
                   </div>
                 )}
                 {metrics.network_latency_ms != null && (
                   <div className="kpi kpi-compact">
-                    <div className="label">NAS latency</div>
+                    <div className="label">{t("NAS latency")}</div>
                     <div className="value">{Math.round(metrics.network_latency_ms)} ms</div>
                   </div>
                 )}
@@ -820,15 +820,15 @@ export function ScanPanel({ onRunComplete }: Props) {
               <div className="metrics-volumes count-muted" style={{ marginTop: "0.5rem", fontSize: "0.72rem" }}>
                 {metrics.volumes.slice(0, 4).map((vol) => (
                   <div key={vol.mount}>
-                    {vol.mount}: {formatGb(vol.free_gb, 1)} free ({formatPct(vol.free_pct, 0)})
+                    {vol.mount}: {formatGb(vol.free_gb, 1)}{" "}{t("free (")}{formatPct(vol.free_pct, 0)})
                   </div>
                 ))}
               </div>
             )}
-            {latestProgress?.detail && <p className="count-muted">Current: {latestProgress.detail}</p>}
+            {latestProgress?.detail && <p className="count-muted">{t("Current:")}{" "}{latestProgress.detail}</p>}
             {(job.status === "done" || job.status === "stopped") && job.stamp && (
               <p className="scan-done">
-                Run <code>{job.stamp}</code> ready — open <strong>Scan Audit</strong> to review every target.
+                {t("Run")}{" "}<code>{job.stamp}</code>{" "}{t("ready — open")}{" "}<strong>{t("Scan Audit")}</strong>{" "}{t("to review every target.")}
               </p>
             )}
           </div>
@@ -860,7 +860,7 @@ export function ScanPanel({ onRunComplete }: Props) {
         content: (
           <div className="log-panel log-panel-full">
             <div className="log-toolbar">
-              <div className="log-level-filters" role="group" aria-label="Log level">
+              <div className="log-level-filters" role="group" aria-label={t("Log level")}>
                 {LOG_LEVEL_FILTERS.map((level) => (
                   <button
                     key={level.id}
@@ -878,20 +878,20 @@ export function ScanPanel({ onRunComplete }: Props) {
               <input
                 className="field-input log-search-input"
                 type="search"
-                placeholder="Search log…"
+                placeholder={t("Search log…")}
                 value={logSearch}
                 onChange={(e) => setLogSearch(e.target.value)}
-                aria-label="Search progress log"
+                aria-label={t("Search progress log")}
               />
-              <label className="checkbox-label" title="Keep the log pinned to the newest line">
+              <label className="checkbox-label" title={t("Keep the log pinned to the newest line")}>
                 <input type="checkbox" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} />
-                Auto-scroll
+                {t("Auto-scroll")}
               </label>
-              <Button variant="ghost" size="sm" title="Copy visible log lines" onClick={handleCopyLog}>
-                {copied ? "Copied" : "Copy"}
+              <Button variant="ghost" size="sm" title={t("Copy visible log lines")} onClick={handleCopyLog}>
+                {copied ? t("Copied") : t("Copy")}
               </Button>
-              <Button variant="ghost" size="sm" title="Download visible log lines as .txt" onClick={handleDownloadLog}>
-                Download
+              <Button variant="ghost" size="sm" title={t("Download visible log lines as .txt")} onClick={handleDownloadLog}>
+                {t("Download")}
               </Button>
               <span className="count-muted">{logLines.length} lines</span>
             </div>
@@ -907,7 +907,7 @@ export function ScanPanel({ onRunComplete }: Props) {
                   </div>
                 ))
               ) : (
-                <div className="log-line log-detail">Waiting for progress events…</div>
+                <div className="log-line log-detail">{t("Waiting for progress events…")}</div>
               )}
             </div>
           </div>
@@ -926,32 +926,32 @@ export function ScanPanel({ onRunComplete }: Props) {
 
   return (
     <div className="scan-workspace">
-      <nav className="home-switch" aria-label="Scan workspaces">
+      <nav className="home-switch" aria-label={t("Scan workspaces")}>
         {([["setup", "Setup"], ["monitor", "Activity"], ["diagnostics", "Diagnostics"], ["all", "All panels"]] as const).map(([id, label]) =>
           <button key={id} aria-pressed={workspace === id} onClick={() => setWorkspace(id)}>{label}</button>)}
       </nav>
       {workspace === "setup" && <div className="scan-mode-note">
-        <strong>Dry run by default</strong><span>Scans write a local report. Staging day requires confirmation before moving library files.</span>
+        <strong>{t("Dry run by default")}</strong><span>{t("Scans write a local report. Staging day requires confirmation before moving library files.")}</span>
       </div>}
 
       {completedSummary && (
         <div className="banner u-mb-3" >
-          Run <code>{completedSummary.stamp}</code> {job?.status === "failed" || job?.status === "stopped" ? "partial" : "complete"} —{" "}
+          {t("Run")}{" "}<code>{completedSummary.stamp}</code> {job?.status === "failed" || job?.status === "stopped" ? "partial" : "complete"} —{" "}
           {(completedSummary.scan_failures ?? 0) > 0 && (
             <span>{count(completedSummary.scan_failures, "scan failure")} · </span>
           )}
-          {completedSummary.cache_hits > 0 && <span>{completedSummary.cache_hits} cache hits · </span>}
+          {completedSummary.cache_hits > 0 && <span>{completedSummary.cache_hits}{" "}{t("cache hits ·")}{" "}</span>}
           {(completedSummary.coverage_gaps ?? 0) > 0 && (
             <span>{count(completedSummary.coverage_gaps, "coverage gap")} · </span>
           )}
-          Open the <strong>Skipped files</strong> tab to review and rescan selected paths.
+          {t("Open the")}{" "}<strong>{t("Skipped files")}</strong>{" "}{t("tab to review and rescan selected paths.")}
         </div>
       )}
 
       <FolderPicker
         open={picker !== null}
         onOpenChange={(open) => { if (!open) setPicker(null); }}
-        title={picker?.title ?? "Choose folder"}
+        title={picker?.title ?? t("Choose folder")}
         initialPath={picker?.field === "root" ? root : picker?.field === "staging" ? stagingRoot : ""}
         onSelect={(path) => {
           if (picker?.field === "root") setRoot(path);

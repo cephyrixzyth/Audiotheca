@@ -13,6 +13,7 @@ import {
 } from "../api/client";
 import { Button } from "../ui";
 
+import { t } from "../i18n";
 type InstallRecord = {
   install_id: string;
   product_key: string;
@@ -298,25 +299,25 @@ export function InstallLifecyclePanel() {
       )}
 
       <div className="install-gold-master">
-        <h4>Deployment presets (gold master)</h4>
+        <h4>{t("Deployment presets (gold master)")}</h4>
         <div className="install-tags-row">
           <input
             className="field-input"
             value={presetName}
             onChange={(e) => setPresetName(e.target.value)}
-            placeholder="Preset name"
+            placeholder={t("Preset name")}
           />
           <Button variant="ghost" disabled={busy} onClick={() => void handleSaveGoldMasterPreset()}>
-            Save current as preset
+            {t("Save current as preset")}
           </Button>
           {presets.map((preset) => (
             <Button
               key={preset.name}
               variant="ghost"
               onClick={() => applyPreset(preset.snapshot)}
-              title="Apply tags, notes, and dependencies to draft"
+              title={t("Apply tags, notes, and dependencies to draft")}
             >
-              Apply {preset.name}
+              {t("Apply")}{" "}{preset.name}
             </Button>
           ))}
         </div>
@@ -325,12 +326,12 @@ export function InstallLifecyclePanel() {
             className="field-input"
             value={catalogUrl}
             onChange={(e) => setCatalogUrl(e.target.value)}
-            placeholder="Remote manifest catalog URL (JSON)"
+            placeholder={t("Remote manifest catalog URL (JSON)")}
           />
           <Button variant="ghost" disabled={busy || !catalogUrl.trim()} onClick={() => void handleSyncCatalog()}>
-            Sync catalog
+            {t("Sync catalog")}
           </Button>
-          <label className="context-field">Import local catalog
+          <label className="context-field">{t("Import local catalog")}
             <input type="file" accept=".json,application/json" disabled={busy} onChange={async (event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
@@ -352,9 +353,9 @@ export function InstallLifecyclePanel() {
           className="field-input"
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
-          aria-label="Select installation"
+          aria-label={t("Select installation")}
         >
-          <option value="">New installation…</option>
+          <option value="">{t("New installation…")}</option>
           {installs.map((row) => (
             <option key={row.install_id} value={row.install_id}>
               {row.display_name || row.product_key || row.install_id}
@@ -362,21 +363,21 @@ export function InstallLifecyclePanel() {
           ))}
         </select>
         <Button variant="primary" disabled={busy} onClick={() => void handleSave()}>
-          Save
+          {t("Save")}
         </Button>
         <Button variant="ghost" disabled={busy || !selectedId} onClick={() => void handleVersionCheck()}>
-          Check version
+          {t("Check version")}
         </Button>
         <Button variant="ghost" disabled={busy} onClick={() => void handleRefreshManifest()}>
-          Refresh manifest
+          {t("Refresh manifest")}
         </Button>
         <Button
           variant="ghost"
           disabled={busy}
-          title="Compare installs to local Native Access / Plugin Alliance / iLok-style manifests"
+          title={t("Compare installs to local Native Access / Plugin Alliance / iLok-style manifests")}
           onClick={() => void handleLicenseReconcile()}
         >
-          License reconcile
+          {t("License reconcile")}
         </Button>
         {draft.update_status && (
           <span className={`env-badge ${statusBadgeClass(draft.update_status)}`}>
@@ -387,7 +388,7 @@ export function InstallLifecyclePanel() {
 
       <div className="install-lifecycle-grid">
         <label>
-          Product key
+          {t("Product key")}
           <input
             className="field-input"
             value={draft.product_key ?? ""}
@@ -395,7 +396,7 @@ export function InstallLifecyclePanel() {
           />
         </label>
         <label>
-          Display name
+          {t("Display name")}
           <input
             className="field-input"
             value={draft.display_name ?? ""}
@@ -403,16 +404,16 @@ export function InstallLifecyclePanel() {
           />
         </label>
         <label className="install-path-field">
-          Install path
+          {t("Install path")}
           <input
             className="field-input"
             value={draft.install_path ?? ""}
             onChange={(e) => setDraft((prev) => ({ ...prev, install_path: e.target.value }))}
-            placeholder="D:\Libraries\plugins\Vendor\Product"
+            placeholder={t("D:\\Libraries\\plugins\\Vendor\\Product")}
           />
         </label>
         <label>
-          Manifest version
+          {t("Manifest version")}
           <input
             className="field-input"
             value={draft.manifest_version ?? ""}
@@ -420,7 +421,7 @@ export function InstallLifecyclePanel() {
           />
         </label>
         <label>
-          Local version
+          {t("Local version")}
           <input className="field-input" value={draft.local_version ?? ""} readOnly />
         </label>
       </div>
@@ -437,8 +438,8 @@ export function InstallLifecyclePanel() {
           <input
             className="field-input"
             value={tagInput}
-            placeholder="Custom tag"
-            aria-label="Custom tag"
+            placeholder={t("Custom tag")}
+            aria-label={t("Custom tag")}
             onChange={(e) => setTagInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -448,7 +449,7 @@ export function InstallLifecyclePanel() {
             }}
           />
           <Button variant="ghost" onClick={() => addTag(tagInput)}>
-            Add tag
+            {t("Add tag")}
           </Button>
           {defaultTags.map((tag) => (
             <Button key={tag} variant="ghost" onClick={() => addTag(tag)}>
@@ -459,18 +460,18 @@ export function InstallLifecyclePanel() {
       </div>
 
       <label>
-        Notes
+        {t("Notes")}
         <textarea
           className="field-input install-notes"
           rows={5}
           value={draft.notes_html ?? ""}
           onChange={(e) => setDraft((prev) => ({ ...prev, notes_html: e.target.value }))}
-          placeholder="Rich notes — markdown or HTML OK for MVP"
+          placeholder={t("Rich notes — markdown or HTML OK for MVP")}
         />
       </label>
 
       <div className="install-deps">
-        <h4>Dependencies</h4>
+        <h4>{t("Dependencies")}</h4>
         <ul>
           {(draft.dependencies ?? []).map((dep, index) => (
             <li key={`${dep.name}-${index}`}>
@@ -484,7 +485,7 @@ export function InstallLifecyclePanel() {
           <input
             className="field-input"
             value={depName}
-            placeholder="Dependency name"
+            placeholder={t("Dependency name")}
             onChange={(e) => setDepName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -494,7 +495,7 @@ export function InstallLifecyclePanel() {
             }}
           />
           <Button variant="ghost" onClick={addDependency}>
-            Add dependency
+            {t("Add dependency")}
           </Button>
         </div>
       </div>
@@ -520,26 +521,26 @@ export function InstallationSummaryWidget({ onNavigate }: { onNavigate?: () => v
   }, []);
 
   if (!summary) {
-    return <LoadingStatus>Loading installations…</LoadingStatus>;
+    return <LoadingStatus>{t("Loading installations…")}</LoadingStatus>;
   }
 
   return (
     <div className="stat-grid compact">
       <div className="stat-tile tone-accent">
-        <div className="label">Installations</div>
+        <div className="label">{t("Installations")}</div>
         <div className="value">{summary.total}</div>
       </div>
       <div className={`stat-tile ${summary.updates > 0 ? "tone-warning" : ""}`}>
-        <div className="label">Updates</div>
+        <div className="label">{t("Updates")}</div>
         <div className="value">{summary.updates}</div>
       </div>
       <div className="stat-tile">
-        <div className="label">Up to date</div>
+        <div className="label">{t("Up to date")}</div>
         <div className="value">{summary.current}</div>
       </div>
       {onNavigate && (
         <Button variant="ghost" size="sm" onClick={onNavigate}>
-          Manage →
+          {t("Manage →")}
         </Button>
       )}
     </div>

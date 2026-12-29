@@ -3,6 +3,7 @@ import { Button } from "../../ui";
 import { deleteJson, getJson, postJson, putJson } from "../../api/http";
 import { WorkIssue, WorkScope } from "../ReviewWorkbench";
 
+import { t } from "../../i18n";
 interface AiModel {
   id: string;
   family: "demucs" | "whisper" | "faster-whisper";
@@ -61,53 +62,53 @@ export function AiModelsView() {
   return (
     <section>
       <WorkScope
-        title="AI models"
-        detail="Stem separation and speech-to-text run on this computer. Each needs its Python package and model files, which are downloaded once and kept in the package's cache."
+        title={t("AI models")}
+        detail={t("Stem separation and speech-to-text run on this computer. Each needs its Python package and model files, which are downloaded once and kept in the package's cache.")}
       >
-        <Button onClick={() => reload(true)}>Check GPU again</Button>
+        <Button onClick={() => reload(true)}>{t("Check GPU again")}</Button>
       </WorkScope>
       {error && <WorkIssue message={error} />}
 
-      <h3>This computer</h3>
+      <h3>{t("This computer")}</h3>
       <ul className="count-muted">
-        <li>Python {data.python}{gpu.torch ? ` · PyTorch ${gpu.version ?? ""}` : " · PyTorch not installed"}</li>
+        <li>{t("Python")}{" "}{data.python}{gpu.torch ? ` · PyTorch ${gpu.version ?? ""}` : t(" · PyTorch not installed")}</li>
         <li>
           {gpu.cuda ? `GPU: ${gpu.devices.map((d) => `${d.name} (${Math.round(d.memory_mb / 1024)} GB)`).join(", ")}`
-            : gpu.mps ? "GPU: Apple Metal" : "No GPU found; models run on the CPU (slower)."}
+            : gpu.mps ? t("GPU: Apple Metal") : t("No GPU found; models run on the CPU (slower).")}
           {gpu.error ? ` (${gpu.error})` : ""}
         </li>
         {Object.entries(data.packages).filter(([, v]) => v).map(([k, v]) => <li key={k}>{k} {v}</li>)}
       </ul>
 
-      <h3>Defaults</h3>
+      <h3>{t("Defaults")}</h3>
       <div className="toolbar">
-        <label>Stem separation model{" "}
+        <label>{t("Stem separation model")}{" "}
           <select value={data.settings.demucs_model} onChange={(e) => void act(() => putJson("/ai-models/settings", { demucs_model: e.target.value }))}>
             {data.models.filter((m) => m.family === "demucs" && m.name !== "htdemucs_6s").map((m) => <option key={m.id} value={m.name}>{m.label}</option>)}
           </select>
         </label>
-        <label>Speech model{" "}
+        <label>{t("Speech model")}{" "}
           <select value={data.settings.whisper_model} onChange={(e) => void act(() => putJson("/ai-models/settings", { whisper_model: e.target.value }))}>
             {[...new Set(data.models.filter((m) => m.family !== "demucs").map((m) => m.name))].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <label>Run on{" "}
+        <label>{t("Run on")}{" "}
           <select value={data.settings.device} onChange={(e) => void act(() => putJson("/ai-models/settings", { device: e.target.value }))}>
-            <option value="auto">Best available</option>
+            <option value="auto">{t("Best available")}</option>
             <option value="cpu">CPU</option>
-            <option value="cuda" disabled={!gpu.cuda}>NVIDIA GPU</option>
-            <option value="mps" disabled={!gpu.mps}>Apple GPU</option>
+            <option value="cuda" disabled={!gpu.cuda}>{t("NVIDIA GPU")}</option>
+            <option value="mps" disabled={!gpu.mps}>{t("Apple GPU")}</option>
           </select>
         </label>
       </div>
-      <p className="count-muted">Six-stem separation always uses the six-stem model.</p>
+      <p className="count-muted">{t("Six-stem separation always uses the six-stem model.")}</p>
 
       {families.map(([key, fam]) => (
         <div key={key}>
-          <h3>{fam.label} {fam.installed ? <span className="count-muted">{fam.version ?? "installed"}</span> : <span className="count-muted">not installed</span>}</h3>
-          {!fam.installed && <p className="count-muted">Install it in Audiotheca's Python environment: <code>{fam.install}</code></p>}
+          <h3>{fam.label} {fam.installed ? <span className="count-muted">{fam.version ?? "installed"}</span> : <span className="count-muted">{t("not installed")}</span>}</h3>
+          {!fam.installed && <p className="count-muted">{t("Install it in Audiotheca's Python environment:")}{" "}<code>{fam.install}</code></p>}
           <table className="data-table">
-            <thead><tr><th>Model</th><th>For</th><th>Download</th><th>On disk</th><th /></tr></thead>
+            <thead><tr><th>{t("Model")}</th><th>{t("For")}</th><th>{t("Download")}</th><th>{t("On disk")}</th><th /></tr></thead>
             <tbody>
               {data.models.filter((m) => m.family === key).map((m) => (
                 <tr key={m.id}>
@@ -116,10 +117,10 @@ export function AiModelsView() {
                   <td>about {size(m.size_mb * 1e6)}</td>
                   <td>{m.downloaded ? size(m.disk_bytes) : "—"}</td>
                   <td className="u-nowrap">
-                    {m.job?.state === "running" ? <span className="count-muted">Downloading…</span> : m.downloaded ? (
-                      <Button size="sm" variant="danger" onClick={() => void act(() => deleteJson(`/ai-models/${encodeURIComponent(m.id)}`))}>Delete</Button>
+                    {m.job?.state === "running" ? <span className="count-muted">{t("Downloading…")}</span> : m.downloaded ? (
+                      <Button size="sm" variant="danger" onClick={() => void act(() => deleteJson(`/ai-models/${encodeURIComponent(m.id)}`))}>{t("Delete")}</Button>
                     ) : (
-                      <Button size="sm" disabled={!fam.installed} onClick={() => void act(() => postJson(`/ai-models/${encodeURIComponent(m.id)}/download`, {}))}>Download</Button>
+                      <Button size="sm" disabled={!fam.installed} onClick={() => void act(() => postJson(`/ai-models/${encodeURIComponent(m.id)}/download`, {}))}>{t("Download")}</Button>
                     )}
                     {m.job?.state === "error" && <div className="error">{m.job.error}</div>}
                   </td>
@@ -127,7 +128,7 @@ export function AiModelsView() {
               ))}
             </tbody>
           </table>
-          <p className="count-muted">Cache: <code>{fam.cache}</code>{data.free_bytes[key] != null ? ` · ${size(data.free_bytes[key]!)} free` : ""}</p>
+          <p className="count-muted">{t("Cache:")}{" "}<code>{fam.cache}</code>{data.free_bytes[key] != null ? ` · ${size(data.free_bytes[key]!)} free` : ""}</p>
         </div>
       ))}
     </section>

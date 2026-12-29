@@ -57,6 +57,7 @@ import { ConvertDialog } from "./library/ConvertDialog";
 import { SoundMap } from "./library/SoundMap";
 import "./library/library.css";
 
+import { t } from "../i18n";
 const ARCHIVE_EXT = /\.(zip|rar|7z|iso|tar(\.(gz|bz2|xz))?|gz|001)$/i;
 const LAST_PATH_KEY = "audiotheca.explorer.lastPath";
 
@@ -164,7 +165,7 @@ function PeHintBanner({
   result: PeHintPayload | null;
   busy: boolean;
 }) {
-  if (busy) return <p className="count-muted">PE capability hints…</p>;
+  if (busy) return <p className="count-muted">{t("PE capability hints…")}</p>;
   if (!result) return null;
   const caps = result.capabilities ?? [];
   return (
@@ -172,10 +173,10 @@ function PeHintBanner({
       className="banner dry explorer-pe-hint u-mt-3"
       
     >
-      <strong>PE capability hints</strong>
+      <strong>{t("PE capability hints")}</strong>
       {result.error ? <p className="count-muted">{result.error}</p> : null}
       {result.engine && !result.error ? (
-        <p className="count-muted">Engine: {result.engine}</p>
+        <p className="count-muted">{t("Engine:")}{" "}{result.engine}</p>
       ) : null}
       {!result.error && (
         <div className="pe-cap-cell">
@@ -802,14 +803,14 @@ function ExplorerPane({
   return (
     <div className="file-explorer-pane" data-pane={paneId}
       data-locations={locationsOpen} data-filters={filtersOpen}>
-      <nav className="file-explorer-breadcrumbs" aria-label="Current path">
+      <nav className="file-explorer-breadcrumbs" aria-label={t("Current path")}>
         <Button
           variant="ghost"
           size="sm"
-          title="Library roots"
+          title={t("Library roots")}
           onClick={() => void loadDir("")}
         >
-          Roots
+          {t("Roots")}
         </Button>
         {crumbs.map((crumb, index) => (
           <span key={`${crumb.path}:${index}`} className="breadcrumb-segment">
@@ -830,18 +831,18 @@ function ExplorerPane({
 
       {workspace && (
         <div className="library-mobile-tools">
-          {showTree && <Button size="sm" aria-expanded={locationsOpen} onClick={() => setLocationsOpen(open => !open)}>Locations &amp; collections</Button>}
-          <Button size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>Filters &amp; tools</Button>
+          {showTree && <Button size="sm" aria-expanded={locationsOpen} onClick={() => setLocationsOpen(open => !open)}>{t("Locations & collections")}</Button>}
+          <Button size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>{t("Filters & tools")}</Button>
         </div>
       )}
       <div className="file-explorer-body">
         {showTree && (
           <aside
             className="library-location-rail"
-            aria-label="Library locations"
+            aria-label={t("Library locations")}
           >
             <div className="library-rail-heading">
-              <h3>Locations</h3>
+              <h3>{t("Locations")}</h3>
               <span>{treeRoots.length}</span>
             </div>
             <FileExplorerTree
@@ -861,7 +862,7 @@ function ExplorerPane({
               collectionsChanged={setCollections}
             />
             <div className="library-drop-block">
-              <h4>Open a path</h4>{" "}
+              <h4>{t("Open a path")}</h4>{" "}
               <DropZoneOverlay
                 receiveDesktopDrops={!workspace || !panelOpen}
                 onOpen={(row) => {
@@ -880,11 +881,11 @@ function ExplorerPane({
                 {markView
                   ? markView.label
                   : libraryHits
-                    ? "Search results"
+                    ? t("Search results")
                     : lastSegment(currentPath)}
               </h3>
               {markView ? (
-                <span>Across all library locations</span>
+                <span>{t("Across all library locations")}</span>
               ) : (
                 currentPath && <span title={currentPath}>{currentPath}</span>
               )}
@@ -898,7 +899,7 @@ function ExplorerPane({
                   setMarkItems([]);
                 }}
               >
-                Back to {lastSegment(currentPath)}
+                {t("Back to")}{" "}{lastSegment(currentPath)}
               </Button>
             )}
           </header>
@@ -907,29 +908,29 @@ function ExplorerPane({
               variant="secondary"
               size="sm"
               disabled={!parent}
-              title="Go to parent folder"
+              title={t("Go to parent folder")}
               onClick={() => parent && void loadDir(parent)}
             >
-              Up
+              {t("Up")}
             </Button>
             {archiveEntries && (
               <Button
                 variant="secondary"
                 size="sm"
-                title="Return to folder listing"
+                title={t("Return to folder listing")}
                 onClick={() => parent && void loadDir(parent)}
               >
-                Back to folder
+                {t("Back to folder")}
               </Button>
             )}
             <label className="explorer-search-field">
-              <span className="visually-hidden">Search paths</span>
+              <span className="visually-hidden">{t("Search paths")}</span>
               <input
                 type="search"
                 value={pathQuery}
-                placeholder="Filter names or search below this folder"
-                aria-label="Search paths"
-                title="Type to filter this folder instantly. Press Enter or Search for recursive library search."
+                placeholder={t("Filter names or search below this folder")}
+                aria-label={t("Search paths")}
+                title={t("Type to filter this folder instantly. Press Enter or Search for recursive library search.")}
                 onChange={(e) => {
                   setPathQuery(e.target.value);
                   clearSearch();
@@ -950,22 +951,22 @@ function ExplorerPane({
               variant="ghost"
               size="sm"
               disabled={librarySearching || pathQuery.trim().length < 2}
-              title="Recursive path search under this root"
+              title={t("Recursive path search under this root")}
               onClick={() => void runLibrarySearch()}
             >
-              {librarySearching ? "Searching…" : "Search"}
+              {librarySearching ? t("Searching…") : t("Search")}
             </Button>
             {(libraryHits || pathQuery) && (
               <Button
                 variant="ghost"
                 size="sm"
-                title="Clear search filter"
+                title={t("Clear search filter")}
                 onClick={() => {
                   setPathQuery("");
                   clearSearch();
                 }}
               >
-                Clear
+                {t("Clear")}
               </Button>
             )}
             <Button
@@ -974,33 +975,33 @@ function ExplorerPane({
               aria-pressed={showMap}
               disabled={!currentPath || !!archiveEntries}
               className="library-extra-tool"
-              title="Show the sounds below this folder on a map where nearby points sound alike"
+              title={t("Show the sounds below this folder on a map where nearby points sound alike")}
               onClick={() => {
                 setShowMap((on) => !on);
                 setMarkView(null);
                 setMapPicked([]);
               }}
             >
-              Sound map
+              {t("Sound map")}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               disabled={pathQuery.trim().length < 2}
               className="library-extra-tool"
-              title='Rank indexed sounds by a description, such as "bright short punchy" or "dark long pad"'
+              title={t("Rank indexed sounds by a description, such as \"bright short punchy\" or \"dark long pad\"")}
               onClick={() => void searchBySound()}
             >
-              Search by sound
+              {t("Search by sound")}
             </Button>
             {!markView && (libraryHits || pathQuery.trim().length >= 2) && (
               <Button
                 variant="ghost"
                 size="sm"
-                title="Keep this search in the Saved searches list"
+                title={t("Keep this search in the Saved searches list")}
                 onClick={() => void saveCurrentSearch()}
               >
-                Save search
+                {t("Save search")}
               </Button>
             )}
             <Button
@@ -1008,16 +1009,16 @@ function ExplorerPane({
               size="sm"
               disabled={facetBusy || !currentPath}
               className="library-extra-tool"
-              title="Derive type/BPM/key facets for this folder"
+              title={t("Derive type/BPM/key facets for this folder")}
               onClick={() => void loadFacets()}
             >
-              {facetBusy ? "Facets…" : "Facets"}
+              {facetBusy ? t("Facets…") : t("Facets")}
             </Button>
           </div>
 
           <div className="library-filter-groups">
             {workspace && !archiveEntries && (
-              <div className="library-kind-filter" aria-label="File types">
+              <div className="library-kind-filter" aria-label={t("File types")}>
                 {(["all", "audio", "folder", "archive", "file"] as const).map(
                   (kind) => (
                     <button
@@ -1059,22 +1060,22 @@ function ExplorerPane({
                   aria-pressed={!facetType}
                   onClick={() => setFacetType("")}
                 >
-                  All facets
+                  {t("All facets")}
                 </button>
                 <FacetStrip
-                  label="Sample type facets"
+                  label={t("Sample type facets")}
                   options={facetBuckets.type}
                   selected={facetType}
                   onSelect={setFacetType}
                 />
                 <FacetStrip
-                  label="BPM facets"
+                  label={t("BPM facets")}
                   options={facetBuckets.bpm}
                   selected={facetType}
                   onSelect={setFacetType}
                 />
                 <FacetStrip
-                  label="Key facets"
+                  label={t("Key facets")}
                   options={facetBuckets.key}
                   selected={facetType}
                   onSelect={setFacetType}
@@ -1083,7 +1084,7 @@ function ExplorerPane({
             )}
 
           </div>
-          {loading && <LoadingStatus>Loading…</LoadingStatus>}
+          {loading && <LoadingStatus>{t("Loading…")}</LoadingStatus>}
           {error && <div className="error">{error}</div>}
           {archiveError && <div className="error">{archiveError}</div>}
           {librarySearchError && (
@@ -1097,7 +1098,7 @@ function ExplorerPane({
                 {dirPage.observed_at && (
                   <>
                     {" "}
-                    · Checked{" "}
+                    {t("· Checked")}{" "}
                     <time
                       dateTime={dirPage.observed_at}
                       title={dirPage.observed_at}
@@ -1116,7 +1117,7 @@ function ExplorerPane({
                     void loadDir(currentPath, dirPage.next_cursor!)
                   }
                 >
-                  Load more items
+                  {t("Load more items")}
                 </Button>
               )}
               <Button
@@ -1125,20 +1126,19 @@ function ExplorerPane({
                 disabled={loading}
                 onClick={() => void loadDir(currentPath)}
               >
-                Refresh folder
+                {t("Refresh folder")}
               </Button>
             </div>
           )}
           {!markView && libraryHits && searchPage && (
             <div className="explorer-page-controls">
               <span role="status">
-                {libraryHits.length} matches · {searchPage.scanned} entries
-                checked
+                {libraryHits.length}{" "}{t("matches ·")}{" "}{searchPage.scanned}{" "}{t("entries checked")}
                 {searchPage.next_cursor
-                  ? " · Search incomplete"
+                  ? t(" · Search incomplete")
                   : searchPage.skipped
-                    ? " · Partial results"
-                    : " · Search complete"}
+                    ? t(" · Partial results")
+                    : t(" · Search complete")}
                 {searchPage.skipped
                   ? ` · ${searchPage.skipped} unavailable`
                   : ""}
@@ -1150,7 +1150,7 @@ function ExplorerPane({
                   disabled={librarySearching}
                   onClick={() => void runLibrarySearch(searchPage.next_cursor!)}
                 >
-                  Continue search
+                  {t("Continue search")}
                 </Button>
               )}
               <Button
@@ -1159,22 +1159,21 @@ function ExplorerPane({
                 disabled={librarySearching}
                 onClick={() => void runLibrarySearch()}
               >
-                Refresh search
+                {t("Refresh search")}
               </Button>
             </div>
           )}
           {!libraryHits && pathQuery.trim() && !loading && !archiveEntries && (
             <p className="count-muted">
-              Folder filter · {filteredEntries.length} of {entries.length}{" "}
-              loaded items
+              {t("Folder filter ·")}{" "}{filteredEntries.length} of {entries.length}{" "}
+              {t("loaded items")}
             </p>
           )}
 
           {!loading && archiveEntries && (
             <div className="file-explorer-list">
               <p className="count-muted">
-                Archive contents ({archiveEntries.length} entries) — listed
-                without extracting
+                {t("Archive contents (")}{archiveEntries.length}{" "}{t("entries) — listed without extracting")}
               </p>
               <ul className="archive-entry-list">
                 {archiveEntries.map((name, index) => (
@@ -1197,11 +1196,11 @@ function ExplorerPane({
             <div className="explorer-page-controls">
               <span role="status">{markItems.length} of {shelfPage.total} items</span>
               {shelfPage.next_offset !== null && (
-                <Button size="sm" onClick={() => void openShelf(markView, shelfPage.next_offset!)}>Load more items</Button>
+                <Button size="sm" onClick={() => void openShelf(markView, shelfPage.next_offset!)}>{t("Load more items")}</Button>
               )}
             </div>
           )}
-          {markLoading && <LoadingStatus>Loading {markView?.label ?? "items"}…</LoadingStatus>}
+          {markLoading && <LoadingStatus>{t("Loading")}{" "}{markView?.label ?? "items"}…</LoadingStatus>}
           {showMap && !markView && !archiveEntries && !loading && (
             <SoundMap
               under={currentPath}
@@ -1247,12 +1246,12 @@ function ExplorerPane({
               }
               header={
                 <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Size</th>
-                  <th>Audit</th>
+                  <th>{t("Name")}</th>
+                  <th>{t("Type")}</th>
+                  <th>{t("Size")}</th>
+                  <th>{t("Audit")}</th>
                   <th>
-                    <span title="Rate 0-5, F favorite, 6-9 color label while a row is selected">Marks</span>
+                    <span title={t("Rate 0-5, F favorite, 6-9 color label while a row is selected")}>{t("Marks")}</span>
                   </th>
                 </tr>
               }
@@ -1289,8 +1288,8 @@ function ExplorerPane({
             </div>
           )}
         </div>
-        <aside className="library-asset-inspector" aria-label="Asset inspector">
-          <h3>Inspector</h3>
+        <aside className="library-asset-inspector" aria-label={t("Asset inspector")}>
+          <h3>{t("Inspector")}</h3>
           <div className="library-inspector-title">
             <LibraryAssetIcon
               kind={selectedEntry ? assetKind(selectedEntry) : "folder"}
@@ -1299,7 +1298,7 @@ function ExplorerPane({
             <strong title={selectedEntry?.path || currentPath}>
               {selectedEntry?.name || lastSegment(currentPath)}
             </strong>
-            <span>{selectedEntry ? assetKind(selectedEntry) : "Location"}</span>
+            <span>{selectedEntry ? assetKind(selectedEntry) : t("Location")}</span>
           </div>
           {selectedEntry ? (
             <>
@@ -1307,7 +1306,7 @@ function ExplorerPane({
                 !selectedEntry.is_dir && (
                   <div
                     className="explorer-spot-preview"
-                    aria-label="Spot preview"
+                    aria-label={t("Spot preview")}
                   >
                     <AudioPreviewStrip
                       key={selectedEntry.path}
@@ -1322,15 +1321,15 @@ function ExplorerPane({
                       }}
                     />
                     <details className="library-spectrogram-toggle" onToggle={(e) => setSpectrogramOpen(e.currentTarget.open)} open={spectrogramOpen}>
-                      <summary>Spectrogram</summary>
+                      <summary>{t("Spectrogram")}</summary>
                       {spectrogramOpen && <SpectrogramView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
                     </details>
                     <details className="library-spectrogram-toggle" onToggle={(e) => setBeatsOpen(e.currentTarget.open)} open={beatsOpen}>
-                      <summary>Tempo and beats</summary>
+                      <summary>{t("Tempo and beats")}</summary>
                       {beatsOpen && <BeatsView key={selectedEntry.path} path={selectedEntry.path} name={selectedEntry.name} />}
                     </details>
                     <details className="library-spectrogram-toggle library-tools" onToggle={(e) => setAnalysisOpen(e.currentTarget.open)} open={analysisOpen}>
-                      <summary>Key, chords and sections</summary>
+                      <summary>{t("Key, chords and sections")}</summary>
                       {analysisOpen && <MusicAnalysisCard key={selectedEntry.path} path={selectedEntry.path} auto />}
                     </details>
                     <Button
@@ -1358,53 +1357,53 @@ function ExplorerPane({
                         );
                       }}
                     >
-                      Add to mix
+                      {t("Add to mix")}
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => setStemsOpen(true)}>
-                      Separate stems…
+                      {t("Separate stems…")}
                     </Button>
                     <StemsDialog open={stemsOpen} onClose={() => setStemsOpen(false)} path={selectedEntry.path} name={selectedEntry.name} />
                     <Button variant="ghost" size="sm" onClick={() => setConvertOpen(true)}>
-                      Convert…
+                      {t("Convert…")}
                     </Button>
                     <ConvertDialog open={convertOpen} onClose={() => setConvertOpen(false)} items={[{ path: selectedEntry.path, name: selectedEntry.name }]} />
                   </div>
                 )}
               <dl>
-                <dt>File size</dt>
+                <dt>{t("File size")}</dt>
                 <dd>{formatSize(selectedEntry.size)}</dd>
                 {selectedEntry.vendor && (
                   <>
-                    <dt>Vendor</dt>
+                    <dt>{t("Vendor")}</dt>
                     <dd>{selectedEntry.vendor}</dd>
                   </>
                 )}
                 {selectedEntry.status && (
                   <>
-                    <dt>Audit</dt>
+                    <dt>{t("Audit")}</dt>
                     <dd>{selectedEntry.status}</dd>
                   </>
                 )}
               </dl>
               <details className="library-location-details">
-                <summary>Full path</summary>
+                <summary>{t("Full path")}</summary>
                 <p>{selectedEntry.path}</p>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() => void copyPath(selectedEntry.path)}
                 >
-                  Copy path
+                  {t("Copy path")}
                 </Button>
               </details>
               {!!selectedEntry.is_dir && (
                 <Button onClick={() => void openEntry(selectedEntry)}>
-                  Browse folder
+                  {t("Browse folder")}
                 </Button>
               )}
               {!selectedEntry.is_dir && isArchiveName(selectedEntry.name) && (
                 <Button onClick={() => void openEntry(selectedEntry)}>
-                  List archive
+                  {t("List archive")}
                 </Button>
               )}
               {!selectedEntry.is_dir && /\.(mid|midi|rmi|smf)$/i.test(selectedEntry.name) && (
@@ -1414,7 +1413,7 @@ function ExplorerPane({
               )}
               {!selectedEntry.is_dir && (
                 <details className="library-location-details library-tools" onToggle={(e) => setNotesOpen(e.currentTarget.open)} open={notesOpen}>
-                  <summary>Notes and markers</summary>
+                  <summary>{t("Notes and markers")}</summary>
                   {notesOpen && <NotesMarkers key={selectedEntry.path} path={selectedEntry.path} />}
                 </details>
               )}
@@ -1441,24 +1440,24 @@ function ExplorerPane({
                   disabled={peHintBusy}
                   onClick={() => void handlePeHints(selectedEntry.path)}
                 >
-                  Inspect binary
+                  {t("Inspect binary")}
                 </Button>
               )}
             </>
           ) : (
             <>
               <dl>
-                <dt>Loaded items</dt>
+                <dt>{t("Loaded items")}</dt>
                 <dd>{entries.length}</dd>
-                <dt>Audio files</dt>
+                <dt>{t("Audio files")}</dt>
                 <dd>
                   {entries.filter((e) => assetKind(e) === "audio").length}
                 </dd>
-                <dt>Folders</dt>
+                <dt>{t("Folders")}</dt>
                 <dd>{entries.filter((e) => e.is_dir).length}</dd>
               </dl>
               <p className="library-inspector-hint">
-                Select a file to inspect its details or audition audio.
+                {t("Select a file to inspect its details or audition audio.")}
               </p>
             </>
           )}
@@ -1475,7 +1474,7 @@ function ExplorerPane({
             if (!next) setContextMenu(null);
           }}
           align="start"
-          ariaLabel="File actions"
+          ariaLabel={t("File actions")}
           trigger={
             <button
               type="button"
@@ -1549,7 +1548,7 @@ function ExplorerRow({
               className="explorer-row-check"
               checked={checked}
               aria-label={`Select ${entry.name} for bulk editing`}
-              title="Select several (Ctrl-click or Shift-click rows too)"
+              title={t("Select several (Ctrl-click or Shift-click rows too)")}
               onClick={(e) => {
                 e.stopPropagation();
                 onCheck((e as React.MouseEvent).shiftKey);
@@ -1563,10 +1562,10 @@ function ExplorerRow({
             className="linkish-btn"
             title={
               entry.is_dir
-                ? "Open this folder"
+                ? t("Open this folder")
                 : isArchiveName(entry.name)
-                  ? "List archive contents without extracting"
-                  : "Click to Spot-preview · drag to Scan path fields"
+                  ? t("List archive contents without extracting")
+                  : t("Click to Spot-preview · drag to Scan path fields")
             }
             aria-label={
               entry.is_dir
@@ -1599,10 +1598,10 @@ function ExplorerRow({
         {assetKind(entry) === "audio"
           ? entry.name.split(".").pop()?.toUpperCase()
           : entry.is_dir
-            ? "Folder"
+            ? t("Folder")
             : isArchiveName(entry.name)
-              ? "Archive"
-              : "File"}
+              ? t("Archive")
+              : t("File")}
       </td>
       <td>{formatSize(entry.size)}</td>
       <td className="explorer-audit-cell">{auditLabel || "—"}</td>
@@ -1748,7 +1747,7 @@ export function FileExplorerPanel({
         onClose();
       }}
       role={fullPage ? "presentation" : undefined}
-      aria-label={fullPage ? undefined : "Library explorer"}
+      aria-label={fullPage ? undefined : t("Library explorer")}
     >
       {diffPair && stamp && (
         <ArchiveDiffWizard
@@ -1762,7 +1761,7 @@ export function FileExplorerPanel({
         className={shellClass}
         onClick={(e) => e.stopPropagation()}
         role={fullPage ? "region" : undefined}
-        aria-label={fullPage ? "Library explorer" : undefined}
+        aria-label={fullPage ? t("Library explorer") : undefined}
       >
         {fullPage ? (
           <div className="library-view-tools">
@@ -1773,7 +1772,7 @@ export function FileExplorerPanel({
                 aria-pressed={!compare}
                 onClick={() => setCompare(false)}
               >
-                Browse
+                {t("Browse")}
               </Button>
               <Button
                 size="sm"
@@ -1784,7 +1783,7 @@ export function FileExplorerPanel({
                   setCompare(true);
                 }}
               >
-                Compare folders
+                {t("Compare folders")}
               </Button>
             </div>
             <Button
@@ -1793,19 +1792,19 @@ export function FileExplorerPanel({
               disabled={!primaryPath && !treeRoots.length}
               onClick={() => openPath(primaryPath || treeRoots[0].path)}
             >
-              Open as panel
+              {t("Open as panel")}
             </Button>
           </div>
         ) : (
           <header className="file-explorer-header">
             <div>
-              <h2>Library explorer</h2>
+              <h2>{t("Library explorer")}</h2>
               {subtreeRoot && (
                 <p
                   className="count-muted"
-                  title="Subtree filter for current tab"
+                  title={t("Subtree filter for current tab")}
                 >
-                  Filtered to: {subtreeRoot}
+                  {t("Filtered to:")}{" "}{subtreeRoot}
                 </p>
               )}
             </div>
@@ -1815,11 +1814,11 @@ export function FileExplorerPanel({
                 size="sm"
                 active={popOut}
                 title={
-                  popOut ? "Standard width panel" : "Pop out wide explorer"
+                  popOut ? t("Standard width panel") : t("Pop out wide explorer")
                 }
                 onClick={onTogglePopOut}
               >
-                {popOut ? "Standard" : "Pop out"}
+                {popOut ? t("Standard") : t("Pop out")}
               </Button>
               <Button
                 variant="secondary"
@@ -1827,21 +1826,21 @@ export function FileExplorerPanel({
                 active={pinned}
                 title={
                   pinned
-                    ? "Unpin panel (closes on backdrop click)"
-                    : "Pin panel docked on the right"
+                    ? t("Unpin panel (closes on backdrop click)")
+                    : t("Pin panel docked on the right")
                 }
                 onClick={onTogglePin}
               >
-                {pinned ? "Unpin" : "Pin"}
+                {pinned ? t("Unpin") : t("Pin")}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
                 ref={closeButton}
                 onClick={onClose}
-                title="Close explorer (Esc)"
+                title={t("Close explorer (Esc)")}
               >
-                Close
+                {t("Close")}
               </Button>
             </div>
           </header>

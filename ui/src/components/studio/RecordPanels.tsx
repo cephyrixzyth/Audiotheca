@@ -21,6 +21,7 @@ import { listProjectShares, listProjectVersions, listShareTargets, readProjectVe
 import { download } from "./studioPrefs";
 import type { EditApi } from "./EditPanels";
 
+import { t as tl } from "../../i18n";
 export type RecordApi = EditApi & {
   recorder: () => Promise<InputRecorder | null>;
   context: () => AudioContext | null;
@@ -158,21 +159,21 @@ export function CapturePanel({ api }: { api: RecordApi }) {
   const cents = string ? string.cents : r?.cents ?? 0;
 
   return (
-    <div className="daw-tool-panel" aria-label="Click, tuner and capture">
+    <div className="daw-tool-panel" aria-label={tl("Click, tuner and capture")}>
       <details open>
-        <summary>Click</summary>
+        <summary>{tl("Click")}</summary>
         <div className="daw-tool-grid">
-          <label className="daw-field"><span>Sound</span>
+          <label className="daw-field"><span>{tl("Sound")}</span>
             <select value={click.sound} onChange={(e) => setClick({ sound: e.currentTarget.value as ClickSettings["sound"] })}>{CLICK_SOUNDS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
           </label>
-          <label className="daw-field"><span>Level</span><input type="range" min={0} max={1} step={0.05} value={click.level} onChange={(e) => setClick({ level: Number(e.currentTarget.value) })} /></label>
-          <label className="daw-field"><span>Per beat</span>
-            <select value={click.subdivision} onChange={(e) => setClick({ subdivision: Number(e.currentTarget.value) })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? "Beats" : n === 2 ? "Eighths" : n === 3 ? "Triplets" : "Sixteenths"}</option>)}</select>
+          <label className="daw-field"><span>{tl("Level")}</span><input type="range" min={0} max={1} step={0.05} value={click.level} onChange={(e) => setClick({ level: Number(e.currentTarget.value) })} /></label>
+          <label className="daw-field"><span>{tl("Per beat")}</span>
+            <select value={click.subdivision} onChange={(e) => setClick({ subdivision: Number(e.currentTarget.value) })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? tl("Beats") : n === 2 ? tl("Eighths") : n === 3 ? tl("Triplets") : tl("Sixteenths")}</option>)}</select>
           </label>
-          <label className="daw-field"><span>Count-in bars</span><input type="number" min={0} max={4} value={click.countIn} onChange={(e) => setClick({ countIn: Math.max(0, Math.min(4, Math.round(num(e.currentTarget.value, 1)))) })} /></label>
-          <label className="daw-check"><input type="checkbox" checked={!!click.recordOnly} onChange={(e) => setClick({ recordOnly: e.currentTarget.checked })} /> Only while recording</label>
+          <label className="daw-field"><span>{tl("Count-in bars")}</span><input type="number" min={0} max={4} value={click.countIn} onChange={(e) => setClick({ countIn: Math.max(0, Math.min(4, Math.round(num(e.currentTarget.value, 1)))) })} /></label>
+          <label className="daw-check"><input type="checkbox" checked={!!click.recordOnly} onChange={(e) => setClick({ recordOnly: e.currentTarget.checked })} />{" "}{tl("Only while recording")}</label>
         </div>
-        <div className="daw-tool-row" role="group" aria-label="Accent pattern">
+        <div className="daw-tool-row" role="group" aria-label={tl("Accent pattern")}>
           {Array.from({ length: s.meter[0] }, (_, i) => {
             const v = click.pattern.length ? click.pattern[i % click.pattern.length] : i === 0 ? 2 : 1;
             return (
@@ -188,76 +189,76 @@ export function CapturePanel({ api }: { api: RecordApi }) {
       </details>
 
       <details>
-        <summary>Punch in and out</summary>
-        <label className="daw-check"><input type="checkbox" checked={punch.enabled} onChange={(e) => setPunch({ enabled: e.currentTarget.checked })} /> Record only between the punch points</label>
+        <summary>{tl("Punch in and out")}</summary>
+        <label className="daw-check"><input type="checkbox" checked={punch.enabled} onChange={(e) => setPunch({ enabled: e.currentTarget.checked })} />{" "}{tl("Record only between the punch points")}</label>
         <div className="daw-tool-row">
-          <label className="daw-field"><span>In</span><input type="number" step={0.01} value={Math.round(punch.start * 100) / 100} onChange={(e) => setPunch({ start: Math.max(0, num(e.currentTarget.value, 0)) })} /></label>
-          <label className="daw-field"><span>Out</span><input type="number" step={0.01} value={Math.round(punch.end * 100) / 100} onChange={(e) => setPunch({ end: Math.max(punch.start + 0.05, num(e.currentTarget.value, punch.start + 1)) })} /></label>
-          <label className="daw-field"><span>Pre-roll s</span><input type="number" step={0.5} min={0} value={punch.preRoll} onChange={(e) => setPunch({ preRoll: Math.max(0, num(e.currentTarget.value, 2)) })} /></label>
-          <label className="daw-field"><span>Post-roll s</span><input type="number" step={0.5} min={0} value={punch.postRoll} onChange={(e) => setPunch({ postRoll: Math.max(0, num(e.currentTarget.value, 1)) })} /></label>
-          <button type="button" className="daw-mini" disabled={!(s.loop.end > s.loop.start)} onClick={() => setPunch({ start: s.loop.start, end: s.loop.end })}>From loop range</button>
+          <label className="daw-field"><span>{tl("In")}</span><input type="number" step={0.01} value={Math.round(punch.start * 100) / 100} onChange={(e) => setPunch({ start: Math.max(0, num(e.currentTarget.value, 0)) })} /></label>
+          <label className="daw-field"><span>{tl("Out")}</span><input type="number" step={0.01} value={Math.round(punch.end * 100) / 100} onChange={(e) => setPunch({ end: Math.max(punch.start + 0.05, num(e.currentTarget.value, punch.start + 1)) })} /></label>
+          <label className="daw-field"><span>{tl("Pre-roll s")}</span><input type="number" step={0.5} min={0} value={punch.preRoll} onChange={(e) => setPunch({ preRoll: Math.max(0, num(e.currentTarget.value, 2)) })} /></label>
+          <label className="daw-field"><span>{tl("Post-roll s")}</span><input type="number" step={0.5} min={0} value={punch.postRoll} onChange={(e) => setPunch({ postRoll: Math.max(0, num(e.currentTarget.value, 1)) })} /></label>
+          <button type="button" className="daw-mini" disabled={!(s.loop.end > s.loop.start)} onClick={() => setPunch({ start: s.loop.start, end: s.loop.end })}>{tl("From loop range")}</button>
         </div>
       </details>
 
       <details>
-        <summary>Tuner</summary>
+        <summary>{tl("Tuner")}</summary>
         <div className="daw-tool-row">
-          <button type="button" className="daw-mini" aria-pressed={tuner} onClick={() => setTuner((x) => !x)}>{tuner ? "Stop tuner" : "Start tuner"}</button>
-          <select aria-label="Tuning" value={tuning} onChange={(e) => setTuning(e.currentTarget.value)}>{TUNINGS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          <button type="button" className="daw-mini" aria-pressed={tuner} onClick={() => setTuner((x) => !x)}>{tuner ? tl("Stop tuner") : tl("Start tuner")}</button>
+          <select aria-label={tl("Tuning")} value={tuning} onChange={(e) => setTuning(e.currentTarget.value)}>{TUNINGS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         </div>
         {tuner && (
           <div className="daw-tuner" role="status" aria-live="polite">
             <b>{string ? `String ${string.string + 1}` : r ? r.note + r.octave : "–"}</b>
-            <meter min={-50} max={50} low={-10} high={10} optimum={0} value={cents} aria-label="Cents off" />
-            <span>{reading ? `${reading.hz.toFixed(1)} Hz, ${cents > 0 ? "+" : ""}${cents} cents` : "Play a note"}</span>
+            <meter min={-50} max={50} low={-10} high={10} optimum={0} value={cents} aria-label={tl("Cents off")} />
+            <span>{reading ? `${reading.hz.toFixed(1)} Hz, ${cents > 0 ? "+" : ""}${cents} cents` : tl("Play a note")}</span>
           </div>
         )}
       </details>
 
       <details>
-        <summary>Input buffers (always recording)</summary>
-        <p className="daw-tool-note">Each buffer keeps what you play or say whenever the input is louder than the threshold, even when the Studio isn't recording. Click a piece to drop it in at the playhead.</p>
+        <summary>{tl("Input buffers (always recording)")}</summary>
+        <p className="daw-tool-note">{tl("Each buffer keeps what you play or say whenever the input is louder than the threshold, even when the Studio isn't recording. Click a piece to drop it in at the playhead.")}</p>
         <div className="daw-tool-row">
-          <label className="daw-field"><span>Threshold dB</span><input type="number" step={1} value={threshold} onChange={(e) => setThreshold(e.currentTarget.value)} /></label>
-          <label className="daw-field"><span>Keep s</span><input type="number" step={10} min={5} value={length} onChange={(e) => setLength(e.currentTarget.value)} /></label>
-          <button type="button" className="daw-mini" onClick={() => void addBuffer()}>+ Buffer</button>
-          <label className="daw-check"><input type="checkbox" checked={trim} onChange={(e) => setTrim(e.currentTarget.checked)} /> Trim silence from pieces</label>
+          <label className="daw-field"><span>{tl("Threshold dB")}</span><input type="number" step={1} value={threshold} onChange={(e) => setThreshold(e.currentTarget.value)} /></label>
+          <label className="daw-field"><span>{tl("Keep s")}</span><input type="number" step={10} min={5} value={length} onChange={(e) => setLength(e.currentTarget.value)} /></label>
+          <button type="button" className="daw-mini" onClick={() => void addBuffer()}>{tl("+ Buffer")}</button>
+          <label className="daw-check"><input type="checkbox" checked={trim} onChange={(e) => setTrim(e.currentTarget.checked)} />{" "}{tl("Trim silence from pieces")}</label>
         </div>
         {store.buffers.map((b) => (
           <div key={b.id} className="daw-buffer">
             <div className="daw-tool-row">
               <b>{b.label}</b>
-              <label className="daw-field"><span>Threshold</span><input type="number" step={1} value={b.gate.thresholdDb} onChange={(e) => ((b.gate.thresholdDb = num(e.currentTarget.value, -40)), store.bump())} /></label>
-              <button type="button" className="daw-mini" onClick={() => (b.gate.clear(), store.bump())}>Clear</button>
+              <label className="daw-field"><span>{tl("Threshold")}</span><input type="number" step={1} value={b.gate.thresholdDb} onChange={(e) => ((b.gate.thresholdDb = num(e.currentTarget.value, -40)), store.bump())} /></label>
+              <button type="button" className="daw-mini" onClick={() => (b.gate.clear(), store.bump())}>{tl("Clear")}</button>
               <button type="button" className="daw-mini" onClick={() => {
                 b.stop?.();
                 store.buffers = store.buffers.filter((x) => x !== b);
                 store.bump();
-              }}>Remove</button>
+              }}>{tl("Remove")}</button>
             </div>
             <div className="daw-pieces">
               {b.gate.pieces.map((p) => (
-                <button key={p.id} type="button" className="daw-piece" title="Add at the playhead (Alt-click to listen)"
+                <button key={p.id} type="button" className="daw-piece" title={tl("Add at the playhead (Alt-click to listen)")}
                   style={{ width: Math.max(8, Math.min(160, (p.channels[0]?.length ?? 0) / b.gate.rate * 20)) }}
                   onClick={(e) => (e.altKey ? api.audition(p.channels, b.gate.rate) : dropPiece(b, p.id))}>
                   {((p.channels[0]?.length ?? 0) / b.gate.rate).toFixed(1)}s
                 </button>
               ))}
-              {!b.gate.pieces.length && <small>Waiting for sound…</small>}
+              {!b.gate.pieces.length && <small>{tl("Waiting for sound…")}</small>}
             </div>
           </div>
         ))}
       </details>
 
       <details>
-        <summary>Capture the Studio's output</summary>
-        <p className="daw-tool-note">Keeps the last stretch of everything the Studio plays, so a happy accident can be grabbed and resampled.</p>
+        <summary>{tl("Capture the Studio's output")}</summary>
+        <p className="daw-tool-note">{tl("Keeps the last stretch of everything the Studio plays, so a happy accident can be grabbed and resampled.")}</p>
         <div className="daw-tool-row">
-          <label className="daw-field"><span>Keep s</span><input type="number" min={5} max={600} value={outSeconds} disabled={!!store.output} onChange={(e) => setOutSeconds(e.currentTarget.value)} /></label>
-          <button type="button" className="daw-mini" aria-pressed={!!store.output} onClick={() => void toggleOutput()}>{store.output ? "Stop capturing" : "Start capturing"}</button>
-          <label className="daw-field"><span>Grab last s</span><input type="number" min={1} value={grab} onChange={(e) => setGrab(e.currentTarget.value)} /></label>
-          <button type="button" className="daw-mini" disabled={!store.output} onClick={grabOutput}>Grab as clip</button>
-          {store.output && <small>{store.output.ring.held.toFixed(0)} s held</small>}
+          <label className="daw-field"><span>{tl("Keep s")}</span><input type="number" min={5} max={600} value={outSeconds} disabled={!!store.output} onChange={(e) => setOutSeconds(e.currentTarget.value)} /></label>
+          <button type="button" className="daw-mini" aria-pressed={!!store.output} onClick={() => void toggleOutput()}>{store.output ? tl("Stop capturing") : tl("Start capturing")}</button>
+          <label className="daw-field"><span>{tl("Grab last s")}</span><input type="number" min={1} value={grab} onChange={(e) => setGrab(e.currentTarget.value)} /></label>
+          <button type="button" className="daw-mini" disabled={!store.output} onClick={grabOutput}>{tl("Grab as clip")}</button>
+          {store.output && <small>{store.output.ring.held.toFixed(0)}{" "}{tl("s held")}</small>}
         </div>
       </details>
       {note && <p className="daw-tool-note" role="status">{note}</p>}
@@ -330,63 +331,63 @@ export function PostPanel({ api }: { api: RecordApi }) {
   };
 
   return (
-    <div className="daw-tool-panel" aria-label="Post-production">
+    <div className="daw-tool-panel" aria-label={tl("Post-production")}>
       <details open>
-        <summary>Timecode</summary>
+        <summary>{tl("Timecode")}</summary>
         <div className="daw-tool-row">
-          <label className="daw-field"><span>Frame rate</span>
+          <label className="daw-field"><span>{tl("Frame rate")}</span>
             <select value={tc.fps} onChange={(e) => setTc({ fps: Number(e.currentTarget.value), drop: false })}>{TIMECODE_RATES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
           </label>
-          {(tc.fps === 29.97 || tc.fps === 59.94) && <label className="daw-check"><input type="checkbox" checked={tc.drop} onChange={(e) => setTc({ drop: e.currentTarget.checked })} /> Drop frame</label>}
-          <label className="daw-field"><span>Timeline starts at</span>
+          {(tc.fps === 29.97 || tc.fps === 59.94) && <label className="daw-check"><input type="checkbox" checked={tc.drop} onChange={(e) => setTc({ drop: e.currentTarget.checked })} />{" "}{tl("Drop frame")}</label>}
+          <label className="daw-field"><span>{tl("Timeline starts at")}</span>
             <input value={startText} onChange={(e) => setStartText(e.currentTarget.value)} onBlur={() => {
               const v = parseTimecode(startText, tc.fps, tc.drop);
               if (v === null) setStartText(formatTimecode(0, tc));
               else setTc({ start: v });
             }} />
           </label>
-          <b className="daw-timecode" aria-label="Playhead timecode">{formatTimecode(api.cursor, tc)}</b>
+          <b className="daw-timecode" aria-label={tl("Playhead timecode")}>{formatTimecode(api.cursor, tc)}</b>
         </div>
       </details>
 
       <details>
-        <summary>ADR cues ({cues.length})</summary>
+        <summary>{tl("ADR cues (")}{cues.length})</summary>
         <div className="daw-tool-row">
           <button type="button" className="daw-mini" onClick={() => {
             const a = s.loop.end > s.loop.start ? s.loop.start : api.cursor;
             const b = s.loop.end > s.loop.start ? s.loop.end : api.cursor + 3;
             setCues([...cues, { id: api.newId(), start: a, end: b, character: "", line: "", status: "todo" as const }].sort((x, y) => x.start - y.start), "Add ADR cue");
-          }}>Add cue (loop range)</button>
-          <button type="button" className="daw-mini" disabled={!cues.length} onClick={() => download(new Blob([adrCsv(s)], { type: "text/csv" }), sessionName(s) + " ADR.csv")}>Cue sheet CSV</button>
-          <button type="button" className="daw-mini" disabled={!cues.length} onClick={() => api.change({ ...s, markers: [...s.markers.filter((m) => !m.id.startsWith("adr:")), ...adrMarkers(cues)] }, "ADR markers")}>Markers from cues</button>
+          }}>{tl("Add cue (loop range)")}</button>
+          <button type="button" className="daw-mini" disabled={!cues.length} onClick={() => download(new Blob([adrCsv(s)], { type: "text/csv" }), sessionName(s) + " ADR.csv")}>{tl("Cue sheet CSV")}</button>
+          <button type="button" className="daw-mini" disabled={!cues.length} onClick={() => api.change({ ...s, markers: [...s.markers.filter((m) => !m.id.startsWith("adr:")), ...adrMarkers(cues)] }, "ADR markers")}>{tl("Markers from cues")}</button>
         </div>
         <ol className="daw-tool-list">
           {cues.map((c, i) => (
             <li key={c.id} className="daw-adr">
-              <button type="button" className="daw-link" onClick={() => api.seek(Math.max(0, c.start - 3))} title="Go to 3 s before the cue">{adrNumber(c, i)}</button>
+              <button type="button" className="daw-link" onClick={() => api.seek(Math.max(0, c.start - 3))} title={tl("Go to 3 s before the cue")}>{adrNumber(c, i)}</button>
               <small>{formatTimecode(c.start, tc)}–{formatTimecode(c.end, tc)}</small>
-              <input aria-label="Character" placeholder="Character" value={c.character} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, character: e.currentTarget.value.slice(0, 60) } : x)), "Edit ADR cue")} />
-              <input aria-label="Line" placeholder="Line" value={c.line} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, line: e.currentTarget.value.slice(0, 500) } : x)), "Edit ADR cue")} />
-              <select aria-label="Status" value={c.status} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, status: e.currentTarget.value as AdrCue["status"] } : x)), "ADR status")}>{ADR_STATUS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
-              <button type="button" className="daw-mini" onClick={() => setCues(cues.filter((x) => x.id !== c.id), "Remove ADR cue")}>Remove</button>
+              <input aria-label={tl("Character")} placeholder={tl("Character")} value={c.character} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, character: e.currentTarget.value.slice(0, 60) } : x)), "Edit ADR cue")} />
+              <input aria-label={tl("Line")} placeholder={tl("Line")} value={c.line} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, line: e.currentTarget.value.slice(0, 500) } : x)), "Edit ADR cue")} />
+              <select aria-label={tl("Status")} value={c.status} onChange={(e) => setCues(cues.map((x) => (x.id === c.id ? { ...x, status: e.currentTarget.value as AdrCue["status"] } : x)), "ADR status")}>{ADR_STATUS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+              <button type="button" className="daw-mini" onClick={() => setCues(cues.filter((x) => x.id !== c.id), "Remove ADR cue")}>{tl("Remove")}</button>
             </li>
           ))}
         </ol>
       </details>
 
       <details>
-        <summary>Markers as EDL</summary>
-        <button type="button" className="daw-mini" disabled={!s.markers.length} onClick={() => download(new Blob([markersEdl(sessionName(s), s.markers, tc)], { type: "text/plain" }), sessionName(s) + " markers.edl")}>Export markers EDL</button>
+        <summary>{tl("Markers as EDL")}</summary>
+        <button type="button" className="daw-mini" disabled={!s.markers.length} onClick={() => download(new Blob([markersEdl(sessionName(s), s.markers, tc)], { type: "text/plain" }), sessionName(s) + " markers.edl")}>{tl("Export markers EDL")}</button>
       </details>
 
       <details>
-        <summary>Field recorder import</summary>
-        <p className="daw-tool-note">Broadcast WAV files are placed by their timecode, named from their scene, take and channel names, and polyphonic files can be split to one track per microphone.</p>
+        <summary>{tl("Field recorder import")}</summary>
+        <p className="daw-tool-note">{tl("Broadcast WAV files are placed by their timecode, named from their scene, take and channel names, and polyphonic files can be split to one track per microphone.")}</p>
         <div className="daw-tool-row">
-          <label className="daw-check"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.currentTarget.checked)} /> One track per channel</label>
-          <label className="daw-check"><input type="checkbox" checked={skipUnused} onChange={(e) => setSkipUnused(e.currentTarget.checked)} /> Skip channels marked unused</label>
+          <label className="daw-check"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.currentTarget.checked)} />{" "}{tl("One track per channel")}</label>
+          <label className="daw-check"><input type="checkbox" checked={skipUnused} onChange={(e) => setSkipUnused(e.currentTarget.checked)} />{" "}{tl("Skip channels marked unused")}</label>
           <label className="daw-mini daw-file">
-            Choose WAV files
+            {tl("Choose WAV files")}
             <input type="file" accept=".wav,.bwf,.rf64,audio/wav" multiple hidden onChange={(e) => {
               const files = e.currentTarget.files;
               if (files?.length) void importField(files);
@@ -397,26 +398,26 @@ export function PostPanel({ api }: { api: RecordApi }) {
       </details>
 
       <details>
-        <summary>Conform to a new picture cut</summary>
-        <p className="daw-tool-note">Load the EDL the sound was cut to and the EDL of the new picture edit. The change list shows what moved; Conform rebuilds the timeline to the new cut.</p>
+        <summary>{tl("Conform to a new picture cut")}</summary>
+        <p className="daw-tool-note">{tl("Load the EDL the sound was cut to and the EDL of the new picture edit. The change list shows what moved; Conform rebuilds the timeline to the new cut.")}</p>
         <div className="daw-tool-row">
-          <label className="daw-mini daw-file">Old cut EDL{oldCut ? " ✓" : ""}<input type="file" accept=".edl,text/plain" hidden onChange={(e) => {
+          <label className="daw-mini daw-file">{tl("Old cut EDL")}{oldCut ? " ✓" : ""}<input type="file" accept=".edl,text/plain" hidden onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
             if (f) void readEdl(f, "old");
           }} /></label>
-          <label className="daw-mini daw-file">New cut EDL{newCut ? " ✓" : ""}<input type="file" accept=".edl,text/plain" hidden onChange={(e) => {
+          <label className="daw-mini daw-file">{tl("New cut EDL")}{newCut ? " ✓" : ""}<input type="file" accept=".edl,text/plain" hidden onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
             if (f) void readEdl(f, "new");
           }} /></label>
-          <button type="button" className="daw-mini" disabled={!changes.length} onClick={() => download(new Blob([changeCsv(changes)], { type: "text/csv" }), "change list.csv")}>Change list CSV</button>
+          <button type="button" className="daw-mini" disabled={!changes.length} onClick={() => download(new Blob([changeCsv(changes)], { type: "text/csv" }), "change list.csv")}>{tl("Change list CSV")}</button>
           <button type="button" className="daw-button" disabled={!oldCut || !newCut} onClick={() => {
             if (!oldCut || !newCut) return;
             const zero = (cut: EdlCut) => Math.min(...cut.events.map((x) => x.recIn));
             api.change(conformSession(s, mapCuts(oldCut, newCut), zero(oldCut), zero(newCut), api.newId), "Conform to new cut");
             setNote("Conformed. New or lengthened picture is marked “New picture”.");
-          }}>Conform</button>
+          }}>{tl("Conform")}</button>
         </div>
         {changes.length > 0 && (
           <ul className="daw-tool-list">
@@ -468,9 +469,9 @@ export function CollabPanel({ api }: { api: RecordApi }) {
   };
 
   return (
-    <div className="daw-tool-panel" aria-label="Comments and versions">
+    <div className="daw-tool-panel" aria-label={tl("Comments and versions")}>
       <details open>
-        <summary>Comments ({(s.comments ?? []).filter((c) => !c.resolved).length} open)</summary>
+        <summary>{tl("Comments (")}{(s.comments ?? []).filter((c) => !c.resolved).length}{" "}{tl("open)")}</summary>
         <form className="daw-tool-row" onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -478,24 +479,24 @@ export function CollabPanel({ api }: { api: RecordApi }) {
           api.change(addComment(s, { id: api.newId(), time: range ? s.loop.start : api.cursor, ...(range ? { end: s.loop.end } : {}), ...(api.track ? { track: api.track.id } : {}), author: api.author, text: text.trim().slice(0, 2000), at: Date.now() }), "Add comment");
           setText("");
         }}>
-          <input aria-label="Comment" placeholder={`Comment at ${formatClock(api.cursor)}`} value={text} onChange={(e) => setText(e.currentTarget.value)} />
-          <button type="submit" className="daw-mini" disabled={!text.trim()}>Add</button>
-          <label className="daw-check"><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.currentTarget.checked)} /> Show resolved</label>
+          <input aria-label={tl("Comment")} placeholder={`Comment at ${formatClock(api.cursor)}`} value={text} onChange={(e) => setText(e.currentTarget.value)} />
+          <button type="submit" className="daw-mini" disabled={!text.trim()}>{tl("Add")}</button>
+          <label className="daw-check"><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.currentTarget.checked)} />{" "}{tl("Show resolved")}</label>
         </form>
         <ul className="daw-tool-list">
           {comments.map((c) => (
             <li key={c.id} className={c.resolved ? "is-resolved" : ""}>
               <button type="button" className="daw-link" onClick={() => api.seek(c.time)}>{formatClock(c.time)}{c.end !== undefined ? "–" + formatClock(c.end) : ""}</button>
-              <b> {c.author || "Someone"}</b>{c.track && <small> on {s.tracks.find((t) => t.id === c.track)?.name}</small>}: {c.text}
-              {(c.replies ?? []).map((r) => <div key={r.id} className="daw-reply"><b>{r.author || "Someone"}</b>: {r.text}</div>)}
+              <b> {c.author || tl("Someone")}</b>{c.track && <small> on {s.tracks.find((t) => t.id === c.track)?.name}</small>}: {c.text}
+              {(c.replies ?? []).map((r) => <div key={r.id} className="daw-reply"><b>{r.author || tl("Someone")}</b>: {r.text}</div>)}
               <div className="daw-tool-row">
-                <input aria-label="Reply" placeholder="Reply" value={reply[c.id] ?? ""} onChange={(e) => setReply({ ...reply, [c.id]: e.currentTarget.value })} />
+                <input aria-label={tl("Reply")} placeholder={tl("Reply")} value={reply[c.id] ?? ""} onChange={(e) => setReply({ ...reply, [c.id]: e.currentTarget.value })} />
                 <button type="button" className="daw-mini" disabled={!reply[c.id]?.trim()} onClick={() => {
                   api.change(replyTo(s, c.id, { id: api.newId(), author: api.author, text: reply[c.id].trim().slice(0, 2000), at: Date.now() }), "Reply");
                   setReply({ ...reply, [c.id]: "" });
-                }}>Reply</button>
-                <button type="button" className="daw-mini" onClick={() => api.change(editComment(s, c.id, { resolved: !c.resolved }), c.resolved ? "Reopen comment" : "Resolve comment")}>{c.resolved ? "Reopen" : "Resolve"}</button>
-                <button type="button" className="daw-mini" onClick={() => api.change(removeComment(s, c.id), "Delete comment")}>Delete</button>
+                }}>{tl("Reply")}</button>
+                <button type="button" className="daw-mini" onClick={() => api.change(editComment(s, c.id, { resolved: !c.resolved }), c.resolved ? "Reopen comment" : "Resolve comment")}>{c.resolved ? tl("Reopen") : tl("Resolve")}</button>
+                <button type="button" className="daw-mini" onClick={() => api.change(removeComment(s, c.id), "Delete comment")}>{tl("Delete")}</button>
               </div>
             </li>
           ))}
@@ -503,69 +504,69 @@ export function CollabPanel({ api }: { api: RecordApi }) {
       </details>
 
       <details>
-        <summary>Versions in this project ({s.versions?.length ?? 0})</summary>
+        <summary>{tl("Versions in this project (")}{s.versions?.length ?? 0})</summary>
         <div className="daw-tool-row">
-          <input aria-label="Version name" placeholder="Version name" value={versionName} onChange={(e) => setVersionName(e.currentTarget.value)} />
+          <input aria-label={tl("Version name")} placeholder={tl("Version name")} value={versionName} onChange={(e) => setVersionName(e.currentTarget.value)} />
           <button type="button" className="daw-mini" onClick={() => {
             api.change(saveVersion(s, api.newId(), versionName), "Save version");
             setVersionName("");
-          }}>Save version</button>
+          }}>{tl("Save version")}</button>
         </div>
         <ul className="daw-tool-list">
           {[...(s.versions ?? [])].reverse().map((v) => (
             <li key={v.id}>
               <b>{v.name}</b> <small>{new Date(v.at).toLocaleString()}</small>
               <span className="daw-tool-actions">
-                <button type="button" className="daw-mini" onClick={() => setCompare(compare?.id === v.id ? null : { id: v.id, lines: compareSessions(v.session, s) })}>Compare</button>
-                <button type="button" className="daw-mini" onClick={() => api.change(restoreVersion(s, v.id), "Restore version")}>Restore</button>
+                <button type="button" className="daw-mini" onClick={() => setCompare(compare?.id === v.id ? null : { id: v.id, lines: compareSessions(v.session, s) })}>{tl("Compare")}</button>
+                <button type="button" className="daw-mini" onClick={() => api.change(restoreVersion(s, v.id), "Restore version")}>{tl("Restore")}</button>
                 <button type="button" className="daw-mini" onClick={() => {
                   const b = branchFrom(s, v.id);
                   if (b) download(api.pack({ ...b, sources: s.sources }), sessionName(b) + ".audiotheca");
-                }} title="Saves this version as a separate project file">Branch</button>
-                <button type="button" className="daw-mini" onClick={() => api.change(deleteVersion(s, v.id), "Delete version")}>Delete</button>
+                }} title={tl("Saves this version as a separate project file")}>{tl("Branch")}</button>
+                <button type="button" className="daw-mini" onClick={() => api.change(deleteVersion(s, v.id), "Delete version")}>{tl("Delete")}</button>
               </span>
-              {compare?.id === v.id && <ul className="daw-compare">{compare.lines.length ? compare.lines.map((l, i) => <li key={i}>{l}</li>) : <li>No differences.</li>}</ul>}
+              {compare?.id === v.id && <ul className="daw-compare">{compare.lines.length ? compare.lines.map((l, i) => <li key={i}>{l}</li>) : <li>{tl("No differences.")}</li>}</ul>}
             </li>
           ))}
         </ul>
       </details>
 
       <details>
-        <summary>Saved on the server</summary>
-        {!project ? <p className="daw-tool-note">Save the project to your account (Project menu) to keep every save as a version and share it with other people on this server.</p> : (
+        <summary>{tl("Saved on the server")}</summary>
+        {!project ? <p className="daw-tool-note">{tl("Save the project to your account (Project menu) to keep every save as a version and share it with other people on this server.")}</p> : (
           <>
-            <p className="daw-tool-note">{project.name}: each save keeps the one before as a version.</p>
+            <p className="daw-tool-note">{project.name}{tl(": each save keeps the one before as a version.")}</p>
             <ul className="daw-tool-list">
               {(remote ?? []).map((v) => (
                 <li key={v.id}>
                   <b>{v.label || new Date(v.saved_at * 1000).toLocaleString()}</b> <small>by {v.saved_by}</small>
-                  <button type="button" className="daw-mini" onClick={() => readProjectVersion(project.id, v.id).then(api.openBlob, (e) => setNote(message(e)))}>Open</button>
-                  <button type="button" className="daw-mini" onClick={() => restoreProjectVersion(project.id, v.id).then(() => setNote("Restored on the server. Open the project again to load it."), (e) => setNote(message(e)))}>Restore</button>
+                  <button type="button" className="daw-mini" onClick={() => readProjectVersion(project.id, v.id).then(api.openBlob, (e) => setNote(message(e)))}>{tl("Open")}</button>
+                  <button type="button" className="daw-mini" onClick={() => restoreProjectVersion(project.id, v.id).then(() => setNote("Restored on the server. Open the project again to load it."), (e) => setNote(message(e)))}>{tl("Restore")}</button>
                 </li>
               ))}
-              {remote && !remote.length && <li>No earlier versions yet.</li>}
+              {remote && !remote.length && <li>{tl("No earlier versions yet.")}</li>}
             </ul>
             {shares && (
               <>
-                <p className="daw-tool-note">Shared with:</p>
+                <p className="daw-tool-note">{tl("Shared with:")}</p>
                 <ul className="daw-tool-list">
                   {shares.map((x) => (
                     <li key={x.username}>
                       {x.display_name || x.username}
                       <select aria-label={"Access for " + x.username} value={x.access} onChange={(e) => saveShares(shares.map((y) => (y.username === x.username ? { ...y, access: e.currentTarget.value as ProjectShare["access"] } : y)))}>
-                        <option value="view">Can listen</option>
-                        <option value="comment">Can comment</option>
-                        <option value="edit">Can edit</option>
+                        <option value="view">{tl("Can listen")}</option>
+                        <option value="comment">{tl("Can comment")}</option>
+                        <option value="edit">{tl("Can edit")}</option>
                       </select>
-                      <button type="button" className="daw-mini" onClick={() => saveShares(shares.filter((y) => y.username !== x.username))}>Remove</button>
+                      <button type="button" className="daw-mini" onClick={() => saveShares(shares.filter((y) => y.username !== x.username))}>{tl("Remove")}</button>
                     </li>
                   ))}
                 </ul>
-                <select aria-label="Share with" value="" onChange={(e) => {
+                <select aria-label={tl("Share with")} value="" onChange={(e) => {
                   const who = targets.find((x) => x.username === e.currentTarget.value);
                   if (who) saveShares([...shares, { ...who, access: "view" }]);
                 }}>
-                  <option value="">Share with…</option>
+                  <option value="">{tl("Share with…")}</option>
                   {targets.filter((x) => !shares.some((y) => y.username === x.username)).map((x) => <option key={x.username} value={x.username}>{x.display_name || x.username}</option>)}
                 </select>
               </>

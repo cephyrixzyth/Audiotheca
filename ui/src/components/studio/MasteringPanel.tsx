@@ -13,6 +13,7 @@ import { MASTER, mapTrack } from "../../studio/model";
 import type { Session } from "../../studio/model";
 import type { RenderOptions } from "../../studio/engine";
 
+import { t as tl } from "../../i18n";
 export type MasteringApi = {
   session: Session;
   change: (next: Session, label: string) => void;
@@ -33,7 +34,7 @@ function Bars({ rows }: { rows: { label: string; values: number[]; className: st
   const all = rows.flatMap((r) => r.values).filter(Number.isFinite);
   const span = Math.max(6, ...all.map(Math.abs));
   return (
-    <div className="daw-tonal" role="img" aria-label="Tonal balance by octave band">
+    <div className="daw-tonal" role="img" aria-label={tl("Tonal balance by octave band")}>
       {BAND_LABELS.map((b, i) => (
         <div key={b} className="daw-tonal-band">
           {rows.map((r) => (
@@ -183,14 +184,14 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
   }, [analysis, genreProfile, ref]);
 
   return (
-    <section className="daw-mastering" aria-label="Mastering assistant" aria-busy={!!busy}>
+    <section className="daw-mastering" aria-label={tl("Mastering assistant")} aria-busy={!!busy}>
       {(busy || error) && <p className={error ? "daw-error" : "daw-busy"} role="status">{error || busy}</p>}
       <fieldset>
-        <legend>Master for a genre and platform</legend>
+        <legend>{tl("Master for a genre and platform")}</legend>
         <span className="daw-fx-row">
           <label>
-            Genre{" "}
-            <select aria-label="Genre" value={genre} onChange={(e) => setGenre(e.target.value)}>
+            {tl("Genre")}{" "}
+            <select aria-label={tl("Genre")} value={genre} onChange={(e) => setGenre(e.target.value)}>
               {GENRES.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.label}
@@ -199,8 +200,8 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             </select>
           </label>
           <label>
-            Platform{" "}
-            <select aria-label="Platform target" value={target} onChange={(e) => setTarget(e.target.value as TargetId)}>
+            {tl("Platform")}{" "}
+            <select aria-label={tl("Platform target")} value={target} onChange={(e) => setTarget(e.target.value as TargetId)}>
               {DELIVERY_TARGETS.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
@@ -209,26 +210,26 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             </select>
           </label>
           <label>
-            Strength <input type="range" aria-label="Strength" min={0} max={1.5} step={0.05} value={intensity} onChange={(e) => setIntensity(e.target.valueAsNumber)} /> {Math.round(intensity * 100)}%
+            {tl("Strength")}{" "}<input type="range" aria-label={tl("Strength")} min={0} max={1.5} step={0.05} value={intensity} onChange={(e) => setIntensity(e.target.valueAsNumber)} /> {Math.round(intensity * 100)}%
           </label>
         </span>
         <span className="daw-fx-row">
           <button type="button" className="daw-mini" disabled={!!busy || !s.tracks.length} onClick={() => void analyse(false)}>
-            Suggest a master chain
+            {tl("Suggest a master chain")}
           </button>
-          <button type="button" className="daw-mini" disabled={!!busy || !currentRef} onClick={() => void analyse(true)} title={currentRef ? "" : "Add a reference track first"}>
-            Match the reference's tone
+          <button type="button" className="daw-mini" disabled={!!busy || !currentRef} onClick={() => void analyse(true)} title={currentRef ? "" : tl("Add a reference track first")}>
+            {tl("Match the reference's tone")}
           </button>
           <button type="button" className="daw-mini" disabled={!!busy || !s.tracks.length} onClick={() => void check()}>
-            Check the master
+            {tl("Check the master")}
           </button>
-          <small>{loop ? "Uses the loop." : "Uses the whole session."}</small>
+          <small>{loop ? tl("Uses the loop.") : tl("Uses the whole session.")}</small>
         </span>
         <Bars rows={shown} />
         {analysis && stats && (
           <div className="daw-plan">
             <p>
-              Before the master: {fmt(stats.integrated, " LUFS")}, true peak {fmt(stats.truePeak, " dBTP")}, range {fmt(stats.range, " LU")}.
+              {tl("Before the master:")}{" "}{fmt(stats.integrated, " LUFS")}{tl(", true peak")}{" "}{fmt(stats.truePeak, " dBTP")}{tl(", range")}{" "}{fmt(stats.range, " LU")}.
             </p>
             <ul>
               {analysis.plan.notes.map((n) => (
@@ -237,10 +238,10 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             </ul>
             <span className="daw-fx-row">
               <button type="button" className="daw-mini" onClick={() => applyPlan(true)}>
-                Replace master inserts
+                {tl("Replace master inserts")}
               </button>
               <button type="button" className="daw-mini" onClick={() => applyPlan(false)}>
-                Add after current inserts
+                {tl("Add after current inserts")}
               </button>
             </span>
           </div>
@@ -248,11 +249,11 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
         {result && (
           <ul className="daw-checks" aria-label={"Checks for " + delivery.label}>
             <li>
-              Master: {fmt(result.stats.integrated, " LUFS")}, true peak {fmt(result.stats.truePeak, " dBTP")}
+              {tl("Master:")}{" "}{fmt(result.stats.integrated, " LUFS")}{tl(", true peak")}{" "}{fmt(result.stats.truePeak, " dBTP")}
             </li>
             {result.checks.map((c) => (
               <li key={c.label} className={c.ok ? "is-ok" : "is-fail"}>
-                {c.ok ? "✓" : "✗"} {c.label}: {c.value} (want {c.want})
+                {c.ok ? "✓" : "✗"} {c.label}: {c.value}{" "}{tl("(want")}{" "}{c.want})
               </li>
             ))}
           </ul>
@@ -260,14 +261,14 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
       </fieldset>
 
       <fieldset>
-        <legend>Reference tracks</legend>
+        <legend>{tl("Reference tracks")}</legend>
         <span className="daw-fx-row">
-          <select aria-label="Reference track" value={currentRef?.id ?? ""} onChange={(e) => {
+          <select aria-label={tl("Reference track")} value={currentRef?.id ?? ""} onChange={(e) => {
             setRefId(e.target.value);
             measureRef(e.target.value);
             if (listening === "ref") api.reference(api.audio(e.target.value) ?? null, matchDb, true);
           }}>
-            {!refs.length && <option value="">No reference yet</option>}
+            {!refs.length && <option value="">{tl("No reference yet")}</option>}
             {refs.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -275,7 +276,7 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             ))}
           </select>
           <button type="button" className="daw-mini" onClick={() => file.current?.click()}>
-            Add reference…
+            {tl("Add reference…")}
           </button>
           <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => {
             const f = e.target.files?.[0];
@@ -288,18 +289,18 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
               setListening("mix");
               api.change({ ...s, references: (s.references ?? []).filter((r) => r !== currentRef.id) }, "Remove reference");
             }}>
-              Remove
+              {tl("Remove")}
             </button>
           )}
         </span>
         {currentRef && (
           <>
-            <span className="daw-fx-row" role="group" aria-label="Listen to">
+            <span className="daw-fx-row" role="group" aria-label={tl("Listen to")}>
               <button type="button" className={"daw-mini" + (listening === "mix" ? " is-on" : "")} aria-pressed={listening === "mix"} onClick={() => {
                 setListening("mix");
                 api.reference(api.audio(currentRef.id) ?? null, matchDb, false);
               }}>
-                A: Mix
+                {tl("A: Mix")}
               </button>
               <button type="button" className={"daw-mini" + (listening === "ref" ? " is-on" : "")} aria-pressed={listening === "ref"} onClick={async () => {
                 const info = ref ?? measureRef(currentRef.id);
@@ -312,29 +313,29 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
                 setListening("ref");
                 api.reference(api.audio(currentRef.id) ?? null, match && info && mix !== null ? mix - info.lufs : 0, true);
               }}>
-                B: Reference
+                {tl("B: Reference")}
               </button>
               <label className="daw-check">
                 <input type="checkbox" checked={match} onChange={(e) => setMatch(e.target.checked)} />
-                Match loudness
+                {tl("Match loudness")}
               </label>
             </span>
             <small>
-              Reference {ref ? fmt(ref.lufs, " LUFS") : "not measured"}
+              {tl("Reference")}{" "}{ref ? fmt(ref.lufs, " LUFS") : tl("not measured")}
               {mixLufs !== null ? ` · mix ${fmt(mixLufs, " LUFS")}` : ""}
-              {match && ref && mixLufs !== null ? ` · reference plays ${matchDb >= 0 ? "+" : ""}${matchDb.toFixed(1)} dB` : ""}. The reference plays in time with the timeline, in place of the mix.
+              {match && ref && mixLufs !== null ? ` · reference plays ${matchDb >= 0 ? "+" : ""}${matchDb.toFixed(1)} dB` : ""}{tl(". The reference plays in time with the timeline, in place of the mix.")}
             </small>
           </>
         )}
       </fieldset>
 
       <fieldset>
-        <legend>Mix helpers</legend>
+        <legend>{tl("Mix helpers")}</legend>
         <span className="daw-fx-row">
           <label>
-            Lead{" "}
-            <select aria-label="Lead track" value={lead} onChange={(e) => setLead(e.target.value)}>
-              <option value="">None</option>
+            {tl("Lead")}{" "}
+            <select aria-label={tl("Lead track")} value={lead} onChange={(e) => setLead(e.target.value)}>
+              <option value="">{tl("None")}</option>
               {audioTracks.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -343,12 +344,12 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             </select>
           </label>
           <button type="button" className="daw-mini" disabled={!!busy || !audioTracks.length} onClick={() => void balance()}>
-            Balance faders by loudness
+            {tl("Balance faders by loudness")}
           </button>
         </span>
         <span className="daw-fx-row">
-          <select aria-label="Track to ride" value={riderTrack} onChange={(e) => setRiderTrack(e.target.value)}>
-            <option value="">Track to ride…</option>
+          <select aria-label={tl("Track to ride")} value={riderTrack} onChange={(e) => setRiderTrack(e.target.value)}>
+            <option value="">{tl("Track to ride…")}</option>
             {audioTracks.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -356,23 +357,23 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
             ))}
           </select>
           <label>
-            Range <input type="number" aria-label="Rider range" min={1} max={12} step={0.5} value={range} onChange={(e) => setRange(Math.max(1, Math.min(12, e.target.valueAsNumber || 6)))} /> dB
+            {tl("Range")}{" "}<input type="number" aria-label={tl("Rider range")} min={1} max={12} step={0.5} value={range} onChange={(e) => setRange(Math.max(1, Math.min(12, e.target.valueAsNumber || 6)))} />{" "}{tl("dB")}
           </label>
           <button type="button" className="daw-mini" disabled={!!busy || !riderTrack} onClick={() => void ride()}>
-            Write rider automation
+            {tl("Write rider automation")}
           </button>
         </span>
         <span className="daw-fx-row">
-          <select aria-label="Track to duck" value={duck.track} onChange={(e) => setDuck({ ...duck, track: e.target.value })}>
-            <option value="">Duck this track…</option>
+          <select aria-label={tl("Track to duck")} value={duck.track} onChange={(e) => setDuck({ ...duck, track: e.target.value })}>
+            <option value="">{tl("Duck this track…")}</option>
             {s.tracks.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
             ))}
           </select>
-          <select aria-label="Under this track" value={duck.key} onChange={(e) => setDuck({ ...duck, key: e.target.value })}>
-            <option value="">…under this track</option>
+          <select aria-label={tl("Under this track")} value={duck.key} onChange={(e) => setDuck({ ...duck, key: e.target.value })}>
+            <option value="">{tl("…under this track")}</option>
             {s.tracks.filter((t) => t.id !== duck.track).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -381,25 +382,25 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
           </select>
           <button type="button" className="daw-mini" disabled={!duck.track || !duck.key} onClick={() =>
             api.change(mapTrack(s, duck.track, (t) => ({ ...t, inserts: [...t.inserts, duckInsert(api.newId(), duck.key, duck.depth)] })), "Auto duck")}>
-            Add ducking
+            {tl("Add ducking")}
           </button>
         </span>
         <span className="daw-fx-row">
           <button type="button" className="daw-mini" disabled={!!busy || audioTracks.length < 2} onClick={() => void findClashes()}>
-            Find frequency clashes
+            {tl("Find frequency clashes")}
           </button>
         </span>
         {masking && (
-          <ul className="daw-checks" aria-label="Frequency clashes">
-            {!masking.length && <li className="is-ok">No strong clashes between tracks.</li>}
+          <ul className="daw-checks" aria-label={tl("Frequency clashes")}>
+            {!masking.length && <li className="is-ok">{tl("No strong clashes between tracks.")}</li>}
             {masking.map((m, i) => (
               <li key={i}>
-                {name(m.louder)} and {name(m.quieter)} at {m.label} Hz{" "}
+                {name(m.louder)} and {name(m.quieter)} at {m.label}{" "}{tl("Hz")}{" "}
                 <button type="button" className="daw-mini" onClick={() => {
                   api.change(mapTrack(s, m.quieter, (t) => ({ ...t, inserts: [...t.inserts, unmaskEq(api.newId(), m)] })), "Unmask");
                   setMasking(masking.filter((x) => x !== m));
                 }}>
-                  Cut {name(m.quieter)}
+                  {tl("Cut")}{" "}{name(m.quieter)}
                 </button>
               </li>
             ))}
@@ -408,18 +409,18 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
       </fieldset>
 
       <fieldset>
-        <legend>Print to a new track</legend>
+        <legend>{tl("Print to a new track")}</legend>
         <span className="daw-fx-row">
-          <select aria-label="Print source" value={printFrom} onChange={(e) => setPrintFrom(e.target.value)}>
-            <option value={MASTER}>The whole mix</option>
+          <select aria-label={tl("Print source")} value={printFrom} onChange={(e) => setPrintFrom(e.target.value)}>
+            <option value={MASTER}>{tl("The whole mix")}</option>
             {busses.map((t) => (
               <option key={t.id} value={t.id}>
-                Bus: {t.name}
+                {tl("Bus:")}{" "}{t.name}
               </option>
             ))}
             {audioTracks.map((t) => (
               <option key={t.id} value={t.id}>
-                Track: {t.name}
+                {tl("Track:")}{" "}{t.name}
               </option>
             ))}
           </select>
@@ -429,10 +430,10 @@ export function MasteringPanel({ api }: { api: MasteringApi }) {
               const b = await renderMix(s, feeders ? { only: feeders, bypassMaster: true } : {});
               api.print(b, `${name(printFrom)} (printed)`, loop?.start ?? 0);
             })}>
-            Print {loop ? "the loop" : "the session"}
+            {tl("Print")}{" "}{loop ? tl("the loop") : tl("the session")}
           </button>
         </span>
-        <small>Prints in place, so the new track lines up with the original. Mute the originals to compare.</small>
+        <small>{tl("Prints in place, so the new track lines up with the original. Mute the originals to compare.")}</small>
       </fieldset>
     </section>
   );

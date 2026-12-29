@@ -8,6 +8,7 @@ import type { Clip, Session, Track } from "../../studio/model";
 import { randomId } from "../../utils/randomId";
 import "./sequencing.css";
 
+import { t as tl } from "../../i18n";
 export type LauncherApi = {
   session: Session;
   /** The arrangement clip selected now, which an empty slot can take. */
@@ -54,31 +55,31 @@ export function Launcher({ api }: { api: LauncherApi }) {
   const queued = new Map((state?.queued ?? []).map((q) => [q.track, q]));
 
   return (
-    <section className="seq-panel launch-panel" aria-label="Clip launcher">
+    <section className="seq-panel launch-panel" aria-label={tl("Clip launcher")}>
       <header className="seq-bar">
         <label className="daw-field">
-          <span>Launch on</span>
-          <select aria-label="Launch quantize" value={l.quantize} onChange={(e) => save({ ...l, quantize: Number(e.currentTarget.value) }, "Launch quantize")}>
+          <span>{tl("Launch on")}</span>
+          <select aria-label={tl("Launch quantize")} value={l.quantize} onChange={(e) => save({ ...l, quantize: Number(e.currentTarget.value) }, "Launch quantize")}>
             {QUANTIZE_STEPS.map((q) => <option key={q.bars} value={q.bars}>{q.label}</option>)}
           </select>
         </label>
         <button type="button" className="daw-button" onClick={() => save(addScene(l, randomId()), "Add scene")}>
-          Add scene
+          {tl("Add scene")}
         </button>
         <button type="button" className="daw-button" onClick={api.stopAll}>
-          Stop all clips
+          {tl("Stop all clips")}
         </button>
         <button type="button" className={"daw-button" + (state?.recording ? " is-recording" : "")} aria-pressed={!!state?.recording}
-          title="Write what the launcher plays into the arrangement at the playhead; the clips it covers are replaced"
+          title={tl("Write what the launcher plays into the arrangement at the playhead; the clips it covers are replaced")}
           onClick={() => api.record(!state?.recording)}>
-          {state?.recording ? "■ Stop recording" : "● Record to arrangement"}
+          {state?.recording ? tl("■ Stop recording") : tl("● Record to arrangement")}
         </button>
       </header>
       <div className="launch-scroll">
         <table className="launch-grid">
           <thead>
             <tr>
-              <th scope="col">Scene</th>
+              <th scope="col">{tl("Scene")}</th>
               {tracks.map((t) => (
                 <th key={t.id} scope="col" style={{ "--clip-color": t.color } as CSSProperties}>
                   <span className="launch-track">{t.name}</span>
@@ -94,7 +95,7 @@ export function Launcher({ api }: { api: LauncherApi }) {
                     ▶
                   </button>
                   <input aria-label={"Name of scene " + (row + 1)} value={scene.name} maxLength={100} onChange={(e) => { const name = e.currentTarget.value; save({ ...l, scenes: l.scenes.map((x, i) => (i === row ? { ...x, name } : x)) }, "Rename scene"); }} />
-                  <button type="button" className="daw-mini" aria-label={"Remove " + scene.name} title="Remove this scene and its slots" onClick={() => save(removeScene(l, row), "Remove scene")}>
+                  <button type="button" className="daw-mini" aria-label={"Remove " + scene.name} title={tl("Remove this scene and its slots")} onClick={() => save(removeScene(l, row), "Remove scene")}>
                     ×
                   </button>
                 </th>
@@ -104,7 +105,7 @@ export function Launcher({ api }: { api: LauncherApi }) {
                     const can = !!api.clip && api.track?.id === t.id && isMidi(api.clip) === (t.kind === "midi");
                     return (
                       <td key={t.id}>
-                        <button type="button" className="launch-empty" disabled={!can} title={can ? "Put the selected clip here" : "Select a clip on this track to put it here"} aria-label={`Empty slot, ${t.name}, ${scene.name}`} onClick={() => fill(t, row)}>
+                        <button type="button" className="launch-empty" disabled={!can} title={can ? tl("Put the selected clip here") : tl("Select a clip on this track to put it here")} aria-label={`Empty slot, ${t.name}, ${scene.name}`} onClick={() => fill(t, row)}>
                           {can ? "+" : ""}
                         </button>
                       </td>
@@ -136,7 +137,7 @@ export function Launcher({ api }: { api: LauncherApi }) {
                         >
                           {isPlaying ? "■" : "▶"}
                         </button>
-                        <button type="button" className="launch-name" onClick={() => setPicked(x.id === picked ? null : x.id)} title="Edit this slot">
+                        <button type="button" className="launch-name" onClick={() => setPicked(x.id === picked ? null : x.id)} title={tl("Edit this slot")}>
                           {x.name}
                           {x.follow && <small> ↪</small>}
                         </button>
@@ -152,7 +153,7 @@ export function Launcher({ api }: { api: LauncherApi }) {
               {tracks.map((t) => (
                 <td key={t.id}>
                   <button type="button" className="daw-mini launch-stop" aria-label={"Stop " + t.name} disabled={!playing.has(t.id) && !queued.has(t.id)} onClick={() => api.stopTrack(t.id)}>
-                    ■ Stop
+                    {tl("■ Stop")}
                   </button>
                 </td>
               ))}
@@ -163,49 +164,49 @@ export function Launcher({ api }: { api: LauncherApi }) {
       {slot && (
         <div className="launch-editor" role="group" aria-label={"Slot " + slot.name}>
           <label className="daw-field">
-            <span>Name</span>
-            <input aria-label="Slot name" value={slot.name} maxLength={200} onChange={(e) => editSlot({ name: e.currentTarget.value })} />
+            <span>{tl("Name")}</span>
+            <input aria-label={tl("Slot name")} value={slot.name} maxLength={200} onChange={(e) => editSlot({ name: e.currentTarget.value })} />
           </label>
           <label className="daw-field">
-            <span>Launch mode</span>
-            <select aria-label="Launch mode" value={slot.mode ?? "trigger"} onChange={(e) => editSlot({ mode: e.currentTarget.value as LaunchMode })}>
+            <span>{tl("Launch mode")}</span>
+            <select aria-label={tl("Launch mode")} value={slot.mode ?? "trigger"} onChange={(e) => editSlot({ mode: e.currentTarget.value as LaunchMode })}>
               {LAUNCH_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </label>
           <label className="daw-check">
             <input type="checkbox" checked={!!slot.follow} onChange={(e) => editSlot({ follow: e.currentTarget.checked ? { a: "next", b: "again", chance: 1, bars: 4 } : undefined })} />
-            Follow action
+            {tl("Follow action")}
           </label>
           {slot.follow && (
             <>
               <label className="daw-field">
-                <span>After (bars)</span>
-                <input type="number" aria-label="Follow after bars" min={0.25} max={256} step={0.25} value={slot.follow.bars} onChange={(e) => editSlot({ follow: { ...slot.follow!, bars: Math.max(0.25, Math.min(256, e.currentTarget.valueAsNumber || 1)) } })} />
+                <span>{tl("After (bars)")}</span>
+                <input type="number" aria-label={tl("Follow after bars")} min={0.25} max={256} step={0.25} value={slot.follow.bars} onChange={(e) => editSlot({ follow: { ...slot.follow!, bars: Math.max(0.25, Math.min(256, e.currentTarget.valueAsNumber || 1)) } })} />
               </label>
               <label className="daw-field">
-                <span>Then</span>
-                <select aria-label="Follow action A" value={slot.follow.a} onChange={(e) => editSlot({ follow: { ...slot.follow!, a: e.currentTarget.value as FollowAction } })}>
+                <span>{tl("Then")}</span>
+                <select aria-label={tl("Follow action A")} value={slot.follow.a} onChange={(e) => editSlot({ follow: { ...slot.follow!, a: e.currentTarget.value as FollowAction } })}>
                   {FOLLOW_ACTIONS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
                 </select>
               </label>
               <label className="daw-field">
-                <span>Chance · {Math.round(slot.follow.chance * 100)}%</span>
-                <input type="range" aria-label="Follow chance" min={0} max={1} step={0.05} value={slot.follow.chance} onChange={(e) => editSlot({ follow: { ...slot.follow!, chance: e.currentTarget.valueAsNumber } })} />
+                <span>{tl("Chance ·")}{" "}{Math.round(slot.follow.chance * 100)}%</span>
+                <input type="range" aria-label={tl("Follow chance")} min={0} max={1} step={0.05} value={slot.follow.chance} onChange={(e) => editSlot({ follow: { ...slot.follow!, chance: e.currentTarget.valueAsNumber } })} />
               </label>
               <label className="daw-field">
-                <span>Otherwise</span>
-                <select aria-label="Follow action B" value={slot.follow.b} onChange={(e) => editSlot({ follow: { ...slot.follow!, b: e.currentTarget.value as FollowAction } })}>
+                <span>{tl("Otherwise")}</span>
+                <select aria-label={tl("Follow action B")} value={slot.follow.b} onChange={(e) => editSlot({ follow: { ...slot.follow!, b: e.currentTarget.value as FollowAction } })}>
                   {FOLLOW_ACTIONS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
                 </select>
               </label>
             </>
           )}
           <button type="button" className="daw-button" onClick={() => { save(removeSlot(l, slot.id), "Remove launcher slot"); setPicked(null); }}>
-            Remove slot
+            {tl("Remove slot")}
           </button>
         </div>
       )}
-      <p className="daw-hint">Select a clip in the arrangement, then click + in its track's column to put it in a slot. Slots loop until stopped and start on the launch grid. The launcher plays on top of the arrangement.</p>
+      <p className="daw-hint">{tl("Select a clip in the arrangement, then click + in its track's column to put it in a slot. Slots loop until stopped and start on the launch grid. The launcher plays on top of the arrangement.")}</p>
     </section>
   );
 }

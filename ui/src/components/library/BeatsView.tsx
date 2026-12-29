@@ -5,6 +5,7 @@ import { MAX_SECONDS, tempoAlternatives, trackBeats, type BeatResult } from "../
 import { decodeAudio } from "../../utils/previewRender";
 import { mono } from "../../utils/spectrogram";
 
+import { t } from "../../i18n";
 const STRIP_SECONDS = 16;
 const WIDTH = 320;
 const HEIGHT = 28;
@@ -60,9 +61,9 @@ export function BeatsView({ path, name }: { path: string; name: string }) {
     }
   }
 
-  if (error) return <p className="count-muted">Beats unavailable: {error}</p>;
-  if (result === undefined) return <p className="count-muted">Listening for the beat…</p>;
-  if (!result || bpm === null) return <p className="count-muted">No steady beat was found. Very short or beatless sounds have none.</p>;
+  if (error) return <p className="count-muted">{t("Beats unavailable:")}{" "}{error}</p>;
+  if (result === undefined) return <p className="count-muted">{t("Listening for the beat…")}</p>;
+  if (!result || bpm === null) return <p className="count-muted">{t("No steady beat was found. Very short or beatless sounds have none.")}</p>;
 
   // Beats follow the chosen reading: half tempo keeps every other beat, double adds one between.
   const ratio = bpm / result.bpm;
@@ -79,7 +80,7 @@ export function BeatsView({ path, name }: { path: string; name: string }) {
     <div className="library-beats">
       <p role="status">
         <strong>{bpm} BPM</strong> <span className="count-muted">· {strength(result.confidence)}</span>
-        {ratio !== 1 && <span className="count-muted"> · {ratio < 1 ? "half" : "double"} of what was heard</span>}
+        {ratio !== 1 && <span className="count-muted"> · {ratio < 1 ? "half" : "double"}{" "}{t("of what was heard")}</span>}
       </p>
       <svg className="library-beat-strip" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" height={HEIGHT} role="img"
         aria-label={`${shown.length} beats in the first ${Math.round(span)} seconds at ${bpm} BPM; every fourth beat is drawn taller.`}>
@@ -97,10 +98,10 @@ export function BeatsView({ path, name }: { path: string; name: string }) {
           </Button>
         ))}
         <Button size="sm" variant="secondary" onClick={() => void saveTempo(bpm)}>
-          Save {Math.round(bpm)} BPM to file tags
+          {t("Save")}{" "}{Math.round(bpm)}{" "}{t("BPM to file tags")}
         </Button>
         <Button size="sm" variant="ghost" aria-expanded={showNumbers} onClick={() => setShowNumbers((v) => !v)}>
-          {showNumbers ? "Hide beat times" : "Show beat times"}
+          {showNumbers ? t("Hide beat times") : t("Show beat times")}
         </Button>
       </div>
       {showNumbers && (
@@ -109,7 +110,7 @@ export function BeatsView({ path, name }: { path: string; name: string }) {
           {beats.length > 32 ? `, and ${beats.length - 32} more` : ""}
         </p>
       )}
-      {end >= MAX_SECONDS && <p className="count-muted">Tempo taken from the first {MAX_SECONDS / 60} minutes.</p>}
+      {end >= MAX_SECONDS && <p className="count-muted">{t("Tempo taken from the first")}{" "}{MAX_SECONDS / 60} minutes.</p>}
     </div>
   );
 }

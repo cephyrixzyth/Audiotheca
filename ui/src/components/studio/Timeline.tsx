@@ -40,6 +40,7 @@ import type { AutomationMode, Clip, Session, StripView, Take, Track } from "../.
 import { randomId } from "../../utils/randomId";
 import { useFitHeight } from "./useFitHeight";
 
+import { t as tl } from "../../i18n";
 /** Fixed track heights; "fit" (0) sizes the rows so every track fits the timeline's height. */
 export const TRACK_HEIGHTS = { fit: 0, compact: 60, standard: 76, large: 116, expanded: 164 } as const;
 /** Bounds for fitted rows: small enough for big sessions, never taller than "expanded". */
@@ -185,7 +186,7 @@ function ClipWave({ clip, buffer, original, color, width, rowHeight }: { clip: C
 function ClipNotes({ clip, width, session }: { clip: Clip; width: number; session: Session }) {
   const all = clip.pattern ? [...(clip.notes ?? []), ...patternNotes(clip.pattern, clip, session).slice(0, 4000)] : (clip.notes ?? []);
   const notes = all.filter((n) => n.time + n.length > clip.offset && n.time < clip.offset + clip.length);
-  if (!notes.length) return <span className="daw-clip-empty">Empty · double-click to edit</span>;
+  if (!notes.length) return <span className="daw-clip-empty">{tl("Empty · double-click to edit")}</span>;
   const lo = Math.min(...notes.map((n) => n.pitch)),
     hi = Math.max(...notes.map((n) => n.pitch));
   const span = Math.max(12, hi - lo + 1);
@@ -269,13 +270,13 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
       className="daw-ruler"
       style={{ width }}
       role="slider"
-      aria-label="Timeline ruler"
+      aria-label={tl("Timeline ruler")}
       aria-valuemin={0}
       aria-valuemax={Math.round(sessionLength(s) * 100) / 100}
       aria-valuenow={Math.round(api.cursor * 100) / 100}
       aria-valuetext={formatClock(api.cursor)}
       tabIndex={0}
-      title="Click to move the playhead. Shift-drag to set the loop range."
+      title={tl("Click to move the playhead. Shift-drag to set the loop range.")}
       onKeyDown={(e) => {
         const step = api.snapStep || beatSecondsAt(s, api.cursor);
         if (e.key === "ArrowRight") api.seek(api.cursor + step);
@@ -390,7 +391,7 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
         </button>
       ))}
     </div>
-    {rename && marker && <NameDialog title="Rename marker" label="Marker name" action="Rename marker"
+    {rename && marker && <NameDialog title={tl("Rename marker")} label={tl("Marker name")} action={tl("Rename marker")}
       initial={marker.name} limit={100}
       close={() => {
         setRename(null);
@@ -551,21 +552,21 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
         </svg>
       ) : null}
       <span className="daw-clip-name">
-        {clip.link && <b className="daw-clip-badge" title="Linked copy">⧉</b>}
-        {clip.reverse && <b className="daw-clip-badge" title="Reversed">◀</b>}
+        {clip.link && <b className="daw-clip-badge" title={tl("Linked copy")}>⧉</b>}
+        {clip.reverse && <b className="daw-clip-badge" title={tl("Reversed")}>◀</b>}
         {clip.name}
-        {Math.abs(clip.gain - 1) > 0.001 && <small> {(20 * Math.log10(Math.max(1e-5, clip.gain))).toFixed(1)} dB</small>}
+        {Math.abs(clip.gain - 1) > 0.001 && <small> {(20 * Math.log10(Math.max(1e-5, clip.gain))).toFixed(1)}{" "}{tl("dB")}</small>}
       </span>
       {width > 14 && (
         <>
-          <i className="daw-handle daw-trim-l" title="Trim start" onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-          <i className="daw-handle daw-trim-r" title="Trim end (Ctrl-drag to stretch)" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+          <i className="daw-handle daw-trim-l" title={tl("Trim start")} onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+          <i className="daw-handle daw-trim-r" title={tl("Trim end (Ctrl-drag to stretch)")} onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
           {!midi && (
           <>
           <i
             className="daw-handle daw-fade-l"
             style={{ left: Math.min(width - 8, (clip.fadeIn / clip.length) * width) }}
-            title="Drag to fade in"
+            title={tl("Drag to fade in")}
             onPointerDown={(e) => begin(e, "fadeIn")}
             onPointerMove={move}
             onPointerUp={end}
@@ -574,7 +575,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
           <i
             className="daw-handle daw-fade-r"
             style={{ right: Math.min(width - 8, (clip.fadeOut / clip.length) * width) }}
-            title="Drag to fade out"
+            title={tl("Drag to fade out")}
             onPointerDown={(e) => begin(e, "fadeOut")}
             onPointerMove={move}
             onPointerUp={end}
@@ -582,7 +583,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
           />
           </>
           )}
-          <i className="daw-handle daw-gain" title="Drag up or down for clip gain" onPointerDown={(e) => begin(e, "gain")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+          <i className="daw-handle daw-gain" title={tl("Drag up or down for clip gain")} onPointerDown={(e) => begin(e, "gain")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
         </>
       )}
     </div>
@@ -672,9 +673,9 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
             className="daw-mini"
             disabled={!points.length}
             onClick={() => write(s, [], "Clear automation", false)}
-            title="Clear this lane"
+            title={tl("Clear this lane")}
           >
-            Clear
+            {tl("Clear")}
           </button>
           {!info.step && (
             <button
@@ -683,9 +684,9 @@ function AutomationRow({ api, strip, info, width }: { api: TimelineApi; strip: S
               aria-expanded={rangeOpen}
               disabled={!l}
               onClick={() => setRangeOpen((o) => !o)}
-              title="Set the lowest and highest value this lane uses"
+              title={tl("Set the lowest and highest value this lane uses")}
             >
-              Range
+              {tl("Range")}
             </button>
           )}
         </div>
@@ -768,28 +769,28 @@ function LaneRange({ info, range, set, close }: {
   return (
     <div className="daw-lane-range" role="dialog" aria-label={info.label + " lane range"}>
       <label>
-        <span>Lowest</span>
-        <input type="number" aria-label="Lane lowest value" value={+lo.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setLo(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
+        <span>{tl("Lowest")}</span>
+        <input type="number" aria-label={tl("Lane lowest value")} value={+lo.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setLo(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
         <small>{info.format(lo)}</small>
       </label>
       <label>
-        <span>Highest</span>
-        <input type="number" aria-label="Lane highest value" value={+hi.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setHi(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
+        <span>{tl("Highest")}</span>
+        <input type="number" aria-label={tl("Lane highest value")} value={+hi.toFixed(4)} min={info.min} max={info.max} step={step} onChange={(e) => setHi(clamp(e.currentTarget.valueAsNumber || 0, info.min, info.max))} />
         <small>{info.format(hi)}</small>
       </label>
       <label className="daw-check">
         <input type="checkbox" checked={rescale} onChange={(e) => setRescale(e.currentTarget.checked)} />
-        Fit the curve into the new range
+        {tl("Fit the curve into the new range")}
       </label>
       <div>
         <button type="button" className="daw-mini" disabled={!valid} onClick={() => { set({ min: lo, max: hi }, rescale); close(); }}>
-          Apply
+          {tl("Apply")}
         </button>
         <button type="button" className="daw-mini" onClick={() => { set(undefined, rescale); close(); }}>
-          Full range
+          {tl("Full range")}
         </button>
         <button type="button" className="daw-mini" onClick={close}>
-          Cancel
+          {tl("Cancel")}
         </button>
       </div>
     </div>
@@ -817,7 +818,7 @@ function RowResizer({ api, track, height }: { api: TimelineApi; track: Track; he
       aria-valuemax={TRACK_ROW_MAX}
       aria-valuenow={height}
       tabIndex={0}
-      title="Drag to size this track (Shift: all tracks). Double-click to reset."
+      title={tl("Drag to size this track (Shift: all tracks). Double-click to reset.")}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -875,7 +876,7 @@ function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; h
       {renaming ? (
         <input
           autoFocus
-          aria-label="Track name"
+          aria-label={tl("Track name")}
           defaultValue={track.name}
           maxLength={100}
           onBlur={(e) => {
@@ -896,10 +897,10 @@ function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; h
           aria-pressed={api.track === track.id}
           onClick={() => api.select(track.id, track.clips[0] ? [track.clips[0].id] : [])}
           onDoubleClick={() => setRenaming(true)}
-          title="Click to select, double-click to rename"
+          title={tl("Click to select, double-click to rename")}
         >
           <b>{track.name}</b>
-          <small>{track.kind === "bus" ? "Bus" : muted ? "Muted" : track.solo ? "Solo" : (track.kind === "midi" ? (track.instrument?.preset || "MIDI") + " · " : "") + Math.round(track.volume * 100) + "%"}</small>
+          <small>{track.kind === "bus" ? tl("Bus") : muted ? tl("Muted") : track.solo ? tl("Solo") : (track.kind === "midi" ? (track.instrument?.preset || "MIDI") + " · " : "") + Math.round(track.volume * 100) + "%"}</small>
         </button>
       )}
       <div className="daw-track-buttons">
@@ -932,7 +933,7 @@ function TrackHeader({ api, track, height }: { api: TimelineApi; track: Track; h
           className={"daw-mini" + (shown ? " is-on" : "")}
           aria-pressed={!!shown}
           aria-label={"Show automation for " + track.name}
-          title="Automation lane"
+          title={tl("Automation lane")}
           onClick={() =>
             api.change(
               mapTrack(s, track.id, (t) =>
@@ -974,10 +975,10 @@ function TakeRow({ api, track, take, index, width }: { api: TimelineApi; track: 
       <div className="daw-take-head">
         <b title={take.name}>{take.name}</b>
         <span>
-          <button type="button" className="daw-mini" title="Use this whole take in the comp" aria-label={"Use " + take.name} onClick={() => api.change(promoteTake(s, track.id, take.id, randomId), "Use take")}>
-            Use
+          <button type="button" className="daw-mini" title={tl("Use this whole take in the comp")} aria-label={"Use " + take.name} onClick={() => api.change(promoteTake(s, track.id, take.id, randomId), "Use take")}>
+            {tl("Use")}
           </button>
-          <button type="button" className="daw-mini" title="Delete this take" aria-label={"Delete " + take.name} onClick={() => api.change(removeTake(s, track.id, take.id), "Delete take")}>
+          <button type="button" className="daw-mini" title={tl("Delete this take")} aria-label={"Delete " + take.name} onClick={() => api.change(removeTake(s, track.id, take.id), "Delete take")}>
             ×
           </button>
         </span>
@@ -1044,7 +1045,7 @@ function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
   return (
     <div className="daw-row daw-video-row" style={{ height: VIDEO_ROW }}>
       <div className="daw-track-head daw-video-head">
-        <b>Video</b>
+        <b>{tl("Video")}</b>
         <small title={src.name}>{src.name}</small>
       </div>
       <div className="daw-lane-area is-video" style={{ width }}>
@@ -1057,7 +1058,7 @@ function VideoRow({ api, width }: { api: TimelineApi; width: number }) {
           aria-valuemax={3600}
           aria-valuenow={Math.round(v.start * 1000) / 1000}
           aria-valuetext={formatClock(v.start)}
-          title="Drag to line the video up with the audio"
+          title={tl("Drag to line the video up with the audio")}
           style={{ left: v.start * pps, width: Math.max(4, src.duration * pps) }}
           onKeyDown={(e) => {
             const step = api.snapStep || 0.1;
@@ -1118,7 +1119,7 @@ function MasterRow({ api, width, id = MASTER }: { api: TimelineApi; width: numbe
         >
           <span className="daw-track-name">
             <b title={title}>{title}</b>
-            <small>{strip.automation.some((l) => l.points.length) ? "Automated" : master ? "Mix bus" : "Group fader"}</small>
+            <small>{strip.automation.some((l) => l.points.length) ? tl("Automated") : master ? tl("Mix bus") : tl("Group fader")}</small>
           </span>
           <div className="daw-track-buttons">
             <button
@@ -1126,7 +1127,7 @@ function MasterRow({ api, width, id = MASTER }: { api: TimelineApi; width: numbe
               className={"daw-mini" + (shown ? " is-on" : "")}
               aria-pressed={!!shown}
               aria-label={"Show automation for " + (master ? "Master" : "group " + title)}
-              title={master ? "Master automation lane" : "Group fader automation lane"}
+              title={master ? tl("Master automation lane") : tl("Group fader automation lane")}
               onClick={() =>
                 api.change(
                   mapStripAutomation(s, id, (m) =>
@@ -1148,7 +1149,7 @@ function MasterRow({ api, width, id = MASTER }: { api: TimelineApi; width: numbe
           </div>
         </div>
         <div className="daw-lane-area is-bus" style={{ width }}>
-          <span className="daw-bus-note">{master ? "Master · everything you hear" : "Group fader · scales every strip in the group"}</span>
+          <span className="daw-bus-note">{master ? tl("Master · everything you hear") : tl("Group fader · scales every strip in the group")}</span>
         </div>
       </div>
       {info && <AutomationRow api={api} strip={strip} info={info} width={width} />}
@@ -1192,7 +1193,7 @@ function SessionMap({ api, scroller, total }: { api: TimelineApi; scroller: RefO
       className="daw-map"
       role="slider"
       tabIndex={0}
-      aria-label="Session map"
+      aria-label={tl("Session map")}
       aria-valuemin={0}
       aria-valuemax={Math.round(total)}
       aria-valuenow={Math.round(win.left * 10) / 10}
@@ -1359,7 +1360,7 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
       <div className="daw-canvas" style={{ width: width + HEADER }}>
         <div className="daw-ruler-row">
           <div className="daw-corner">
-            <span>{api.rulerMode === "bars" ? "Bars" : "Min:Sec"}</span>
+            <span>{api.rulerMode === "bars" ? tl("Bars") : tl("Min:Sec")}</span>
           </div>
           <Ruler api={api} width={width} />
         </div>
@@ -1414,8 +1415,8 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
                     api.menu(e, { kind: "lane", track: t.id, height: h, time: api.snapStep ? api.snapTime(raw) : raw });
                   }}
                 >
-                  {t.kind === "bus" && <span className="daw-bus-note">Bus · fed by sends and track outputs</span>}
-                  {t.kind === "midi" && !t.clips.length && <span className="daw-bus-note">MIDI · double-click to add a clip</span>}
+                  {t.kind === "bus" && <span className="daw-bus-note">{tl("Bus · fed by sends and track outputs")}</span>}
+                  {t.kind === "midi" && !t.clips.length && <span className="daw-bus-note">{tl("MIDI · double-click to add a clip")}</span>}
                   {t.clips.map((c) => (
                     <ClipView key={c.id} api={api} track={t} clip={c} drag={drag} />
                   ))}
@@ -1436,7 +1437,7 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
           </>
         )}
       </div>
-      {!s.tracks.length && <p className="daw-empty">Import audio, add a track, or record to start.</p>}
+      {!s.tracks.length && <p className="daw-empty">{tl("Import audio, add a track, or record to start.")}</p>}
     </div>
     </>
   );

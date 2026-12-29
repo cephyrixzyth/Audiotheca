@@ -7,6 +7,7 @@ import { Button, useToast } from "../ui";
 import { useConfirm } from "./ReviewWorkbench";
 import { GearPanel, RigArt } from "./GearPanel";
 
+import { t } from "../i18n";
 function ThemeSwatch({ theme }: { theme: ThemePreset }) {
   const { accent, bg, text, warning, danger } = theme.tokens;
   return (
@@ -41,7 +42,7 @@ function ThemeCard({
         : <img className="room-card-photo" src={`${import.meta.env.BASE_URL}rooms/${themeArtwork(theme)}.webp`} alt="" />}
       <ThemeSwatch theme={theme} />
       <span className="theme-card-name">{theme.name}</span>
-      {theme.builtIn && <span className="theme-card-badge">Built-in</span>}
+      {theme.builtIn && <span className="theme-card-badge">{t("Built-in")}</span>}
     </button>
   );
 }
@@ -135,7 +136,7 @@ export function ThemePanel() {
 
       <div className="theme-panel-toolbar">
         <label className="context-field theme-name-field">
-          <span className="context-label">Save copy as</span>
+          <span className="context-label">{t("Save copy as")}</span>
           <input
             type="text"
             className="field-input"
@@ -145,13 +146,13 @@ export function ThemePanel() {
           />
         </label>
         <Button variant="ghost" onClick={handleDuplicate}>
-          Duplicate &amp; save
+          {t("Duplicate & save")}
         </Button>
         <Button variant="ghost" onClick={() => exportTheme(activeId)}>
-          Export active
+          {t("Export active")}
         </Button>
         <Button variant="ghost" onClick={() => fileRef.current?.click()}>
-          Import file
+          {t("Import file")}
         </Button>
         <input
           ref={fileRef}
@@ -167,7 +168,7 @@ export function ThemePanel() {
       </div>
 
       <div className="theme-grid-scroll">
-        <div className="theme-grid" role="group" aria-label="Theme presets">
+        <div className="theme-grid" role="group" aria-label={t("Theme presets")}>
           {themes.map((theme) => (
             <ThemeCard
               key={theme.id}
@@ -193,7 +194,7 @@ export function ThemePanel() {
             </div>
             <div className="theme-editor-actions">
               <Button variant="ghost" onClick={() => exportTheme(editorTheme.id)}>
-                Export
+                {t("Export")}
               </Button>
               {isCustomEditor && (
                 <Button
@@ -213,7 +214,7 @@ export function ThemePanel() {
                     });
                   }}
                 >
-                  Delete
+                  {t("Delete")}
                 </Button>
               )}
             </div>
@@ -221,7 +222,7 @@ export function ThemePanel() {
 
           {!isCustomEditor && (
             <p className="count-muted theme-editor-hint">
-              Built-in presets are read-only. Use <strong>Duplicate &amp; save</strong> to create an editable copy.
+              {t("Built-in presets are read-only. Use")}{" "}<strong>{t("Duplicate & save")}</strong>{" "}{t("to create an editable copy.")}
             </p>
           )}
 
@@ -242,22 +243,22 @@ export function ThemePanel() {
       )}
 
       <details className="theme-import-paste">
-        <summary>Paste theme JSON</summary>
+        <summary>{t("Paste theme JSON")}</summary>
         <textarea
           className="field-input field-textarea"
           rows={5}
-          placeholder='{"format":"audiotheca-theme","version":1,"theme":{...}}'
+          placeholder={t("{\"format\":\"audiotheca-theme\",\"version\":1,\"theme\":{...}}")}
           value={importText}
           onChange={(e) => setImportText(e.target.value)}
         />
         <Button variant="ghost" disabled={!importText.trim()} onClick={handleImport}>
-          Import pasted JSON
+          {t("Import pasted JSON")}
         </Button>
       </details>
 
       {customThemes.length > 0 && (
         <p className="count-muted theme-custom-count">
-          {customThemes.length} custom theme{customThemes.length === 1 ? "" : "s"} saved locally.
+          {customThemes.length}{" "}{t("custom theme")}{customThemes.length === 1 ? "" : "s"}{" "}{t("saved locally.")}
         </p>
       )}
     </div>
@@ -295,7 +296,7 @@ function ThemeTokenField({ token, value, disabled, save }: {
       <input type="color" className="theme-color-picker" value={toHexColor(value)}
         disabled={disabled || !isHexable(value)} aria-label={`Pick color for ${token}`}
         onChange={(event) => { save(event.target.value); setDraft(null); setInvalid(false); }} />
-      {invalid && <small id={id + "-error"} className="theme-token-error">Enter a valid CSS value.</small>}
+      {invalid && <small id={id + "-error"} className="theme-token-error">{t("Enter a valid CSS value.")}</small>}
     </div>
   );
 }

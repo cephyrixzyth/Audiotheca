@@ -5,6 +5,7 @@ import type { DeckId, DjEngine } from "../../studio/dj/engine";
 import { perDeck } from "../../studio/dj/decks";
 import { listInputs, recordingSupport } from "../../studio/recorder";
 
+import { t } from "../../i18n";
 type Device = { deviceId: string; label: string };
 
 export type HeadphoneCue = { enabled: boolean; decks: Record<DeckId, boolean>; toggle: (deck: DeckId) => void };
@@ -257,69 +258,69 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
   return (
     <details className="dj-audio-devices" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        <span>DJ audio devices</span>
+        <span>{t("DJ audio devices")}</span>
         <span className="dj-device-summary">{[cueEnabled && "Headphone cue active", boothOn && "Booth output active"].filter(Boolean).join(" · ")
-          || "Headphone cue, booth output and line input"}</span>
+          || t("Headphone cue, booth output and line input")}</span>
       </summary>
       <div className="dj-toolbar">
         <label className="dj-field">
-          <span>DJ playback device</span>
+          <span>{t("DJ playback device")}</span>
           <select value={output} disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onChange={(event) => setOutput(event.target.value)}>
-            <option value="">System default</option>
+            <option value="">{t("System default")}</option>
             {devices.outputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
           </select>
         </label>
-        <Button size="sm" disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onClick={() => void chooseOutput()}>Apply DJ output</Button>
+        <Button size="sm" disabled={!allowed.contextSink || pending || cueEnabled || cuePending} onClick={() => void chooseOutput()}>{t("Apply DJ output")}</Button>
         <label className="dj-field">
-          <span>DJ line input</span>
+          <span>{t("DJ line input")}</span>
           <select value={input} disabled={inputPending || source} onChange={(event) => setInput(event.target.value)}>
-            <option value="">System default</option>
+            <option value="">{t("System default")}</option>
             {devices.inputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Input " + (index + 1)}</option>)}
           </select>
         </label>
-        {source && <Button size="sm" onClick={closeInput}>Disconnect line input</Button>}
-        {inputPending && <Button size="sm" onClick={closeInput}>Cancel line input connection</Button>}
-        {!source && !inputPending && <Button size="sm" onClick={() => void enableInput()}>Connect line input</Button>}
+        {source && <Button size="sm" onClick={closeInput}>{t("Disconnect line input")}</Button>}
+        {inputPending && <Button size="sm" onClick={closeInput}>{t("Cancel line input connection")}</Button>}
+        {!source && !inputPending && <Button size="sm" onClick={() => void enableInput()}>{t("Connect line input")}</Button>}
         <label className="dj-field">
-          <span>Line input mix level</span>
+          <span>{t("Line input mix level")}</span>
           <input type="range" min={0} max={1} step={0.01} value={volume} disabled={!source} onChange={(event) => {
             const level = Number(event.target.value);
             setVolume(level);
             current.current?.setInputGain(level);
           }} />
         </label>
-        <Button size="sm" onClick={() => void refresh()}>Refresh DJ devices</Button>
+        <Button size="sm" onClick={() => void refresh()}>{t("Refresh DJ devices")}</Button>
       </div>
-      <p className="dj-muted">Line input starts muted. Use headphones or a dedicated line source before raising its level.</p>
+      <p className="dj-muted">{t("Line input starts muted. Use headphones or a dedicated line source before raising its level.")}</p>
       <fieldset className="dj-monitor">
-        <legend>Headphone cue</legend>
+        <legend>{t("Headphone cue")}</legend>
         <p className="dj-muted">
           {cueSupported
-            ? "Apply a named master output, then choose a separate headphone device. Cue a playing deck to hear it before the crossfader. Headphone cue stays out of the master and recording."
-            : "This browser cannot route the master and headphone cue to separate outputs."}
+            ? t("Apply a named master output, then choose a separate headphone device. Cue a playing deck to hear it before the crossfader. Headphone cue stays out of the master and recording.")
+            : t("This browser cannot route the master and headphone cue to separate outputs.")}
         </p>
         {cueSupported && (
           <div className="dj-toolbar dj-monitor-controls">
             <label className="dj-field">
-              <span>Headphone cue device</span>
+              <span>{t("Headphone cue device")}</span>
               <select value={cueDevice} disabled={!explicitMaster || cueEnabled || cuePending} onChange={(event) => {
                 setCueDevice(event.target.value);
                 setCueMessage("");
               }}>
-                <option value="">Choose an output</option>
+                <option value="">{t("Choose an output")}</option>
                 {cueOutputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
               </select>
             </label>
             {cueEnabled || cuePending
-              ? <Button size="sm" onClick={closeCue}>{cueEnabled ? "Disable headphone cue" : "Cancel headphone connection"}</Button>
-              : <Button size="sm" disabled={!explicitMaster || !cueOutputs.some(({ deviceId }) => deviceId === cueDevice) || pending} onClick={() => void enableCue()}>Enable headphone cue</Button>}
+              ? <Button size="sm" onClick={closeCue}>{cueEnabled ? t("Disable headphone cue") : t("Cancel headphone connection")}</Button>
+              : <Button size="sm" disabled={!explicitMaster || !cueOutputs.some(({ deviceId }) => deviceId === cueDevice) || pending} onClick={() => void enableCue()}>{t("Enable headphone cue")}</Button>}
             {decks.map((deck) => (
               <Button key={deck} size="sm" disabled={!cueEnabled} aria-pressed={cueDecks[deck]}
-                onClick={() => toggleCue(deck)}>Cue Deck {deck}</Button>
+                onClick={() => toggleCue(deck)}>{t("Cue Deck")}{" "}{deck}</Button>
             ))}
             <label className="dj-field">
-              <span>Headphone cue level <output>{Math.round(cueLevel * 100)}%</output></span>
-              <input aria-label="Headphone cue level" type="range" min={0} max={1} step={0.01} value={cueLevel}
+              <span>{t("Headphone cue level")}{" "}<output>{Math.round(cueLevel * 100)}%</output></span>
+              <input aria-label={t("Headphone cue level")} type="range" min={0} max={1} step={0.01} value={cueLevel}
                 disabled={!cueEnabled} onChange={(event) => {
                   const level = Number(event.target.value);
                   setCueLevel(level);
@@ -329,36 +330,36 @@ export function DjAudioDevices({ active, getPlayer, onInput, onCue, onBooth, dec
           </div>
         )}
         {cueSupported && !cueOutputs.length && (
-          <p className="dj-muted">No separate output is listed. Connect headphones or an interface and refresh DJ devices.</p>
+          <p className="dj-muted">{t("No separate output is listed. Connect headphones or an interface and refresh DJ devices.")}</p>
         )}
         {cueMessage && <p role="status">{cueMessage}</p>}
       </fieldset>
       <fieldset className="dj-monitor">
-        <legend>Booth output</legend>
+        <legend>{t("Booth output")}</legend>
         <p className="dj-muted">
           {allowed.mediaElementSink
-            ? "Play the mix on a second device, such as booth monitors, at its own level. The booth level is on the mixer's master section and the master level does not move it."
-            : "This browser cannot play the mix on a second output."}
+            ? t("Play the mix on a second device, such as booth monitors, at its own level. The booth level is on the mixer's master section and the master level does not move it.")
+            : t("This browser cannot play the mix on a second output.")}
         </p>
         {allowed.mediaElementSink && (
           <div className="dj-toolbar dj-monitor-controls">
             <label className="dj-field">
-              <span>Booth output device</span>
+              <span>{t("Booth output device")}</span>
               <select value={boothDevice} disabled={boothOn || boothPending} onChange={(event) => {
                 setBoothDevice(event.target.value);
                 setBoothMessage("");
               }}>
-                <option value="">Choose an output</option>
+                <option value="">{t("Choose an output")}</option>
                 {boothOutputs.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || "Output " + (index + 1)}</option>)}
               </select>
             </label>
             {boothOn || boothPending
-              ? <Button size="sm" onClick={closeBooth}>{boothOn ? "Turn off booth output" : "Cancel booth connection"}</Button>
-              : <Button size="sm" disabled={!boothOutputs.some(({ deviceId }) => deviceId === boothDevice) || pending} onClick={() => void enableBooth()}>Turn on booth output</Button>}
+              ? <Button size="sm" onClick={closeBooth}>{boothOn ? t("Turn off booth output") : t("Cancel booth connection")}</Button>
+              : <Button size="sm" disabled={!boothOutputs.some(({ deviceId }) => deviceId === boothDevice) || pending} onClick={() => void enableBooth()}>{t("Turn on booth output")}</Button>}
           </div>
         )}
         {allowed.mediaElementSink && !boothOutputs.length && (
-          <p className="dj-muted">No separate output is listed. Connect a second output and refresh DJ devices.</p>
+          <p className="dj-muted">{t("No separate output is listed. Connect a second output and refresh DJ devices.")}</p>
         )}
         {boothMessage && <p role="status">{boothMessage}</p>}
       </fieldset>

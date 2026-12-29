@@ -10,6 +10,7 @@ import { fetchSoundTypes } from "../../api/features";
 import { editAll, parseTags, sameTags, tagChanges, type TagRow } from "./TagGrid";
 import type { LibraryMarksApi } from "./useLibraryMarks";
 
+import { t } from "../../i18n";
 const AUDIO = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|m4a)$/i;
 
 interface Item {
@@ -92,7 +93,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
       <strong>{label} selected</strong>
       <StarRating value={0} label={`${label}`} onChange={(rating) => void api.apply(paths, { rating }, `Rated ${label} ${rating}/5.`)} />
       <Button size="sm" variant="ghost" onClick={() => void api.apply(paths, { favorite: true }, `Added ${label} to favorites.`)}>
-        Favorite
+        {t("Favorite")}
       </Button>
       <ColorPicker
         value=""
@@ -101,20 +102,20 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
         }
       />
       <Button size="sm" variant="secondary" onClick={() => { setSuggested(undefined); setEditing(true); }}>
-        Edit tags…
+        {t("Edit tags…")}
       </Button>
-      <Button size="sm" variant="ghost" disabled={suggesting} title="Listen to the selected files and propose tags such as kick, snare or pad" onClick={() => void suggest()}>
-        {suggesting ? "Listening…" : "Suggest tags…"}
+      <Button size="sm" variant="ghost" disabled={suggesting} title={t("Listen to the selected files and propose tags such as kick, snare or pad")} onClick={() => void suggest()}>
+        {suggesting ? t("Listening…") : t("Suggest tags…")}
       </Button>
-      <Button size="sm" variant="ghost" title="Write tags into the sidecar file beside each audio file" onClick={() => setFileTags(true)}>
-        File tags…
+      <Button size="sm" variant="ghost" title={t("Write tags into the sidecar file beside each audio file")} onClick={() => setFileTags(true)}>
+        {t("File tags…")}
       </Button>
-      <Button size="sm" variant="ghost" title="Make copies in another format, sample rate or bit depth" onClick={() => setConverting(true)}>
-        Convert…
+      <Button size="sm" variant="ghost" title={t("Make copies in another format, sample rate or bit depth")} onClick={() => setConverting(true)}>
+        {t("Convert…")}
       </Button>
       {newName === null ? (
         <label className="library-bulk-collect">
-          <span className="visually-hidden">Add selected items to a collection</span>
+          <span className="visually-hidden">{t("Add selected items to a collection")}</span>
           <select
             value={collection}
             onChange={(e) => {
@@ -123,13 +124,13 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
               else void collect(e.target.value);
             }}
           >
-            <option value="">Add to collection…</option>
+            <option value="">{t("Add to collection…")}</option>
             {collections.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-            <option value={NEW_COLLECTION}>New collection…</option>
+            <option value={NEW_COLLECTION}>{t("New collection…")}</option>
           </select>
         </label>
       ) : (
@@ -141,15 +142,15 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
           }}
         >
           <label>
-            <span className="visually-hidden">New collection name</span>
-            <input autoFocus value={newName} maxLength={120} placeholder="Collection name" onChange={(e) => setNewName(e.target.value)}
+            <span className="visually-hidden">{t("New collection name")}</span>
+            <input autoFocus value={newName} maxLength={120} placeholder={t("Collection name")} onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setNewName(null)} />
           </label>
           <Button size="sm" variant="secondary" type="submit" disabled={!newName.trim()}>
-            Create
+            {t("Create")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setNewName(null)}>
-            Cancel
+            {t("Cancel")}
           </Button>
         </form>
       )}
@@ -158,7 +159,7 @@ export function BulkMarksBar({ items, api, collections, collectionsChanged, clea
         onSent={(sent) => toast({ message: `Sent ${count(sent, "job")} to Noctiflux.`, tone: "success" })}
       />
       <Button size="sm" variant="ghost" onClick={clear}>
-        Clear selection
+        {t("Clear selection")}
       </Button>
       <TagGridDialog open={editing} onClose={() => setEditing(false)} items={items} api={api} suggested={suggested} />
       <FileTagsDialog open={fileTags} onClose={() => setFileTags(false)} items={items} />
@@ -217,27 +218,27 @@ export function TagGridDialog({ open, onClose, items, api, suggested }: {
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={`Edit tags on ${count(items.length, "item")}`}
-      description="Edit any row, or add and remove tags on every row at once. Changed rows are highlighted and nothing is saved until you choose Save."
+      description={t("Edit any row, or add and remove tags on every row at once. Changed rows are highlighted and nothing is saved until you choose Save.")}
       footer={
         <>
           <span className="count-muted" role="status">
-            {changed ? `${count(changed, "item")} will change` : "No changes yet"}
+            {changed ? `${count(changed, "item")} will change` : t("No changes yet")}
           </span>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="primary" disabled={!changed || saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("Saving…") : t("Save")}
           </Button>
         </>
       }
     >
       <div className="tag-grid-all">
         <label>
-          <span>Add to all</span>
+          <span>{t("Add to all")}</span>
           <input
             value={add}
-            placeholder="drums, dusty"
+            placeholder={t("drums, dusty")}
             onChange={(e) => setAdd(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && add.trim()) {
@@ -249,12 +250,12 @@ export function TagGridDialog({ open, onClose, items, api, suggested }: {
           />
         </label>
         <Button size="sm" disabled={!add.trim()} onClick={() => { setRows((r) => editAll(r, parseTags(add), [])); setAdd(""); }}>
-          Add
+          {t("Add")}
         </Button>
         <label>
-          <span>Remove from all</span>
+          <span>{t("Remove from all")}</span>
           <select value={remove} onChange={(e) => setRemove(e.target.value)}>
-            <option value="">Choose a tag…</option>
+            <option value="">{t("Choose a tag…")}</option>
             {existing.map((tag) => (
               <option key={tag} value={tag}>
                 {tag}
@@ -263,15 +264,15 @@ export function TagGridDialog({ open, onClose, items, api, suggested }: {
           </select>
         </label>
         <Button size="sm" disabled={!remove} onClick={() => { setRows((r) => editAll(r, [], [remove])); setRemove(""); }}>
-          Remove
+          {t("Remove")}
         </Button>
       </div>
       <div className="tag-grid-scroll">
         <table className="data-table tag-grid">
           <thead>
             <tr>
-              <th>Item</th>
-              <th>Tags (comma separated)</th>
+              <th>{t("Item")}</th>
+              <th>{t("Tags (comma separated)")}</th>
             </tr>
           </thead>
           <tbody>
@@ -290,7 +291,7 @@ export function TagGridDialog({ open, onClose, items, api, suggested }: {
                       }}
                     />
                     {dirty && (
-                      <small className="tag-grid-was">was: {row.before.join(", ") || "no tags"}</small>
+                      <small className="tag-grid-was">was: {row.before.join(", ") || t("no tags")}</small>
                     )}
                   </td>
                 </tr>

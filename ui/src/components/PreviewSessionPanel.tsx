@@ -1,16 +1,17 @@
 import { LabeledSelect } from "../ui";
 import { usePreviewSession } from "../hooks/usePreviewSession";
 
+import { t } from "../i18n";
 /** Tempo, key, pitch and channel controls for Library previews. */
 export function PreviewSessionPanel() {
   const { session, patch } = usePreviewSession();
 
   return (
     <div className="preview-session-panel">
-      <p className="count-muted">How sounds play when you preview them in the Library.</p>
+      <p className="count-muted">{t("How sounds play when you preview them in the Library.")}</p>
       <div className="preview-session-grid">
         <label>
-          Project BPM
+          {t("Project BPM")}
           <input
             type="number"
             min={20}
@@ -20,7 +21,7 @@ export function PreviewSessionPanel() {
           />
         </label>
         <label>
-          Project key
+          {t("Project key")}
           <input
             type="text"
             maxLength={3}
@@ -34,7 +35,7 @@ export function PreviewSessionPanel() {
             checked={session.tempoSync}
             onChange={(e) => patch({ tempoSync: e.target.checked })}
           />
-          Play at the project tempo
+          {t("Play at the project tempo")}
         </label>
         <label className="preview-toggle">
           <input
@@ -42,10 +43,10 @@ export function PreviewSessionPanel() {
             checked={session.keySync}
             onChange={(e) => patch({ keySync: e.target.checked })}
           />
-          Play in the project key
+          {t("Play in the project key")}
         </label>
         <label>
-          Pitch shift (semitones)
+          {t("Pitch shift (semitones)")}
           <input
             type="number"
             min={-12}
@@ -55,16 +56,16 @@ export function PreviewSessionPanel() {
           />
         </label>
         <LabeledSelect
-          label="Mix matrix"
+          label={t("Mix matrix")}
           value={session.mixChannel}
           onChange={(e) =>
             patch({ mixChannel: e.target.value as "stereo" | "mono" | "left" | "right" })
           }
         >
-          <option value="stereo">Stereo</option>
-          <option value="mono">Mono</option>
-          <option value="left">Left only</option>
-          <option value="right">Right only</option>
+          <option value="stereo">{t("Stereo")}</option>
+          <option value="mono">{t("Mono")}</option>
+          <option value="left">{t("Left only")}</option>
+          <option value="right">{t("Right only")}</option>
         </LabeledSelect>
         <label className="preview-toggle">
           <input
@@ -72,10 +73,10 @@ export function PreviewSessionPanel() {
             checked={session.autoAuditionMuted}
             onChange={(e) => patch({ autoAuditionMuted: e.target.checked })}
           />
-          Mute automatic preview
+          {t("Mute automatic preview")}
         </label>
         <label>
-          Trim start
+          {t("Trim start")}
           <input
             type="range"
             min={0}
@@ -85,7 +86,7 @@ export function PreviewSessionPanel() {
           />
         </label>
         <label>
-          Trim end
+          {t("Trim end")}
           <input
             type="range"
             min={0}

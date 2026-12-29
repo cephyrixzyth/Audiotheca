@@ -4,6 +4,7 @@ import { isTauri } from "../platform";
 import { Button, Dialog } from "../ui";
 import { isUnderAnyRoot } from "../utils/folderPicker";
 
+import { t } from "../i18n";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -84,19 +85,19 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
       onOpenChange={onOpenChange}
       title={title}
       layerClassName="folder-picker-layer"
-      description={atRoots ? "Library roots the server can scan" : undefined}
+      description={atRoots ? t("Library roots the server can scan") : undefined}
       footer={
         <div className="toolbar folder-picker-actions">
           {isTauri() && (
             <Button variant="ghost" onClick={() => void chooseNative()}>
-              Other folder…
+              {t("Other folder…")}
             </Button>
           )}
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="primary" disabled={atRoots || loading} onClick={() => choose(path)}>
-            Use this folder
+            {t("Use this folder")}
           </Button>
         </div>
       }
@@ -105,13 +106,13 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
         <div className="folder-picker-location">
           <Button
             variant="ghost"
-            aria-label="Parent folder"
+            aria-label={t("Parent folder")}
             disabled={atRoots || loading}
             onClick={() => void load(parent ?? "")}
           >
-            ↑ Up
+            {t("↑ Up")}
           </Button>
-          <code className="folder-picker-path">{atRoots ? "Library roots" : path}</code>
+          <code className="folder-picker-path">{atRoots ? t("Library roots") : path}</code>
         </div>
         {error && (
           <div className="error" role="alert">
@@ -134,12 +135,12 @@ export function FolderPicker({ open, onOpenChange, title, initialPath = "", onSe
             </li>
           ))}
           {!loading && !error && folders.length === 0 && (
-            <li className="count-muted">{atRoots ? "No library roots are configured." : "No subfolders."}</li>
+            <li className="count-muted">{atRoots ? t("No library roots are configured.") : t("No subfolders.")}</li>
           )}
         </ul>
         {cursor && (
           <Button variant="ghost" disabled={loading} onClick={() => void load(path, cursor)}>
-            Load more folders
+            {t("Load more folders")}
           </Button>
         )}
       </div>

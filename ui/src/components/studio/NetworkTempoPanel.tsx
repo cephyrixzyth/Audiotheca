@@ -4,6 +4,7 @@ import { BeatClock, type LinkStatus } from "../../studio/networkTempo";
 import type { ClockReading } from "../../studio/syncOut";
 import "./eidolarium.css";
 
+import { t } from "../../i18n";
 const POLL_MS = 400;
 /** Studio needs a moment to start; bar lines closer than this wait for the next one. */
 const LEAD = 0.1;
@@ -99,33 +100,32 @@ export function NetworkTempoPanel({ read, setTempo, start, stop }: {
   return (
     <details className="eidolarium-sends">
       <summary>
-        Network tempo sync
+        {t("Network tempo sync")}
         {enabled && <span className="eidolarium-live">{status?.peers ?? 0} other {status?.peers === 1 ? "app" : "apps"}</span>}
       </summary>
       <p className="eidolarium-muted">
-        Shares one tempo and bar grid with music apps on the same local network that support Link. The Audiotheca server
-        joins the session, so it must be on that network (in Docker, give the API container host networking).
+        {t("Shares one tempo and bar grid with music apps on the same local network that support Link. The Audiotheca server joins the session, so it must be on that network (in Docker, give the API container host networking).")}
       </p>
       {status && !status.available ? (
-        <p className="eidolarium-muted">The server needs the aalink package for this: run <code>{status.install}</code> in its Python environment and restart it.</p>
+        <p className="eidolarium-muted">{t("The server needs the aalink package for this: run")}{" "}<code>{status.install}</code>{" "}{t("in its Python environment and restart it.")}</p>
       ) : (
         <div className="eidolarium-controls">
           <label className="eidolarium-check">
             <input type="checkbox" checked={enabled} disabled={!status} onChange={(e) => void toggle(e.target.checked)} />
-            <span>Join network tempo</span>
+            <span>{t("Join network tempo")}</span>
           </label>
           <label className="eidolarium-check">
             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-            <span>Follow the network tempo (off: Studio's tempo leads)</span>
+            <span>{t("Follow the network tempo (off: Studio's tempo leads)")}</span>
           </label>
           <label className="eidolarium-check">
             <input type="checkbox" checked={transport} onChange={(e) => setTransport(e.target.checked)} />
-            <span>Start and stop together</span>
+            <span>{t("Start and stop together")}</span>
           </label>
-          <button type="button" className="daw-button" disabled={!enabled || beat === null} onClick={startOnBar}>Play on the next bar</button>
+          <button type="button" className="daw-button" disabled={!enabled || beat === null} onClick={startOnBar}>{t("Play on the next bar")}</button>
           {enabled && status?.tempo !== undefined && (
             <p role="status" className="eidolarium-muted">
-              {status.tempo.toFixed(2)} BPM · beat {inBar === null ? "–" : (Math.floor(inBar) + 1)} of {quantum}
+              {status.tempo.toFixed(2)}{" "}{t("BPM · beat")}{" "}{inBar === null ? "–" : (Math.floor(inBar) + 1)} of {quantum}
               {clock.current.uncertainty !== null && ` · within ${Math.ceil(clock.current.uncertainty)} ms`}
             </p>
           )}

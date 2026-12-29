@@ -4,6 +4,7 @@ import { Button, Dialog } from "../../ui";
 import { decodeAudio } from "../../utils/previewRender";
 import { computeSpectrogram, formatHz, loudestPoint, mono, type Spectrogram as Spec } from "../../utils/spectrogram";
 
+import { t } from "../../i18n";
 /** Longest stretch of a sound that is analysed (from its start). */
 const MAX_SECONDS = 60;
 const TICKS = [100, 1000, 10000];
@@ -164,14 +165,14 @@ export function SpectrogramView({ path, name }: { path: string; name: string }) 
     };
   }, [path]);
 
-  if (error) return <p className="count-muted">Spectrogram unavailable: {error}</p>;
-  if (!spec) return <p className="count-muted">Drawing spectrogram…</p>;
+  if (error) return <p className="count-muted">{t("Spectrogram unavailable:")}{" "}{error}</p>;
+  if (!spec) return <p className="count-muted">{t("Drawing spectrogram…")}</p>;
   const bands = bandLevels(spec);
 
   return (
     <div className="library-spectrogram">
       <SpectrogramCanvas spec={spec} name={name} />
-      {samples.current?.clipped && <p className="count-muted">Showing the first {MAX_SECONDS} seconds.</p>}
+      {samples.current?.clipped && <p className="count-muted">{t("Showing the first")}{" "}{MAX_SECONDS} seconds.</p>}
       <div className="library-spectrogram-actions">
         <Button
           size="sm"
@@ -182,19 +183,19 @@ export function SpectrogramView({ path, name }: { path: string; name: string }) 
             setOpen(true);
           }}
         >
-          Larger
+          {t("Larger")}
         </Button>
         <Button size="sm" variant="ghost" aria-pressed={showNumbers} onClick={() => setShowNumbers((v) => !v)}>
-          {showNumbers ? "Hide numbers" : "Show as numbers"}
+          {showNumbers ? t("Hide numbers") : t("Show as numbers")}
         </Button>
       </div>
       {showNumbers && (
         <table className="data-table">
-          <caption className="visually-hidden">Average level by frequency band, relative to the loudest point</caption>
+          <caption className="visually-hidden">{t("Average level by frequency band, relative to the loudest point")}</caption>
           <thead>
             <tr>
-              <th>Band</th>
-              <th>Average level</th>
+              <th>{t("Band")}</th>
+              <th>{t("Average level")}</th>
             </tr>
           </thead>
           <tbody>
@@ -207,7 +208,7 @@ export function SpectrogramView({ path, name }: { path: string; name: string }) 
           </tbody>
         </table>
       )}
-      <Dialog open={open} onOpenChange={setOpen} title={`Spectrogram: ${name}`} description="Time runs left to right; pitch rises from bottom to top on a log scale. Brighter means louder.">
+      <Dialog open={open} onOpenChange={setOpen} title={`Spectrogram: ${name}`} description={t("Time runs left to right; pitch rises from bottom to top on a log scale. Brighter means louder.")}>
         {large ? <SpectrogramCanvas spec={large} name={name} large /> : null}
       </Dialog>
     </div>

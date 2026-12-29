@@ -30,6 +30,7 @@ import { formatHz } from "../../utils/spectrogram";
 import { Button } from "../../ui";
 import { formatParam, fromSlider, toSlider } from "./Mixer";
 
+import { t } from "../../i18n";
 export type RestoreApi = {
   session: Session;
   clip: Clip | null;
@@ -133,8 +134,8 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
 
   if (!clip || !root) {
     return (
-      <section className="daw-restore" aria-label="Restore and clean">
-        <p className="daw-hint">Select an audio clip to check it, clean it up or repair it. Repairs always start from the original audio, so you can change them later.</p>
+      <section className="daw-restore" aria-label={t("Restore and clean")}>
+        <p className="daw-hint">{t("Select an audio clip to check it, clean it up or repair it. Repairs always start from the original audio, so you can change them later.")}</p>
       </section>
     );
   }
@@ -280,30 +281,30 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
   const disabled = working || api.busy;
 
   return (
-    <section className="daw-restore" aria-label="Restore and clean">
+    <section className="daw-restore" aria-label={t("Restore and clean")}>
       <header className="daw-restore-head">
         <div>
           <strong>{clip.name || root.name}</strong>
-          <small> · {formatClock(clip.length)}{source?.repair ? " · restored" : ""}{api.selected > 1 ? ` · ${api.selected} clips selected` : ""}</small>
+          <small> · {formatClock(clip.length)}{source?.repair ? t(" · restored") : ""}{api.selected > 1 ? ` · ${api.selected} clips selected` : ""}</small>
         </div>
-        <Button size="sm" disabled={disabled || !buffer} onClick={() => void check()} title="Listen for clipping, clicks, hum, noise, stereo and level problems">
-          Check audio
+        <Button size="sm" disabled={disabled || !buffer} onClick={() => void check()} title={t("Listen for clipping, clicks, hum, noise, stereo and level problems")}>
+          {t("Check audio")}
         </Button>
-        <select aria-label="What the clip is" value={intent} disabled={disabled} onChange={(e) => setIntent(Number(e.target.value))} title="Tailors the one-click fix">
+        <select aria-label={t("What the clip is")} value={intent} disabled={disabled} onChange={(e) => setIntent(Number(e.target.value))} title={t("Tailors the one-click fix")}>
           {FIX_INTENTS.map((label, i) => (
             <option key={label} value={i}>{label}</option>
           ))}
         </select>
-        <Button size="sm" variant="primary" disabled={disabled || !buffer} onClick={() => void fixForMe()} title="Check the clip, build a repair chain from what it finds and apply it">
-          Fix it for me
+        <Button size="sm" variant="primary" disabled={disabled || !buffer} onClick={() => void fixForMe()} title={t("Check the clip, build a repair chain from what it finds and apply it")}>
+          {t("Fix it for me")}
         </Button>
-        <select aria-label="Repair preset" value="" disabled={disabled}
+        <select aria-label={t("Repair preset")} value="" disabled={disabled}
           onChange={(e) => {
             const preset = REPAIR_PRESETS[Number(e.target.value)];
             if (!preset) return;
             set(preset.steps.map((s) => defaultRepair(s.kind, newId(), s.params ? { params: s.params } : {})));
           }}>
-          <option value="">Start from a preset…</option>
+          <option value="">{t("Start from a preset…")}</option>
           {REPAIR_PRESETS.map((p, i) => (
             <option key={p.name} value={i} title={p.about}>{p.name}</option>
           ))}
@@ -311,27 +312,27 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
       </header>
 
       {health && (
-        <div className="daw-restore-health" role="region" aria-label="Health check">
+        <div className="daw-restore-health" role="region" aria-label={t("Health check")}>
           <ul>
             {health.findings.map((f) => (
               <li key={f.id} className={"is-" + f.level}>
                 <strong>{f.title}</strong> {f.detail}
                 {f.fix && (
-                  <button type="button" className="daw-mini" disabled={disabled} onClick={() => addFixes([f])}>Add fix</button>
+                  <button type="button" className="daw-mini" disabled={disabled} onClick={() => addFixes([f])}>{t("Add fix")}</button>
                 )}
               </li>
             ))}
           </ul>
           <small>
-            Peak {Number.isFinite(health.stats.peak) ? health.stats.peak.toFixed(1) : "-∞"} dBFS · loudness {Number.isFinite(health.stats.lufs) ? health.stats.lufs.toFixed(1) + " LUFS" : "-"} · noise floor {health.stats.noiseFloor.toFixed(0)} dBFS
+            {t("Peak")}{" "}{Number.isFinite(health.stats.peak) ? health.stats.peak.toFixed(1) : "-∞"}{" "}{t("dBFS · loudness")}{" "}{Number.isFinite(health.stats.lufs) ? health.stats.lufs.toFixed(1) + " LUFS" : "-"}{" "}{t("· noise floor")}{" "}{health.stats.noiseFloor.toFixed(0)}{" "}{t("dBFS")}
           </small>
           {health.findings.some((f) => f.fix) && (
-            <Button size="sm" variant="primary" disabled={disabled} onClick={() => addFixes(health.findings)}>Add all suggested fixes</Button>
+            <Button size="sm" variant="primary" disabled={disabled} onClick={() => addFixes(health.findings)}>{t("Add all suggested fixes")}</Button>
           )}
         </div>
       )}
 
-      <ol className="daw-restore-chain" aria-label="Repair chain">
+      <ol className="daw-restore-chain" aria-label={t("Repair chain")}>
         {steps.map((step, i) => {
           const def = REPAIRS[step.kind];
           const params = def.params.filter((x) => visibleParam(step, x.key));
@@ -342,8 +343,8 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
                 <button type="button" className="daw-restore-name" aria-expanded={open === step.id} onClick={() => setOpen(open === step.id ? "" : step.id)}>
                   {def.label}
                   {step.kind === "spectral" && step.region && <small> {MODE_LABELS[Math.round(step.params.mode)]} {formatHz(step.region.low)}–{formatHz(step.region.high)} at {step.region.start.toFixed(2)} s</small>}
-                  {step.kind === "match" && <small> {step.reference ? "to " + step.reference : "(pick a clip)"}</small>}
-                  {step.kind === "ambience" && Math.round(step.params.from) === 2 && <small> {step.reference ? "from " + step.reference : "(pick a clip)"}</small>}
+                  {step.kind === "match" && <small> {step.reference ? "to " + step.reference : t("(pick a clip)")}</small>}
+                  {step.kind === "ambience" && Math.round(step.params.from) === 2 && <small> {step.reference ? "from " + step.reference : t("(pick a clip)")}</small>}
                   {step.kind === "redraw" && step.region && <small> at {step.region.start.toFixed(3)} s</small>}
                 </button>
                 <button type="button" className="daw-mini" aria-label={"Move " + def.label + " up"} disabled={i === 0}
@@ -383,26 +384,26 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
                   })}
                   {(step.kind === "denoise" || (step.kind === "ambience" && Math.round(step.params.from) === 1)) && (
                     <div className="daw-restore-actions">
-                      <Button size="sm" disabled={!loopInClip} title={loopInClip ? "Use the loop range as a sample of the noise alone" : "Set the loop range over a stretch of noise with no wanted sound"}
+                      <Button size="sm" disabled={!loopInClip} title={loopInClip ? t("Use the loop range as a sample of the noise alone") : t("Set the loop range over a stretch of noise with no wanted sound")}
                         onClick={() => update(step.id, { learn: loopInClip!, params: step.kind === "denoise" ? { ...step.params, profile: 1 } : step.params })}>
-                        Learn noise from loop range
+                        {t("Learn noise from loop range")}
                       </Button>
-                      <Button size="sm" disabled={!region} title={region ? "Use the selected time in the spectrogram as the noise sample" : "Drag across a stretch of noise in the spectrogram first"}
+                      <Button size="sm" disabled={!region} title={region ? t("Use the selected time in the spectrogram as the noise sample") : t("Drag across a stretch of noise in the spectrogram first")}
                         onClick={() => update(step.id, { learn: [region!.start, region!.end], params: step.kind === "denoise" ? { ...step.params, profile: 1 } : step.params })}>
-                        Learn from selection
+                        {t("Learn from selection")}
                       </Button>
-                      <small>{step.learn ? `Noise sample: ${step.learn[0].toFixed(2)}–${step.learn[1].toFixed(2)} s of the original` : "Automatic: learns from the quietest moments."}</small>
+                      <small>{step.learn ? `Noise sample: ${step.learn[0].toFixed(2)}–${step.learn[1].toFixed(2)} s of the original` : t("Automatic: learns from the quietest moments.")}</small>
                     </div>
                   )}
                   {(step.kind === "match" || step.kind === "align" || (step.kind === "ambience" && Math.round(step.params.from) === 2)) && (
                     <label className="daw-param">
-                      <span>{step.kind === "match" ? "Match to" : step.kind === "align" ? "Line up with" : "Room tone from"}</span>
-                      <select aria-label={step.kind === "match" ? "Clip to match" : step.kind === "align" ? "Clip to line up with" : "Clip to take room tone from"} value={matchClip} disabled={disabled}
+                      <span>{step.kind === "match" ? t("Match to") : step.kind === "align" ? t("Line up with") : t("Room tone from")}</span>
+                      <select aria-label={step.kind === "match" ? t("Clip to match") : step.kind === "align" ? t("Clip to line up with") : t("Clip to take room tone from")} value={matchClip} disabled={disabled}
                         onChange={(e) => {
                           setMatchClip(e.target.value);
                           if (e.target.value) void learnFrom(step.id, e.target.value, step.kind === "match" ? "match" : step.kind === "align" ? "align" : "noise");
                         }}>
-                        <option value="">Choose a clip…</option>
+                        <option value="">{t("Choose a clip…")}</option>
                         {otherClips.map((x) => (
                           <option key={x.clip.id} value={x.clip.id}>{(x.clip.name || "Clip") + " · " + x.track}</option>
                         ))}
@@ -414,11 +415,11 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
             </li>
           );
         })}
-        {!steps.length && <li className="daw-hint">No modules yet. Check the audio for suggestions, start from a preset, or add a module.</li>}
+        {!steps.length && <li className="daw-hint">{t("No modules yet. Check the audio for suggestions, start from a preset, or add a module.")}</li>}
       </ol>
       <div className="daw-restore-actions">
-        <select aria-label="Add a repair module" value="" disabled={steps.length >= MAX_REPAIR_STEPS} onChange={(e) => e.target.value && add(e.target.value as RepairKind)}>
-          <option value="">+ Add module…</option>
+        <select aria-label={t("Add a repair module")} value="" disabled={steps.length >= MAX_REPAIR_STEPS} onChange={(e) => e.target.value && add(e.target.value as RepairKind)}>
+          <option value="">{t("+ Add module…")}</option>
           {REPAIR_GROUPS.map((g) => (
             <optgroup key={g} label={g}>
               {REPAIR_KINDS.filter((k) => REPAIRS[k].group === g && k !== "spectral" && k !== "redraw" && k !== "pitch").map((k) => (
@@ -427,13 +428,13 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
             </optgroup>
           ))}
         </select>
-        <Button size="sm" disabled={disabled || !buffer || !steps.some((s) => s.on)} onClick={() => void preview("restored")} title="Hear a few seconds (or the spectral selection) with the chain">Preview</Button>
-        <Button size="sm" variant="ghost" disabled={disabled || !buffer} onClick={() => void preview("original")}>Original</Button>
-        <Button size="sm" variant="ghost" disabled={disabled || !buffer || !steps.some((s) => s.on)} onClick={() => void preview("removed")} title="Hear only what the chain takes out, to check it removes noise and not the music">What is removed</Button>
-        <Button size="sm" variant="ghost" onClick={() => api.audition(null, 48000)}>Stop</Button>
-        <label className="daw-check" title="Play the original and the restored audio at the same loudness, so the comparison is fair">
+        <Button size="sm" disabled={disabled || !buffer || !steps.some((s) => s.on)} onClick={() => void preview("restored")} title={t("Hear a few seconds (or the spectral selection) with the chain")}>{t("Preview")}</Button>
+        <Button size="sm" variant="ghost" disabled={disabled || !buffer} onClick={() => void preview("original")}>{t("Original")}</Button>
+        <Button size="sm" variant="ghost" disabled={disabled || !buffer || !steps.some((s) => s.on)} onClick={() => void preview("removed")} title={t("Hear only what the chain takes out, to check it removes noise and not the music")}>{t("What is removed")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => api.audition(null, 48000)}>{t("Stop")}</Button>
+        <label className="daw-check" title={t("Play the original and the restored audio at the same loudness, so the comparison is fair")}>
           <input type="checkbox" checked={matchLevel} onChange={(e) => setMatchLevel(e.target.checked)} />
-          Match loudness
+          {t("Match loudness")}
         </label>
       </div>
 
@@ -458,16 +459,16 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
 
       <div className="daw-restore-actions">
         <Button variant="primary" size="sm" disabled={disabled || !steps.some((s) => s.on)} onClick={() => void apply()}>
-          {api.selected > 1 ? `Apply to ${api.selected} clips` : source?.repair ? "Apply again" : "Apply to clip"}
+          {api.selected > 1 ? `Apply to ${api.selected} clips` : source?.repair ? t("Apply again") : t("Apply to clip")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={disabled || !source?.repair} onClick={() => void apply(true)} title="Play the original audio again">
-          Remove restoration
+        <Button size="sm" variant="ghost" disabled={disabled || !source?.repair} onClick={() => void apply(true)} title={t("Play the original audio again")}>
+          {t("Remove restoration")}
         </Button>
         {status && <small role="status">{status}</small>}
       </div>
       <BatchRepair steps={steps} folderHint={root.library ? root.library.replace(/[\\/][^\\/]*$/, "") : ""} />
       {report.length > 0 && (
-        <ul className="daw-restore-report" aria-label="What the chain did">
+        <ul className="daw-restore-report" aria-label={t("What the chain did")}>
           {report.map((r, i) => (
             <li key={i}><strong>{r.step}:</strong> {r.text}</li>
           ))}
@@ -578,9 +579,9 @@ function SpectralEditor({ buffer, rendered, from, to, region, setRegion, steps, 
 
   return (
     <details className="daw-spectral" open>
-      <summary>Spectral editor</summary>
-      <p className="daw-hint">Drag around a sound you want gone (a cough, a squeak, a phone, a bird) and choose what to do with it. Low notes are at the bottom.</p>
-      <div className="daw-restore-actions" role="radiogroup" aria-label="Selection shape">
+      <summary>{t("Spectral editor")}</summary>
+      <p className="daw-hint">{t("Drag around a sound you want gone (a cough, a squeak, a phone, a bird) and choose what to do with it. Low notes are at the bottom.")}</p>
+      <div className="daw-restore-actions" role="radiogroup" aria-label={t("Selection shape")}>
         {SELECT_SHAPES.map((label, i) => (
           <button key={label} type="button" role="radio" aria-checked={shape === i} className={"daw-chip" + (shape === i ? " is-on" : "")} onClick={() => setShape(i)}>
             {label}
@@ -604,13 +605,13 @@ function SpectralEditor({ buffer, rendered, from, to, region, setRegion, steps, 
           setRegion(toRegion(drag));
           setDrag(null);
         }}>
-        <canvas ref={canvas} aria-label="Spectrogram of the clip" role="img" />
+        <canvas ref={canvas} aria-label={t("Spectrogram of the clip")} role="img" />
         {steps.filter((s) => s.kind === "spectral" && s.region && s.on).map((s) => {
           const b = box(s.region!);
           return b && <i key={s.id} className="daw-spectral-done" style={b} title={MODE_LABELS[Math.round(s.params.mode)]} />;
         })}
         {live && box(live) && <i className="daw-spectral-sel" style={box(live)!} />}
-        {!image && !error && <span className="daw-spectral-wait">Drawing the spectrogram…</span>}
+        {!image && !error && <span className="daw-spectral-wait">{t("Drawing the spectrogram…")}</span>}
         {error && <span className="daw-spectral-wait">{error}</span>}
       </div>
       <div className="daw-restore-actions">
@@ -621,18 +622,18 @@ function SpectralEditor({ buffer, rendered, from, to, region, setRegion, steps, 
         ))}
         <Button size="sm" disabled={!region || region.end - region.start > PENCIL_SECONDS} onClick={draw}
           title={`Draw the waveform by hand over a selection up to ${PENCIL_SECONDS * 1000} ms long`}>
-          Draw waveform
+          {t("Draw waveform")}
         </Button>
         {region && (
           <small>
             {region.start.toFixed(2)}–{region.end.toFixed(2)} s · {formatHz(region.low)}–{formatHz(region.high)}
-            <button type="button" className="daw-mini" aria-label="Clear selection" onClick={() => setRegion(null)}>×</button>
+            <button type="button" className="daw-mini" aria-label={t("Clear selection")} onClick={() => setRegion(null)}>×</button>
           </small>
         )}
         {rendered && (
           <label className="daw-check">
             <input type="checkbox" checked={showResult} onChange={(e) => setShowResult(e.target.checked)} />
-            Show the restored audio
+            {t("Show the restored audio")}
           </label>
         )}
       </div>
@@ -670,9 +671,9 @@ function WavePencil({ buffer, region, save, cancel }: { buffer: AudioBuffer; reg
     last.current = p;
   };
   return (
-    <div className="daw-pencil" role="group" aria-label="Waveform pencil">
-      <p className="daw-hint">Draw over the waveform from {region.start.toFixed(3)} s ({((len / rate) * 1000).toFixed(1)} ms). The grey line is the original.</p>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label="Draw the waveform"
+    <div className="daw-pencil" role="group" aria-label={t("Waveform pencil")}>
+      <p className="daw-hint">{t("Draw over the waveform from")}{" "}{region.start.toFixed(3)} s ({((len / rate) * 1000).toFixed(1)}{" "}{t("ms). The grey line is the original.")}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label={t("Draw the waveform")}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           last.current = null;
@@ -685,9 +686,9 @@ function WavePencil({ buffer, region, save, cancel }: { buffer: AudioBuffer; reg
         <path d={path(points)} className="daw-pencil-line" />
       </svg>
       <div className="daw-restore-actions">
-        <Button size="sm" variant="primary" onClick={() => save(points.map((v) => Math.round(v * 1e5) / 1e5))}>Use this line</Button>
-        <Button size="sm" variant="ghost" onClick={() => setPoints(original)}>Start again</Button>
-        <Button size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
+        <Button size="sm" variant="primary" onClick={() => save(points.map((v) => Math.round(v * 1e5) / 1e5))}>{t("Use this line")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setPoints(original)}>{t("Start again")}</Button>
+        <Button size="sm" variant="ghost" onClick={cancel}>{t("Cancel")}</Button>
       </div>
     </div>
   );

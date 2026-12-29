@@ -6,6 +6,7 @@ import { toDb } from "../../studio/model";
 import { DjKnob } from "./DjKnob";
 import type { HeadphoneCue } from "./DjAudioDevices";
 
+import { t } from "../../i18n";
 const BANDS = [["high", "Hi"], ["mid", "Mid"], ["low", "Low"]] as const;
 const echoLabel = (beats: number) => beats === 0.25 ? "1/4 beat" : beats === 0.5 ? "1/2 beat" : beats === 0.75 ? "3/4 beat" : "1 beat";
 const echoShort = (beats: number) => beats === 0.25 ? "¼" : beats === 0.5 ? "½" : beats === 0.75 ? "¾" : "1";
@@ -37,9 +38,9 @@ export function DjPhaseMeter({ phase, pair = ["A", "B"] }: { phase: number | nul
   return (
     <div className="dj-phase" title={pair ? `Beat phase of deck ${pair[1]} against deck ${pair[0]}` : undefined} data-state={phase === null ? "off" : locked ? "locked" : "drift"}
       style={{ "--phase": phase ?? 0 } as CSSProperties}>
-      <span className="dj-phase-label">Phase</span>
+      <span className="dj-phase-label">{t("Phase")}</span>
       <div className="dj-phase-track" aria-hidden="true"><i /></div>
-      <output aria-label="Beat phase" className="dj-phase-text">{text}</output>
+      <output aria-label={t("Beat phase")} className="dj-phase-text">{text}</output>
     </div>
   );
 }
@@ -60,36 +61,36 @@ export function DjChannelStrip({ id, state, level, dispatch, headphones, side, o
   return (
     <section className="dj-strip" data-deck={id} aria-label={`Channel ${id}`}>
       <div className="dj-strip-head">
-      <h4 className="dj-strip-title"><span>{id}</span><small>{track ? track.name : "Empty"}</small></h4>
+      <h4 className="dj-strip-title"><span>{id}</span><small>{track ? track.name : t("Empty")}</small></h4>
       <button type="button" className="dj-phones" aria-pressed={!!headphones?.decks[id]} disabled={!headphones?.enabled}
         aria-label={`Headphones Deck ${id}`}
-        title={headphones?.enabled ? "Hear this deck in your headphones before the crossfader" : "Enable headphone cue under DJ audio devices first"}
+        title={headphones?.enabled ? t("Hear this deck in your headphones before the crossfader") : t("Enable headphone cue under DJ audio devices first")}
         onClick={() => headphones?.toggle(id)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2" fill="none" stroke="currentColor" strokeWidth="1.5" /><rect x="1.5" y="9" width="3" height="5" rx="1" fill="currentColor" /><rect x="11.5" y="9" width="3" height="5" rx="1" fill="currentColor" /></svg>
-        Cue
+        {t("Cue")}
       </button>
       </div>
       <div className="dj-strip-knobs">
-        <DjKnob label="Trim" ariaLabel={`${name} trim`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={0.1} value={trim} rest={0}
+        <DjKnob label={t("Trim")} ariaLabel={`${name} trim`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={0.1} value={trim} rest={0}
           disabled={off} display={signedDb(trim)} onChange={(db) => void dispatch({ type: "trim", deck: id, db })} />
         {BANDS.map(([band, label]) => (
           <DjKnob key={band} label={label} ariaLabel={`${name} ${band} EQ`} min={EQ_MIN_DB} max={EQ_MAX_DB} step={1} value={eq[band]} rest={0}
             disabled={off} tone={kills[band] ? "kill" : undefined} display={kills[band] ? "Killed" : signedDb(eq[band])}
             onChange={(db) => void dispatch({ type: "eq", deck: id, band, db })}>
             <button type="button" className="dj-kill" aria-pressed={kills[band]} disabled={off}
-              aria-label={`Kill ${name} ${band}`} onClick={() => void dispatch({ type: "kill", deck: id, band })}>Kill</button>
+              aria-label={`Kill ${name} ${band}`} onClick={() => void dispatch({ type: "kill", deck: id, band })}>{t("Kill")}</button>
           </DjKnob>
         ))}
-        <DjKnob label="Filter" ariaLabel={`${name} filter`} min={-1} max={1} step={0.01} value={filter} rest={0}
+        <DjKnob label={t("Filter")} ariaLabel={`${name} filter`} min={-1} max={1} step={0.01} value={filter} rest={0}
           disabled={off} tone={filter !== 0 ? "active" : undefined}
           display={filter === 0 ? "Off" : `${filter < 0 ? "Low pass" : "High pass"}`}
           onChange={(value) => void dispatch({ type: "filter", deck: id, value })} />
-        <DjKnob label="Echo" ariaLabel={`${name} echo amount`} min={0} max={1} step={0.01} value={echo.amount}
+        <DjKnob label={t("Echo")} ariaLabel={`${name} echo amount`} min={0} max={1} step={0.01} value={echo.amount}
           disabled={off} tone={echo.amount > 0 ? "active" : undefined}
           display={echo.amount ? `${Math.round(echo.amount * 100)}%` : "Off"}
           onChange={(amount) => void dispatch({ type: "echo", deck: id, amount })}>
-          <label className="dj-echo-time" title={state.bpm ? "Echo time, following the deck's tempo" : "Set the track BPM to time the echo in beats"}>
-            <span className="dj-visually-hidden">Echo time</span>
+          <label className="dj-echo-time" title={state.bpm ? t("Echo time, following the deck's tempo") : t("Set the track BPM to time the echo in beats")}>
+            <span className="dj-visually-hidden">{t("Echo time")}</span>
             <select value={echo.beats} disabled={off} aria-label={`${name} echo time`}
               onChange={(event) => void dispatch({ type: "echo", deck: id, beats: Number(event.target.value) })}>
               {ECHO_BEATS.map((beats) => <option key={beats} value={beats} label={echoShort(beats)}>{echoLabel(beats)}</option>)}
@@ -113,10 +114,10 @@ export function DjChannelStrip({ id, state, level, dispatch, headphones, side, o
         </div>
       )}
       {onFader && crossfaders > 1 && (
-        <label className="dj-xf-pick" title="The crossfader this channel is on">
+        <label className="dj-xf-pick" title={t("The crossfader this channel is on")}>
           <span aria-hidden="true">XF</span>
           <select aria-label={`${name} crossfader`} value={fader} disabled={side === "thru"} onChange={(event) => onFader(Number(event.target.value))}>
-            {Array.from({ length: crossfaders }, (_, n) => <option key={n} value={n} label={String(n + 1)}>Crossfader {n + 1}</option>)}
+            {Array.from({ length: crossfaders }, (_, n) => <option key={n} value={n} label={String(n + 1)}>{t("Crossfader")}{" "}{n + 1}</option>)}
           </select>
         </label>
       )}
@@ -140,15 +141,15 @@ export function DjMasterSection({ peak, master, booth, boothOn, dispatch, record
     <div className="dj-mixer-center">
       <DjPhaseMeter phase={phase} pair={pair} />
       <div className="dj-master">
-        <DjKnob label="Master" ariaLabel="Master level" min={0} max={1.5} step={0.01} value={master} rest={1}
+        <DjKnob label={t("Master")} ariaLabel={t("Master level")} min={0} max={1.5} step={0.01} value={master} rest={1}
           display={`${Math.round(master * 100)}%`} onChange={(value) => void dispatch({ type: "master", value })} />
         <div className="dj-master-meter">
-          <DjLevelMeter label="Master output level" level={peak} />
+          <DjLevelMeter label={t("Master output level")} level={peak} />
           <output className="dj-master-db">{peak > 0.001 ? `${toDb(peak).toFixed(0)} dB` : "−∞"}</output>
         </div>
         {booth !== undefined && (
-          <div title={boothOn ? "Level of the booth output; the master level does not move it" : "Choose a booth output under DJ audio devices first"}>
-            <DjKnob label="Booth" ariaLabel="Booth level" min={0} max={1.5} step={0.01} value={booth} rest={1} disabled={!boothOn}
+          <div title={boothOn ? t("Level of the booth output; the master level does not move it") : t("Choose a booth output under DJ audio devices first")}>
+            <DjKnob label={t("Booth")} ariaLabel={t("Booth level")} min={0} max={1.5} step={0.01} value={booth} rest={1} disabled={!boothOn}
               display={boothOn ? `${Math.round(booth * 100)}%` : "Off"} onChange={(value) => void dispatch({ type: "booth", value })} />
           </div>
         )}
@@ -177,10 +178,10 @@ export function DjCrossfader({ crossfader, sharpCrossfade, onCurve, dispatch, le
     <div className="dj-crossfade" data-crossfader={index + 1}>
       <div className="dj-crossfade-head">
         <span>{name}</span>
-        <output>{crossfader === 0 ? "Centre" : `${(crossfader < 0 ? left : right) || "–"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output>
+        <output>{crossfader === 0 ? t("Centre") : `${(crossfader < 0 ? left : right) || "–"} ${Math.round(Math.abs(crossfader) * 100)}%`}</output>
         <select aria-label={`${name} curve`} value={sharpCrossfade ? "sharp" : "smooth"} onChange={(event) => onCurve(event.target.value === "sharp")}>
-          <option value="smooth">Equal power</option>
-          <option value="sharp">Sharp cuts</option>
+          <option value="smooth">{t("Equal power")}</option>
+          <option value="sharp">{t("Sharp cuts")}</option>
         </select>
       </div>
       <div className="dj-crossfade-track">

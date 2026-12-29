@@ -7,6 +7,7 @@ import type { Clip, ExprPoint, Note, Session, Track } from "../../studio/model";
 import { EXPR_KINDS, EXPR_SHAPES, exprShape, withExpression } from "../../studio/expression";
 import type { ExprKind } from "../../studio/expression";
 
+import { t as tl } from "../../i18n";
 export type PianoRollApi = {
   session: Session;
   track: Track;
@@ -302,12 +303,12 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
       <header className="daw-roll-bar">
         <b>{c.name}</b>
         <small>
-          {notes.length} notes · {formatBars(s, c.start)}
+          {notes.length}{" "}{tl("notes ·")}{" "}{formatBars(s, c.start)}
           {selected.size ? ` · ${selected.size} selected` : ""}
         </small>
         <span className="daw-edit-buttons">
-          <button type="button" className="daw-button" onClick={() => replaceTargets(toGrid, "Quantize")} title="Snap note starts to the grid (Q)">
-            Quantize
+          <button type="button" className="daw-button" onClick={() => replaceTargets(toGrid, "Quantize")} title={tl("Snap note starts to the grid (Q)")}>
+            {tl("Quantize")}
           </button>
           {[-12, -1, 1, 12].map((n) => (
             <button key={n} type="button" className="daw-button" aria-label={`Transpose ${n > 0 ? "up" : "down"} ${Math.abs(n) === 12 ? "an octave" : "a semitone"}`} onClick={() => replaceTargets((list) => transpose(list, n), "Transpose")}>
@@ -315,10 +316,10 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
             </button>
           ))}
           <label className="daw-field daw-roll-velocity">
-            <span>Velocity</span>
+            <span>{tl("Velocity")}</span>
             <input
               type="range"
-              aria-label="Note velocity"
+              aria-label={tl("Note velocity")}
               min={1}
               max={127}
               value={Math.round(avgVelocity * 127)}
@@ -333,9 +334,9 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
             />
           </label>
           <label className="daw-field">
-            <span>Lane</span>
-            <select aria-label="Note lane" value={lane} onChange={(e) => setLane(e.currentTarget.value as typeof lane)}>
-              <option value="velocity">Velocity</option>
+            <span>{tl("Lane")}</span>
+            <select aria-label={tl("Note lane")} value={lane} onChange={(e) => setLane(e.currentTarget.value as typeof lane)}>
+              <option value="velocity">{tl("Velocity")}</option>
               {EXPR_KINDS.map((k) => (
                 <option key={k.id} value={k.id}>{k.label}</option>
               ))}
@@ -349,30 +350,30 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
                 </button>
               ))}
               <button type="button" className="daw-button" disabled={!sel.some((n) => n.expr?.[lane])} onClick={() => replaceTargets((list) => list.map((n) => withExpression(n, lane, undefined)), "Clear expression")}>
-                Clear {EXPR_KINDS.find((k) => k.id === lane)!.label.toLowerCase()}
+                {tl("Clear")}{" "}{EXPR_KINDS.find((k) => k.id === lane)!.label.toLowerCase()}
               </button>
             </>
           )}
           <button type="button" className="daw-button" onClick={() => setSelected(new Set(notes.map(key)))}>
-            Select all
+            {tl("Select all")}
           </button>
           <button type="button" className="daw-button" disabled={!selected.size} onClick={() => keys({ key: "Delete", preventDefault() {}, stopPropagation() {} } as ReactKeyboardEvent)}>
-            Delete notes
+            {tl("Delete notes")}
           </button>
-          <button type="button" className="daw-button" onClick={api.exportMidi} title="Save this clip as a Standard MIDI File">
-            Export .mid
+          <button type="button" className="daw-button" onClick={api.exportMidi} title={tl("Save this clip as a Standard MIDI File")}>
+            {tl("Export .mid")}
           </button>
           <span className="daw-zoom">
-            <button type="button" className="daw-button" aria-label="Piano roll zoom out" onClick={() => setPps((p) => clamp(p / 1.5, 10, 2000))}>
+            <button type="button" className="daw-button" aria-label={tl("Piano roll zoom out")} onClick={() => setPps((p) => clamp(p / 1.5, 10, 2000))}>
               −
             </button>
-            <button type="button" className="daw-button" aria-label="Piano roll zoom in" onClick={() => setPps((p) => clamp(p * 1.5, 10, 2000))}>
+            <button type="button" className="daw-button" aria-label={tl("Piano roll zoom in")} onClick={() => setPps((p) => clamp(p * 1.5, 10, 2000))}>
               +
             </button>
           </span>
         </span>
       </header>
-      <div className="daw-roll-scroll" ref={scroller} tabIndex={0} onKeyDown={keys} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)} aria-label="Notes. Click to add, drag to move, drag the right edge to resize, Alt-click to delete.">
+      <div className="daw-roll-scroll" ref={scroller} tabIndex={0} onKeyDown={keys} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)} aria-label={tl("Notes. Click to add, drag to move, drag the right edge to resize, Alt-click to delete.")}>
         <div className="daw-roll-body" style={{ width: width + KEYS, height }}>
           <div className="daw-roll-keys" style={{ height }}>
             {Array.from({ length: 128 }, (_, i) => 127 - i).map((p) => (
@@ -461,7 +462,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
             })}
           </svg>
         ) : (
-        <svg width={width} height={VEL} style={{ transform: `translateX(${-scrollX}px)` }} aria-label="Velocity lane" role="img">
+        <svg width={width} height={VEL} style={{ transform: `translateX(${-scrollX}px)` }} aria-label={tl("Velocity lane")} role="img">
           {notes.map((n) => (
             <rect
               key={key(n)}
@@ -486,7 +487,7 @@ export function PianoRoll({ api }: { api: PianoRollApi }) {
         </svg>
         )}
       </div>
-      <p className="daw-hint">Click the grid to add a note and drag to set its length. Drag notes to move them, their right edge to resize. Alt-click deletes. Arrow keys transpose and nudge, Q quantizes. Drag a bar in the velocity lane up or down. Pick a pitch bend, pressure or timbre lane to draw per-note expression: click a note's span to add a point, drag to move it, Alt-click to remove it.</p>
+      <p className="daw-hint">{tl("Click the grid to add a note and drag to set its length. Drag notes to move them, their right edge to resize. Alt-click deletes. Arrow keys transpose and nudge, Q quantizes. Drag a bar in the velocity lane up or down. Pick a pitch bend, pressure or timbre lane to draw per-note expression: click a note's span to add a point, drag to move it, Alt-click to remove it.")}</p>
     </section>
   );
 }

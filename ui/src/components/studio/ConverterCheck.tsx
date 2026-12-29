@@ -7,6 +7,7 @@ import { InputRecorder, recordingSupport } from "../../studio/recorder";
 import { startOutputProbe } from "../../studio/speakerDiagnostics";
 import type { SpeakerChannel } from "../../studio/speakerRouting";
 
+import { t } from "../../i18n";
 const RATES = [44100, 48000, 88200, 96000, 176400, 192000];
 
 type Measurement = { name: string; channels: (LoopbackMeasurement | null)[]; sampleRate: number; adjustmentMs?: number };
@@ -134,42 +135,42 @@ export function ConverterCheck({ player, inputId, playbackId, outputs, onCapture
 
   return (
     <details className="studio-converter-check">
-      <summary>Converter loopback check</summary>
+      <summary>{t("Converter loopback check")}</summary>
       <ol className="daw-hint">
-        <li>Select the capture device above and apply playback routing.</li>
-        <li>Patch the selected line output to a line input. Keep direct monitoring off and start with levels low.</li>
-        <li>Confirm the cable and run the check. It sends a low-level probe to the selected output and finds the return on each captured input.</li>
+        <li>{t("Select the capture device above and apply playback routing.")}</li>
+        <li>{t("Patch the selected line output to a line input. Keep direct monitoring off and start with levels low.")}</li>
+        <li>{t("Confirm the cable and run the check. It sends a low-level probe to the selected output and finds the return on each captured input.")}</li>
       </ol>
       <div className="studio-audio-actions">
         <label className="daw-field">
-          <span>Loopback playback channel</span>
+          <span>{t("Loopback playback channel")}</span>
           <select value={output?.outputChannel ?? ""} disabled={working || !outputs.length}
             onChange={(event) => setSelectedSlot(Number(event.target.value))}>
-            {!outputs.length && <option value="">No active output</option>}
+            {!outputs.length && <option value="">{t("No active output")}</option>}
             {outputs.map((channel) => <option key={channel.outputChannel} value={channel.outputChannel}>
               {channel.outputChannel + 1} · {channel.speaker}
             </option>)}
           </select>
         </label>
         <label><input type="checkbox" checked={confirmed} disabled={working}
-          onChange={(event) => setConfirmedPath(event.target.checked ? path : null)} /> Line cable connected and direct monitoring off</label>
-        <Button size="sm" disabled={disabled || working || !confirmed || !output} onClick={() => void measureLive()}>Run live loopback</Button>
-        {working && live.current && <Button size="sm" onClick={() => live.current?.()}>Cancel loopback</Button>}
+          onChange={(event) => setConfirmedPath(event.target.checked ? path : null)} />{" "}{t("Line cable connected and direct monitoring off")}</label>
+        <Button size="sm" disabled={disabled || working || !confirmed || !output} onClick={() => void measureLive()}>{t("Run live loopback")}</Button>
+        {working && live.current && <Button size="sm" onClick={() => live.current?.()}>{t("Cancel loopback")}</Button>}
       </div>
-      <p className="daw-hint">For a separate recorder, download the probe and open the captured audio. The signal needs to begin within four seconds.</p>
+      <p className="daw-hint">{t("For a separate recorder, download the probe and open the captured audio. The signal needs to begin within four seconds.")}</p>
       <div className="studio-audio-actions">
         <label className="daw-field">
-          <span>Probe sample rate</span>
+          <span>{t("Probe sample rate")}</span>
           <select value={rate} disabled={working} onChange={(event) => {
             setRate(Number(event.target.value));
             setLoaded(null);
           }}>
-            {RATES.map((sampleRate) => <option key={sampleRate} value={sampleRate}>{sampleRate} Hz</option>)}
+            {RATES.map((sampleRate) => <option key={sampleRate} value={sampleRate}>{sampleRate}{" "}{t("Hz")}</option>)}
           </select>
         </label>
-        <Button size="sm" onClick={downloadProbe}>Download test signal</Button>
+        <Button size="sm" onClick={downloadProbe}>{t("Download test signal")}</Button>
         <label className="daw-field">
-          <span>Captured return</span>
+          <span>{t("Captured return")}</span>
           <input type="file" accept="audio/*,.wav,.aiff,.aif,.flac" disabled={working} onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -177,26 +178,26 @@ export function ConverterCheck({ player, inputId, playbackId, outputs, onCapture
           }} />
         </label>
       </div>
-      {working && <p role="status">Finding the probe…</p>}
+      {working && <p role="status">{t("Finding the probe…")}</p>}
       {error && <p role="alert">{error}</p>}
       {loaded && (
         <>
-          <p className="daw-hint">{loaded.name} · analyzed at {loaded.sampleRate} Hz</p>
+          <p className="daw-hint">{loaded.name}{" "}{t("· analyzed at")}{" "}{loaded.sampleRate}{" "}{t("Hz")}</p>
           <table className="studio-converter-results">
-            <thead><tr><th>Input</th><th>{loaded.adjustmentMs === undefined ? "Offset" : "Estimated round trip"}</th><th>Gain</th><th>Correlation</th><th>Polarity</th><th>Clipped samples</th></tr></thead>
+            <thead><tr><th>{t("Input")}</th><th>{loaded.adjustmentMs === undefined ? t("Offset") : t("Estimated round trip")}</th><th>{t("Gain")}</th><th>{t("Correlation")}</th><th>{t("Polarity")}</th><th>{t("Clipped samples")}</th></tr></thead>
             <tbody>{loaded.channels.map((channel, index) => (
               <tr key={index}>
                 <th scope="row">{index + 1}</th>
                 {channel ? <>
-                  <td>{(channel.offsetMs + (loaded.adjustmentMs ?? 0)).toFixed(2)} ms</td><td>{channel.gainDb.toFixed(2)} dB</td>
+                  <td>{(channel.offsetMs + (loaded.adjustmentMs ?? 0)).toFixed(2)} ms</td><td>{channel.gainDb.toFixed(2)}{" "}{t("dB")}</td>
                   <td>{(channel.correlation * 100).toFixed(1)}%</td><td>{channel.polarity}</td><td>{channel.clippedSamples}</td>
-                </> : <td colSpan={5}>Probe not detected</td>}
+                </> : <td colSpan={5}>{t("Probe not detected")}</td>}
               </tr>
             ))}</tbody>
           </table>
           <p className="daw-hint">{loaded.adjustmentMs === undefined
-            ? "The offset includes recording lead-in. Use live playback and capture for a round-trip estimate."
-            : "This round-trip estimate includes browser and operating system buffering as well as your hardware."}</p>
+            ? t("The offset includes recording lead-in. Use live playback and capture for a round-trip estimate.")
+            : t("This round-trip estimate includes browser and operating system buffering as well as your hardware.")}</p>
         </>
       )}
     </details>

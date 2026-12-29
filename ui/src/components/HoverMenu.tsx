@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { DropdownMenu, type DropdownItem } from "../ui";
 
+import { t } from "../i18n";
 export interface HoverMenuAction {
   id: string;
   label: string;
@@ -31,7 +32,7 @@ export function HoverMenu({ actions, children, className = "" }: Props) {
 
   return (
     <div className={`hover-menu-wrap ${className}`.trim()}>
-      <DropdownMenu trigger={children} items={items} align="end" ariaLabel="Row actions" />
+      <DropdownMenu trigger={children} items={items} align="end" ariaLabel={t("Row actions")} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { errorText, fetchCloneSupport, fetchSpaceMap, type SpaceNode } from "../
 import { squarify } from "../utils/treemap";
 import { WorkIssue, WorkScope } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 const W = 960;
 const H = 520;
 const HEADER = 18;
@@ -45,36 +46,36 @@ export function SpaceTreemap({ stamp }: { stamp: string }) {
   return (
     <section>
       <WorkScope
-        title="Where the space goes"
-        detail="Each box is a vendor, grouped by bin. Box size is the space it uses; the red part is duplicate copies the duplicate review would stage. Click a bin to zoom in."
+        title={t("Where the space goes")}
+        detail={t("Each box is a vendor, grouped by bin. Box size is the space it uses; the red part is duplicate copies the duplicate review would stage. Click a bin to zoom in.")}
       />
       {error && <WorkIssue message={error} />}
       <div className="toolbar">
         <label>
-          Group by{" "}
+          {t("Group by")}{" "}
           <select value={groupBy} onChange={(e) => { setFocus(null); setGroupBy(e.target.value as "bin" | "status"); }}>
-            <option value="bin">Bin</option>
-            <option value="status">Scan status</option>
+            <option value="bin">{t("Bin")}</option>
+            <option value="status">{t("Scan status")}</option>
           </select>
         </label>
         {focus && (
           <button type="button" className="quick-link" onClick={() => setFocus(null)}>
-            ← All {groupBy === "bin" ? "bins" : "statuses"}
+            {t("← All")}{" "}{groupBy === "bin" ? "bins" : "statuses"}
           </button>
         )}
         {data && (
           <span className="count-muted">
-            {fmt(data.total_mb)} scanned · {fmt(data.duplicate_mb)} in duplicate copies
+            {fmt(data.total_mb)}{" "}{t("scanned ·")}{" "}{fmt(data.duplicate_mb)}{" "}{t("in duplicate copies")}
           </span>
         )}
       </div>
       <p className="count-muted" aria-live="polite" style={{ minHeight: "1.4em" }}>{hover}</p>
-      {data && data.total_mb === 0 && <p className="empty">This run has no item sizes to map.</p>}
+      {data && data.total_mb === 0 && <p className="empty">{t("This run has no item sizes to map.")}</p>}
       {groups.length > 0 && (
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label="Treemap of library size by vendor"
+          aria-label={t("Treemap of library size by vendor")}
           style={{ width: "100%", height: "auto", background: "var(--bg-panel)", borderRadius: 6 }}
         >
           {groups.map((g) => (
@@ -150,9 +151,9 @@ export function CloneSupportBadges() {
         <li key={r.path}>
           <code>{r.path}</code>:{" "}
           {r.supported ? (
-            <span className="env-ok">copy-on-write clones available</span>
+            <span className="env-ok">{t("copy-on-write clones available")}</span>
           ) : (
-            <span className="env-degraded" title={r.reason}>no clone support ({r.reason})</span>
+            <span className="env-degraded" title={r.reason}>{t("no clone support (")}{r.reason})</span>
           )}
         </li>
       ))}

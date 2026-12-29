@@ -9,6 +9,7 @@ import { Badge, Button, VirtualTable } from "../ui";
 import { useContextSidebar } from "./ContextSidebar";
 import { PathLink } from "./PathLink";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -59,13 +60,13 @@ export function DeepIdentifyReview({ stamp }: Props) {
   }, [items]);
 
   const matches = method ? visible.filter(row => (row.method || "UNKNOWN") === method) : visible;
-  if (loading) return <LoadingStatus>Loading deep identify results…</LoadingStatus>;
+  if (loading) return <LoadingStatus>{t("Loading deep identify results…")}</LoadingStatus>;
   if (error) return <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />;
   if (items.length === 0) {
     return (
-      <WorkScope title="No recoveries in this scan" detail="Enable Deep identify on your next scan to look for additional vendor matches.">
+      <WorkScope title={t("No recoveries in this scan")} detail={t("Enable Deep identify on your next scan to look for additional vendor matches.")}>
         <Button asChild variant="secondary" size="sm">
-          <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>Open Scan</Link>
+          <Link to={{ pathname: "/scan", search: new URLSearchParams({ run: stamp }).toString() }}>{t("Open Scan")}</Link>
         </Button>
       </WorkScope>
     );
@@ -73,15 +74,15 @@ export function DeepIdentifyReview({ stamp }: Props) {
 
   return (
     <div className="review-workspace">
-      <WorkScope title="Inspect recovered identities" detail="Check which method identified a vendor and read the evidence before using it in a move plan.">
-        <label>Identification method <select value={method} onChange={event => setMethod(event.target.value)}>
-          <option value="">All methods</option>
+      <WorkScope title={t("Inspect recovered identities")} detail={t("Check which method identified a vendor and read the evidence before using it in a move plan.")}>
+        <label>{t("Identification method")}{" "}<select value={method} onChange={event => setMethod(event.target.value)}>
+          <option value="">{t("All methods")}</option>
           {methodCounts.map(([name, count]) => <option key={name} value={name}>{name} ({count})</option>)}
         </select></label>
       </WorkScope>
       {fetchedTotal > items.length ? (
         <div className="banner warn">
-          Showing the first {items.length.toLocaleString()} of {fetchedTotal.toLocaleString()} recoveries.
+          {t("Showing the first")}{" "}{items.length.toLocaleString()} of {fetchedTotal.toLocaleString()} recoveries.
         </div>
       ) : null}
       <div className="toolbar compact-toolbar">
@@ -92,13 +93,13 @@ export function DeepIdentifyReview({ stamp }: Props) {
         </span>
       </div>
       {matches.length === 0 ? (
-        <WorkScope title="No matching recoveries" detail={visible.length
-          ? "Other methods match your search. Show all methods or clear the search to broaden the results."
-          : "No loaded recoveries match your search. Clear the search or try a different term."}>
+        <WorkScope title={t("No matching recoveries")} detail={visible.length
+          ? t("Other methods match your search. Show all methods or clear the search to broaden the results.")
+          : t("No loaded recoveries match your search. Clear the search or try a different term.")}>
           {method && visible.length > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => setMethod("")}>Show all methods</Button>
+            <Button size="sm" variant="secondary" onClick={() => setMethod("")}>{t("Show all methods")}</Button>
           )}
-          {query && <Button size="sm" variant="secondary" onClick={() => setQuery("")}>Clear search</Button>}
+          {query && <Button size="sm" variant="secondary" onClick={() => setQuery("")}>{t("Clear search")}</Button>}
         </WorkScope>
       ) : <VirtualTable
         items={matches}
@@ -106,11 +107,11 @@ export function DeepIdentifyReview({ stamp }: Props) {
         estimateSize={72}
         header={
           <tr>
-            <th>Item</th>
-            <th>Vendor</th>
-            <th>Method</th>
-            <th>Score</th>
-            <th>Evidence</th>
+            <th>{t("Item")}</th>
+            <th>{t("Vendor")}</th>
+            <th>{t("Method")}</th>
+            <th>{t("Score")}</th>
+            <th>{t("Evidence")}</th>
           </tr>
         }
         renderRow={(row, _index, rowAttrs) => (

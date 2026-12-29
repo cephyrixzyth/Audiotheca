@@ -42,6 +42,7 @@ import { PathLink } from "../PathLink";
 import { useConfirm, WorkIssue, WorkScope } from "../ReviewWorkbench";
 import { baseName, clock, size, UndoList, useAction } from "./shared";
 
+import { t as tl } from "../../i18n";
 // ── CUE sheets ──────────────────────────────────────────────────────────────
 
 export function CueView() {
@@ -90,23 +91,23 @@ export function CueView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="CUE sheets" detail="Find album images with a CUE sheet (beside them or inside a FLAC), see their tracks, and split them into tagged FLAC or WAV tracks, cut to the exact sample. Gaps between tracks can go at the end of the track before (like a CD player), at the start of their own track, or be left out." />
+      <WorkScope title={tl("CUE sheets")} detail={tl("Find album images with a CUE sheet (beside them or inside a FLAC), see their tracks, and split them into tagged FLAC or WAV tracks, cut to the exact sample. Gaps between tracks can go at the end of the track before (like a CD player), at the start of their own track, or be left out.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Folder" value={folder} placeholder="Choose a folder" onChange={setFolder} onPick={(v) => void find(v)} />
+        <FolderField label={tl("Folder")} value={folder} placeholder={tl("Choose a folder")} onChange={setFolder} onPick={(v) => void find(v)} />
       </div>
-      {folder && !sheets.length && !busy && <p className="tools-muted">No CUE sheets here.</p>}
+      {folder && !sheets.length && !busy && <p className="tools-muted">{tl("No CUE sheets here.")}</p>}
       {sheets.length > 0 && (
         <table className="data-table tools-table">
-          <thead><tr><th>Sheet</th><th>Album</th><th>Tracks</th><th /></tr></thead>
+          <thead><tr><th>{tl("Sheet")}</th><th>{tl("Album")}</th><th>{tl("Tracks")}</th><th /></tr></thead>
           <tbody>
             {sheets.map((s) => (
               <tr key={s.sheet} className={chosen === s.sheet ? "is-selected" : undefined}>
-                <td><PathLink path={s.sheet} />{s.embedded && <Badge tone="neutral">inside the FLAC</Badge>}</td>
+                <td><PathLink path={s.sheet} />{s.embedded && <Badge tone="neutral">{tl("inside the FLAC")}</Badge>}</td>
                 <td>{s.error ? <span className="tools-error">{s.error}</span> : s.title}</td>
                 <td>{s.tracks ?? ""}</td>
-                <td>{!s.error && <Button size="sm" variant="secondary" onClick={() => void open(s.sheet)}>Open</Button>}</td>
+                <td>{!s.error && <Button size="sm" variant="secondary" onClick={() => void open(s.sheet)}>{tl("Open")}</Button>}</td>
               </tr>
             ))}
           </tbody>
@@ -115,28 +116,28 @@ export function CueView() {
       {info && (
         <div className="tools-card">
           <h4>{info.album.performer} – {info.album.title} <span className="tools-muted">{[info.album.date, info.album.genre].filter(Boolean).join(" · ")}</span></h4>
-          <p className="tools-muted">{baseName(info.image)} · {clock(info.duration_s)} · {(info.sample_rate / 1000).toFixed(1)} kHz, {info.channels} ch</p>
+          <p className="tools-muted">{baseName(info.image)} · {clock(info.duration_s)} · {(info.sample_rate / 1000).toFixed(1)}{" "}{tl("kHz,")}{" "}{info.channels} ch</p>
           <div className="form-grid">
-            <label className="form-field"><span>Gaps</span>
+            <label className="form-field"><span>{tl("Gaps")}</span>
               <select className="field-input" value={gaps} onChange={(e) => { const g = e.target.value as CueGaps; setGaps(g); if (chosen) void open(chosen, g); }}>
-                <option value="append">End of the track before</option><option value="prepend">Start of their own track</option><option value="drop">Leave out</option>
+                <option value="append">{tl("End of the track before")}</option><option value="prepend">{tl("Start of their own track")}</option><option value="drop">{tl("Leave out")}</option>
               </select>
             </label>
-            <label className="form-field"><span>Format</span>
+            <label className="form-field"><span>{tl("Format")}</span>
               <select className="field-input" value={format} onChange={(e) => setFormat(e.target.value as "flac" | "wav")}><option value="flac">FLAC</option><option value="wav">WAV</option></select>
             </label>
-            <label className="form-field"><span>Track names</span><input className="field-input tools-mono" value={nameTemplate} onChange={(e) => setNameTemplate(e.target.value)} /></label>
+            <label className="form-field"><span>{tl("Track names")}</span><input className="field-input tools-mono" value={nameTemplate} onChange={(e) => setNameTemplate(e.target.value)} /></label>
           </div>
-          <FolderField label="Write tracks to (optional)" value={outDir} placeholder="Beside the album file" onChange={setOutDir} />
+          <FolderField label={tl("Write tracks to (optional)")} value={outDir} placeholder={tl("Beside the album file")} onChange={setOutDir} />
           <table className="data-table tools-table">
-            <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Start</th><th>Length</th><th>Gap</th></tr></thead>
+            <thead><tr><th>#</th><th>{tl("Title")}</th><th>{tl("Artist")}</th><th>{tl("Start")}</th><th>{tl("Length")}</th><th>{tl("Gap")}</th></tr></thead>
             <tbody>
               {info.tracks.map((t) => (
-                <tr key={t.number}><td>{t.number}</td><td>{t.title}{t.hidden && <Badge tone="neutral">hidden track</Badge>}</td><td>{t.performer}</td><td className="tools-num">{clock(t.start)}</td><td className="tools-num">{clock(t.length)}</td><td className="tools-num">{t.gap ? `${t.gap.toFixed(2)} s` : ""}</td></tr>
+                <tr key={t.number}><td>{t.number}</td><td>{t.title}{t.hidden && <Badge tone="neutral">{tl("hidden track")}</Badge>}</td><td>{t.performer}</td><td className="tools-num">{clock(t.start)}</td><td className="tools-num">{clock(t.length)}</td><td className="tools-num">{t.gap ? `${t.gap.toFixed(2)} s` : ""}</td></tr>
               ))}
             </tbody>
           </table>
-          <div className="health-actions"><Button variant="primary" disabled={busy} onClick={split}>Split into {count(info.tracks.length, "track")}</Button></div>
+          <div className="health-actions"><Button variant="primary" disabled={busy} onClick={split}>{tl("Split into")}{" "}{count(info.tracks.length, "track")}</Button></div>
         </div>
       )}
       <UndoList batches={batches} undo={async (b) => { const r = await undoCueBatch(b); setMsg(`Removed ${count(r.removed, "track file")}.`); reload(); }} />
@@ -162,11 +163,11 @@ function PackEditor({ pack, licences, saved }: { pack: PackRow; licences: Record
   return (
     <div className="tools-card">
       {error && <WorkIssue message={error} />}
-      {pack.evidence && <p className="tools-muted">Found in its license file: “{pack.evidence}”</p>}
+      {pack.evidence && <p className="tools-muted">{tl("Found in its license file: “")}{pack.evidence}”</p>}
       {pack.detected_note && <p className="tools-muted">{pack.detected_note}.</p>}
-      {pack.licence_files.length > 0 && <p className="tools-muted">License files: {pack.licence_files.map((f) => <PathLink key={f} path={f} />)}</p>}
+      {pack.licence_files.length > 0 && <p className="tools-muted">{tl("License files:")}{" "}{pack.licence_files.map((f) => <PathLink key={f} path={f} />)}</p>}
       <div className="form-grid">
-        <label className="form-field"><span>License</span>
+        <label className="form-field"><span>{tl("License")}</span>
           <select className="field-input" value={draft.licence} onChange={(e) => setDraft({ ...draft, licence: e.target.value })}>
             {Object.entries(licences).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
@@ -175,8 +176,8 @@ function PackEditor({ pack, licences, saved }: { pack: PackRow; licences: Record
         {field("attribution", "Credit line", true)}{field("restrictions", "Restrictions", true)}{field("notes", "Notes", true)}
       </div>
       <div className="health-actions">
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(async () => { await savePack(pack.folder, draft); saved(); })}>Save</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await redetectPack(pack.folder); saved(); })}>Read license files again</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(async () => { await savePack(pack.folder, draft); saved(); })}>{tl("Save")}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await redetectPack(pack.folder); saved(); })}>{tl("Read license files again")}</Button>
       </div>
     </div>
   );
@@ -229,22 +230,22 @@ export function PacksView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Sample packs" detail="Where each pack came from and what its license allows, read from its license and readme files where it has them. With DAW projects indexed (Automation, Project index), each pack shows the projects that use it, so packs you never use stand out." />
+      <WorkScope title={tl("Sample packs")} detail={tl("Where each pack came from and what its license allows, read from its license and readme files where it has them. With DAW projects indexed (Automation, Project index), each pack shows the projects that use it, so packs you never use stand out.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Sample library folder" value={root} placeholder="Choose the folder that holds your packs" onChange={setRoot} onPick={(v) => void load(v)} />
+        <FolderField label={tl("Sample library folder")} value={root} placeholder={tl("Choose the folder that holds your packs")} onChange={setRoot} onPick={(v) => void load(v)} />
         <div className="form-grid">
-          <label className="form-field"><span>Packs are</span>
+          <label className="form-field"><span>{tl("Packs are")}</span>
             <select className="field-input" value={depth} onChange={(e) => { const d = Number(e.target.value); setDepth(d); void load(root, d); }}>
-              <option value={1}>Folders inside it</option><option value={2}>Two levels down (vendor / pack)</option><option value={3}>Three levels down</option>
+              <option value={1}>{tl("Folders inside it")}</option><option value={2}>{tl("Two levels down (vendor / pack)")}</option><option value={3}>{tl("Three levels down")}</option>
             </select>
           </label>
         </div>
         <div className="health-actions">
-          <Button variant="secondary" disabled={!root || busy} onClick={() => void load()}>Refresh</Button>
-          <Button variant="secondary" disabled={!root} onClick={() => void downloadPacks(root, depth)}>Export CSV</Button>
-          {picked.size > 0 && <Button variant="primary" onClick={moveUnused}>Move {count(picked.size, "pack")} to _Unused</Button>}
+          <Button variant="secondary" disabled={!root || busy} onClick={() => void load()}>{tl("Refresh")}</Button>
+          <Button variant="secondary" disabled={!root} onClick={() => void downloadPacks(root, depth)}>{tl("Export CSV")}</Button>
+          {picked.size > 0 && <Button variant="primary" onClick={moveUnused}>{tl("Move")}{" "}{count(picked.size, "pack")}{" "}{tl("to _Unused")}</Button>}
         </div>
       </div>
       {data && (
@@ -255,9 +256,9 @@ export function PacksView() {
               <button key={k} type="button" className={`chip${filter === k ? " is-active" : ""}`} onClick={() => setFilter(k)}>{label}</button>
             ))}
           </div>
-          {!data.projects_indexed && <p className="tools-muted">No DAW projects are indexed yet, so usage is unknown. Add project folders under Automation, Project index.</p>}
+          {!data.projects_indexed && <p className="tools-muted">{tl("No DAW projects are indexed yet, so usage is unknown. Add project folders under Automation, Project index.")}</p>}
           <table className="data-table tools-table">
-            <thead><tr><th /><th>Pack</th><th>Files</th><th>Size</th><th>License</th><th>From</th><th>Projects</th><th /></tr></thead>
+            <thead><tr><th /><th>{tl("Pack")}</th><th>{tl("Files")}</th><th>{tl("Size")}</th><th>{tl("License")}</th><th>{tl("From")}</th><th>{tl("Projects")}</th><th /></tr></thead>
             <tbody>
               {rows.map((p) => (
                 <Fragment key={p.folder}>
@@ -266,10 +267,10 @@ export function PacksView() {
                     <td><strong>{p.name}</strong>{p.restrictions && <><br /><span className="tools-muted">{p.restrictions}</span></>}</td>
                     <td className="tools-num">{p.files.toLocaleString()}</td>
                     <td className="tools-num">{size(p.bytes)}</td>
-                    <td><Badge tone={LICENCE_TONE[p.licence] ?? "neutral"}>{data.licences[p.licence]}</Badge>{p.licence_source === "detected" && <span className="tools-muted"> (found)</span>}</td>
+                    <td><Badge tone={LICENCE_TONE[p.licence] ?? "neutral"}>{data.licences[p.licence]}</Badge>{p.licence_source === "detected" && <span className="tools-muted">{" "}{tl("(found)")}</span>}</td>
                     <td>{[p.store, p.vendor].filter(Boolean).join(" · ")}</td>
                     <td>{p.usage ? (p.usage.projects ? <span title={p.usage.names.join(", ")}>{p.usage.projects}{p.usage.by_name_only ? ` (${p.usage.by_name_only} by name)` : ""}</span> : "none") : "—"}</td>
-                    <td><Button size="sm" variant="ghost" onClick={() => setOpen(open === p.folder ? null : p.folder)}>{open === p.folder ? "Close" : "Edit"}</Button></td>
+                    <td><Button size="sm" variant="ghost" onClick={() => setOpen(open === p.folder ? null : p.folder)}>{open === p.folder ? tl("Close") : tl("Edit")}</Button></td>
                   </tr>
                   {open === p.folder && (
                     <tr><td colSpan={8}><PackEditor pack={p} licences={data.licences} saved={() => void load()} /></td></tr>
@@ -358,16 +359,16 @@ export function MidiRoll({ path }: { path: string }) {
   }
 
   if (error) return <WorkIssue message={error} />;
-  if (!data) return <p className="tools-muted">Reading…</p>;
+  if (!data) return <p className="tools-muted">{tl("Reading…")}</p>;
   return (
     <div className="tools-midi">
       <canvas ref={canvas} width={480} height={120} className="tools-roll" aria-label={`Piano roll of ${data.name}`} />
       <div className="health-stats">
         <span><strong>{data.bpm ?? "—"}</strong> BPM</span><span>{data.time_signature}</span><span><strong>{data.bars}</strong> bars</span>
-        <span>{data.kind}</span>{data.key && <span>Key <strong>{data.key}</strong></span>}<span>{noteName(data.pitch_low)}–{noteName(data.pitch_high)}</span>
+        <span>{data.kind}</span>{data.key && <span>{tl("Key")}{" "}<strong>{data.key}</strong></span>}<span>{noteName(data.pitch_low)}–{noteName(data.pitch_high)}</span>
       </div>
-      <Button size="sm" variant="secondary" onClick={play}>{playing ? "Stop" : "Play"}</Button>
-      {data.truncated && <p className="tools-muted">Only the first 20,000 notes are shown.</p>}
+      <Button size="sm" variant="secondary" onClick={play}>{playing ? tl("Stop") : tl("Play")}</Button>
+      {data.truncated && <p className="tools-muted">{tl("Only the first 20,000 notes are shown.")}</p>}
     </div>
   );
 }
@@ -394,33 +395,33 @@ export function MidiView() {
 
   return (
     <section className="health-view">
-      <WorkScope title="MIDI files" detail="Find MIDI loops and songs by tempo, key, length and kind (drums, chords, melody, bass), see them as a piano roll and play them." />
+      <WorkScope title={tl("MIDI files")} detail={tl("Find MIDI loops and songs by tempo, key, length and kind (drums, chords, melody, bass), see them as a piano roll and play them.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="MIDI folder" value={root} placeholder="Choose a folder" onChange={setRoot} onPick={(v) => { if (v) void index(v); }} />
+        <FolderField label={tl("MIDI folder")} value={root} placeholder={tl("Choose a folder")} onChange={setRoot} onPick={(v) => { if (v) void index(v); }} />
         <div className="form-grid">
-          <label className="form-field"><span>Search</span><input className="field-input" value={filters.q} onChange={(e) => set({ q: e.target.value })} /></label>
-          <label className="form-field"><span>Kind</span>
+          <label className="form-field"><span>{tl("Search")}</span><input className="field-input" value={filters.q} onChange={(e) => set({ q: e.target.value })} /></label>
+          <label className="form-field"><span>{tl("Kind")}</span>
             <select className="field-input" value={filters.kind} onChange={(e) => set({ kind: e.target.value })}>
-              <option value="">Any</option>{["drums", "chords", "melody", "bass"].map((k) => <option key={k} value={k}>{k}{data?.facets.kind?.[k] ? ` (${data.facets.kind[k]})` : ""}</option>)}
+              <option value="">{tl("Any")}</option>{["drums", "chords", "melody", "bass"].map((k) => <option key={k} value={k}>{k}{data?.facets.kind?.[k] ? ` (${data.facets.kind[k]})` : ""}</option>)}
             </select>
           </label>
-          <label className="form-field"><span>Key</span>
+          <label className="form-field"><span>{tl("Key")}</span>
             <select className="field-input" value={filters.key} onChange={(e) => set({ key: e.target.value })}>
-              <option value="">Any</option>{Object.entries(data?.facets.key ?? {}).sort().map(([k, n]) => <option key={k} value={k}>{k} ({n})</option>)}
+              <option value="">{tl("Any")}</option>{Object.entries(data?.facets.key ?? {}).sort().map(([k, n]) => <option key={k} value={k}>{k} ({n})</option>)}
             </select>
           </label>
-          <label className="form-field"><span>BPM from</span><input className="field-input" type="number" value={filters.bpm_min} onChange={(e) => set({ bpm_min: e.target.value })} /></label>
-          <label className="form-field"><span>BPM to</span><input className="field-input" type="number" value={filters.bpm_max} onChange={(e) => set({ bpm_max: e.target.value })} /></label>
-          <label className="form-field"><span>Bars</span><input className="field-input" type="number" value={filters.bars} onChange={(e) => set({ bars: e.target.value })} /></label>
+          <label className="form-field"><span>{tl("BPM from")}</span><input className="field-input" type="number" value={filters.bpm_min} onChange={(e) => set({ bpm_min: e.target.value })} /></label>
+          <label className="form-field"><span>{tl("BPM to")}</span><input className="field-input" type="number" value={filters.bpm_max} onChange={(e) => set({ bpm_max: e.target.value })} /></label>
+          <label className="form-field"><span>{tl("Bars")}</span><input className="field-input" type="number" value={filters.bars} onChange={(e) => set({ bars: e.target.value })} /></label>
         </div>
-        <div className="health-actions"><Button variant="secondary" disabled={!root || busy} onClick={() => void index()}>Index again</Button></div>
+        <div className="health-actions"><Button variant="secondary" disabled={!root || busy} onClick={() => void index()}>{tl("Index again")}</Button></div>
       </div>
       {data && (
         <div className="tools-split">
           <table className="data-table tools-table">
-            <thead><tr><th>File</th><th>BPM</th><th>Bars</th><th>Kind</th><th>Key</th></tr></thead>
+            <thead><tr><th>{tl("File")}</th><th>BPM</th><th>{tl("Bars")}</th><th>{tl("Kind")}</th><th>{tl("Key")}</th></tr></thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.path} className={selected === r.path ? "is-selected" : undefined} onClick={() => setSelected(r.path)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSelected(r.path); }}>
@@ -433,7 +434,7 @@ export function MidiView() {
           {selected && <MidiRoll key={selected} path={selected} />}
         </div>
       )}
-      {data && <p className="tools-muted">{data.total.toLocaleString()} of {data.indexed.toLocaleString()} files match.</p>}
+      {data && <p className="tools-muted">{data.total.toLocaleString()} of {data.indexed.toLocaleString()}{" "}{tl("files match.")}</p>}
     </section>
   );
 }
@@ -457,30 +458,30 @@ export function PresetsView() {
   }
   return (
     <section className="health-view">
-      <WorkScope title="Presets" detail="Synth and effect presets found on disk (VST2, VST3, NKS, Audio Unit, Ableton, Bitwig, Vital, u-he and more), grouped by the plugin they belong to, with name, author, category and tags where the file stores them." />
+      <WorkScope title={tl("Presets")} detail={tl("Synth and effect presets found on disk (VST2, VST3, NKS, Audio Unit, Ableton, Bitwig, Vital, u-he and more), grouped by the plugin they belong to, with name, author, category and tags where the file stores them.")} />
       {error && <WorkIssue message={error} />}
       <div className="health-controls">
-        <FolderField label="Preset folder" value={root} placeholder="Choose a folder (for example your Documents or plugin preset folder)" onChange={setRoot} onPick={(v) => { if (v) void index(v); }} />
+        <FolderField label={tl("Preset folder")} value={root} placeholder={tl("Choose a folder (for example your Documents or plugin preset folder)")} onChange={setRoot} onPick={(v) => { if (v) void index(v); }} />
         <div className="form-grid">
-          <label className="form-field"><span>Plugin</span>
+          <label className="form-field"><span>{tl("Plugin")}</span>
             <select className="field-input" value={plugin} onChange={(e) => { setPlugin(e.target.value); void browse(root, e.target.value, text); }}>
-              <option value="">All plugins</option>{data?.plugins.map((p) => <option key={p.plugin} value={p.plugin}>{p.plugin} ({p.presets})</option>)}
+              <option value="">{tl("All plugins")}</option>{data?.plugins.map((p) => <option key={p.plugin} value={p.plugin}>{p.plugin} ({p.presets})</option>)}
             </select>
           </label>
-          <label className="form-field"><span>Search</span><input className="field-input" value={text} onChange={(e) => { setText(e.target.value); void browse(root, plugin, e.target.value); }} /></label>
+          <label className="form-field"><span>{tl("Search")}</span><input className="field-input" value={text} onChange={(e) => { setText(e.target.value); void browse(root, plugin, e.target.value); }} /></label>
         </div>
-        <div className="health-actions"><Button variant="secondary" disabled={!root || busy} onClick={() => void index()}>Index again</Button></div>
+        <div className="health-actions"><Button variant="secondary" disabled={!root || busy} onClick={() => void index()}>{tl("Index again")}</Button></div>
       </div>
       {data && (
         <>
-          <p className="tools-muted">{data.total.toLocaleString()} of {data.indexed.toLocaleString()} presets, for {count(data.plugins.length, "plugin")}.</p>
+          <p className="tools-muted">{data.total.toLocaleString()} of {data.indexed.toLocaleString()}{" "}{tl("presets, for")}{" "}{count(data.plugins.length, "plugin")}.</p>
           <table className="data-table tools-table">
-            <thead><tr><th>Preset</th><th>Plugin</th><th>Format</th><th>Category</th><th>Author</th><th>Tags</th></tr></thead>
+            <thead><tr><th>{tl("Preset")}</th><th>{tl("Plugin")}</th><th>{tl("Format")}</th><th>{tl("Category")}</th><th>{tl("Author")}</th><th>{tl("Tags")}</th></tr></thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.path} title={r.path}>
                   <td>{r.name}{r.comment && <><br /><span className="tools-muted">{r.comment}</span></>}</td>
-                  <td>{r.plugin}{r.plugin_from === "folder" && <span className="tools-muted"> (folder)</span>}</td>
+                  <td>{r.plugin}{r.plugin_from === "folder" && <span className="tools-muted">{" "}{tl("(folder)")}</span>}</td>
                   <td>{r.format}</td><td>{r.category ?? ""}</td><td>{r.author ?? ""}</td>
                   <td>{Array.isArray(r.tags) ? r.tags.join(", ") : r.tags ?? ""}</td>
                 </tr>
@@ -511,33 +512,33 @@ export function NotesMarkers({ path, playhead }: { path: string; playhead?: () =
   return (
     <div className="tools-notes">
       {error && <WorkIssue message={error} />}
-      <label className="form-field"><span>Notes</span>
-        <textarea className="field-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== data.text) void run(() => saveNote(path, text)); }} placeholder="Only you see these notes" />
+      <label className="form-field"><span>{tl("Notes")}</span>
+        <textarea className="field-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== data.text) void run(() => saveNote(path, text)); }} placeholder={tl("Only you see these notes")} />
       </label>
       <table className="data-table tools-table">
-        <thead><tr><th>At</th><th>To</th><th>Label</th><th /></tr></thead>
+        <thead><tr><th>{tl("At")}</th><th>{tl("To")}</th><th>{tl("Label")}</th><th /></tr></thead>
         <tbody>
           {data.markers.map((m) => (
             <tr key={m.id}><td className="tools-num">{clock(m.start)}</td><td className="tools-num">{m.end ? clock(m.end) : ""}</td><td>{m.label}{m.note && <span className="tools-muted"> {m.note}</span>}</td>
-              <td><Button size="sm" variant="ghost" aria-label={`Delete marker ${m.label}`} onClick={() => void run(async () => { await deleteMarker(path, m.id!); load(); })}>Delete</Button></td></tr>
+              <td><Button size="sm" variant="ghost" aria-label={`Delete marker ${m.label}`} onClick={() => void run(async () => { await deleteMarker(path, m.id!); load(); })}>{tl("Delete")}</Button></td></tr>
           ))}
           <tr>
-            <td><input className="field-input tools-time" type="number" step={0.1} min={0} aria-label="Marker start in seconds" value={draft.start} onChange={(e) => setDraft({ ...draft, start: Number(e.target.value) })} /></td>
-            <td><input className="field-input tools-time" type="number" step={0.1} min={0} aria-label="Region end in seconds (optional)" value={draft.end ?? ""} onChange={(e) => setDraft({ ...draft, end: e.target.value ? Number(e.target.value) : null })} /></td>
-            <td><input className="field-input" aria-label="Marker label" value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></td>
+            <td><input className="field-input tools-time" type="number" step={0.1} min={0} aria-label={tl("Marker start in seconds")} value={draft.start} onChange={(e) => setDraft({ ...draft, start: Number(e.target.value) })} /></td>
+            <td><input className="field-input tools-time" type="number" step={0.1} min={0} aria-label={tl("Region end in seconds (optional)")} value={draft.end ?? ""} onChange={(e) => setDraft({ ...draft, end: e.target.value ? Number(e.target.value) : null })} /></td>
+            <td><input className="field-input" aria-label={tl("Marker label")} value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></td>
             <td>
-              {playhead && <Button size="sm" variant="ghost" onClick={() => { const t = playhead(); if (t !== null) setDraft({ ...draft, start: Math.round(t * 10) / 10 }); }}>Here</Button>}
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void add()}>Add</Button>
+              {playhead && <Button size="sm" variant="ghost" onClick={() => { const t = playhead(); if (t !== null) setDraft({ ...draft, start: Math.round(t * 10) / 10 }); }}>{tl("Here")}</Button>}
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void add()}>{tl("Add")}</Button>
             </td>
           </tr>
         </tbody>
       </table>
       <div className="health-actions">
-        {data.file_markers.length > 0 && <Button size="sm" variant="ghost" onClick={() => void run(async () => { await importMarkers(path, "file"); load(); })}>Add the {count(data.file_markers.length, "marker")} stored in the file</Button>}
-        <label className="tools-file">Import Audacity labels… <input type="file" accept=".txt,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { await importMarkers(path, "audacity", await f.text()); load(); }); }} /></label>
+        {data.file_markers.length > 0 && <Button size="sm" variant="ghost" onClick={() => void run(async () => { await importMarkers(path, "file"); load(); })}>{tl("Add the")}{" "}{count(data.file_markers.length, "marker")}{" "}{tl("stored in the file")}</Button>}
+        <label className="tools-file">{tl("Import Audacity labels…")}{" "}<input type="file" accept=".txt,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { await importMarkers(path, "audacity", await f.text()); load(); }); }} /></label>
         {data.markers.length > 0 && (
-          <select className="field-input tools-export" aria-label="Export markers" value="" onChange={(e) => { if (e.target.value) void downloadMarkers(path, e.target.value as "csv"); }}>
-            <option value="">Export markers…</option><option value="csv">CSV</option><option value="audacity">Audacity labels</option><option value="reaper">REAPER regions</option><option value="cue">CUE sheet</option>
+          <select className="field-input tools-export" aria-label={tl("Export markers")} value="" onChange={(e) => { if (e.target.value) void downloadMarkers(path, e.target.value as "csv"); }}>
+            <option value="">{tl("Export markers…")}</option><option value="csv">CSV</option><option value="audacity">{tl("Audacity labels")}</option><option value="reaper">{tl("REAPER regions")}</option><option value="cue">{tl("CUE sheet")}</option>
           </select>
         )}
       </div>

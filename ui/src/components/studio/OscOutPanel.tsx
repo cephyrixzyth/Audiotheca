@@ -5,6 +5,7 @@ import { MACRO_CCS, OscFollower, type OscMessage, type OscOptions } from "../../
 import type { ClockReading, MirroredControl } from "../../studio/syncOut";
 import "./eidolarium.css";
 
+import { t } from "../../i18n";
 const DEFAULTS: OscOptions = { prefix: "/prism", tempo: true, beats: true, markers: true, macros: false };
 
 function load(key: string): OscOptions {
@@ -141,62 +142,60 @@ export function OscOutPanel({ storageKey, read, markers, controls }: {
   return (
     <details className="eidolarium-sends" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        OSC out
-        {on && <span className="eidolarium-live">Sending OSC</span>}
+        {t("OSC out")}
+        {on && <span className="eidolarium-live">{t("Sending OSC")}</span>}
       </summary>
       <p className="eidolarium-muted">
-        Sends tempo, beats{markers ? ", markers as cues" : ""}{controls ? " and mixer moves" : ""} as OSC over the network, through the
-        Audiotheca server. In Eidolarium, turn on its OSC input and enter that computer's address and OSC port here (9000 unless
-        changed). Any other OSC app works too: change the address prefix to match it.
+        {t("Sends tempo, beats")}{markers ? t(", markers as cues") : ""}{controls ? t(" and mixer moves") : ""}{" "}{t("as OSC over the network, through the Audiotheca server. In Eidolarium, turn on its OSC input and enter that computer's address and OSC port here (9000 unless changed). Any other OSC app works too: change the address prefix to match it.")}
       </p>
       <div className="eidolarium-controls">
         <label>
-          <span>OSC host</span>
-          <input value={host} onChange={(e) => { edited.current = true; setHost(e.target.value); }} placeholder="192.168.1.20" aria-label="OSC host" />
+          <span>{t("OSC host")}</span>
+          <input value={host} onChange={(e) => { edited.current = true; setHost(e.target.value); }} placeholder="192.168.1.20" aria-label={t("OSC host")} />
         </label>
         <label>
-          <span>OSC port</span>
-          <input value={port} onChange={(e) => { edited.current = true; setPort(e.target.value); }} inputMode="numeric" aria-label="OSC port" />
+          <span>{t("OSC port")}</span>
+          <input value={port} onChange={(e) => { edited.current = true; setPort(e.target.value); }} inputMode="numeric" aria-label={t("OSC port")} />
         </label>
-        <Button size="sm" variant="secondary" onClick={() => void saveTarget()}>Save target</Button>
+        <Button size="sm" variant="secondary" onClick={() => void saveTarget()}>{t("Save target")}</Button>
         <label>
-          <span>Address prefix</span>
-          <input value={options.prefix} onChange={(e) => set({ prefix: e.target.value })} aria-label="OSC address prefix" />
+          <span>{t("Address prefix")}</span>
+          <input value={options.prefix} onChange={(e) => set({ prefix: e.target.value })} aria-label={t("OSC address prefix")} />
         </label>
         <label className="eidolarium-check">
           <input type="checkbox" checked={options.tempo} onChange={(e) => set({ tempo: e.target.checked })} />
-          <span>Tempo</span>
+          <span>{t("Tempo")}</span>
         </label>
         <label className="eidolarium-check">
           <input type="checkbox" checked={options.beats} onChange={(e) => set({ beats: e.target.checked })} />
-          <span>Beats</span>
+          <span>{t("Beats")}</span>
         </label>
         {markers && (
           <label className="eidolarium-check">
             <input type="checkbox" checked={options.markers} onChange={(e) => set({ markers: e.target.checked })} />
-            <span>Markers as cues</span>
+            <span>{t("Markers as cues")}</span>
           </label>
         )}
         {controls && (
           <label className="eidolarium-check">
             <input type="checkbox" checked={options.macros} onChange={(e) => set({ macros: e.target.checked })} />
-            <span>Mixer as macros</span>
+            <span>{t("Mixer as macros")}</span>
           </label>
         )}
       </div>
       <div className="eidolarium-actions">
         <Button size="sm" variant={on ? "secondary" : "primary"} disabled={!on && !ready}
           onClick={() => { setMessage(""); setSent(0); setOn(!on); }}>
-          {on ? "Stop OSC" : "Send OSC"}
+          {on ? t("Stop OSC") : t("Send OSC")}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => void checkLoopback()}>Test server loopback</Button>
-        {on && <span className="eidolarium-muted" role="status">{sent} {sent === 1 ? "message" : "messages"} accepted locally · UDP delivery unconfirmed</span>}
+        <Button size="sm" variant="secondary" onClick={() => void checkLoopback()}>{t("Test server loopback")}</Button>
+        {on && <span className="eidolarium-muted" role="status">{sent} {sent === 1 ? "message" : "messages"}{" "}{t("accepted locally · UDP delivery unconfirmed")}</span>}
       </div>
       <p className="eidolarium-muted">
-        Sends /bpm when the tempo changes and /beat 1 to 4 on each beat
-        {markers && ", and /cue/N as the playhead passes marker N, so Eidolarium takes that cue"}.
+        {t("Sends /bpm when the tempo changes and /beat 1 to 4 on each beat")}
+        {markers && t(", and /cue/N as the playhead passes marker N, so Eidolarium takes that cue")}.
         {controls && ` Mixer as macros sends /macro/1 to /macro/8 (0 to 1): ${MACRO_CCS.map((m) => m.label.toLowerCase()).join(", ")}.`}
-        {!ready && " Save a target first; changing it needs an admin account."}
+        {!ready && t(" Save a target first; changing it needs an admin account.")}
       </p>
       {message && <p className="eidolarium-message" aria-live="polite">{message}</p>}
     </details>

@@ -5,6 +5,7 @@ import {
 } from "../../studio/surfaceLayout";
 import "./arrange.css";
 
+import { t } from "../../i18n";
 type Dragged = { kind: "item" | "group"; id: string };
 const DRAG_TYPE = "application/x-audiotheca-arrange";
 
@@ -169,11 +170,11 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                 {showHeader && (
                   <header className="arr-group-head">
                     {editing && (
-                      <span className="arr-handle" draggable title="Drag to move this group" aria-hidden="true"
+                      <span className="arr-handle" draggable title={t("Drag to move this group")} aria-hidden="true"
                         onDragStart={(event) => start(event, { kind: "group", id: group.id })} onDragEnd={end}>⠿</span>
                     )}
                     {editing ? (
-                      <input className="arr-name" value={group.name ?? ""} placeholder={several ? "Group name" : "Name"}
+                      <input className="arr-name" value={group.name ?? ""} placeholder={several ? t("Group name") : t("Name")}
                         aria-label={`Name of ${groupName(group)}`} maxLength={40}
                         onChange={(event) => change(updateGroup(layout, group.id, { name: event.target.value }), "Name group")} />
                     ) : (
@@ -181,43 +182,43 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                     )}
                     <button type="button" className="arr-btn" aria-expanded={!group.collapsed}
                       aria-label={`${group.collapsed ? "Show" : "Fold"} ${groupName(group)}`}
-                      title={group.collapsed ? "Show" : "Fold"}
+                      title={group.collapsed ? t("Show") : t("Fold")}
                       onClick={() => change(updateGroup(layout, group.id, { collapsed: !group.collapsed }), group.collapsed ? "Show group" : "Fold group")}>
                       {group.collapsed ? "▸" : "▾"}
                     </button>
                     {groupHead?.(group)}
                     {editing && <>
-                      <select className="arr-color" aria-label={`Color of ${groupName(group)}`} title="Group color" value={group.color ?? ""}
+                      <select className="arr-color" aria-label={`Color of ${groupName(group)}`} title={t("Group color")} value={group.color ?? ""}
                         onChange={(event) => change(updateGroup(layout, group.id, { color: event.target.value || undefined }), "Group color")}>
-                        <option value="">No color</option>
+                        <option value="">{t("No color")}</option>
                         {GROUP_COLORS.map((color) => <option key={color.id} value={color.id}>{color.name}</option>)}
                       </select>
                       {allowFader && (
                         <button type="button" className="arr-btn arr-text" aria-pressed={group.gain !== undefined} title={allowFader}
                           aria-label={`Group fader: ${groupName(group)}`}
-                          onClick={() => change(setGroupFader(layout, group.id, group.gain === undefined), group.gain === undefined ? "Add group fader" : "Remove group fader")}>Fader</button>
+                          onClick={() => change(setGroupFader(layout, group.id, group.gain === undefined), group.gain === undefined ? "Add group fader" : "Remove group fader")}>{t("Fader")}</button>
                       )}
                       {allowCompact && (
                         <button type="button" className="arr-btn" aria-pressed={!!group.compact} title={allowCompact}
                           aria-label={`${allowCompact}: ${groupName(group)}`}
                           onClick={() => change(updateGroup(layout, group.id, { compact: !group.compact }), "Compact group")}>⇕</button>
                       )}
-                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} left`} title="Move left"
+                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} left`} title={t("Move left")}
                         disabled={groupIndex === 0} onClick={() => change(nudgeGroup(layout, group.id, -1), "Move")}>◀</button>
-                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} right`} title="Move right"
+                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} right`} title={t("Move right")}
                         disabled={groupIndex === row.groups.length - 1} onClick={() => change(nudgeGroup(layout, group.id, 1), "Move")}>▶</button>
-                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} up a row`} title="Up a row (a new row at the top)"
+                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} up a row`} title={t("Up a row (a new row at the top)")}
                         disabled={(rowIndex === 0 && row.groups.length === 1) || (rowIndex === 0 && layout.rows.length >= MAX_LAYOUT_ROWS)}
                         onClick={() => change(shiftGroupRow(layout, group.id, -1), "Move")}>▲</button>
-                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} down a row`} title="Down a row (a new row at the bottom)"
+                      <button type="button" className="arr-btn" aria-label={`Move ${groupName(group)} down a row`} title={t("Down a row (a new row at the bottom)")}
                         disabled={(rowIndex === layout.rows.length - 1 && row.groups.length === 1) || (rowIndex === layout.rows.length - 1 && layout.rows.length >= MAX_LAYOUT_ROWS)}
                         onClick={() => change(shiftGroupRow(layout, group.id, 1), "Move")}>▼</button>
                       <button type="button" className="arr-btn arr-text" aria-label={`Group ${groupName(group)} with the next block`}
-                        title="Group with the block to the right" disabled={groupIndex === row.groups.length - 1}
-                        onClick={() => change(mergeWithNext(layout, group.id, 1), "Group")}>Join</button>
+                        title={t("Group with the block to the right")} disabled={groupIndex === row.groups.length - 1}
+                        onClick={() => change(mergeWithNext(layout, group.id, 1), "Group")}>{t("Join")}</button>
                       {several && (
-                        <button type="button" className="arr-btn arr-text" aria-label={`Ungroup ${groupName(group)}`} title="Split into separate blocks"
-                          onClick={() => change(ungroup(layout, group.id), "Ungroup")}>Split</button>
+                        <button type="button" className="arr-btn arr-text" aria-label={`Ungroup ${groupName(group)}`} title={t("Split into separate blocks")}
+                          onClick={() => change(ungroup(layout, group.id), "Ungroup")}>{t("Split")}</button>
                       )}
                     </>}
                   </header>
@@ -236,8 +237,8 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                             <button type="button" className="arr-btn" aria-label={`Move ${itemLabel(item)} right`}
                               onClick={() => change(nudgeItem(layout, item, 1), "Move")}>▶</button>
                             <button type="button" className="arr-btn arr-text" aria-label={`Take ${itemLabel(item)} out of the group`}
-                              title="Make this its own block"
-                              onClick={() => change(moveItemToSpot(layout, item, { row: rowIndex, index: groupIndex + 1 }), "Ungroup")}>Out</button>
+                              title={t("Make this its own block")}
+                              onClick={() => change(moveItemToSpot(layout, item, { row: rowIndex, index: groupIndex + 1 }), "Ungroup")}>{t("Out")}</button>
                           </div>
                         )}
                         {renderItem(item, group)}
@@ -257,7 +258,7 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
         <div className="arr-new-row" {...target("new-row", (what) => change(what.kind === "group"
           ? moveGroup(layout, what.id, { row: layout.rows.length, index: 0 })
           : moveItemToSpot(layout, what.id, { row: layout.rows.length, index: 0 }), "New row"))}>
-          Drop here for a new row
+          {t("Drop here for a new row")}
         </div>
       )}
     </div>

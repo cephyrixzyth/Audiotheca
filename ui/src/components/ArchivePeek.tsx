@@ -24,6 +24,7 @@ import { useContextSidebar } from "./ContextSidebar";
 import { count } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
+import { t } from "../i18n";
 const VERDICT_LABELS: Record<string, string> = {
   MATCHES_EXTRACTED_FOLDER: "Matches extracted folder",
   NO_TOP_LEVEL_ARCHIVE: "No top-level archive",
@@ -229,35 +230,35 @@ export function ArchivePeek({ stamp }: Props) {
         />
       )}
       <div className="kpi-grid u-mb-4" >
-        <Kpi label="Report candidates" value={deleteFiles} />
-        <Kpi label="Potential space" value={`${(deleteMb / 1024).toFixed(1)} GB`} />
-        <Kpi label="Approved for staging" value={confirmedCount} />
+        <Kpi label={t("Report candidates")} value={deleteFiles} />
+        <Kpi label={t("Potential space")} value={`${(deleteMb / 1024).toFixed(1)} GB`} />
+        <Kpi label={t("Approved for staging")} value={confirmedCount} />
       </div>
 
-      <WorkScope title="Stage approved archives" detail="Compare an archive with its extracted folder before approving it. Staging moves approved archives into the configured staging folder. Multipart archives include their companion files.">
+      <WorkScope title={t("Stage approved archives")} detail={t("Compare an archive with its extracted folder before approving it. Staging moves approved archives into the configured staging folder. Multipart archives include their companion files.")}>
         <Button
           variant="secondary"
-          title="Simulate staging approved archives to _delete-canidates without moving files"
+          title={t("Simulate staging approved archives to _delete-canidates without moving files")}
           onClick={() => void handleExecute(true)}
         >
-          Dry run
+          {t("Dry run")}
         </Button>
         <Button
           variant="danger"
-          title="Move approved redundant archives to _delete-canidates on the library share"
+          title={t("Move approved redundant archives to _delete-canidates on the library share")}
           onClick={() => ask({title: "Stage approved archives?", detail: `Move all ${confirmedCount} approved archive selections for run ${stamp}, including matches outside the current view.`,
-            scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p><ul>{Object.keys(confirmed).map(path => <li key={path}>{path}</li>)}</ul></>,
+            scope: <><strong>{t("Library")}</strong><p>{libraryRoot || t("Configured library root")}</p><ul>{Object.keys(confirmed).map(path => <li key={path}>{path}</li>)}</ul></>,
             writesFiles: true, action: "Stage approved archives", accept: () => handleExecute(false, true)})}
           disabled={confirmedCount === 0}
         >
-          Stage approved ({confirmedCount})
+          {t("Stage approved (")}{confirmedCount})
         </Button>
       </WorkScope>
       {msg && <p role="status" className="banner dry">{msg}</p>}
 
       {executeResults.length > 0 && (
         <ExecuteResultsPanel
-          title="Archive staging results"
+          title={t("Archive staging results")}
           dryRun={executeDryRun}
           results={executeResults}
           staged={executeSummary?.staged}
@@ -282,11 +283,11 @@ export function ArchivePeek({ stamp }: Props) {
         <button
           type="button"
           className={`bucket-chip ${verdict === "" ? "active-chip" : ""}`}
-          title="Show all archive verdicts"
+          title={t("Show all archive verdicts")}
           aria-pressed={verdict === ""}
           onClick={() => setVerdict("")}
         >
-          All
+          {t("All")}
         </button>
       </div>
 
@@ -296,21 +297,21 @@ export function ArchivePeek({ stamp }: Props) {
         </span>
       </div>
       {total > PAGE_SIZE && (
-        <nav className="toolbar" aria-label="Archive row pages">
+        <nav className="toolbar" aria-label={t("Archive row pages")}>
           <Button variant="secondary" disabled={!offset || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-            Previous
+            {t("Previous")}
           </Button>
           <span>
             {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total} rows
           </span>
           <Button variant="secondary" disabled={offset + PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)}>
-            Next
+            {t("Next")}
           </Button>
         </nav>
       )}
 
       {items.length === 0 && !loading && !loadError && (
-        <div className="empty">No archive peek rows for this filter.</div>
+        <div className="empty">{t("No archive peek rows for this filter.")}</div>
       )}
 
       {items.length > 0 && (
@@ -320,12 +321,12 @@ export function ArchivePeek({ stamp }: Props) {
           estimateSize={80}
           header={
             <tr>
-              <th>Verdict</th>
-              <th>Item</th>
-              <th>Archive</th>
-              <th>Size</th>
-              <th>Extracted folder</th>
-              <th>Actions</th>
+              <th>{t("Verdict")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Archive")}</th>
+              <th>{t("Size")}</th>
+              <th>{t("Extracted folder")}</th>
+              <th>{t("Actions")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => {
@@ -360,51 +361,51 @@ export function ArchivePeek({ stamp }: Props) {
                     <Button
                       variant="secondary"
                       size="sm"
-                      title="Compare archive listing vs extracted folder side by side"
+                      title={t("Compare archive listing vs extracted folder side by side")}
                       onClick={() => setDiffRow(row)}
                     >
-                      Compare contents
+                      {t("Compare contents")}
                     </Button>
                   ) : (
                     <span className="count-muted">—</span>
                   )}{" "}
                   {row.verdict === "MATCHES_EXTRACTED_FOLDER" && !isRejected && (
-                    <details className="work-row-options"><summary>File decisions</summary><div>
+                    <details className="work-row-options"><summary>{t("File decisions")}</summary><div>
                       <Button
                         variant="secondary"
                         size="sm"
-                        title="Mark this archive safe to delete — extracted folder is a match"
+                        title={t("Mark this archive safe to delete — extracted folder is a match")}
                         disabled={isConfirmed || keeper === "archive"} onClick={() => void handleConfirm(row)}
                       >
-                        Approve staging
+                        {t("Approve staging")}
                       </Button>{" "}
                       <Button
                         variant="secondary"
                         size="sm"
-                        title="Archive is not redundant — engine will skip it on future scans"
+                        title={t("Archive is not redundant — engine will skip it on future scans")}
                         onClick={() => void handleReject(row)}
                       >
-                        Not redundant
+                        {t("Not redundant")}
                       </Button>{" "}
                       <Button
                         variant="secondary"
                         size="sm"
-                        title="Keep the extracted folder and prefer deleting the archive later"
+                        title={t("Keep the extracted folder and prefer deleting the archive later")}
                         onClick={() => void handleKeeper(row, "folder")}
                       >
-                        Keep folder
+                        {t("Keep folder")}
                       </Button>{" "}
                       <Button
                         variant="secondary"
                         size="sm"
-                        title="Protect this archive from staging"
+                        title={t("Protect this archive from staging")}
                         onClick={() => void handleKeeper(row, "archive")}
                       >
-                        Keep archive
+                        {t("Keep archive")}
                       </Button>
                     </div></details>
                   )}
-                  {isRejected && <span className="count-muted">Skipped next run</span>}
+                  {isRejected && <span className="count-muted">{t("Skipped next run")}</span>}
                 </td>
               </tr>
             );

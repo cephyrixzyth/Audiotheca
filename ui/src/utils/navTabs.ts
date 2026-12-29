@@ -47,7 +47,10 @@ export const REVIEW_TAB_IDS: TabId[] = [
   "skipped",
 ];
 
-export const SYSTEM_TAB_IDS: TabId[] = ["space-recovery", "library-health", "library-tools", "plugins", "automation", "security", "environment", "vendors"];
+/** The Library page and the two pages that work on library files sit together under Library. */
+export const LIBRARY_TAB_IDS: TabId[] = ["library", "library-health", "library-tools"];
+
+export const SYSTEM_TAB_IDS: TabId[] = ["space-recovery", "plugins", "automation", "security", "environment", "vendors"];
 
 export type PrimaryNavId = "library" | "listen" | "studio" | "dashboard" | "scan" | "review" | "system" | "help";
 
@@ -64,6 +67,9 @@ export function tabDef(id: TabId): TabDef {
 export function primaryNavId(tab: TabId): PrimaryNavId {
   switch (tab) {
     case "library":
+    case "library-health":
+    case "library-tools":
+      return "library";
     case "listen":
     case "studio":
       return tab;
@@ -88,8 +94,6 @@ export function primaryNavId(tab: TabId): PrimaryNavId {
     case "security":
     case "environment":
     case "vendors":
-    case "library-health":
-    case "library-tools":
       return "system";
     default: {
       const _exhaustive: never = tab;
@@ -110,6 +114,7 @@ export function asSystemTabId(value: string): TabId | null {
 export function tabForPrimaryNav(primary: PrimaryNavId, current: TabId): TabId {
   switch (primary) {
     case "library":
+      return LIBRARY_TAB_IDS.includes(current) ? current : "library";
     case "listen":
     case "studio":
     case "dashboard":

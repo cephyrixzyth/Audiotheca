@@ -14,6 +14,7 @@ import {
 import { Button, Dialog } from "../../ui";
 import { count } from "../../utils/format";
 
+import { t } from "../../i18n";
 const POLL_MS = 1000;
 const STORE = "audiotheca.convert.options";
 const DEFAULTS: ConvertOptions = { format: "wav", sample_rate: 0, channels: "keep", normalize: false, bit_depth: 24 };
@@ -114,20 +115,20 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={`Convert ${count(items.length, "file")}`}
-      description="Makes new copies in a Converted folder beside each file. The originals are never changed and no file is replaced."
+      description={t("Makes new copies in a Converted folder beside each file. The originals are never changed and no file is replaced.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Close
+            {t("Close")}
           </Button>
           {running && job ? (
             <Button variant="secondary" onClick={() => void cancelConvert(job.id).then(setJob)}>
-              Stop after this file
+              {t("Stop after this file")}
             </Button>
           ) : (
             status?.available && (
               <Button variant="primary" disabled={!plan?.length} onClick={() => void start()}>
-                {job ? "Convert again" : `Convert ${count(plan?.length ?? 0, "file")}`}
+                {job ? t("Convert again") : `Convert ${count(plan?.length ?? 0, "file")}`}
               </Button>
             )
           )}
@@ -146,9 +147,9 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
       )}
       {status && (
         <fieldset className="convert-options" disabled={running}>
-          <legend className="visually-hidden">Output</legend>
+          <legend className="visually-hidden">{t("Output")}</legend>
           <label>
-            <span>Format</span>
+            <span>{t("Format")}</span>
             <select value={options.format} onChange={(e) => setFormat(e.target.value as ConvertFormat)}>
               {status.formats.map((f) => (
                 <option key={f.id} value={f.id}>{f.label}</option>
@@ -157,17 +158,17 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
           </label>
           {spec?.depths && (
             <label>
-              <span>Bit depth</span>
+              <span>{t("Bit depth")}</span>
               <select value={options.bit_depth} onChange={(e) => setOptions((o) => ({ ...o, bit_depth: Number(e.target.value) }))}>
                 {spec.depths.map((d) => (
-                  <option key={d} value={d}>{d === 32 ? "32-bit float" : `${d}-bit`}</option>
+                  <option key={d} value={d}>{d === 32 ? t("32-bit float") : `${d}-bit`}</option>
                 ))}
               </select>
             </label>
           )}
           {spec?.bitrates && (
             <label>
-              <span>Bit rate</span>
+              <span>{t("Bit rate")}</span>
               <select value={options.bitrate} onChange={(e) => setOptions((o) => ({ ...o, bitrate: Number(e.target.value) }))}>
                 {spec.bitrates.map((b) => (
                   <option key={b} value={b}>{b} kbps</option>
@@ -176,35 +177,35 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
             </label>
           )}
           <label>
-            <span>Sample rate</span>
+            <span>{t("Sample rate")}</span>
             <select value={options.sample_rate} onChange={(e) => setOptions((o) => ({ ...o, sample_rate: Number(e.target.value) }))}>
               {status.sample_rates.map((r) => (
-                <option key={r} value={r}>{r ? `${(r / 1000).toLocaleString()} kHz` : "Keep"}</option>
+                <option key={r} value={r}>{r ? `${(r / 1000).toLocaleString()} kHz` : t("Keep")}</option>
               ))}
             </select>
           </label>
           <label>
-            <span>Channels</span>
+            <span>{t("Channels")}</span>
             <select value={options.channels} onChange={(e) => setOptions((o) => ({ ...o, channels: e.target.value as ConvertOptions["channels"] }))}>
-              <option value="keep">Keep</option>
-              <option value="mono">Mono</option>
-              <option value="stereo">Stereo</option>
+              <option value="keep">{t("Keep")}</option>
+              <option value="mono">{t("Mono")}</option>
+              <option value="stereo">{t("Stereo")}</option>
             </select>
           </label>
           <label className="checkbox-label">
             <input type="checkbox" checked={options.normalize} onChange={(e) => setOptions((o) => ({ ...o, normalize: e.target.checked }))} />
-            Even out loudness (−14 LUFS)
+            {t("Even out loudness (−14 LUFS)")}
           </label>
         </fieldset>
       )}
       {plan && !job && (
         <div className="tag-grid-scroll">
           <table className="data-table">
-            <caption className="visually-hidden">Files that will be written</caption>
+            <caption className="visually-hidden">{t("Files that will be written")}</caption>
             <thead>
               <tr>
-                <th>From</th>
-                <th>New file</th>
+                <th>{t("From")}</th>
+                <th>{t("New file")}</th>
               </tr>
             </thead>
             <tbody>
@@ -216,12 +217,12 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
               ))}
             </tbody>
           </table>
-          {plan[0] && <p className="count-muted">Saved in {folderOf(plan[0].target)}{plan.length > 1 ? " (and the same folder beside each other file)" : ""}.</p>}
+          {plan[0] && <p className="count-muted">{t("Saved in")}{" "}{folderOf(plan[0].target)}{plan.length > 1 ? t(" (and the same folder beside each other file)") : ""}.</p>}
         </div>
       )}
       {job && (
         <div role="status" className="convert-progress">
-          <progress max={job.total} value={job.done} aria-label="Converted so far" />{" "}
+          <progress max={job.total} value={job.done} aria-label={t("Converted so far")} />{" "}
           {job.status === "running"
             ? `Converting ${job.done + 1} of ${job.total}…`
             : `${job.status === "stopped" ? "Stopped. " : ""}Converted ${count(job.results.filter((r) => r.ok).length, "file")}${failed.length ? `, ${failed.length} failed` : ""}.`}
@@ -245,7 +246,7 @@ export function ConvertDialog({ open, onClose, items }: { open: boolean; onClose
             navigate({ pathname: "/library", search: new URLSearchParams({ path: folderOf(firstTarget) }).toString() });
           }}
         >
-          Open the Converted folder
+          {t("Open the Converted folder")}
         </Button>
       )}
       {error && (

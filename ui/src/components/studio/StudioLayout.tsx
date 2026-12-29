@@ -10,6 +10,7 @@ import { PanelControls } from "../../ui/PanelControls";
 import { PanelWindowSlot, usePanelWindow } from "../../ui/PanelWindow";
 import { useToast } from "../../ui/Toast";
 
+import { t } from "../../i18n";
 export function useStudioLayout(view: StudioView, setView: (view: StudioView) => void) {
   const [state, setState] = useState(readStudioLayouts);
   const unsaved = useRef<StudioLayouts | null>(null);
@@ -125,15 +126,15 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
   const saved = layout.saved.find((item) => item.name === selected);
   return (
     <details className="daw-layout-options">
-      <summary>Layouts</summary>
+      <summary>{t("Layouts")}</summary>
       <div className="daw-layout-fields">
         <label className="daw-field">
-          <span>Preset</span>
-          <select aria-label="Studio layout preset" value="" onChange={(event) => {
+          <span>{t("Preset")}</span>
+          <select aria-label={t("Studio layout preset")} value="" onChange={(event) => {
             const preset = STUDIO_PRESETS.find((item) => item.id === event.target.value);
             if (preset) layout.apply(preset.view, preset.panels);
           }}>
-            <option value="">Choose preset…</option>
+            <option value="">{t("Choose preset…")}</option>
             {STUDIO_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
           </select>
         </label>
@@ -146,41 +147,41 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
           setStatus(stored ? "Layout saved." : "Layout saved for this visit. Browser storage is unavailable.");
         }}>
           <label className="daw-field">
-            <span>Layout name</span>
+            <span>{t("Layout name")}</span>
             <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" className="daw-button" disabled={!name.trim()}>Save layout</button>
+          <button type="submit" className="daw-button" disabled={!name.trim()}>{t("Save layout")}</button>
         </form>
         <label className="daw-field">
-          <span>Saved layouts</span>
-          <select aria-label="Saved Studio layouts" value={selected} onChange={(event) => setSelected(event.target.value)}>
-            <option value="">Choose saved layout…</option>
+          <span>{t("Saved layouts")}</span>
+          <select aria-label={t("Saved Studio layouts")} value={selected} onChange={(event) => setSelected(event.target.value)}>
+            <option value="">{t("Choose saved layout…")}</option>
             {layout.saved.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
           </select>
         </label>
-        <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.load(saved)}>Load layout</button>
-        <button type="button" className="daw-button" disabled={!layout.canUndo} title="Puts the panels back the way they were before the last change" onClick={() => {
+        <button type="button" className="daw-button" disabled={!saved} onClick={() => saved && layout.load(saved)}>{t("Load layout")}</button>
+        <button type="button" className="daw-button" disabled={!layout.canUndo} title={t("Puts the panels back the way they were before the last change")} onClick={() => {
           if (layout.undo()) setStatus("Last layout change undone.");
-        }}>Undo layout change</button>
-        <button type="button" className="daw-button" disabled={!saved || !name.trim() || name.trim() === saved.name} title="Gives the chosen layout the name typed above" onClick={() => {
+        }}>{t("Undo layout change")}</button>
+        <button type="button" className="daw-button" disabled={!saved || !name.trim() || name.trim() === saved.name} title={t("Gives the chosen layout the name typed above")} onClick={() => {
           if (!saved) return;
           const to = name.trim();
           layout.rename(saved.name, to);
           setSelected(to);
           setStatus(`Renamed to ${to}.`);
-        }}>Rename layout</button>
+        }}>{t("Rename layout")}</button>
         <button type="button" className="daw-button" disabled={!saved} onClick={() => {
           if (!saved) return;
           layout.remove(saved.name);
           setSelected("");
           setStatus("Layout deleted.");
-        }}>Delete layout</button>
+        }}>{t("Delete layout")}</button>
         <button type="button" className="daw-button" disabled={!layout.saved.length} onClick={() => {
           download(new Blob([exportStudioLayoutFile(layout.saved)], { type: "application/json" }), "audiotheca-studio-layouts.json");
           setStatus(`Exported ${layout.saved.length === 1 ? "1 layout" : `${layout.saved.length} layouts`}.`);
-        }}>Export layouts</button>
-        <button type="button" className="daw-button" onClick={() => importer.current?.click()}>Import layouts</button>
-        <input ref={importer} type="file" accept=".json,application/json" hidden aria-label="Studio layouts file" onChange={async (event) => {
+        }}>{t("Export layouts")}</button>
+        <button type="button" className="daw-button" onClick={() => importer.current?.click()}>{t("Import layouts")}</button>
+        <input ref={importer} type="file" accept=".json,application/json" hidden aria-label={t("Studio layouts file")} onChange={async (event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (!file) return;
@@ -195,7 +196,7 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
         }} />
       </div>
       <fieldset className="daw-panel-visibility">
-        <legend>Show panels</legend>
+        <legend>{t("Show panels")}</legend>
         {layout.panels.map((panel) => (
           <label key={panel.id} className="daw-check">
             <input type="checkbox" checked={!panel.hidden} onChange={(event) => layout.update(panel.id, { hidden: !event.target.checked })} />
@@ -205,7 +206,7 @@ export function LayoutOptions({ layout }: { layout: Controller }) {
       </fieldset>
       <label className="daw-check">
         <input type="checkbox" checked={layout.showTips} onChange={(event) => layout.setShowTips(event.target.checked)} />
-        Show timeline editing tips
+        {t("Show timeline editing tips")}
       </label>
       {status && <p role="status" className="daw-hint">{status}</p>}
     </details>
@@ -267,7 +268,7 @@ function DockedPanel({ panel, layout, children, drag, drop, moveFocus, earlier, 
       </div>
       {!folded && (
         <div className="daw-dock-resize" role="separator" tabIndex={0} aria-orientation="horizontal"
-          aria-label={`Resize ${title}`} title="Resize panel. Double-click for automatic height."
+          aria-label={`Resize ${title}`} title={t("Resize panel. Double-click for automatic height.")}
           aria-valuemin={PANEL_MIN_HEIGHT} aria-valuemax={PANEL_MAX_HEIGHT}
           aria-valuenow={Math.round(height ?? body.current?.offsetHeight ?? PANEL_MIN_HEIGHT)}
           onDoubleClick={() => layout.update(id, { height: undefined })}
@@ -359,7 +360,7 @@ export function StudioDocks({ layout, content }: { layout: Controller; content: 
               event.preventDefault();
               drop(dock);
             }}>
-            {dragging && <div className="daw-dock-target">Dock {STUDIO_DOCKS[dock].toLowerCase()}</div>}
+            {dragging && <div className="daw-dock-target">{t("Dock")}{" "}{STUDIO_DOCKS[dock].toLowerCase()}</div>}
             {panels.length > 0 && (dock === "left" || dock === "right") &&
               <DockWidthHandle dock={dock} width={dock === "left" ? leftWidth : rightWidth} resize={(width) => layout.resizeDock(dock, width)} />}
             {panels.map((panel, index) => (
@@ -371,7 +372,7 @@ export function StudioDocks({ layout, content }: { layout: Controller; content: 
           </div>
         );
       })}
-      {!visible.length && <p className="daw-hint daw-docks-empty">Choose panels under Layouts to open them.</p>}
+      {!visible.length && <p className="daw-hint daw-docks-empty">{t("Choose panels under Layouts to open them.")}</p>}
     </div>
   );
 }

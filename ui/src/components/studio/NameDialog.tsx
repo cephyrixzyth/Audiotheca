@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Dialog } from "../../ui";
 import "./nameDialog.css";
 
+import { t } from "../../i18n";
 export function NameDialog({ title, label, action, initial = "", limit, required, close, save }: {
   title: string;
   label: string;
@@ -27,7 +28,7 @@ export function NameDialog({ title, label, action, initial = "", limit, required
           <input type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={limit} />
         </label>
         <div className="studio-name-actions">
-          <Button type="button" onClick={close}>Cancel</Button>
+          <Button type="button" onClick={close}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" disabled={required && !value}>{action}</Button>
         </div>
       </form>

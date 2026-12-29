@@ -7,6 +7,7 @@ import type { DeckId } from "../../studio/dj/decks";
 import { camelotName } from "../../studio/dj/key";
 import { SUGGEST_MODES, suggest, type SuggestMode } from "../../studio/dj/suggest";
 
+import { t } from "../../i18n";
 const RANGES = [0.03, 0.06, 0.08, 0.12, 0.16] as const;
 
 /** Next-track suggestions from the analysed collection, by key, tempo and energy. */
@@ -47,51 +48,50 @@ export function DjSuggestions({ collection, version, decks, visible, leading, pl
   return (
     <details className="dj-tool dj-suggest">
       <summary>
-        Next track
-        <span className="dj-device-summary">{playing ? `${results.length} suggestions for Deck ${reference}` : "Load a deck for suggestions"}</span>
+        {t("Next track")}
+        <span className="dj-device-summary">{playing ? `${results.length} suggestions for Deck ${reference}` : t("Load a deck for suggestions")}</span>
       </summary>
       <div className="dj-tool-body">
         <p className="dj-muted">
-          Suggestions come from tracks DJ mode has analyzed ({analysed} so far): load them once, or use <b>Analyze listed tracks</b> in the library.
-          Keys follow the Camelot wheel, and tempos allow for the speed change shown.
+          {t("Suggestions come from tracks DJ mode has analyzed (")}{analysed}{" "}{t("so far): load them once, or use")}{" "}<b>{t("Analyze listed tracks")}</b>{" "}{t("in the library. Keys follow the Camelot wheel, and tempos allow for the speed change shown.")}
         </p>
         <div className="dj-tool-row">
           <label className="dj-field">
-            <span>Match</span>
-            <select aria-label="Suggest tracks for" value={from} onChange={(event) => setFrom(event.target.value as "leading" | DeckId)}>
-              <option value="leading">Leading deck{leading ? ` (${leading})` : ""}</option>
-              {visible.map((id) => <option key={id} value={id}>Deck {id}</option>)}
+            <span>{t("Match")}</span>
+            <select aria-label={t("Suggest tracks for")} value={from} onChange={(event) => setFrom(event.target.value as "leading" | DeckId)}>
+              <option value="leading">{t("Leading deck")}{leading ? ` (${leading})` : ""}</option>
+              {visible.map((id) => <option key={id} value={id}>{t("Deck")}{" "}{id}</option>)}
             </select>
           </label>
           <label className="dj-field">
-            <span>Style</span>
-            <select aria-label="Suggestion style" value={mode} onChange={(event) => setMode(event.target.value as SuggestMode)}>
+            <span>{t("Style")}</span>
+            <select aria-label={t("Suggestion style")} value={mode} onChange={(event) => setMode(event.target.value as SuggestMode)}>
               {SUGGEST_MODES.map((option) => <option key={option.id} value={option.id} title={option.hint}>{option.label}</option>)}
             </select>
           </label>
           <label className="dj-field">
-            <span>Tempo range</span>
-            <select aria-label="Tempo range" value={range} onChange={(event) => setRange(Number(event.target.value))}>
+            <span>{t("Tempo range")}</span>
+            <select aria-label={t("Tempo range")} value={range} onChange={(event) => setRange(Number(event.target.value))}>
               {RANGES.map((value) => <option key={value} value={value}>±{Math.round(value * 100)} %</option>)}
             </select>
           </label>
           <label className="dj-field dj-check">
             <input type="checkbox" checked={halfDouble} onChange={(event) => setHalfDouble(event.target.checked)} />
-            <span>Half and double time</span>
+            <span>{t("Half and double time")}</span>
           </label>
           <label className="dj-field dj-check">
             <input type="checkbox" checked={includePlayed} onChange={(event) => setIncludePlayed(event.target.checked)} />
-            <span>Include tracks played this set</span>
+            <span>{t("Include tracks played this set")}</span>
           </label>
         </div>
         {playing && (
           <p className="dj-muted">
-            Deck {reference}: {playing.bpm ? `${playing.bpm.toFixed(1)} BPM` : "no tempo"}
+            {t("Deck")}{" "}{reference}: {playing.bpm ? `${playing.bpm.toFixed(1)} BPM` : t("no tempo")}
             {playing.musicalKey ? ` · ${camelotName(playing.musicalKey)}` : ""}{playing.energy ? ` · energy ${playing.energy}` : ""}
           </p>
         )}
         {!!results.length && (
-          <ul className="dj-suggest-list" aria-label="Suggested next tracks">
+          <ul className="dj-suggest-list" aria-label={t("Suggested next tracks")}>
             {results.map(({ track, reasons }) => {
               const entry: BrowseEntry = { name: track.name, path: track.path!, is_dir: false, size: null };
               return (
@@ -99,15 +99,15 @@ export function DjSuggestions({ collection, version, decks, visible, leading, pl
                   <span className="dj-suggest-name" title={track.path}>{track.name}</span>
                   <span className="dj-muted">{reasons.join(" · ")}</span>
                   <span className="dj-suggest-actions">
-                    {idle && <Button size="sm" onClick={() => load(idle, entry)} aria-label={`Load ${track.name} to Deck ${idle}`}>Load {idle}</Button>}
-                    <Button size="sm" variant="ghost" onClick={() => queue(entry)} aria-label={`Queue ${track.name} for automix`}>Queue</Button>
+                    {idle && <Button size="sm" onClick={() => load(idle, entry)} aria-label={`Load ${track.name} to Deck ${idle}`}>{t("Load")}{" "}{idle}</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => queue(entry)} aria-label={`Queue ${track.name} for automix`}>{t("Queue")}</Button>
                   </span>
                 </li>
               );
             })}
           </ul>
         )}
-        {playing && !results.length && <p className="dj-muted">No analyzed track fits. Widen the tempo range, change the style or analyze more of the library.</p>}
+        {playing && !results.length && <p className="dj-muted">{t("No analyzed track fits. Widen the tempo range, change the style or analyze more of the library.")}</p>}
       </div>
     </details>
   );

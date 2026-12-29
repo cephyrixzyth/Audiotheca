@@ -7,6 +7,7 @@ import { findInLibrary, matchMedia } from "../../studio/import/resolve";
 import type { MediaStatus } from "../../studio/import/resolve";
 import type { ReportLine } from "../../studio/import/types";
 
+import { t } from "../../i18n";
 export type ImportMode = "open" | "add";
 export type ImportDialogApi = {
   open: boolean;
@@ -130,15 +131,15 @@ export function ImportDialog({ api }: { api: ImportDialogApi }) {
           reset();
         }
       }}
-      title="Import from another DAW"
+      title={t("Import from another DAW")}
       layerClassName="daw-import-layer"
-      description="Open a project from another app in Studio. Studio reads the arrangement where the format allows and tells you what came across."
+      description={t("Open a project from another app in Studio. Studio reads the arrangement where the format allows and tells you what came across.")}
       footer={
         <div className="daw-import-footer">
           {report ? (
             <>
               <Button size="sm" onClick={() => void navigator.clipboard?.writeText(report.map((l) => ICON[l.level] + " " + l.text).join("\n"))}>
-                Copy report
+                {t("Copy report")}
               </Button>
               <Button
                 variant="primary"
@@ -147,16 +148,16 @@ export function ImportDialog({ api }: { api: ImportDialogApi }) {
                   reset();
                 }}
               >
-                Done
+                {t("Done")}
               </Button>
             </>
           ) : (
             <>
               <Button disabled={!!busy} onClick={() => (project ? reset() : api.close())}>
-                {project ? "Choose another" : "Cancel"}
+                {project ? t("Choose another") : t("Cancel")}
               </Button>
               <Button variant="primary" disabled={!project || !!busy || !project.tracks.length} onClick={() => void run()}>
-                {missing && project?.support !== "media" ? `Import without ${missing} missing file${missing === 1 ? "" : "s"}` : "Import"}
+                {missing && project?.support !== "media" ? `Import without ${missing} missing file${missing === 1 ? "" : "s"}` : t("Import")}
               </Button>
             </>
           )}
@@ -164,28 +165,28 @@ export function ImportDialog({ api }: { api: ImportDialogApi }) {
       }
     >
       <div className="daw-import">
-        <input className="studio-hidden" type="file" ref={projectInput} accept={PROJECT_ACCEPT} aria-label="Project file to import"
+        <input className="studio-hidden" type="file" ref={projectInput} accept={PROJECT_ACCEPT} aria-label={t("Project file to import")}
           onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void load(f, []); }} />
-        <input className="studio-hidden" type="file" ref={folderInput} multiple aria-label="Project folder to import" {...folderProps}
+        <input className="studio-hidden" type="file" ref={folderInput} multiple aria-label={t("Project folder to import")} {...folderProps}
           onChange={(e) => { const l = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; if (l.length) void loadFolder(l); }} />
-        <input className="studio-hidden" type="file" ref={audioInput} multiple accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg,.m4a,.caf" aria-label="Audio files for the project"
+        <input className="studio-hidden" type="file" ref={audioInput} multiple accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg,.m4a,.caf" aria-label={t("Audio files for the project")}
           onChange={(e) => { const l = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; void addAudio(l); }} />
-        <input className="studio-hidden" type="file" ref={audioFolderInput} multiple aria-label="Audio folder for the project" {...folderProps}
+        <input className="studio-hidden" type="file" ref={audioFolderInput} multiple aria-label={t("Audio folder for the project")} {...folderProps}
           onChange={(e) => { const l = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; void addAudio(l); }} />
 
         {!project && !report && (
           <>
             <div className="daw-import-pick">
-              <Button variant="primary" disabled={!!busy} onClick={() => projectInput.current?.click()}>Choose project file…</Button>
-              <Button disabled={!!busy} onClick={() => folderInput.current?.click()} title="A project folder with its audio, or a package such as a Logic project">Choose project folder…</Button>
+              <Button variant="primary" disabled={!!busy} onClick={() => projectInput.current?.click()}>{t("Choose project file…")}</Button>
+              <Button disabled={!!busy} onClick={() => folderInput.current?.click()} title={t("A project folder with its audio, or a package such as a Logic project")}>{t("Choose project folder…")}</Button>
             </div>
-            <p className="daw-hint">Choosing the whole project folder lets Studio find the audio the project uses in one step.</p>
+            <p className="daw-hint">{t("Choosing the whole project folder lets Studio find the audio the project uses in one step.")}</p>
             <button type="button" className="daw-link" onClick={() => setShowFormats((s) => !s)} aria-expanded={showFormats}>
-              {showFormats ? "Hide" : "Show"} supported formats
+              {showFormats ? t("Hide") : t("Show")}{" "}{t("supported formats")}
             </button>
             {showFormats && (
               <table className="daw-import-formats">
-                <thead><tr><th>Format</th><th>Support</th><th>What comes across</th></tr></thead>
+                <thead><tr><th>{t("Format")}</th><th>{t("Support")}</th><th>{t("What comes across")}</th></tr></thead>
                 <tbody>
                   {PROJECT_FORMATS.map((f) => (
                     <tr key={f.id}>
@@ -217,18 +218,18 @@ export function ImportDialog({ api }: { api: ImportDialogApi }) {
               {project.tempo ? ` · ${Math.round(project.tempo * 100) / 100} BPM` : ""}
               {project.markers.length ? ` · ${project.markers.length} markers` : ""}
             </p>
-            <ul className="daw-import-report" aria-label="What Studio found">
+            <ul className="daw-import-report" aria-label={t("What Studio found")}>
               {project.report.map((l, i) => (
                 <li key={i} className={"is-" + l.level}><span aria-hidden="true">{ICON[l.level]}</span>{l.text}</li>
               ))}
             </ul>
             {media.length > 0 && (
-              <section className="daw-import-media" aria-label="Audio files">
+              <section className="daw-import-media" aria-label={t("Audio files")}>
                 <header>
-                  <h4>Audio files ({media.length - missing} of {media.length} found)</h4>
+                  <h4>{t("Audio files (")}{media.length - missing} of {media.length}{" "}{t("found)")}</h4>
                   <span>
-                    <Button size="sm" onClick={() => audioFolderInput.current?.click()}>Add folder…</Button>
-                    <Button size="sm" onClick={() => audioInput.current?.click()}>Add files…</Button>
+                    <Button size="sm" onClick={() => audioFolderInput.current?.click()}>{t("Add folder…")}</Button>
+                    <Button size="sm" onClick={() => audioInput.current?.click()}>{t("Add files…")}</Button>
                   </span>
                 </header>
                 <ul>
@@ -242,17 +243,17 @@ export function ImportDialog({ api }: { api: ImportDialogApi }) {
               </section>
             )}
             <fieldset className="daw-import-mode">
-              <legend>Bring it in</legend>
-              <label><input type="radio" name="import-mode" checked={mode === "open"} onChange={() => setMode("open")} /> As a new session (Undo brings this one back)</label>
-              <label><input type="radio" name="import-mode" checked={mode === "add"} onChange={() => setMode("add")} /> Into this session at the playhead</label>
+              <legend>{t("Bring it in")}</legend>
+              <label><input type="radio" name="import-mode" checked={mode === "open"} onChange={() => setMode("open")} />{" "}{t("As a new session (Undo brings this one back)")}</label>
+              <label><input type="radio" name="import-mode" checked={mode === "add"} onChange={() => setMode("add")} />{" "}{t("Into this session at the playhead")}</label>
             </fieldset>
           </>
         )}
 
         {report && (
           <>
-            <p className="daw-import-done" role="status">Imported {fileName}. Here is what came across:</p>
-            <ul className="daw-import-report" aria-label="Import report">
+            <p className="daw-import-done" role="status">{t("Imported")}{" "}{fileName}{t(". Here is what came across:")}</p>
+            <ul className="daw-import-report" aria-label={t("Import report")}>
               {report.map((l, i) => (
                 <li key={i} className={"is-" + l.level}><span aria-hidden="true">{ICON[l.level]}</span>{l.text}</li>
               ))}

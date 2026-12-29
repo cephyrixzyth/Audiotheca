@@ -11,6 +11,7 @@ import {
 import { Button, Dialog } from "../../ui";
 import { AudioPreviewStrip } from "../AudioPreviewStrip";
 
+import { t } from "../../i18n";
 const POLL_MS = 2000;
 
 function baseName(path: string): string {
@@ -67,25 +68,25 @@ export function StemsDialog({ open, onClose, path, name }: { open: boolean; onCl
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={`Separate stems: ${name}`}
-      description="Splits the song into parts you can preview, remix or load into Studio. It runs on this computer; nothing is uploaded."
+      description={t("Splits the song into parts you can preview, remix or load into Studio. It runs on this computer; nothing is uploaded.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Close
+            {t("Close")}
           </Button>
           {status?.available && (
             <Button variant="primary" disabled={running} onClick={() => void start()}>
-              {running ? "Separating…" : forThisSong?.status === "done" ? "Separate again" : "Separate"}
+              {running ? t("Separating…") : forThisSong?.status === "done" ? t("Separate again") : t("Separate")}
             </Button>
           )}
         </>
       }
     >
-      {!status && !error && <p className="count-muted">Checking for a stem separator…</p>}
+      {!status && !error && <p className="count-muted">{t("Checking for a stem separator…")}</p>}
       {status && !status.available && status.install && (
         <div className="stems-install">
           <p>{status.install.summary}</p>
-          <p>To add it, run:</p>
+          <p>{t("To add it, run:")}</p>
           <pre>
             <code>{status.install.command}</code>
           </pre>
@@ -98,7 +99,7 @@ export function StemsDialog({ open, onClose, path, name }: { open: boolean; onCl
       )}
       {status?.available && (
         <fieldset className="stems-modes" disabled={running}>
-          <legend>Split into</legend>
+          <legend>{t("Split into")}</legend>
           {status.modes.map((m) => (
             <label key={m.id} className="checkbox-label">
               <input type="radio" name="stem-mode" value={m.id} checked={mode === m.id} onChange={() => setMode(m.id)} />
@@ -109,7 +110,7 @@ export function StemsDialog({ open, onClose, path, name }: { open: boolean; onCl
       )}
       {running && (
         <p role="status" className="count-muted">
-          Separating… this takes a few minutes per song. You can close this window; the stems are saved when it finishes.
+          {t("Separating… this takes a few minutes per song. You can close this window; the stems are saved when it finishes.")}
         </p>
       )}
       {forThisSong?.status === "failed" && (
@@ -120,7 +121,7 @@ export function StemsDialog({ open, onClose, path, name }: { open: boolean; onCl
       {forThisSong?.status === "done" && (
         <div className="stems-results">
           <p role="status">
-            Saved {forThisSong.stems.length} stems to <code>{forThisSong.out_dir}</code>.
+            {t("Saved")}{" "}{forThisSong.stems.length}{" "}{t("stems to")}{" "}<code>{forThisSong.out_dir}</code>.
           </p>
           <ul>
             {forThisSong.stems.map((stem) => (
@@ -138,7 +139,7 @@ export function StemsDialog({ open, onClose, path, name }: { open: boolean; onCl
               navigate({ pathname: "/library", search: new URLSearchParams({ path: forThisSong.out_dir }).toString() });
             }}
           >
-            Open the stems folder
+            {t("Open the stems folder")}
           </Button>
         </div>
       )}

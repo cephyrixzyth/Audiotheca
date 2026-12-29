@@ -12,6 +12,7 @@ import { freshSeed } from "../../studio/mutate";
 import { randomId } from "../../utils/randomId";
 import { Button } from "../../ui";
 
+import { t as tl } from "../../i18n";
 export type StepSequencerApi = {
   session: Session;
   track?: Track;
@@ -44,7 +45,7 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
   const [picked, setPicked] = useState<{ row: string; step: number } | null>(null);
   const [lane, setLane] = useState<Lane>("v");
   const [hits, setHits] = useState(5);
-  if (!t || t.kind !== "midi") return <p className="daw-hint">Select a MIDI track to sequence it. A new MIDI track starts with a clip ready for a pattern.</p>;
+  if (!t || t.kind !== "midi") return <p className="daw-hint">{tl("Select a MIDI track to sequence it. A new MIDI track starts with a clip ready for a pattern.")}</p>;
   const drums = t.instrument?.type === "drums";
   const pattern = c && isMidi(c) ? c.pattern : undefined;
   const write = (next: StepPattern | undefined, label: string) => {
@@ -60,26 +61,26 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
   };
   if (!c || !isMidi(c)) {
     return (
-      <section className="daw-steps" aria-label="Step sequencer">
-        <p className="daw-hint">Select a MIDI clip on {t.name}, or start a one-bar pattern at the playhead.</p>
+      <section className="daw-steps" aria-label={tl("Step sequencer")}>
+        <p className="daw-hint">{tl("Select a MIDI clip on")}{" "}{t.name}{tl(", or start a one-bar pattern at the playhead.")}</p>
         <div className="studio-switches">
-          <Button size="sm" onClick={() => newClip("drums")}>New drum pattern</Button>
-          <Button size="sm" onClick={() => newClip("melodic")}>New melodic pattern</Button>
+          <Button size="sm" onClick={() => newClip("drums")}>{tl("New drum pattern")}</Button>
+          <Button size="sm" onClick={() => newClip("melodic")}>{tl("New melodic pattern")}</Button>
         </div>
       </section>
     );
   }
   if (!pattern) {
     return (
-      <section className="daw-steps" aria-label="Step sequencer">
-        <p className="daw-hint">“{c.name}” has no step pattern yet.</p>
+      <section className="daw-steps" aria-label={tl("Step sequencer")}>
+        <p className="daw-hint">“{c.name}{tl("” has no step pattern yet.")}</p>
         <div className="studio-switches">
-          <Button size="sm" onClick={() => write(newPattern(drums ? "drums" : "melodic"), "Add step pattern")}>Add a {drums ? "drum" : "melodic"} pattern</Button>
-          <Button size="sm" onClick={() => write(newPattern(drums ? "melodic" : "drums"), "Add step pattern")}>Add a {drums ? "melodic" : "drum"} pattern</Button>
+          <Button size="sm" onClick={() => write(newPattern(drums ? "drums" : "melodic"), "Add step pattern")}>{tl("Add a")}{" "}{drums ? "drum" : "melodic"} pattern</Button>
+          <Button size="sm" onClick={() => write(newPattern(drums ? "melodic" : "drums"), "Add step pattern")}>{tl("Add a")}{" "}{drums ? "melodic" : "drum"} pattern</Button>
           {!!c.notes?.length && (
-            <Button size="sm" title="Turn the clip's notes into steps (they move to the pattern)"
+            <Button size="sm" title={tl("Turn the clip's notes into steps (they move to the pattern)")}
               onClick={() => api.change(editClip(s, c.id, { notes: [], pattern: patternFromNotes((c.notes ?? []).filter((n) => n.time >= c.offset).map((n) => ({ ...n, time: n.time - c.offset })), Math.min(c.length, 16), s.tempo) }), "Notes to steps")}>
-              Turn the notes into steps
+              {tl("Turn the notes into steps")}
             </Button>
           )}
         </div>
@@ -100,33 +101,33 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
     api.change(editClip(s, c.id, { pattern: undefined, notes: sortNotes([...(c.notes ?? []), ...played]) }), "Pattern to notes");
   };
   return (
-    <section className="daw-steps" aria-label="Step sequencer">
+    <section className="daw-steps" aria-label={tl("Step sequencer")}>
       <div className="daw-steps-top">
         <label className="daw-field">
-          <span>Steps are</span>
-          <select aria-label="Step length" value={pattern.division} onChange={(e) => write({ ...pattern, division: Number(e.target.value) }, "Step length")}>
+          <span>{tl("Steps are")}</span>
+          <select aria-label={tl("Step length")} value={pattern.division} onChange={(e) => write({ ...pattern, division: Number(e.target.value) }, "Step length")}>
             {DIVISIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
         </label>
         <label className="daw-field">
-          <span>Steps</span>
-          <input type="number" aria-label="Steps in the pattern" min={1} max={MAX_STEPS} value={len} onChange={(e) => write(resizePattern(pattern, Number(e.target.value) || 16), "Pattern length")} />
+          <span>{tl("Steps")}</span>
+          <input type="number" aria-label={tl("Steps in the pattern")} min={1} max={MAX_STEPS} value={len} onChange={(e) => write(resizePattern(pattern, Number(e.target.value) || 16), "Pattern length")} />
         </label>
         <label className="daw-param">
-          <span>Swing</span>
-          <input type="range" aria-label="Pattern swing" min={0} max={0.75} step={0.01} value={pattern.swing} onChange={(e) => write({ ...pattern, swing: e.currentTarget.valueAsNumber }, "Pattern swing")} />
+          <span>{tl("Swing")}</span>
+          <input type="range" aria-label={tl("Pattern swing")} min={0} max={0.75} step={0.01} value={pattern.swing} onChange={(e) => write({ ...pattern, swing: e.currentTarget.valueAsNumber }, "Pattern swing")} />
           <output>{Math.round(50 + pattern.swing * 50)}%</output>
         </label>
-        <select aria-label="Pattern preset" value="" onChange={(e) => e.target.value && write(applyPreset(pattern, e.target.value), "Pattern preset")}>
-          <option value="">Starter beats…</option>
+        <select aria-label={tl("Pattern preset")} value="" onChange={(e) => e.target.value && write(applyPreset(pattern, e.target.value), "Pattern preset")}>
+          <option value="">{tl("Starter beats…")}</option>
           {PATTERN_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
         </select>
-        <button type="button" className="daw-mini" title="New dice for every probability step" onClick={() => write({ ...pattern, seed: freshSeed() % 100000 }, "Reroll pattern")}>Reroll chances</button>
-        <button type="button" className="daw-mini" onClick={() => write({ ...pattern, rows: pattern.rows.map((r) => ({ ...r, steps: r.steps.map(() => emptyStep()) })) }, "Clear pattern")}>Clear</button>
-        <button type="button" className="daw-mini" title="Write the pattern into the clip as ordinary notes for the note editor" onClick={renderToNotes}>To notes</button>
-        <button type="button" className="daw-mini" onClick={() => write(undefined, "Remove pattern")}>Remove pattern</button>
+        <button type="button" className="daw-mini" title={tl("New dice for every probability step")} onClick={() => write({ ...pattern, seed: freshSeed() % 100000 }, "Reroll pattern")}>{tl("Reroll chances")}</button>
+        <button type="button" className="daw-mini" onClick={() => write({ ...pattern, rows: pattern.rows.map((r) => ({ ...r, steps: r.steps.map(() => emptyStep()) })) }, "Clear pattern")}>{tl("Clear")}</button>
+        <button type="button" className="daw-mini" title={tl("Write the pattern into the clip as ordinary notes for the note editor")} onClick={renderToNotes}>{tl("To notes")}</button>
+        <button type="button" className="daw-mini" onClick={() => write(undefined, "Remove pattern")}>{tl("Remove pattern")}</button>
       </div>
-      <div className="daw-steps-lanes" role="radiogroup" aria-label="What the bars under the steps show">
+      <div className="daw-steps-lanes" role="radiogroup" aria-label={tl("What the bars under the steps show")}>
         {LANES.map((l) => (
           <label key={l.id} className={"daw-chip" + (lane === l.id ? " is-on" : "")}>
             <input type="radio" name="step-lane" checked={lane === l.id} onChange={() => setLane(l.id)} />
@@ -138,12 +139,12 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
         {pattern.rows.map((row) => (
           <div key={row.id} className={"daw-steps-row" + (row.mute ? " is-muted" : "")}>
             <div className="daw-steps-head">
-              <button type="button" className={"daw-steps-name" + (picked?.row === row.id ? " is-picked" : "")} onClick={() => setPicked({ row: row.id, step: picked?.row === row.id ? picked.step : 0 })} onPointerDown={() => api.audition(row.pitch, 0.8, true)} onPointerUp={() => api.audition(row.pitch, 0, false)} onPointerLeave={() => api.audition(row.pitch, 0, false)} title="Play this row's sound">
+              <button type="button" className={"daw-steps-name" + (picked?.row === row.id ? " is-picked" : "")} onClick={() => setPicked({ row: row.id, step: picked?.row === row.id ? picked.step : 0 })} onPointerDown={() => api.audition(row.pitch, 0.8, true)} onPointerUp={() => api.audition(row.pitch, 0, false)} onPointerLeave={() => api.audition(row.pitch, 0, false)} title={tl("Play this row's sound")}>
                 {rowName(row.pitch, row.name)}
               </button>
               <input type="number" aria-label={`Note of row ${rowName(row.pitch, row.name)}`} min={0} max={127} value={row.pitch} onChange={(e) => editRow(row.id, { pitch: Math.max(0, Math.min(127, Number(e.target.value) || 0)) }, "Row note")} />
-              <button type="button" className={"daw-mini" + (row.mute ? " is-on" : "")} aria-pressed={!!row.mute} onClick={() => editRow(row.id, { mute: !row.mute }, "Mute row")} title="Mute row">M</button>
-              <button type="button" className={"daw-mini" + (row.solo ? " is-on" : "")} aria-pressed={!!row.solo} onClick={() => editRow(row.id, { solo: !row.solo }, "Solo row")} title="Solo row">S</button>
+              <button type="button" className={"daw-mini" + (row.mute ? " is-on" : "")} aria-pressed={!!row.mute} onClick={() => editRow(row.id, { mute: !row.mute }, "Mute row")} title={tl("Mute row")}>M</button>
+              <button type="button" className={"daw-mini" + (row.solo ? " is-on" : "")} aria-pressed={!!row.solo} onClick={() => editRow(row.id, { solo: !row.solo }, "Solo row")} title={tl("Solo row")}>S</button>
             </div>
             <div className="daw-steps-cells">
               {row.steps.map((step, i) => {
@@ -190,37 +191,37 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
             const last = pattern.rows[pattern.rows.length - 1];
             write({ ...pattern, rows: [...pattern.rows, { id: "row" + randomId(), pitch: Math.min(127, (last?.pitch ?? 47) + 1), steps: Array.from({ length: len }, emptyStep) }] }, "Add row");
           }}>
-          Add row
+          {tl("Add row")}
         </button>
         <label className="daw-field">
-          <span>Euclid hits</span>
-          <input type="number" aria-label="Euclidean hits" min={0} max={MAX_STEPS} value={hits} onChange={(e) => setHits(Math.max(0, Math.min(MAX_STEPS, Number(e.target.value) || 0)))} />
+          <span>{tl("Euclid hits")}</span>
+          <input type="number" aria-label={tl("Euclidean hits")} min={0} max={MAX_STEPS} value={hits} onChange={(e) => setHits(Math.max(0, Math.min(MAX_STEPS, Number(e.target.value) || 0)))} />
         </label>
       </div>
       {pickedRow && (
-        <div className="daw-step-editor" aria-label="Row settings">
+        <div className="daw-step-editor" aria-label={tl("Row settings")}>
           <strong>{rowName(pickedRow.pitch, pickedRow.name)}</strong>
           <div className="daw-row-tools">
             <label className="daw-field">
-              <span>Row steps</span>
-              <input type="number" aria-label={`Length of row ${rowName(pickedRow.pitch, pickedRow.name)}`} title="Rows of different lengths make polymeters" min={1} max={MAX_STEPS} value={pickedRow.steps.length}
+              <span>{tl("Row steps")}</span>
+              <input type="number" aria-label={`Length of row ${rowName(pickedRow.pitch, pickedRow.name)}`} title={tl("Rows of different lengths make polymeters")} min={1} max={MAX_STEPS} value={pickedRow.steps.length}
                 onChange={(e) => write(resizePattern(pattern, Number(e.target.value) || len, pickedRow.id), "Row length")} />
             </label>
             <label className="daw-field">
-              <span>Name</span>
-              <input aria-label="Row name" maxLength={40} value={pickedRow.name ?? ""} placeholder={rowName(pickedRow.pitch)} onChange={(e) => editRow(pickedRow.id, { name: e.target.value || undefined }, "Row name")} />
+              <span>{tl("Name")}</span>
+              <input aria-label={tl("Row name")} maxLength={40} value={pickedRow.name ?? ""} placeholder={rowName(pickedRow.pitch)} onChange={(e) => editRow(pickedRow.id, { name: e.target.value || undefined }, "Row name")} />
             </label>
-            <button type="button" className="daw-mini" aria-label="Shift row left" onClick={() => write(shiftRow(pattern, pickedRow.id, -1), "Shift row")}>‹ Shift</button>
-            <button type="button" className="daw-mini" aria-label="Shift row right" onClick={() => write(shiftRow(pattern, pickedRow.id, 1), "Shift row")}>Shift ›</button>
-            <button type="button" className="daw-mini" title={`Spread ${hits} hits evenly (Euclidean)`} onClick={() => write(fillEuclid(pattern, pickedRow.id, hits), "Euclidean fill")}>Euclid {hits}</button>
-            <button type="button" className="daw-mini" title="Random hits" onClick={() => write(randomRow(pattern, pickedRow.id, 0.3, freshSeed()), "Random row")}>Random</button>
-            <button type="button" className="daw-mini" disabled={pattern.rows.length < 2} onClick={() => { write({ ...pattern, rows: pattern.rows.filter((r) => r.id !== pickedRow.id) }, "Remove row"); setPicked(null); }}>Remove row</button>
+            <button type="button" className="daw-mini" aria-label={tl("Shift row left")} onClick={() => write(shiftRow(pattern, pickedRow.id, -1), "Shift row")}>{tl("‹ Shift")}</button>
+            <button type="button" className="daw-mini" aria-label={tl("Shift row right")} onClick={() => write(shiftRow(pattern, pickedRow.id, 1), "Shift row")}>{tl("Shift ›")}</button>
+            <button type="button" className="daw-mini" title={`Spread ${hits} hits evenly (Euclidean)`} onClick={() => write(fillEuclid(pattern, pickedRow.id, hits), "Euclidean fill")}>{tl("Euclid")}{" "}{hits}</button>
+            <button type="button" className="daw-mini" title={tl("Random hits")} onClick={() => write(randomRow(pattern, pickedRow.id, 0.3, freshSeed()), "Random row")}>{tl("Random")}</button>
+            <button type="button" className="daw-mini" disabled={pattern.rows.length < 2} onClick={() => { write({ ...pattern, rows: pattern.rows.filter((r) => r.id !== pickedRow.id) }, "Remove row"); setPicked(null); }}>{tl("Remove row")}</button>
           </div>
         </div>
       )}
       {pickedRow && pickedStep && pickedStep.v > 0 && (
-        <div className="daw-step-editor" aria-label="Step settings">
-          <strong>{rowName(pickedRow.pitch, pickedRow.name)} · step {picked!.step + 1}</strong>
+        <div className="daw-step-editor" aria-label={tl("Step settings")}>
+          <strong>{rowName(pickedRow.pitch, pickedRow.name)}{" "}{tl("· step")}{" "}{picked!.step + 1}</strong>
           {LANES.map((l) => (
             <label key={l.id} className="daw-param">
               <span>{l.label}</span>
@@ -231,20 +232,20 @@ export function StepSequencer({ api }: { api: StepSequencerApi }) {
           ))}
           {(pickedStep.r ?? 1) > 1 && (
             <label className="daw-param">
-              <span>Ratchet velocity</span>
-              <input type="range" aria-label="Ratchet velocity ramp" min={-1} max={1} step={0.05} value={pickedStep.rv ?? 0} onChange={(e) => setStep(pickedRow.id, picked!.step, { rv: e.currentTarget.valueAsNumber })} />
-              <output>{(pickedStep.rv ?? 0) > 0 ? "Rising" : (pickedStep.rv ?? 0) < 0 ? "Falling" : "Even"}</output>
+              <span>{tl("Ratchet velocity")}</span>
+              <input type="range" aria-label={tl("Ratchet velocity ramp")} min={-1} max={1} step={0.05} value={pickedStep.rv ?? 0} onChange={(e) => setStep(pickedRow.id, picked!.step, { rv: e.currentTarget.valueAsNumber })} />
+              <output>{(pickedStep.rv ?? 0) > 0 ? tl("Rising") : (pickedStep.rv ?? 0) < 0 ? tl("Falling") : tl("Even")}</output>
             </label>
           )}
           <label className="daw-field">
-            <span>Plays</span>
-            <select aria-label="Step condition" value={pickedStep.c ?? ""} onChange={(e) => setStep(pickedRow.id, picked!.step, { c: (e.target.value || undefined) as TrigCondition | undefined })}>
+            <span>{tl("Plays")}</span>
+            <select aria-label={tl("Step condition")} value={pickedStep.c ?? ""} onChange={(e) => setStep(pickedRow.id, picked!.step, { c: (e.target.value || undefined) as TrigCondition | undefined })}>
               {CONDITIONS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </select>
           </label>
         </div>
       )}
-      <p className="daw-hint">Click a step to switch it on. Shift-click or right-click picks a step to edit; the mouse wheel changes the chosen lane on a step. Steps follow the tempo map and the clip loops the pattern.</p>
+      <p className="daw-hint">{tl("Click a step to switch it on. Shift-click or right-click picks a step to edit; the mouse wheel changes the chosen lane on a step. Steps follow the tempo map and the clip loops the pattern.")}</p>
     </section>
   );
 }

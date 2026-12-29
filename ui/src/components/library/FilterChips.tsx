@@ -4,6 +4,7 @@ import { Button } from "../../ui";
 import { describeFilter, filterChips, isActive, without, type MarkFilter } from "../../utils/markFilter";
 import { COLOR_LABELS } from "./MarkControls";
 
+import { t } from "../../i18n";
 /**
  * Narrow the listing by marks (favorite, rating, color, tag). Active filters
  * show as chips that remove themselves; a filter can be kept as a smart
@@ -33,27 +34,27 @@ export function FilterChips({
   }, []);
 
   return (
-    <div className="library-filter-chips" role="group" aria-label="Filter by marks">
+    <div className="library-filter-chips" role="group" aria-label={t("Filter by marks")}>
       <button type="button" className="bucket-chip" aria-pressed={!!filter.favorite}
         onClick={() => onChange(filter.favorite ? without(filter, "favorite") : { ...filter, favorite: true })}>
-        Favorites
+        {t("Favorites")}
       </button>
       <label>
-        <span className="visually-hidden">Minimum rating</span>
+        <span className="visually-hidden">{t("Minimum rating")}</span>
         <select value={filter.minRating ?? 0}
           onChange={(e) => onChange(Number(e.target.value) ? { ...filter, minRating: Number(e.target.value) } : without(filter, "minRating"))}>
-          <option value={0}>Any rating</option>
+          <option value={0}>{t("Any rating")}</option>
           {[1, 2, 3, 4].map((n) => (
-            <option key={n} value={n}>{n}+ stars</option>
+            <option key={n} value={n}>{n}{t("+ stars")}</option>
           ))}
-          <option value={5}>5 stars</option>
+          <option value={5}>{t("5 stars")}</option>
         </select>
       </label>
       <label>
-        <span className="visually-hidden">Color label</span>
+        <span className="visually-hidden">{t("Color label")}</span>
         <select value={filter.color ?? ""}
           onChange={(e) => onChange(e.target.value ? { ...filter, color: e.target.value as MarkColor } : without(filter, "color"))}>
-          <option value="">Any color</option>
+          <option value="">{t("Any color")}</option>
           {MARK_COLORS.map((c) => (
             <option key={c} value={c}>{COLOR_LABELS[c]}</option>
           ))}
@@ -61,9 +62,9 @@ export function FilterChips({
       </label>
       {tags.length > 0 && (
         <label>
-          <span className="visually-hidden">Tag</span>
+          <span className="visually-hidden">{t("Tag")}</span>
           <select value={filter.tag ?? ""} onChange={(e) => onChange(e.target.value ? { ...filter, tag: e.target.value } : without(filter, "tag"))}>
-            <option value="">Any tag</option>
+            <option value="">{t("Any tag")}</option>
             {tags.map((t) => (
               <option key={t} value={t}>{t}</option>
             ))}
@@ -72,7 +73,7 @@ export function FilterChips({
       )}
       {active && (
         <>
-          <span className="library-filter-active" aria-label="Active filters">
+          <span className="library-filter-active" aria-label={t("Active filters")}>
             {filterChips(filter).map((chip) => (
               <button key={chip.key} type="button" className="bucket-chip active" aria-label={`Remove filter ${chip.label}`}
                 onClick={() => onChange(without(filter, chip.key))}>
@@ -84,11 +85,11 @@ export function FilterChips({
             {shown} of {total} match
           </span>
           <Button size="sm" variant="ghost" onClick={() => onChange({})}>
-            Clear filters
+            {t("Clear filters")}
           </Button>
           {onSaveSmart && naming === null && (
-            <Button size="sm" variant="secondary" title="Keep this filter as a playlist that updates itself" onClick={() => setNaming(describeFilter(filter))}>
-              Save as smart playlist…
+            <Button size="sm" variant="secondary" title={t("Keep this filter as a playlist that updates itself")} onClick={() => setNaming(describeFilter(filter))}>
+              {t("Save as smart playlist…")}
             </Button>
           )}
           {onSaveSmart && naming !== null && (
@@ -98,12 +99,12 @@ export function FilterChips({
               void Promise.resolve(onSaveSmart(naming.trim())).then(() => setNaming(null));
             }}>
               <label>
-                <span className="visually-hidden">Smart playlist name</span>
+                <span className="visually-hidden">{t("Smart playlist name")}</span>
                 <input autoFocus value={naming} maxLength={80} onChange={(e) => setNaming(e.target.value)}
                   onKeyDown={(e) => e.key === "Escape" && setNaming(null)} />
               </label>
-              <Button size="sm" variant="primary" type="submit" disabled={!naming.trim()}>Save</Button>
-              <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>Cancel</Button>
+              <Button size="sm" variant="primary" type="submit" disabled={!naming.trim()}>{t("Save")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>{t("Cancel")}</Button>
             </form>
           )}
         </>

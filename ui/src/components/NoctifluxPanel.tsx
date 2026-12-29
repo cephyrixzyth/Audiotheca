@@ -31,6 +31,7 @@ import { count } from "../utils/format";
 import { PathLink } from "./PathLink";
 import { useConfirm, WorkIssue, WorkScope } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 export const MODE_LABEL: Record<OutputMode, string> = {
   review: "Ask me each time",
   beside: "Keep beside the original",
@@ -90,18 +91,18 @@ export function NoctifluxView() {
   return (
     <section>
       <WorkScope
-        title="Noctiflux"
-        detail="Send files to a Noctiflux server to compress samples losslessly, repack archives, level loudness, tidy tags and more. Noctiflux writes results to an output folder; Audiotheca checks each result and then follows the output mode you chose for that kind of job."
+        title={t("Noctiflux")}
+        detail={t("Send files to a Noctiflux server to compress samples losslessly, repack archives, level loudness, tidy tags and more. Noctiflux writes results to an output folder; Audiotheca checks each result and then follows the output mode you chose for that kind of job.")}
       />
-      {config?.air_gap && <div className="banner dry">Air-gap mode is on, so Audiotheca does not contact Noctiflux.</div>}
+      {config?.air_gap && <div className="banner dry">{t("Air-gap mode is on, so Audiotheca does not contact Noctiflux.")}</div>}
       {error && <WorkIssue message={error} retry={reload} />}
       {config && !config.configured && (
-        <div className="banner dry">Add the Noctiflux address and API token under Connection to get started.</div>
+        <div className="banner dry">{t("Add the Noctiflux address and API token under Connection to get started.")}</div>
       )}
       <Tabs
         value={view}
         onValueChange={setView}
-        aria-label="Noctiflux views"
+        aria-label={t("Noctiflux views")}
         items={[
           { value: "jobs", label: "Jobs" },
           { value: "send", label: "Send" },
@@ -170,58 +171,56 @@ function ConnectionView({ config, onSaved }: { config: NoctifluxConfig; onSaved:
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
       {config.env_overrides.length > 0 && (
-        <p className="count-muted">Set by the environment, so these fields are read from there: {config.env_overrides.join(", ")}.</p>
+        <p className="count-muted">{t("Set by the environment, so these fields are read from there:")}{" "}{config.env_overrides.join(", ")}.</p>
       )}
       <label className="form-field">
-        Noctiflux address
+        {t("Noctiflux address")}
         <input className="field-input" placeholder="http://192.168.1.10:8787" value={url} onChange={(e) => setUrl(e.target.value)} />
       </label>
       <label className="form-field">
-        API token {config.token_set && <span className="count-muted">(saved {config.token_hint}; leave empty to keep it)</span>}
+        {t("API token")}{" "}{config.token_set && <span className="count-muted">{t("(saved")}{" "}{config.token_hint}{t("; leave empty to keep it)")}</span>}
         <input className="field-input" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
       </label>
       <label className="checkbox-label">
-        <input type="checkbox" checked={verifyTls} onChange={(e) => setVerifyTls(e.target.checked)} /> Check the HTTPS certificate
-        (turn off only for Noctiflux's own self-signed certificate on your network)
+        <input type="checkbox" checked={verifyTls} onChange={(e) => setVerifyTls(e.target.checked)} />{" "}{t("Check the HTTPS certificate (turn off only for Noctiflux's own self-signed certificate on your network)")}
       </label>
       <label className="form-field">
-        Output folder, as Audiotheca sees it
+        {t("Output folder, as Audiotheca sees it")}
         <input className="field-input" placeholder="/data/noctiflux-results" value={outputDir} onChange={(e) => setOutputDir(e.target.value)} />
       </label>
-      <p className="count-muted">Each job gets its own subfolder here. Noctiflux must be able to write to it, through a path mapping if it sees the disk under another name.</p>
+      <p className="count-muted">{t("Each job gets its own subfolder here. Noctiflux must be able to write to it, through a path mapping if it sees the disk under another name.")}</p>
 
-      <h3>Path mappings</h3>
-      <p className="count-muted">Use these when Noctiflux sees the same files under different paths, for example Z:\Audio here and /mnt/user/Audio there. Leave empty when both run on the same machine.</p>
+      <h3>{t("Path mappings")}</h3>
+      <p className="count-muted">{t("Use these when Noctiflux sees the same files under different paths, for example Z:\\Audio here and /mnt/user/Audio there. Leave empty when both run on the same machine.")}</p>
       {mappings.map((m, i) => (
         <div className="toolbar" key={i}>
-          <input className="field-input" placeholder="Path here" value={m.local}
+          <input className="field-input" placeholder={t("Path here")} value={m.local}
             onChange={(e) => setMappings(mappings.map((x, j) => (j === i ? { ...x, local: e.target.value } : x)))} />
           <span aria-hidden>→</span>
-          <input className="field-input" placeholder="Path on Noctiflux" value={m.remote}
+          <input className="field-input" placeholder={t("Path on Noctiflux")} value={m.remote}
             onChange={(e) => setMappings(mappings.map((x, j) => (j === i ? { ...x, remote: e.target.value } : x)))} />
-          <Button size="sm" variant="ghost" onClick={() => setMappings(mappings.filter((_, j) => j !== i))}>Remove</Button>
+          <Button size="sm" variant="ghost" onClick={() => setMappings(mappings.filter((_, j) => j !== i))}>{t("Remove")}</Button>
         </div>
       ))}
       <div className="toolbar">
-        <Button size="sm" variant="secondary" onClick={() => setMappings([...mappings, { local: "", remote: "" }])}>Add mapping</Button>
+        <Button size="sm" variant="secondary" onClick={() => setMappings([...mappings, { local: "", remote: "" }])}>{t("Add mapping")}</Button>
       </div>
 
-      <h3>Updates from Noctiflux</h3>
+      <h3>{t("Updates from Noctiflux")}</h3>
       <label className="checkbox-label">
-        <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> Check running jobs in the background every 30 seconds
+        <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} />{" "}{t("Check running jobs in the background every 30 seconds")}
       </label>
       <label className="checkbox-label">
-        <input type="checkbox" checked={notifyBatches} onChange={(e) => setNotifyBatches(e.target.checked)} /> Send a notification when a batch of
-        jobs finishes (uses the targets under Notifications)
+        <input type="checkbox" checked={notifyBatches} onChange={(e) => setNotifyBatches(e.target.checked)} />{" "}{t("Send a notification when a batch of jobs finishes (uses the targets under Notifications)")}
       </label>
       <label className="form-field">
-        Audiotheca address that Noctiflux can reach (optional, for instant updates)
+        {t("Audiotheca address that Noctiflux can reach (optional, for instant updates)")}
         <input className="field-input" placeholder="https://192.168.1.20:4211" value={callbackUrl} onChange={(e) => setCallbackUrl(e.target.value)} />
       </label>
-      <p className="count-muted">With an address set, installed blueprints end with a step that tells Audiotheca a job finished. Reinstall the blueprints after changing it.</p>
+      <p className="count-muted">{t("With an address set, installed blueprints end with a step that tells Audiotheca a job finished. Reinstall the blueprints after changing it.")}</p>
       <div className="toolbar">
-        <Button variant="primary" onClick={() => void save()}>Save</Button>
-        <Button variant="secondary" disabled={!config.configured} onClick={() => void test()}>Test connection</Button>
+        <Button variant="primary" onClick={() => void save()}>{t("Save")}</Button>
+        <Button variant="secondary" disabled={!config.configured} onClick={() => void test()}>{t("Test connection")}</Button>
       </div>
     </div>
   );
@@ -276,13 +275,13 @@ function UseCasesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (
       {msg && <div className="banner dry" role="status">{msg}</div>}
       <div className="toolbar">
         <Button variant="primary" disabled={busy || !config.configured} onClick={() => void install()}>
-          Install or update all starter blueprints
+          {t("Install or update all starter blueprints")}
         </Button>
-        <span className="count-muted">Starters only write to the output folder. Edit them in Noctiflux's blueprint editor; Audiotheca keeps using them by id.</span>
+        <span className="count-muted">{t("Starters only write to the output folder. Edit them in Noctiflux's blueprint editor; Audiotheca keeps using them by id.")}</span>
       </div>
       <table className="data-table">
         <thead>
-          <tr><th>Use case</th><th>Files</th><th>Blueprint</th><th>When a result passes the checks</th></tr>
+          <tr><th>{t("Use case")}</th><th>{t("Files")}</th><th>{t("Blueprint")}</th><th>{t("When a result passes the checks")}</th></tr>
         </thead>
         <tbody>
           {config.use_cases.map((u) => {
@@ -292,9 +291,9 @@ function UseCasesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (
                 <td><strong>{u.title}</strong><div className="count-muted">{u.summary}</div></td>
                 <td className="count-muted">{u.extensions.join(" ")}</td>
                 <td className="u-nowrap">
-                  {state?.installed ? "Installed" : config.blueprints[u.id] ? "Missing on server" : "Not installed"}
+                  {state?.installed ? t("Installed") : config.blueprints[u.id] ? t("Missing on server") : t("Not installed")}
                   {!state?.installed && (
-                    <div><Button size="sm" variant="ghost" disabled={busy || !config.configured} onClick={() => void install([u.id])}>Install</Button></div>
+                    <div><Button size="sm" variant="ghost" disabled={busy || !config.configured} onClick={() => void install([u.id])}>{t("Install")}</Button></div>
                   )}
                 </td>
                 <td>
@@ -308,7 +307,7 @@ function UseCasesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (
           })}
         </tbody>
       </table>
-      <p className="count-muted">Replace moves the original to _delete-canidates through the transaction ledger, so it can be put back. Nothing is replaced unless Audiotheca's own checks pass.</p>
+      <p className="count-muted">{t("Replace moves the original to _delete-canidates through the transaction ledger, so it can be put back. Nothing is replaced unless Audiotheca's own checks pass.")}</p>
     </div>
   );
 }
@@ -369,31 +368,31 @@ function SendView({ config }: { config: NoctifluxConfig }) {
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
       <label className="form-field">
-        Files, one path per line
+        {t("Files, one path per line")}
         <textarea className="field-input" rows={6} value={pathsText} onChange={(e) => { setPathsText(e.target.value); setPreview(null); }} />
       </label>
       <div className="toolbar">
         <label>
-          Process with{" "}
+          {t("Process with")}{" "}
           <select value={useCase} onChange={(e) => { setUseCase(e.target.value); setPreview(null); }}>
-            <option value="routed">My routing rules</option>
+            <option value="routed">{t("My routing rules")}</option>
             {config.use_cases.map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
           </select>
         </label>
         {useCase !== "routed" && (
           <label>
-            Then{" "}
+            {t("Then")}{" "}
             <select value={mode} onChange={(e) => { setMode(e.target.value as OutputMode | ""); setPreview(null); }}>
-              <option value="">Use my saved choice ({MODE_LABEL[config.modes[useCase] ?? "review"]})</option>
+              <option value="">{t("Use my saved choice (")}{MODE_LABEL[config.modes[useCase] ?? "review"]})</option>
               {config.output_modes.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
             </select>
           </label>
         )}
-        <Button variant="secondary" disabled={!paths.length} onClick={() => void runPreview()}>Preview</Button>
-        <Button variant="primary" disabled={!preview || !preview.files || !config.configured} onClick={send}>Send</Button>
+        <Button variant="secondary" disabled={!paths.length} onClick={() => void runPreview()}>{t("Preview")}</Button>
+        <Button variant="primary" disabled={!preview || !preview.files || !config.configured} onClick={send}>{t("Send")}</Button>
       </div>
       {plan && plan.unmatched.length > 0 && (
-        <p className="count-muted">{count(plan.unmatched.length, "file")} match no routing rule and will be skipped.</p>
+        <p className="count-muted">{count(plan.unmatched.length, "file")}{" "}{t("match no routing rule and will be skipped.")}</p>
       )}
       {preview?.planned && (
         <>
@@ -402,7 +401,7 @@ function SendView({ config }: { config: NoctifluxConfig }) {
             {preview.estimated_saving ? `, about ${bytes(preview.estimated_saving)} saved if every result is kept` : ""}.
           </p>
           <table className="data-table">
-            <thead><tr><th>File</th><th>Use case</th><th>Then</th><th>Size</th><th>Estimate</th></tr></thead>
+            <thead><tr><th>{t("File")}</th><th>{t("Use case")}</th><th>{t("Then")}</th><th>{t("Size")}</th><th>{t("Estimate")}</th></tr></thead>
             <tbody>
               {preview.planned.slice(0, 200).map((p) => (
                 <tr key={p.path + p.use_case}>
@@ -465,9 +464,7 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
   return (
     <div>
       <p className="count-muted">
-        Rules are checked from the top. A rule can send a file to several use cases at once (for example FLAC to keep and MP3 for the phone).
-        With "Stop here" off, later rules can add more. Files that match no rule are skipped. Rules marked Automatic are also used
-        for automatic sends from watch folders.
+        {t("Rules are checked from the top. A rule can send a file to several use cases at once (for example FLAC to keep and MP3 for the phone). With \"Stop here\" off, later rules can add more. Files that match no rule are skipped. Rules marked Automatic are also used for automatic sends from watch folders.")}
       </p>
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
@@ -475,15 +472,15 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
         <fieldset key={r.id ?? i} className="form-grid">
           <legend>{r.name || `Rule ${i + 1}`}</legend>
           <div className="toolbar">
-            <input className="field-input" placeholder="Name" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
-            <label className="checkbox-label"><input type="checkbox" checked={r.enabled} onChange={(e) => edit(i, { enabled: e.target.checked })} /> On</label>
-            <label className="checkbox-label"><input type="checkbox" checked={r.stop} onChange={(e) => edit(i, { stop: e.target.checked })} /> Stop here</label>
-            <label className="checkbox-label" title="Used by automatic sends from watch folders">
-              <input type="checkbox" checked={!!r.auto} onChange={(e) => edit(i, { auto: e.target.checked })} /> Automatic
+            <input className="field-input" placeholder={t("Name")} value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
+            <label className="checkbox-label"><input type="checkbox" checked={r.enabled} onChange={(e) => edit(i, { enabled: e.target.checked })} />{" "}{t("On")}</label>
+            <label className="checkbox-label"><input type="checkbox" checked={r.stop} onChange={(e) => edit(i, { stop: e.target.checked })} />{" "}{t("Stop here")}</label>
+            <label className="checkbox-label" title={t("Used by automatic sends from watch folders")}>
+              <input type="checkbox" checked={!!r.auto} onChange={(e) => edit(i, { auto: e.target.checked })} />{" "}{t("Automatic")}
             </label>
-            <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)}>Up</Button>
-            <Button size="sm" variant="ghost" disabled={i === routes.length - 1} onClick={() => move(i, 1)}>Down</Button>
-            <Button size="sm" variant="danger" onClick={() => setRoutes(routes.filter((_, j) => j !== i))}>Remove</Button>
+            <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)}>{t("Up")}</Button>
+            <Button size="sm" variant="ghost" disabled={i === routes.length - 1} onClick={() => move(i, 1)}>{t("Down")}</Button>
+            <Button size="sm" variant="danger" onClick={() => setRoutes(routes.filter((_, j) => j !== i))}>{t("Remove")}</Button>
           </div>
           <div className="toolbar">
             {config.use_cases.map((u) => (
@@ -495,32 +492,32 @@ function RoutesView({ config, onSaved }: { config: NoctifluxConfig; onSaved: (c:
             ))}
           </div>
           <div className="toolbar">
-            <label>Extensions <input className="field-input" placeholder="wav, aiff" value={r.match.extensions.join(", ")}
+            <label>{t("Extensions")}{" "}<input className="field-input" placeholder={t("wav, aiff")} value={r.match.extensions.join(", ")}
               onChange={(e) => editMatch(i, { extensions: csv(e.target.value) })} /></label>
-            <label>Name patterns <input className="field-input" placeholder="*loop*, *.stem.*" value={r.match.patterns.join(", ")}
+            <label>{t("Name patterns")}{" "}<input className="field-input" placeholder={t("*loop*, *.stem.*")} value={r.match.patterns.join(", ")}
               onChange={(e) => editMatch(i, { patterns: csv(e.target.value) })} /></label>
-            <label>Min MB <input className="field-input" type="number" min={0} value={r.match.min_mb ?? ""}
+            <label>{t("Min MB")}{" "}<input className="field-input" type="number" min={0} value={r.match.min_mb ?? ""}
               onChange={(e) => editMatch(i, { min_mb: mb(e.target.value) })} /></label>
-            <label>Max MB <input className="field-input" type="number" min={0} value={r.match.max_mb ?? ""}
+            <label>{t("Max MB")}{" "}<input className="field-input" type="number" min={0} value={r.match.max_mb ?? ""}
               onChange={(e) => editMatch(i, { max_mb: mb(e.target.value) })} /></label>
           </div>
-          <label className="form-field">Only under these folders (one per line, empty for anywhere)
+          <label className="form-field">{t("Only under these folders (one per line, empty for anywhere)")}
             <textarea className="field-input" rows={2} value={r.match.under.join("\n")} onChange={(e) => editMatch(i, { under: lines(e.target.value) })} />
           </label>
           <div className="toolbar">
-            <label>Then{" "}
+            <label>{t("Then")}{" "}
               <select value={r.mode ?? ""} onChange={(e) => edit(i, { mode: (e.target.value || null) as OutputMode | null })}>
-                <option value="">Use each use case's saved choice</option>
+                <option value="">{t("Use each use case's saved choice")}</option>
                 {config.output_modes.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
               </select>
             </label>
-            <label>Noctiflux worker id (optional) <input className="field-input" value={r.worker ?? ""} onChange={(e) => edit(i, { worker: e.target.value.trim() || null })} /></label>
+            <label>{t("Noctiflux worker id (optional)")}{" "}<input className="field-input" value={r.worker ?? ""} onChange={(e) => edit(i, { worker: e.target.value.trim() || null })} /></label>
           </div>
         </fieldset>
       ))}
       <div className="toolbar">
-        <Button variant="secondary" onClick={() => setRoutes([...routes, { ...EMPTY_ROUTE, name: `Rule ${routes.length + 1}` }])}>Add rule</Button>
-        <Button variant="primary" onClick={() => void save()}>Save rules</Button>
+        <Button variant="secondary" onClick={() => setRoutes([...routes, { ...EMPTY_ROUTE, name: `Rule ${routes.length + 1}` }])}>{t("Add rule")}</Button>
+        <Button variant="primary" onClick={() => void save()}>{t("Save rules")}</Button>
       </div>
     </div>
   );
@@ -597,47 +594,45 @@ function AutomaticView({ config, onSaved }: { config: NoctifluxConfig; onSaved: 
     <div className="form-grid">
       {dialog}
       <p className="count-muted">
-        Audiotheca checks the watch folders on a schedule and sends new files that an Automatic routing rule matches. Each file is sent
-        once per use case; a file that changes is sent again. Results land in the output folder and follow each rule's output mode,
-        so "Ask me each time" still waits for you.
+        {t("Audiotheca checks the watch folders on a schedule and sends new files that an Automatic routing rule matches. Each file is sent once per use case; a file that changes is sent again. Results land in the output folder and follow each rule's output mode, so \"Ask me each time\" still waits for you.")}
       </p>
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry" role="status">{msg}</div>}
       {autoRules.length === 0 && (
-        <div className="banner dry">No routing rule is marked Automatic yet. Mark one under Routing, or nothing will be sent.</div>
+        <div className="banner dry">{t("No routing rule is marked Automatic yet. Mark one under Routing, or nothing will be sent.")}</div>
       )}
       <label className="checkbox-label">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Send automatically
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{" "}{t("Send automatically")}
       </label>
       <label className="form-field">
-        Watch folders, one per line (must be inside a library folder; a downloads inbox works well)
+        {t("Watch folders, one per line (must be inside a library folder; a downloads inbox works well)")}
         <textarea className="field-input" rows={3} value={folders} onChange={(e) => setFolders(e.target.value)} />
       </label>
       <div className="toolbar">
-        <label>Every <input className="field-input" type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} /> minutes</label>
-        <label>Only between <input className="field-input" type="time" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} /></label>
+        <label>{t("Every")}{" "}<input className="field-input" type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} /> minutes</label>
+        <label>{t("Only between")}{" "}<input className="field-input" type="time" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} /></label>
         <label>and <input className="field-input" type="time" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} /></label>
       </div>
       <div className="toolbar">
-        <label>Skip files changed in the last <input className="field-input" type="number" min={0} value={settle} onChange={(e) => setSettle(e.target.value)} /> minutes</label>
-        <label>At most <input className="field-input" type="number" min={1} value={cap} onChange={(e) => setCap(e.target.value)} /> files per pass</label>
+        <label>{t("Skip files changed in the last")}{" "}<input className="field-input" type="number" min={0} value={settle} onChange={(e) => setSettle(e.target.value)} /> minutes</label>
+        <label>{t("At most")}{" "}<input className="field-input" type="number" min={1} value={cap} onChange={(e) => setCap(e.target.value)} />{" "}{t("files per pass")}</label>
       </div>
-      <p className="count-muted">Leave both times empty to run at any hour. The skip time keeps downloads that are still arriving out.</p>
+      <p className="count-muted">{t("Leave both times empty to run at any hour. The skip time keeps downloads that are still arriving out.")}</p>
       <div className="toolbar">
-        <Button variant="primary" onClick={() => void save()}>Save</Button>
-        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(true)}>Preview a pass</Button>
-        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(false)}>Run now</Button>
+        <Button variant="primary" onClick={() => void save()}>{t("Save")}</Button>
+        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(true)}>{t("Preview a pass")}</Button>
+        <Button variant="secondary" disabled={!config.configured || auto.folders.length === 0} onClick={() => run(false)}>{t("Run now")}</Button>
       </div>
       {auto.last_run && auto.last_result && (
-        <p className="count-muted">Last pass {new Date(auto.last_run).toLocaleString()}: {passSummary(auto.last_result)}.</p>
+        <p className="count-muted">{t("Last pass")}{" "}{new Date(auto.last_run).toLocaleString()}: {passSummary(auto.last_result)}.</p>
       )}
       {preview && (
         <div>
-          <h3>{preview.dry_run ? "Preview" : "Sent"}</h3>
+          <h3>{preview.dry_run ? t("Preview") : t("Sent")}</h3>
           <p className="count-muted">{passSummary(preview)}</p>
           {preview.planned && preview.planned.length > 0 && (
             <table className="data-table">
-              <thead><tr><th>File</th><th>Use case</th><th>Rule</th></tr></thead>
+              <thead><tr><th>{t("File")}</th><th>{t("Use case")}</th><th>{t("Rule")}</th></tr></thead>
               <tbody>
                 {preview.planned.map((p) => (
                   <tr key={`${p.path}:${p.use_case}`}>
@@ -705,23 +700,23 @@ function JobsView() {
       {dialog}
       {error && <WorkIssue message={error} />}
       <div className="toolbar">
-        <Button variant="secondary" onClick={() => void act(() => refreshNoctifluxJobs())}>Check now</Button>
+        <Button variant="secondary" onClick={() => void act(() => refreshNoctifluxJobs())}>{t("Check now")}</Button>
         <label>
-          Show{" "}
+          {t("Show")}{" "}
           <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="">Everything</option>
-            <option value="verified">Ready for review ({counts.verified ?? 0})</option>
-            <option value="sent,processing">Running ({active})</option>
-            <option value="failed,error,rejected,no_output">Problems ({(counts.failed ?? 0) + (counts.error ?? 0) + (counts.rejected ?? 0) + (counts.no_output ?? 0)})</option>
-            <option value="applied">Applied ({counts.applied ?? 0})</option>
+            <option value="">{t("Everything")}</option>
+            <option value="verified">{t("Ready for review (")}{counts.verified ?? 0})</option>
+            <option value="sent,processing">{t("Running (")}{active})</option>
+            <option value="failed,error,rejected,no_output">{t("Problems (")}{(counts.failed ?? 0) + (counts.error ?? 0) + (counts.rejected ?? 0) + (counts.no_output ?? 0)})</option>
+            <option value="applied">{t("Applied (")}{counts.applied ?? 0})</option>
           </select>
         </label>
-        <span className="count-muted" role="status">Saved so far by replacing originals: {bytes(data?.bytes_saved ?? 0)}</span>
+        <span className="count-muted" role="status">{t("Saved so far by replacing originals:")}{" "}{bytes(data?.bytes_saved ?? 0)}</span>
       </div>
-      {data && data.jobs.length === 0 && <p className="empty">No jobs yet. Send files from the Send tab, or from Space recovery.</p>}
+      {data && data.jobs.length === 0 && <p className="empty">{t("No jobs yet. Send files from the Send tab, or from Space recovery.")}</p>}
       {data && data.jobs.length > 0 && (
         <table className="data-table">
-          <thead><tr><th>File</th><th>Use case</th><th>State</th><th>Before</th><th>After</th><th>Checks</th><th /></tr></thead>
+          <thead><tr><th>{t("File")}</th><th>{t("Use case")}</th><th>{t("State")}</th><th>{t("Before")}</th><th>{t("After")}</th><th>{t("Checks")}</th><th /></tr></thead>
           <tbody>
             {data.jobs.map((job) => (
               <tr key={job.id}>
@@ -738,15 +733,15 @@ function JobsView() {
                 <td className="u-nowrap">
                   {job.state === "verified" && (
                     <>
-                      <Button size="sm" variant="secondary" onClick={() => void act(() => applyNoctifluxJob(job.id, "beside"))}>Keep beside</Button>
-                      <Button size="sm" variant="primary" onClick={() => replace(job)}>Replace</Button>
+                      <Button size="sm" variant="secondary" onClick={() => void act(() => applyNoctifluxJob(job.id, "beside"))}>{t("Keep beside")}</Button>
+                      <Button size="sm" variant="primary" onClick={() => replace(job)}>{t("Replace")}</Button>
                     </>
                   )}
                   {["verified", "rejected", "no_output", "failed", "error", "sent", "processing"].includes(job.state) && (
-                    <Button size="sm" variant="ghost" onClick={() => void act(() => discardNoctifluxJob(job.id))}>Discard</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void act(() => discardNoctifluxJob(job.id))}>{t("Discard")}</Button>
                   )}
                   {["failed", "error", "rejected", "no_output", "discarded"].includes(job.state) && (
-                    <Button size="sm" variant="ghost" onClick={() => void act(() => retryNoctifluxJob(job.id))}>Retry</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void act(() => retryNoctifluxJob(job.id))}>{t("Retry")}</Button>
                   )}
                 </td>
               </tr>
@@ -806,25 +801,25 @@ export function SendToNoctifluxButton({ paths, onSent }: { paths: string[]; onSe
 
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Send to Noctiflux…</Button>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{t("Send to Noctiflux…")}</Button>
       <Dialog
         open={open}
         onOpenChange={setOpen}
         title={`Send ${count(paths.length, "item")} to Noctiflux`}
-        description="Results go to the Noctiflux output folder first. Follow them under Automation, Noctiflux."
+        description={t("Results go to the Noctiflux output folder first. Follow them under Automation, Noctiflux.")}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>{t("Cancel")}</Button>
             <Button variant="primary" disabled={busy || !preview?.files} onClick={() => void send()}>
-              Send {count(preview?.files ?? 0, "job")}
+              {t("Send")}{" "}{count(preview?.files ?? 0, "job")}
             </Button>
           </>
         }
       >
         <label className="form-field">
-          Process with{" "}
+          {t("Process with")}{" "}
           <select value={useCase} onChange={(e) => setUseCase(e.target.value)}>
-            <option value="routed">My routing rules</option>
+            <option value="routed">{t("My routing rules")}</option>
             {config.use_cases.map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
           </select>
         </label>

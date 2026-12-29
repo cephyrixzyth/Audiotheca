@@ -8,6 +8,7 @@ import {
 import { Button, LabeledSelect } from "../ui";
 import { resolveFlowPhase } from "../utils/scanDisplay";
 
+import { t } from "../i18n";
 interface Props {
   skipPhases: string[];
   pauseBetweenPhases: boolean;
@@ -90,7 +91,7 @@ export function FlowEditor({
         <LabeledSelect
           className="field-input flow-preset-select"
           wrapperClassName="field-label-inline"
-          label="Preset"
+          label={t("Preset")}
           labelTitle="Pick a scan preset — each enables or skips engine phases"
           value={presetId}
           onChange={(e) => {
@@ -103,9 +104,9 @@ export function FlowEditor({
               {p.label}
             </option>
           ))}
-          <option value="custom">Custom</option>
+          <option value="custom">{t("Custom")}</option>
         </LabeledSelect>
-        <label className="checkbox-label" title="Pause after each major phase so you can review logs before continuing">
+        <label className="checkbox-label" title={t("Pause after each major phase so you can review logs before continuing")}>
           <input
             type="checkbox"
             checked={pauseBetweenPhases}
@@ -114,10 +115,10 @@ export function FlowEditor({
               setPresetId("custom");
             }}
           />
-          Pause between phases
+          {t("Pause between phases")}
         </label>
         <span className="count-muted">
-          {enabledCount}/{SCAN_FLOW_PHASES.length} phases active
+          {enabledCount}/{SCAN_FLOW_PHASES.length}{" "}{t("phases active")}
         </span>
       </div>
 
@@ -160,7 +161,7 @@ export function FlowEditor({
                           role="switch"
                           aria-checked={enabled}
                           aria-label={`${enabled ? "Skip" : "Enable"} ${phase.label}`}
-                          title={enabled ? "Skip this phase in the next scan" : "Include this phase in the next scan"}
+                          title={enabled ? t("Skip this phase in the next scan") : t("Include this phase in the next scan")}
                         >
                           {enabled ? "ON" : "OFF"}
                         </button>
@@ -180,32 +181,31 @@ export function FlowEditor({
           <h4>{selected.label}</h4>
           <p className="count-muted">{selected.description}</p>
           <dl className="flow-config-meta">
-            <dt>Phase</dt>
+            <dt>{t("Phase")}</dt>
             <dd>{selected.enginePhase}</dd>
-            <dt>Group</dt>
+            <dt>{t("Group")}</dt>
             <dd>{GROUP_LABELS[selected.group]}</dd>
             {selected.skipKey && (
               <>
-                <dt>Status</dt>
-                <dd>{skipSet.has(selected.skipKey) ? "Skipped" : "Enabled"}</dd>
+                <dt>{t("Status")}</dt>
+                <dd>{skipSet.has(selected.skipKey) ? t("Skipped") : t("Enabled")}</dd>
               </>
             )}
           </dl>
           {selected.skipKey && (
             <Button
               variant="secondary"
-              title={skipSet.has(selected.skipKey!) ? "Include this phase in the next scan" : "Skip this phase in the next scan"}
+              title={skipSet.has(selected.skipKey!) ? t("Include this phase in the next scan") : t("Skip this phase in the next scan")}
               onClick={() => togglePhase(selected.id, selected.skipKey)}
             >
-              {skipSet.has(selected.skipKey) ? "Enable phase" : "Skip phase"}
+              {skipSet.has(selected.skipKey) ? t("Enable phase") : t("Skip phase")}
             </Button>
           )}
         </aside>
       )}
 
       <p className="count-muted flow-hint">
-        Linear scan pipeline with skippable phases. Required steps always run.
-        Toggle restructure OFF for identify-only passes; turn OFF peek or duplicate nodes to save time.
+        {t("Linear scan pipeline with skippable phases. Required steps always run. Toggle restructure OFF for identify-only passes; turn OFF peek or duplicate nodes to save time.")}
       </p>
     </div>
   );

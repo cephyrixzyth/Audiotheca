@@ -2,6 +2,7 @@ import { Button } from "../../ui";
 import { AUTOMIX_BARS, TRANSITIONS, type AutomixOptions, type AutomixStatus, type QueueItem } from "../../studio/dj/automix";
 import { clockText } from "../../studio/dj/history";
 
+import { t } from "../../i18n";
 /** The automix queue, its transition settings and its start and stop. */
 export function DjAutomix({ queue, setQueue, options, setOptions, status, running, start, stop, mixNow, position }: {
   queue: QueueItem[];
@@ -41,56 +42,55 @@ export function DjAutomix({ queue, setQueue, options, setOptions, status, runnin
   return (
     <details className="dj-tool dj-automix">
       <summary>
-        Automix
+        {t("Automix")}
         <span className="dj-device-summary" aria-live="polite">{running ? statusText : `${queue.length} queued`}</span>
       </summary>
       <div className="dj-tool-body">
         <p className="dj-muted">
-          Automix plays the queue on the first pair of decks either side of a crossfader, syncs each track to the last and mixes it in on the beat.
-          Queue tracks from the library or from Next track. Moving the decks yourself during a transition is fine; loading another track on the outgoing deck ends that transition.
+          {t("Automix plays the queue on the first pair of decks either side of a crossfader, syncs each track to the last and mixes it in on the beat. Queue tracks from the library or from Next track. Moving the decks yourself during a transition is fine; loading another track on the outgoing deck ends that transition.")}
         </p>
         <div className="dj-tool-row">
           <label className="dj-field">
-            <span>Transition</span>
-            <select aria-label="Automix transition" value={options.style} onChange={(event) => setOptions({ ...options, style: event.target.value as AutomixOptions["style"] })}>
+            <span>{t("Transition")}</span>
+            <select aria-label={t("Automix transition")} value={options.style} onChange={(event) => setOptions({ ...options, style: event.target.value as AutomixOptions["style"] })}>
               {TRANSITIONS.map((style) => <option key={style.id} value={style.id} title={style.hint}>{style.label}</option>)}
             </select>
           </label>
           <label className="dj-field">
-            <span>Length</span>
-            <select aria-label="Transition length" value={options.bars} disabled={options.style === "cut"} onChange={(event) => setOptions({ ...options, bars: Number(event.target.value) })}>
+            <span>{t("Length")}</span>
+            <select aria-label={t("Transition length")} value={options.bars} disabled={options.style === "cut"} onChange={(event) => setOptions({ ...options, bars: Number(event.target.value) })}>
               {AUTOMIX_BARS.map((bars) => <option key={bars} value={bars}>{bars} {bars === 1 ? "bar" : "bars"}</option>)}
             </select>
           </label>
-          <label className="dj-field dj-check" title="Start the transition where the outgoing track's outro phrase begins, when the analysis found one">
+          <label className="dj-field dj-check" title={t("Start the transition where the outgoing track's outro phrase begins, when the analysis found one")}>
             <input type="checkbox" checked={options.atOutro} onChange={(event) => setOptions({ ...options, atOutro: event.target.checked })} />
-            <span>Mix at the outro</span>
+            <span>{t("Mix at the outro")}</span>
           </label>
           <label className="dj-field dj-check">
             <input type="checkbox" checked={options.syncTempo} onChange={(event) => setOptions({ ...options, syncTempo: event.target.checked })} />
-            <span>Sync tempo</span>
+            <span>{t("Sync tempo")}</span>
           </label>
           <label className="dj-field dj-check">
             <input type="checkbox" checked={options.skipSilence} onChange={(event) => setOptions({ ...options, skipSilence: event.target.checked })} />
-            <span>Skip silence</span>
+            <span>{t("Skip silence")}</span>
           </label>
-          <label className="dj-field dj-check" title="When the queue runs out, pick the best match from the analyzed collection">
+          <label className="dj-field dj-check" title={t("When the queue runs out, pick the best match from the analyzed collection")}>
             <input type="checkbox" checked={options.smartFill} onChange={(event) => setOptions({ ...options, smartFill: event.target.checked })} />
-            <span>Keep going with suggestions</span>
+            <span>{t("Keep going with suggestions")}</span>
           </label>
         </div>
         <div className="dj-tool-row">
           {running
             ? <>
-              <Button size="sm" variant="danger" onClick={stop}>Stop automix</Button>
-              <Button size="sm" disabled={status.phase !== "playing"} onClick={mixNow}>Mix now</Button>
+              <Button size="sm" variant="danger" onClick={stop}>{t("Stop automix")}</Button>
+              <Button size="sm" disabled={status.phase !== "playing"} onClick={mixNow}>{t("Mix now")}</Button>
             </>
-            : <Button size="sm" disabled={!queue.length && !options.smartFill} onClick={start}>Start automix</Button>}
-          <Button size="sm" variant="ghost" disabled={queue.length < 2} onClick={shuffle}>Shuffle</Button>
-          <Button size="sm" variant="ghost" disabled={!queue.length} onClick={() => setQueue([])}>Clear queue</Button>
+            : <Button size="sm" disabled={!queue.length && !options.smartFill} onClick={start}>{t("Start automix")}</Button>}
+          <Button size="sm" variant="ghost" disabled={queue.length < 2} onClick={shuffle}>{t("Shuffle")}</Button>
+          <Button size="sm" variant="ghost" disabled={!queue.length} onClick={() => setQueue([])}>{t("Clear queue")}</Button>
         </div>
         {!!queue.length && (
-          <ol className="dj-queue" aria-label="Automix queue">
+          <ol className="dj-queue" aria-label={t("Automix queue")}>
             {queue.map((item, index) => (
               <li key={item.key + index}>
                 <span title={item.path}>{item.name}</span>

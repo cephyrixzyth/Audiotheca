@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { usePolling } from "../hooks/usePolling";
 import { fetchCloudCacheStatus, fetchMetricsHistory, fetchS3StorageStatus } from "../api/client";
 
+import { t } from "../i18n";
 function Sparkline({ values, label }: { values: number[]; label: string }) {
   if (!values.length) return null;
   const max = Math.max(...values, 1);
@@ -42,25 +43,25 @@ export function CloudStoragePanel() {
     <div className="cloud-storage-panel">
       <div className="stat-grid compact">
         <div className="stat-tile">
-          <div className="stat-label">CLD-CACHE entries</div>
+          <div className="stat-label">{t("CLD-CACHE entries")}</div>
           <div className="stat-value">{String(cloud?.entry_count ?? "—")}</div>
           <div className="stat-sub">{String(cloud?.cache_root ?? "").slice(-40)}</div>
         </div>
         <div className={`stat-tile ${s3Status?.configured ? "tone-accent" : ""}`}>
-          <div className="stat-label">S3-CONN</div>
+          <div className="stat-label">{t("S3-CONN")}</div>
           <div className="stat-value">{s3Status?.configured ? "configured" : "unconfigured"}</div>
           <div className="stat-sub">{String(s3Status?.mode ?? "—")}</div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">S3 probe</div>
+          <div className="stat-label">{t("S3 probe")}</div>
           <div className="stat-value">{s3Probe?.connected ? "connected" : "idle"}</div>
           <div className="stat-sub">{String(s3Probe?.objects_indexed ?? 0)} objects</div>
         </div>
       </div>
       <div className="stat-grid compact sparkline-grid">
-        <Sparkline values={sparklines.cpu_percent ?? []} label="CPU %" />
-        <Sparkline values={sparklines.ram_used_pct ?? []} label="RAM %" />
-        <Sparkline values={sparklines.network_latency_ms ?? []} label="NAS ms" />
+        <Sparkline values={sparklines.cpu_percent ?? []} label={t("CPU %")} />
+        <Sparkline values={sparklines.ram_used_pct ?? []} label={t("RAM %")} />
+        <Sparkline values={sparklines.network_latency_ms ?? []} label={t("NAS ms")} />
       </div>
     </div>
   );

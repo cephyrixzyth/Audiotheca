@@ -22,6 +22,7 @@ import {
 } from "./ExecuteResultsPanel";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -135,21 +136,21 @@ export function RestructurePlan({ stamp }: Props) {
   return (
     <div className="review-workspace">
       {dialog}
-      <WorkScope title="Move approved sections" detail="Review the source and planned destination below. Section approval covers every READY route in that section of this run, including rows outside the current filter.">
+      <WorkScope title={t("Move approved sections")} detail={t("Review the source and planned destination below. Section approval covers every READY route in that section of this run, including rows outside the current filter.")}>
         <Button
           variant="secondary"
-          title="Simulate moves for approved sections without changing disk"
+          title={t("Simulate moves for approved sections without changing disk")}
           onClick={() => void handleExecute(true).catch((err: Error) => setMsg(err.message))}
         >
-          Dry run
+          {t("Dry run")}
         </Button>
         <Button
           variant="danger"
-          title="Apply READY moves in approved sections on the library share"
+          title={t("Apply READY moves in approved sections on the library share")}
           onClick={() => ask({title: "Move approved sections?", detail: "This applies the saved approvals for run " + stamp + " on disk.", scope: <pre>{approvedSections.join(", ")}</pre>, writesFiles: true, action: "Move approved sections", accept: () => handleExecute(false, true)})}
           disabled={approvedSections.length === 0}
         >
-          Move approved ({count(approvedSections.length, "section")})
+          {t("Move approved (")}{count(approvedSections.length, "section")})
         </Button>
       </WorkScope>
       {readError && <WorkIssue message={readError} retry={() => setRevision(v => v + 1)} />}
@@ -170,7 +171,7 @@ export function RestructurePlan({ stamp }: Props) {
                   ? ask({ title: "Replace section approval?", detail: "Review all current files and destinations before replacing the previous approval, including rows outside the filter.", action: "Approve again", accept: () => handleApproveSection(section) })
                   : void handleApproveSection(section).catch((err: Error) => setMsg(err.message))}
               >
-                {approved ? "✓ " : ""}Section {section} ({count})
+                {approved ? "✓ " : ""}{t("Section")}{" "}{section} ({count})
               </Button>
             );
           })}
@@ -179,15 +180,15 @@ export function RestructurePlan({ stamp }: Props) {
 
       <div className="toolbar">
         <LabeledSelect
-          label="Status"
+          label={t("Status")}
           labelTitle="Filter by route readiness — READY items can move when section is approved"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
         >
-          <option value="">All</option>
-          <option value="READY">Ready</option>
-          <option value="NEEDS REVIEW">Needs review</option>
-          <option value="DEST EXISTS (merge)">Destination exists (merge)</option>
+          <option value="">{t("All")}</option>
+          <option value="READY">{t("Ready")}</option>
+          <option value="NEEDS REVIEW">{t("Needs review")}</option>
+          <option value="DEST EXISTS (merge)">{t("Destination exists (merge)")}</option>
         </LabeledSelect>
         <span className="count-muted">
           {loading ? <LoadingStatus /> : count(total.toLocaleString(), "route")}
@@ -199,7 +200,7 @@ export function RestructurePlan({ stamp }: Props) {
 
       {executeResults.length > 0 && (
         <ExecuteResultsPanel
-          title="Restructure execute results"
+          title={t("Restructure execute results")}
           dryRun={executeDryRun}
           results={executeResults}
           staged={executeSummary?.staged}
@@ -208,7 +209,7 @@ export function RestructurePlan({ stamp }: Props) {
       )}
 
       {!loading && !readError && items.length === 0 && (
-        <div className="empty">No restructure routes match your filters.</div>
+        <div className="empty">{t("No restructure routes match your filters.")}</div>
       )}
 
       {items.length > 0 && (
@@ -218,13 +219,13 @@ export function RestructurePlan({ stamp }: Props) {
           estimateSize={72}
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Vendor</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Vendor")}</th>
               <th>ID</th>
-              <th>Status</th>
-              <th>Destination</th>
-              <th>Actions</th>
+              <th>{t("Status")}</th>
+              <th>{t("Destination")}</th>
+              <th>{t("Actions")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => {
@@ -261,10 +262,10 @@ export function RestructurePlan({ stamp }: Props) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    title="Override planned destination relative to library root (e.g. a/Vendor/Product)"
+                    title={t("Override planned destination relative to library root (e.g. a/Vendor/Product)")}
                     onClick={() => void handleOverride(row)}
                   >
-                    Edit dest
+                    {t("Edit dest")}
                   </Button>
                 </td>
               </tr>

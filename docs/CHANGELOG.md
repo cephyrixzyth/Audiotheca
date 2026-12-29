@@ -6,6 +6,9 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- **Library health** and **Library tools** moved from System to Library (`#/library/health`, `#/library/tools`); the old addresses still open them.
+- Consistent controls and wording across the app: page titles match the menu, one size for form controls and for the buttons in a row, review actions read "Dry run" then "Stage / Rename / Move approved", engine codes shown as words, folder pickers say "Choose…", US spelling throughout, Automation tabs on one line, and labels on every Automation form.
+
 ## v1.13.0
 
 - **Listen**: a music player over the library, with albums, artists, genres, folders, playlists, loved songs, audiobooks, podcasts and internet radio. Gapless playback or crossfade, ReplayGain, a 10-band equalizer with presets, synced lyrics with an editor, chapters, sleep timer, speed and output device. See [Listening](LISTENING.md).

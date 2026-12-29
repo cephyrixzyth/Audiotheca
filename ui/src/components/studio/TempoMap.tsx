@@ -2,6 +2,7 @@ import { barAt, formatClock, tempoAt, tempoSections } from "../../studio/model";
 import type { Session, TempoChange } from "../../studio/model";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 const METERS: [number, number][] = [
   [2, 4],
   [3, 4],
@@ -37,15 +38,15 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
   };
   return (
     <details className="daw-tempo-map" open={map.length > 0 || undefined}>
-      <summary>Tempo changes{map.length ? ` · ${map.length}` : ""}</summary>
+      <summary>{t("Tempo changes")}{map.length ? ` · ${map.length}` : ""}</summary>
       <table>
         <thead>
           <tr>
-            <th>Bar</th>
-            <th>Tempo</th>
-            <th>Meter</th>
-            <th title="Glide to this tempo over the bars before it">Ramp</th>
-            <th>Starts at</th>
+            <th>{t("Bar")}</th>
+            <th>{t("Tempo")}</th>
+            <th>{t("Meter")}</th>
+            <th title={t("Glide to this tempo over the bars before it")}>{t("Ramp")}</th>
+            <th>{t("Starts at")}</th>
             <th />
           </tr>
         </thead>
@@ -57,7 +58,7 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
             <td />
             <td>0:00.000</td>
             <td>
-              <small className="daw-hint">Set in the transport</small>
+              <small className="daw-hint">{t("Set in the transport")}</small>
             </td>
           </tr>
           {map.map((c, i) => (
@@ -112,7 +113,7 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
                 <input
                   type="checkbox"
                   aria-label={`Ramp into tempo change ${i + 1}`}
-                  title="Glide from the previous tempo to this one over the bars before it"
+                  title={t("Glide from the previous tempo to this one over the bars before it")}
                   checked={!!c.ramp}
                   onChange={(e) => {
                     const next = { ...c };
@@ -133,9 +134,9 @@ export function TempoMap({ session: s, cursor, change }: { session: Session; cur
         </tbody>
       </table>
       <Button size="sm" onClick={add}>
-        Add change at the playhead
+        {t("Add change at the playhead")}
       </Button>
-      <p className="daw-hint">Clips keep their place in time; the grid, bar numbers, ruler and metronome follow the changes. Tick Ramp to glide into a tempo over the bars before it. Tempo-synced delays use the starting tempo.</p>
+      <p className="daw-hint">{t("Clips keep their place in time; the grid, bar numbers, ruler and metronome follow the changes. Tick Ramp to glide into a tempo over the bars before it. Tempo-synced delays use the starting tempo.")}</p>
     </details>
   );
 }

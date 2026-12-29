@@ -22,6 +22,7 @@ import {
 import { Badge, Button, Kpi, LabeledSelect, Tabs, VirtualTable } from "../ui";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 interface Props {
   stamp?: string;
 }
@@ -265,36 +266,36 @@ export function VendorTools({ stamp }: Props) {
 
   return (
     <div className="review-workspace">
-      <Tabs aria-label="Vendor workflows" value={view} onValueChange={setView} items={[
+      <Tabs aria-label={t("Vendor workflows")} value={view} onValueChange={setView} items={[
         {value: "review", label: "Candidate inbox"}, {value: "sources", label: "Harvest sources"}, {value: "database", label: "Vendor database"},
       ]}/>
-      {view === "review" && <WorkScope title="Review candidate evidence" detail="Open each source to check the company name and keywords. Approve selected candidates to add them to the local vendor database for future scans.">
-        <Button variant="secondary" onClick={() => setView("sources")}>Find candidates</Button>
+      {view === "review" && <WorkScope title={t("Review candidate evidence")} detail={t("Open each source to check the company name and keywords. Approve selected candidates to add them to the local vendor database for future scans.")}>
+        <Button variant="secondary" onClick={() => setView("sources")}>{t("Find candidates")}</Button>
       </WorkScope>}
       {msg && <div className="banner dry" role="status">{msg}</div>}
       {error && <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />}
       {view === "database" && <>
       <div className="kpi-grid u-mb-4" >
-        <Kpi label="Feedback items" value={summary ? summary.total.toLocaleString() : "—"} />
-        <Kpi label="Investigation" value={summary ? summary.investigation : "—"} />
-        <Kpi label="Duplicates" value={summary ? summary.duplicate : "—"} />
-        <Kpi label="User vendors" value={userAdded.length} />
-        <Kpi label="Research inbox" value={newCandidates.length} />
+        <Kpi label={t("Feedback items")} value={summary ? summary.total.toLocaleString() : "—"} />
+        <Kpi label={t("Investigation")} value={summary ? summary.investigation : "—"} />
+        <Kpi label={t("Duplicates")} value={summary ? summary.duplicate : "—"} />
+        <Kpi label={t("User vendors")} value={userAdded.length} />
+        <Kpi label={t("Research inbox")} value={newCandidates.length} />
       </div>
 
       <div className="toolbar u-mb-4" >
         <Button variant="primary" onClick={() => void unifiedFeedbackExportDownload(stamp)}>
-          Export all feedback (CSV)
+          {t("Export all feedback (CSV)")}
         </Button>
-        <span className="count-muted">Backend_Enhancement_Export — investigation + duplicates + vendors</span>
+        <span className="count-muted">{t("Backend_Enhancement_Export — investigation + duplicates + vendors")}</span>
       </div>
 
       </>}
       {view === "review" && stamp && gaps.length > 0 && (
         <section className="u-mb-5">
           <div className="banner dry u-mb-3" >
-            <strong>Vendor gaps from run {stamp}</strong> — prefixes from{" "}
-            <code>_unverified_vendor</code> not yet in the vendor DB. Bulk-add writes{" "}
+            <strong>{t("Vendor gaps from run")}{" "}{stamp}</strong>{" "}{t("— prefixes from")}{" "}
+            <code>_unverified_vendor</code>{" "}{t("not yet in the vendor DB. Bulk-add writes")}{" "}
             <code>vendor_overrides.json</code>.
           </div>
           <div className="toolbar">
@@ -303,10 +304,10 @@ export function VendorTools({ stamp }: Props) {
               disabled={gapSelected.size === 0}
               onClick={() => void handleApproveGaps()}
             >
-              Add selected to vendor base ({gapSelected.size})
+              {t("Add selected to vendor base (")}{gapSelected.size})
             </Button>
             <Button variant="secondary" onClick={() => setGapSelected(new Set(gaps.map((g) => g.prefix)))}>
-              Select all ({gaps.length})
+              {t("Select all (")}{gaps.length})
             </Button>
           </div>
           <VirtualTable
@@ -317,10 +318,10 @@ export function VendorTools({ stamp }: Props) {
             header={
               <tr>
                 <th />
-                <th>Prefix</th>
-                <th>Suggested company</th>
-                <th>Items</th>
-                <th>Keywords</th>
+                <th>{t("Prefix")}</th>
+                <th>{t("Suggested company")}</th>
+                <th>{t("Items")}</th>
+                <th>{t("Keywords")}</th>
               </tr>
             }
             renderRow={(row, _index, rowAttrs) => (
@@ -343,10 +344,10 @@ export function VendorTools({ stamp }: Props) {
       )}
 
       {view === "sources" && <section>
-        <WorkScope title="Collect vendor suggestions" detail="Choose a source preset or enter URLs to collect candidate names. Each suggestion goes to the inbox with its source for review." />
+        <WorkScope title={t("Collect vendor suggestions")} detail={t("Choose a source preset or enter URLs to collect candidate names. Each suggestion goes to the inbox with its source for review.")} />
         <div className="toolbar" style={{ flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
           <LabeledSelect
-            label="Category"
+            label={t("Category")}
             value={harvestCategory}
             onChange={(e) => setHarvestCategory(e.target.value)}
           >
@@ -362,22 +363,22 @@ export function VendorTools({ stamp }: Props) {
               checked={includeKnown}
               onChange={(e) => setIncludeKnown(e.target.checked)}
             />
-            Include already-known vendors
+            {t("Include already-known vendors")}
           </label>
         </div>
 
         <div className="toolbar" style={{ flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
           <label>
-            Research query
+            {t("Research query")}
             <input
               className="field-input"
               value={researchQuery}
               onChange={(e) => setResearchQuery(e.target.value)}
-              placeholder="kontakt library"
+              placeholder={t("kontakt library")}
             />
           </label>
           <LabeledSelect
-            label="SearX preset"
+            label={t("SearX preset")}
             value={researchPreset}
             onChange={(e) => {
               const value = e.target.value;
@@ -393,10 +394,10 @@ export function VendorTools({ stamp }: Props) {
           <Button
             variant="secondary"
             disabled={researchBusy}
-            title="Plan the documented KVR / vi-control pipeline (does not scrape yet)"
+            title={t("Plan the documented KVR / vi-control pipeline (does not scrape yet)")}
             onClick={() => void handleResearchPlan()}
           >
-            {researchBusy ? "Planning…" : "Plan research"}
+            {researchBusy ? t("Planning…") : t("Plan research")}
           </Button>
         </div>
         {researchPlan && Array.isArray(researchPlan.pipeline) && (
@@ -415,14 +416,14 @@ export function VendorTools({ stamp }: Props) {
               title={preset.notes}
               onClick={() => void handleHarvestPreset(preset.id)}
             >
-              {harvesting ? "Scanning…" : preset.label}
+              {harvesting ? t("Scanning…") : preset.label}
             </Button>
           ))}
         </div>
 
         <form onSubmit={(e) => void handleHarvestCustom(e)}>
           <label>
-            URLs (one per line — your seeds are pre-filled)
+            {t("URLs (one per line — your seeds are pre-filled)")}
             <textarea
               rows={5}
               value={extraUrls}
@@ -431,40 +432,40 @@ export function VendorTools({ stamp }: Props) {
             />
           </label>
           <Button type="submit" variant="primary" disabled={harvesting}>
-            {harvesting ? "Harvesting…" : "Harvest custom URL list"}
+            {harvesting ? t("Harvesting…") : t("Harvest custom URL list")}
           </Button>
         </form>
 
         {lastRun && (
           <p className="count-muted u-mt-2" >
-            Last run added {(lastRun as { added?: number }).added ?? 0} candidates
+            {t("Last run added")}{" "}{(lastRun as { added?: number }).added ?? 0} candidates
           </p>
         )}
       </section>}
 
-      {view === "review" && candidates.length === 0 && !error && <p className="empty" role="status">{candidatesLoading ? "Loading candidates…" : "No candidates awaiting review. Choose Find candidates to collect suggestions."}</p>}
+      {view === "review" && candidates.length === 0 && !error && <p className="empty" role="status">{candidatesLoading ? t("Loading candidates…") : t("No candidates awaiting review. Choose Find candidates to collect suggestions.")}</p>}
       {view === "review" && candidates.length > 0 && (
         <section className="u-mb-5">
           <div className="toolbar">
             <h3 style={{ fontSize: "0.95rem", margin: 0 }}>
-              Research inbox ({newCandidates.length} new, not in engine yet)
+              {t("Research inbox (")}{newCandidates.length}{" "}{t("new, not in engine yet)")}
             </h3>
             <Button variant="secondary" onClick={() => void vendorResearchExportDownload(false)}>
-              Export inbox (CSV)
+              {t("Export inbox (CSV)")}
             </Button>
             <Button
               variant="primary"
               disabled={selected.size === 0}
               onClick={() => void handleApproveSelected()}
             >
-              Add selected to vendor base ({selected.size})
+              {t("Add selected to vendor base (")}{selected.size})
             </Button>
             <Button
               variant="secondary"
               disabled={selected.size === 0}
               onClick={() => void handleRejectSelected()}
             >
-              Reject selected
+              {t("Reject selected")}
             </Button>
           </div>
           <VirtualTable
@@ -475,11 +476,11 @@ export function VendorTools({ stamp }: Props) {
             header={
               <tr>
                 <th />
-                <th>Company</th>
-                <th>Keywords</th>
-                <th>Category</th>
-                <th>Source</th>
-                <th>Conf.</th>
+                <th>{t("Company")}</th>
+                <th>{t("Keywords")}</th>
+                <th>{t("Category")}</th>
+                <th>{t("Source")}</th>
+                <th>{t("Conf.")}</th>
               </tr>
             }
             renderRow={(row, _index, rowAttrs) => (
@@ -515,41 +516,41 @@ export function VendorTools({ stamp }: Props) {
 
       {view === "database" && <><div className="work-grid">
         <form onSubmit={(e) => void handleAddVendor(e)}>
-          <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>Add vendor manually</h3>
+          <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>{t("Add vendor manually")}</h3>
           <label>
-            Company name
+            {t("Company name")}
             <input value={company} onChange={(e) => setCompany(e.target.value)} required />
           </label>
           <label>
-            Keywords (comma-separated)
+            {t("Keywords (comma-separated)")}
             <input
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
-              placeholder="native instruments, kontakt, ni"
+              placeholder={t("native instruments, kontakt, ni")}
             />
           </label>
           <Button type="submit" variant="primary">
-            Save to vendor_overrides.json
+            {t("Save to vendor_overrides.json")}
           </Button>
         </form>
 
         <form onSubmit={(e) => void handleTest(e)}>
-          <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>Keyword tester</h3>
+          <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>{t("Keyword tester")}</h3>
           <label>
-            Keyword
+            {t("Keyword")}
             <input value={testKw} onChange={(e) => setTestKw(e.target.value)} required />
           </label>
           <label>
-            Sample text (folder or file name)
+            {t("Sample text (folder or file name)")}
             <input
               value={testSample}
               onChange={(e) => setTestSample(e.target.value)}
-              placeholder="Native Instruments Kontakt 7 Library"
+              placeholder={t("Native Instruments Kontakt 7 Library")}
               required
             />
           </label>
           <Button type="submit" variant="secondary">
-            Test match
+            {t("Test match")}
           </Button>
           {testResult && <p className="count-muted">{testResult}</p>}
         </form>
@@ -557,7 +558,7 @@ export function VendorTools({ stamp }: Props) {
 
       {userAdded.length > 0 && (
         <>
-          <h3 style={{ fontSize: "0.95rem", margin: "1.25rem 0 0.5rem" }}>User-added vendors</h3>
+          <h3 style={{ fontSize: "0.95rem", margin: "1.25rem 0 0.5rem" }}>{t("User-added vendors")}</h3>
           <ul className="count-muted">
             {userAdded.map((row) => (
               <li key={row.company}>
@@ -571,7 +572,7 @@ export function VendorTools({ stamp }: Props) {
       <p className="count-muted u-mt-4" >
         {vendorsLoaded
           ? `${known.length.toLocaleString()} vendors in database (incl. user additions)`
-          : "Loading vendor database…"}
+          : t("Loading vendor database…")}
       </p>
 
       </>}

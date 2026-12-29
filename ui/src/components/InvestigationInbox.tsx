@@ -25,6 +25,7 @@ import { PathLink } from "./PathLink";
 import { VendorHintBadges } from "./VendorHintBadges";
 import { engineLabel } from "../utils/labels";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -273,10 +274,10 @@ export function InvestigationInbox({ stamp }: Props) {
   return (
     <div className="review-workspace">
       {dialog}
-      <WorkScope title={view === "groups" ? "Resolve matching prefixes" : "Resolve one item at a time"} detail={view === "groups" ? "Bulk corrections apply to every path in a prefix group. Switch to All items when only one path needs a different vendor or parent." : "Inspect the evidence for each path and record its vendor, parent product or review bucket."} />
+      <WorkScope title={view === "groups" ? t("Resolve matching prefixes") : t("Resolve one item at a time")} detail={view === "groups" ? t("Bulk corrections apply to every path in a prefix group. Switch to All items when only one path needs a different vendor or parent.") : t("Inspect the evidence for each path and record its vendor, parent product or review bucket.")} />
       <div className="toolbar">
         <Tabs
-          aria-label="Investigation view"
+          aria-label={t("Investigation view")}
           value={view}
           onValueChange={(next) => setView(next as "list" | "groups")}
           items={[
@@ -298,17 +299,17 @@ export function InvestigationInbox({ stamp }: Props) {
         </span>
         <Button
           variant="secondary"
-          title="Add a vendor keyword to feedback for the next scan"
+          title={t("Add a vendor keyword to feedback for the next scan")}
           onClick={() => void handleAddVendor()}
         >
-          Add vendor
+          {t("Add vendor")}
         </Button>
         <Button
           variant="ghost"
-          title="Download corrections CSV for engine tuning"
+          title={t("Download corrections CSV for engine tuning")}
           onClick={() => void investigationFeedbackExportDownload(stamp)}
         >
-          Export feedback CSV
+          {t("Export feedback CSV")}
         </Button>
       </div>
 
@@ -319,14 +320,14 @@ export function InvestigationInbox({ stamp }: Props) {
       {msg && <div className="banner dry" role="status">{msg}</div>}
       {error && <WorkIssue message={error} retry={() => setRevision(v => v + 1)} />}
 
-      <details className="work-disclosure"><summary>Look up vendor evidence</summary><InvestigationLookupPanel /></details>
+      <details className="work-disclosure"><summary>{t("Look up vendor evidence")}</summary><InvestigationLookupPanel /></details>
 
       {!loading && view === "groups" && groups.length === 0 && !error && (
-        <div className="empty">No investigation groups match your filters.</div>
+        <div className="empty">{t("No investigation groups match your filters.")}</div>
       )}
 
       {!loading && view === "list" && items.length === 0 && !error && (
-        <div className="empty">No investigation items match your filters.</div>
+        <div className="empty">{t("No investigation items match your filters.")}</div>
       )}
 
       {view === "groups" && groups.length > 0 && (
@@ -337,12 +338,12 @@ export function InvestigationInbox({ stamp }: Props) {
           tableClassName="data-table investigation-table"
           header={
             <tr>
-              <th>Prefix / group</th>
-              <th>Count</th>
-              <th>Bucket</th>
+              <th>{t("Prefix / group")}</th>
+              <th>{t("Count")}</th>
+              <th>{t("Bucket")}</th>
               <th>ID</th>
-              <th>Samples</th>
-              <th>Bulk actions</th>
+              <th>{t("Samples")}</th>
+              <th>{t("Bulk actions")}</th>
             </tr>
           }
           renderRow={(group, _index, rowAttrs) => (
@@ -370,37 +371,37 @@ export function InvestigationInbox({ stamp }: Props) {
                   <Button
                     variant="primary"
                     size="sm"
-                    title="Add this prefix to vendor_overrides.json so future scans recognize the vendor"
+                    title={t("Add this prefix to vendor_overrides.json so future scans recognize the vendor")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void handleGroupAddVendorDb(group).catch((err: Error) => setError(err.message));
                     }}
                   >
-                    Add to DB
+                    {t("Add to DB")}
                   </Button>
                 )}
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Set vendor name for every item in this prefix group"
+                  title={t("Set vendor name for every item in this prefix group")}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleGroupSetVendor(group);
                   }}
                 >
-                  Set vendor
+                  {t("Set vendor")}
                 </Button>
                 {(group.bucket === "_sample_pack" || group.bucket === "_likely_component") && (
                   <Button
                     variant="secondary"
                     size="sm"
-                    title="Link all items in this group to a parent product folder"
+                    title={t("Link all items in this group to a parent product folder")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void handleGroupLinkParent(group);
                     }}
                   >
-                    Link parent
+                    {t("Link parent")}
                   </Button>
                 )}
               </td>
@@ -417,11 +418,11 @@ export function InvestigationInbox({ stamp }: Props) {
           tableClassName="data-table investigation-table"
           header={
             <tr>
-              <th>Section</th>
-              <th>Item</th>
-              <th>Bucket</th>
+              <th>{t("Section")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Bucket")}</th>
               <th>ID</th>
-              <th>Actions</th>
+              <th>{t("Actions")}</th>
             </tr>
           }
           renderRow={(row, _index, rowAttrs) => {
@@ -441,10 +442,10 @@ export function InvestigationInbox({ stamp }: Props) {
                   <PathLink path={row.current_path} />
                   <VendorHintBadges path={row.current_path} name={row.item_name} />
                   {vendorOverride && (
-                    <div className="count-muted">vendor → {vendorOverride}</div>
+                    <div className="count-muted">{t("vendor →")}{" "}{vendorOverride}</div>
                   )}
                   {parentMap[row.current_path] && (
-                    <div className="count-muted">parent → {parentMap[row.current_path]}</div>
+                    <div className="count-muted">{t("parent →")}{" "}{parentMap[row.current_path]}</div>
                   )}
                 </td>
                 <td>
@@ -460,7 +461,7 @@ export function InvestigationInbox({ stamp }: Props) {
                   <Badge
                     tone={confidenceTierTone(row.id_confidence)}
                     className="conf-cat-badge"
-                    title="CONF-CAT tier"
+                    title={t("CONF-CAT tier")}
                   >
                     {row.id_confidence || "UNKNOWN"}
                   </Badge>
@@ -487,15 +488,15 @@ export function InvestigationInbox({ stamp }: Props) {
                       },
                     ]}
                   >
-                    <button type="button" className="row-actions-trigger" aria-label="Actions">
+                    <button type="button" className="row-actions-trigger" aria-label={t("Actions")}>
                       ⋮
                     </button>
                   </HoverMenu>
                   <select
                     className="reject-select"
                     defaultValue=""
-                    aria-label="Reassign investigation bucket"
-                    title="Move item to a different investigation bucket"
+                    aria-label={t("Reassign investigation bucket")}
+                    title={t("Move item to a different investigation bucket")}
                     onChange={(e) => {
                       if (e.target.value === "__new__") {
                         void handleNewBucket(row);
@@ -505,13 +506,13 @@ export function InvestigationInbox({ stamp }: Props) {
                       e.target.value = "";
                     }}
                   >
-                    <option value="">Reassign…</option>
+                    <option value="">{t("Reassign…")}</option>
                     {bucketOptions.map((name) => (
                       <option key={name} value={name}>
                         {name}
                       </option>
                     ))}
-                    <option value="__new__">+ New bucket…</option>
+                    <option value="__new__">{t("+ New bucket…")}</option>
                   </select>
                 </td>
               </tr>

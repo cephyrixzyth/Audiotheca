@@ -9,6 +9,7 @@ import { Button, PanelControls, PanelWindowSlot, usePanelWindow, useToast, type 
 import { count as countOf } from "../utils/format";
 import { engineLabel } from "../utils/labels";
 
+import { t } from "../i18n";
 function bindHeaderPointerDrag(
   sectionId: string,
   onPointerDragStart: (id: string) => void,
@@ -477,8 +478,8 @@ function SectionShell({
               <button
                 type="button"
                 className="axis-resize-handle hvr-hl"
-                title="Resize widget (AXIS-RESIZE): click widen, Shift+click taller"
-                aria-label="Resize widget"
+                title={t("Resize widget (AXIS-RESIZE): click widen, Shift+click taller")}
+                aria-label={t("Resize widget")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onResizeCanvas(section.id, e.shiftKey ? { rowSpan: 1 } : { colSpan: 1 });
@@ -595,7 +596,7 @@ function WidgetGroupBlock({
         ) : (
           <h3
             className="widget-group-title section-header-text"
-            title="Double-click to rename group"
+            title={t("Double-click to rename group")}
             onDoubleClick={(e) => {
               e.stopPropagation();
               setTitleDraft(block.title ?? groupId);
@@ -607,7 +608,7 @@ function WidgetGroupBlock({
         )}
         <DragControls
           sectionId={firstId}
-          title={block.title ?? "Group"}
+          title={block.title ?? t("Group")}
           index={idx}
           total={blocksLength}
           onMoveUp={moveBlockUp}
@@ -948,7 +949,7 @@ export function ReorderableSections({
           key={block.id}
           className={`reorder-gap-slot ${dragId ? "gap-drop-active" : ""} ${dragId === block.id ? "is-dragging" : ""} ${hidden ? "clr-clus-empty" : ""}`.trim()}
           aria-hidden
-          title="Drop here — double-click to remove empty slot"
+          title={t("Drop here — double-click to remove empty slot")}
           onDoubleClick={() => removeSpacer(block.id)}
         />
       );
@@ -1054,57 +1055,57 @@ export function ReorderableSections({
           size="sm"
           active={layoutOpen}
           aria-expanded={layoutOpen}
-          title="Show or hide layout customization tools"
+          title={t("Show or hide layout customization tools")}
           onClick={() => setLayoutOpen((open) => !open)}
         >
-          {layoutOpen ? "Done arranging" : "Arrange panels"}
+          {layoutOpen ? t("Done arranging") : t("Arrange panels")}
         </Button>
         {layoutOpen && (
           <div className="layout-toolbar-panel">
             <p className="count-muted layout-toolbar-hint">
-              Drag the <strong>⠿</strong> grip or a panel title to reorder. Use <strong>⋮</strong> for move up/down and width.
+              {t("Drag the")}{" "}<strong>⠿</strong>{" "}{t("grip or a panel title to reorder. Use")}{" "}<strong>⋮</strong>{" "}{t("for move up/down and width.")}
             </p>
             <div className="layout-toolbar-actions">
-              <Button variant="ghost" size="sm" title="Insert invisible vertical space" onClick={() => insertSpacerAfter(null)}>
-                + Space
+              <Button variant="ghost" size="sm" title={t("Insert invisible vertical space")} onClick={() => insertSpacerAfter(null)}>
+                {t("+ Space")}
               </Button>
-              <Button variant="ghost" size="sm" title="Restore default layout" onClick={resetOrder}>
-                Reset
+              <Button variant="ghost" size="sm" title={t("Restore default layout")} onClick={resetOrder}>
+                {t("Reset")}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                title="Put the panels back the way they were before the last change"
+                title={t("Put the panels back the way they were before the last change")}
                 disabled={!undoCount}
                 onClick={() => {
                   if (undoLayout()) setPresetMsg("Last layout change undone");
                 }}
               >
-                Undo layout change
+                {t("Undo layout change")}
               </Button>
               <input
                 type="text"
                 className="field-input layout-preset-name"
-                placeholder="Preset name…"
-                aria-label="Layout preset name"
+                placeholder={t("Preset name…")}
+                aria-label={t("Layout preset name")}
                 value={presetName}
                 onChange={(e) => setPresetName(e.target.value)}
               />
               <Button variant="ghost" size="sm" onClick={handleSavePreset} disabled={!presetName.trim()}>
-                Save
+                {t("Save")}
               </Button>
               {presetNames.length > 0 && (
                 <select
                   className="field-input layout-preset-select"
                   defaultValue=""
-                  aria-label="Load layout preset"
+                  aria-label={t("Load layout preset")}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (val) handleLoadPreset(val);
                     e.target.value = "";
                   }}
                 >
-                  <option value="">Load…</option>
+                  <option value="">{t("Load…")}</option>
                   {presetNames.map((name) => (
                     <option key={name} value={name}>
                       {name}
@@ -1115,7 +1116,7 @@ export function ReorderableSections({
               <Button
                 variant="ghost"
                 size="sm"
-                title="Export all layout presets as JSON"
+                title={t("Export all layout presets as JSON")}
                 onClick={() => {
                   const text = exportBlueprint();
                   // No clipboard on plain http (a LAN address): say so instead of doing nothing.
@@ -1129,13 +1130,13 @@ export function ReorderableSections({
                   })();
                 }}
               >
-                Export
+                {t("Export")}
               </Button>
               <input
                 type="text"
                 className="field-input layout-preset-name"
-                placeholder="Paste JSON…"
-                aria-label="Layout blueprint JSON"
+                placeholder={t("Paste JSON…")}
+                aria-label={t("Layout blueprint JSON")}
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
               />
@@ -1153,14 +1154,14 @@ export function ReorderableSections({
                   }
                 }}
               >
-                Import
+                {t("Import")}
               </Button>
               {presetNames.length > 0 && (
                 <select
                   className="field-input layout-preset-select"
                   defaultValue=""
-                  aria-label="Delete layout preset"
-                  title="Delete a saved layout"
+                  aria-label={t("Delete layout preset")}
+                  title={t("Delete a saved layout")}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (val) {
@@ -1174,7 +1175,7 @@ export function ReorderableSections({
                     e.target.value = "";
                   }}
                 >
-                  <option value="">Delete…</option>
+                  <option value="">{t("Delete…")}</option>
                   {presetNames.map((name) => (
                     <option key={name} value={name}>
                       {name}
@@ -1185,7 +1186,7 @@ export function ReorderableSections({
             </div>
             {presetMsg && <p className="count-muted layout-preset-msg">{presetMsg}</p>}
             <fieldset className="layout-panel-list">
-              <legend>Panels</legend>
+              <legend>{t("Panels")}</legend>
               {visible.filter(canHide).map((section) => (
                 <label key={section.id} className="layout-panel-check">
                   <input type="checkbox" checked={!userHidden[section.id]} onChange={(e) => setHidden(section.id, !e.target.checked)} />

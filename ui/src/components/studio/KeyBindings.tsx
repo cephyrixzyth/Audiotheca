@@ -3,6 +3,7 @@ import { KEY_ACTIONS, bindKey, clearKeys, comboOf, parseOverrides, resetKeys, re
 import type { KeyOverrides } from "../../studio/keymap";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 /** Lists every studio shortcut and lets people rebind, clear, export and import them. */
 export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: (o: KeyOverrides) => void }) {
   const [capture, setCapture] = useState("");
@@ -12,9 +13,9 @@ export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: 
   const label = (id: string) => KEY_ACTIONS.find((a) => a.id === id)?.label ?? id;
   return (
     <details className="daw-shortcuts">
-      <summary>Keyboard shortcuts</summary>
+      <summary>{t("Keyboard shortcuts")}</summary>
       <p className="daw-hint">
-        Press <b>Change</b> and then the keys you want. Piano roll: ↑ ↓ transpose, ← → nudge, Q quantizes and Delete removes notes.
+        {t("Press")}{" "}<b>{t("Change")}</b>{" "}{t("and then the keys you want. Piano roll: ↑ ↓ transpose, ← → nudge, Q quantizes and Delete removes notes.")}
       </p>
       <table className="daw-keys">
         <tbody>
@@ -24,7 +25,7 @@ export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: 
             return (
               <tr key={a.id}>
                 <th scope="row">{a.label}</th>
-                <td>{list.length ? list.map((k) => <kbd key={k}>{showCombo(k)}</kbd>) : <small className="daw-hint">None</small>}</td>
+                <td>{list.length ? list.map((k) => <kbd key={k}>{showCombo(k)}</kbd>) : <small className="daw-hint">{t("None")}</small>}</td>
                 <td className="daw-keys-actions">
                   {capture === a.id ? (
                     <button
@@ -48,20 +49,20 @@ export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: 
                         setCapture("");
                       }}
                     >
-                      Press keys…
+                      {t("Press keys…")}
                     </button>
                   ) : (
                     <button type="button" className="daw-button" aria-label={`Change shortcut for ${a.label}`} onClick={() => setCapture(a.id)}>
-                      Change
+                      {t("Change")}
                     </button>
                   )}
                   {list.length > 0 && (
-                    <button type="button" className="daw-mini" aria-label={`Clear shortcut for ${a.label}`} title="No shortcut" onClick={() => set(clearKeys(overrides, a.id))}>
+                    <button type="button" className="daw-mini" aria-label={`Clear shortcut for ${a.label}`} title={t("No shortcut")} onClick={() => set(clearKeys(overrides, a.id))}>
                       ×
                     </button>
                   )}
                   {custom && (
-                    <button type="button" className="daw-mini" aria-label={`Reset shortcut for ${a.label}`} title="Back to the default" onClick={() => set(resetKeys(overrides, a.id))}>
+                    <button type="button" className="daw-mini" aria-label={`Reset shortcut for ${a.label}`} title={t("Back to the default")} onClick={() => set(resetKeys(overrides, a.id))}>
                       ↺
                     </button>
                   )}
@@ -78,7 +79,7 @@ export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: 
       )}
       <div className="studio-switches">
         <Button size="sm" variant="ghost" disabled={!Object.keys(overrides).length} onClick={() => set({})}>
-          Restore defaults
+          {t("Restore defaults")}
         </Button>
         <Button
           size="sm"
@@ -92,17 +93,17 @@ export function KeyBindings({ overrides, set }: { overrides: KeyOverrides; set: 
             setTimeout(() => URL.revokeObjectURL(url), 5000);
           }}
         >
-          Export
+          {t("Export")}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => file.current?.click()}>
-          Import
+          {t("Import")}
         </Button>
         <input
           ref={file}
           type="file"
           accept=".json,application/json"
           hidden
-          aria-label="Import shortcuts file"
+          aria-label={t("Import shortcuts file")}
           onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = "";

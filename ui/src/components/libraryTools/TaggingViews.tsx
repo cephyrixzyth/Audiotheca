@@ -40,6 +40,7 @@ import { PathLink } from "../PathLink";
 import { useConfirm, WorkIssue, WorkScope } from "../ReviewWorkbench";
 import { baseName, clock, ScoreBar, UndoList, useAction, useJob } from "./shared";
 
+import { t } from "../../i18n";
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", artist: "Artist", album: "Album", albumartist: "Album artist", tracknumber: "Track", discnumber: "Disc",
   date: "Date", originaldate: "Original date", genre: "Genre", label: "Label", catalognumber: "Catalog no.",
@@ -134,50 +135,50 @@ export function LookupView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Album lookup" detail="Find an album on MusicBrainz or Discogs from the folder's tags or name, a barcode, a catalog number or a fingerprint of one track. Review every tag that would change, then write them with the cover. Every write can be undone." />
+      <WorkScope title={t("Album lookup")} detail={t("Find an album on MusicBrainz or Discogs from the folder's tags or name, a barcode, a catalog number or a fingerprint of one track. Review every tag that would change, then write them with the cover. Every write can be undone.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Album folder" value={folder} placeholder="Choose an album folder" onChange={setFolder} onPick={(v) => void readFolder(v)} />
-        {info && <p className="tools-muted">{count(info.files.length, "audio file")} in this folder.</p>}
+        <FolderField label={t("Album folder")} value={folder} placeholder={t("Choose an album folder")} onChange={setFolder} onPick={(v) => void readFolder(v)} />
+        {info && <p className="tools-muted">{count(info.files.length, "audio file")}{" "}{t("in this folder.")}</p>}
         <div className="form-grid">
-          <label className="form-field"><span>Artist</span><input className="field-input" value={query.artist} onChange={(e) => setQuery({ ...query, artist: e.target.value })} /></label>
-          <label className="form-field"><span>Album</span><input className="field-input" value={query.album} onChange={(e) => setQuery({ ...query, album: e.target.value })} /></label>
-          <label className="form-field"><span>Barcode</span><input className="field-input" value={query.barcode} onChange={(e) => setQuery({ ...query, barcode: e.target.value })} /></label>
-          <label className="form-field"><span>Catalog number</span><input className="field-input" value={query.catno} onChange={(e) => setQuery({ ...query, catno: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Artist")}</span><input className="field-input" value={query.artist} onChange={(e) => setQuery({ ...query, artist: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Album")}</span><input className="field-input" value={query.album} onChange={(e) => setQuery({ ...query, album: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Barcode")}</span><input className="field-input" value={query.barcode} onChange={(e) => setQuery({ ...query, barcode: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Catalog number")}</span><input className="field-input" value={query.catno} onChange={(e) => setQuery({ ...query, catno: e.target.value })} /></label>
         </div>
         <p>
           {(["musicbrainz", "discogs"] as const).map((s) => (
             <label key={s} className="checkbox-label">
               <input type="checkbox" checked={sources.includes(s)}
                 onChange={(e) => setSources(e.target.checked ? [...sources, s] : sources.filter((x) => x !== s))} />{" "}
-              {s === "musicbrainz" ? "MusicBrainz" : "Discogs"}
+              {s === "musicbrainz" ? t("MusicBrainz") : t("Discogs")}
             </label>
           ))}
         </p>
         {sources.includes("discogs") && discogs && !discogs.discogs && (
           admin ? (
             <div className="health-folder-row">
-              <input className="field-input" type="password" placeholder="Discogs personal access token (discogs.com/settings/developers)" value={token} onChange={(e) => setToken(e.target.value)} />
-              <Button size="sm" variant="secondary" disabled={!token} onClick={() => void run(async () => { setDiscogs({ ...(await saveLookupSettings(token)), discogs_from_env: false }); setToken(""); })}>Save token</Button>
+              <input className="field-input" type="password" placeholder={t("Discogs personal access token (discogs.com/settings/developers)")} value={token} onChange={(e) => setToken(e.target.value)} />
+              <Button size="sm" variant="secondary" disabled={!token} onClick={() => void run(async () => { setDiscogs({ ...(await saveLookupSettings(token)), discogs_from_env: false }); setToken(""); })}>{t("Save token")}</Button>
             </div>
-          ) : <p className="tools-muted">Searching Discogs needs a token, which an admin adds here.</p>
+          ) : <p className="tools-muted">{t("Searching Discogs needs a token, which an admin adds here.")}</p>
         )}
         <div className="health-actions">
-          <Button variant="primary" disabled={busy || (!query.album && !query.artist && !query.barcode && !query.catno)} onClick={() => void search()}>Search</Button>
-          {info?.files[0] && <Button variant="secondary" disabled={busy} onClick={() => void search(info.files[0].path)}>Identify by fingerprint</Button>}
+          <Button variant="primary" disabled={busy || (!query.album && !query.artist && !query.barcode && !query.catno)} onClick={() => void search()}>{t("Search")}</Button>
+          {info?.files[0] && <Button variant="secondary" disabled={busy} onClick={() => void search(info.files[0].path)}>{t("Identify by fingerprint")}</Button>}
         </div>
       </div>
       {Object.entries(searchErrors).map(([s, e]) => <WorkIssue key={s} message={`${s === "discogs" ? "Discogs" : "MusicBrainz"}: ${e}`} />)}
       {results.length > 0 && (
         <table className="data-table tools-table">
-          <thead><tr><th>Release</th><th>Date</th><th>Country</th><th>Format</th><th>Label / cat. no.</th><th>Tracks</th><th /></tr></thead>
+          <thead><tr><th>{t("Release")}</th><th>{t("Date")}</th><th>{t("Country")}</th><th>{t("Format")}</th><th>{t("Label / cat. no.")}</th><th>{t("Tracks")}</th><th /></tr></thead>
           <tbody>
             {results.map((r) => (
               <tr key={`${r.source}:${r.id}`} className={chosen?.id === r.id ? "is-selected" : undefined}>
-                <td><strong>{r.title}</strong><br /><span className="tools-muted">{r.artist} · {r.source === "musicbrainz" ? "MusicBrainz" : "Discogs"}{r.score !== undefined ? ` · match ${r.score}` : ""}</span></td>
+                <td><strong>{r.title}</strong><br /><span className="tools-muted">{r.artist} · {r.source === "musicbrainz" ? t("MusicBrainz") : t("Discogs")}{r.score !== undefined ? ` · match ${r.score}` : ""}</span></td>
                 <td>{r.date}</td><td>{r.country}</td><td>{r.format}</td><td>{[r.label, r.catno].filter(Boolean).join(" · ")}</td><td>{r.tracks ?? ""}</td>
-                <td><Button size="sm" variant="secondary" disabled={!folder || busy} onClick={() => void review(r)}>Review</Button></td>
+                <td><Button size="sm" variant="secondary" disabled={!folder || busy} onClick={() => void review(r)}>{t("Review")}</Button></td>
               </tr>
             ))}
           </tbody>
@@ -188,20 +189,20 @@ export function LookupView() {
           <h4>{plan.release.albumartist} – {plan.release.album} {plan.release.date && <span className="tools-muted">({plan.release.date})</span>}</h4>
           <div className="form-grid">
             <label className="form-field">
-              <span>Cover</span>
+              <span>{t("Cover")}</span>
               <select className="field-input" value={cover} onChange={(e) => setCover(e.target.value as LookupOptions["cover"])}>
-                <option value="embed">Embed in each file</option>
-                <option value="file">Save as cover.jpg</option>
-                <option value="both">Both</option>
-                <option value="none">Leave the cover</option>
+                <option value="embed">{t("Embed in each file")}</option>
+                <option value="file">{t("Save as cover.jpg")}</option>
+                <option value="both">{t("Both")}</option>
+                <option value="none">{t("Leave the cover")}</option>
               </select>
             </label>
           </div>
-          {!plan.release.cover && <p className="tools-muted">This release has no cover art online.</p>}
-          <p><label className="checkbox-label"><input type="checkbox" checked={keepExisting} onChange={(e) => { setKeepExisting(e.target.checked); void review(chosen, { keep_existing: e.target.checked }); }} /> Keep tags the files already have, only fill empty ones</label></p>
+          {!plan.release.cover && <p className="tools-muted">{t("This release has no cover art online.")}</p>}
+          <p><label className="checkbox-label"><input type="checkbox" checked={keepExisting} onChange={(e) => { setKeepExisting(e.target.checked); void review(chosen, { keep_existing: e.target.checked }); }} />{" "}{t("Keep tags the files already have, only fill empty ones")}</label></p>
           {allFields.length > 0 && (
             <fieldset className="health-checks">
-              <legend>Tags to write</legend>
+              <legend>{t("Tags to write")}</legend>
               {allFields.map((f) => (
                 <label key={f} className="checkbox-label">
                   <input type="checkbox" checked={!skipFields.has(f)} onChange={(e) => {
@@ -214,9 +215,9 @@ export function LookupView() {
             </fieldset>
           )}
           {weak.length > 0 && <WorkIssue message={`${count(weak.length, "file")} match weakly. Check the pairing, or pick the right track for each.`} />}
-          {plan.unmatched_tracks.length > 0 && <p className="tools-muted">{count(plan.unmatched_tracks.length, "track")} on the release have no file here.</p>}
+          {plan.unmatched_tracks.length > 0 && <p className="tools-muted">{count(plan.unmatched_tracks.length, "track")}{" "}{t("on the release have no file here.")}</p>}
           <table className="data-table tools-table">
-            <thead><tr><th /><th>File</th><th>Track</th><th>Match</th><th>Changes</th></tr></thead>
+            <thead><tr><th /><th>{t("File")}</th><th>{t("Track")}</th><th>{t("Match")}</th><th>{t("Changes")}</th></tr></thead>
             <tbody>
               {plan.rows.map((row) => (
                 <tr key={row.path}>
@@ -229,7 +230,7 @@ export function LookupView() {
                   <td>
                     <select className="field-input" aria-label={`Track for ${row.name}`} value={row.track ? plan.tracks.findIndex((t) => t.disc === row.track?.disc && t.number === row.track?.number) : -1}
                       onChange={(e) => { const next = { ...pairs, [row.path]: Number(e.target.value) }; setPairs(next); void review(chosen, { pairs: next }); }}>
-                      <option value={-1}>No track</option>
+                      <option value={-1}>{t("No track")}</option>
                       {plan.tracks.map((t, i) => <option key={i} value={i}>{t.discs && t.discs > 1 ? `${t.disc}-` : ""}{t.number}. {t.title}</option>)}
                     </select>
                   </td>
@@ -238,14 +239,14 @@ export function LookupView() {
                     {Object.entries(row.changes).filter(([f]) => !skipFields.has(f)).map(([f, c]) => (
                       <div key={f}><span className="tools-muted">{FIELD_LABELS[f] ?? f}:</span> {c.from.length ? <del>{c.from.join("; ")}</del> : null} <ins>{c.to.join("; ")}</ins></div>
                     ))}
-                    {!Object.keys(row.changes).length && <span className="tools-muted">No changes</span>}
+                    {!Object.keys(row.changes).length && <span className="tools-muted">{t("No changes")}</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
           <div className="health-actions">
-            <Button variant="primary" disabled={busy || !changed.length} onClick={write}>Write tags ({changed.length})</Button>
+            <Button variant="primary" disabled={busy || !changed.length} onClick={write}>{t("Write tags (")}{changed.length})</Button>
           </div>
         </div>
       )}
@@ -304,56 +305,56 @@ export function RenameView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Rename from tags" detail="Name and file audio from its tags, or stamp tempo and key into sample names. Text in [square brackets] is left out when a field in it is empty. Preview first; every rename can be undone." />
+      <WorkScope title={t("Rename from tags")} detail={t("Name and file audio from its tags, or stamp tempo and key into sample names. Text in [square brackets] is left out when a field in it is empty. Preview first; every rename can be undone.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Files to rename" value={folder} placeholder="Choose a folder" onChange={(v) => { setFolder(v); setPlan(null); }} />
-        <FolderField label="Move into (optional)" value={destination} placeholder="Rename in place" onChange={(v) => { setDestination(v); setPlan(null); }} />
+        <FolderField label={t("Files to rename")} value={folder} placeholder={t("Choose a folder")} onChange={(v) => { setFolder(v); setPlan(null); }} />
+        <FolderField label={t("Move into (optional)")} value={destination} placeholder={t("Rename in place")} onChange={(v) => { setDestination(v); setPlan(null); }} />
         <label className="form-field">
-          <span>Preset</span>
+          <span>{t("Preset")}</span>
           <select className="field-input" value="" onChange={(e) => { if (e.target.value) { setTemplate(e.target.value); setPlan(null); } }}>
-            <option value="">Choose a preset…</option>
+            <option value="">{t("Choose a preset…")}</option>
             {presets.map((p) => <option key={p.template} value={p.template}>{p.label}</option>)}
           </select>
         </label>
         <label className="form-field">
-          <span>Template</span>
+          <span>{t("Template")}</span>
           <input className="field-input tools-mono" value={template} onChange={(e) => { setTemplate(e.target.value); setPlan(null); }} />
         </label>
-        <p className="tools-muted">Fields: {fields.map((f) => <button key={f} type="button" className="tools-token" onClick={() => setTemplate((t) => `${t}{${f}}`)}>{`{${f}}`}</button>)}</p>
+        <p className="tools-muted">{t("Fields:")}{" "}{fields.map((f) => <button key={f} type="button" className="tools-token" onClick={() => setTemplate((t) => `${t}{${f}}`)}>{`{${f}}`}</button>)}</p>
         <div className="form-grid">
           <label className="form-field">
-            <span>Spaces</span>
+            <span>{t("Spaces")}</span>
             <select className="field-input" value={opts.spaces} onChange={(e) => setOpts({ ...opts, spaces: e.target.value as RenameOptions["spaces"] })}>
-              <option value=" ">Keep spaces</option><option value="_">Use _</option><option value="-">Use -</option><option value="">Remove</option>
+              <option value=" ">{t("Keep spaces")}</option><option value="_">{t("Use _")}</option><option value="-">{t("Use -")}</option><option value="">{t("Remove")}</option>
             </select>
           </label>
           <label className="form-field">
-            <span>Letter case</span>
+            <span>{t("Letter case")}</span>
             <select className="field-input" value={opts.case} onChange={(e) => setOpts({ ...opts, case: e.target.value as RenameOptions["case"] })}>
-              <option value="keep">As tagged</option><option value="lower">lower case</option><option value="title">Title Case</option>
+              <option value="keep">{t("As tagged")}</option><option value="lower">{t("lower case")}</option><option value="title">{t("Title Case")}</option>
             </select>
           </label>
         </div>
         <p>
-          <label className="checkbox-label"><input type="checkbox" checked={opts.recursive} onChange={(e) => setOpts({ ...opts, recursive: e.target.checked })} /> Include subfolders</label>{" "}
-          <label className="checkbox-label"><input type="checkbox" checked={opts.analyse} onChange={(e) => setOpts({ ...opts, analyse: e.target.checked })} /> Detect tempo, key and loop or one-shot when the file has no tags for them (slower)</label>
+          <label className="checkbox-label"><input type="checkbox" checked={opts.recursive} onChange={(e) => setOpts({ ...opts, recursive: e.target.checked })} />{" "}{t("Include subfolders")}</label>{" "}
+          <label className="checkbox-label"><input type="checkbox" checked={opts.analyse} onChange={(e) => setOpts({ ...opts, analyse: e.target.checked })} />{" "}{t("Detect tempo, key and loop or one-shot when the file has no tags for them (slower)")}</label>
         </p>
         <div className="health-actions">
-          <Button variant="secondary" disabled={busy || !folder || !template} onClick={() => void preview()}>{busy ? "Working…" : "Preview"}</Button>
-          <Button variant="primary" disabled={busy || !ready} onClick={apply}>Rename ({ready})</Button>
+          <Button variant="secondary" disabled={busy || !folder || !template} onClick={() => void preview()}>{busy ? t("Working…") : t("Preview")}</Button>
+          <Button variant="primary" disabled={busy || !ready} onClick={apply}>{t("Rename (")}{ready})</Button>
         </div>
       </div>
       {plan && (
         <>
           <div className="health-stats">
             {Object.entries(plan.summary).map(([k, v]) => <span key={k}><strong>{v.toLocaleString()}</strong> {RENAME_LABEL[k as RenameRow["status"]] ?? k}</span>)}
-            {plan.total > plan.rows.length && <span>Showing the first {plan.rows.length.toLocaleString()}</span>}
+            {plan.total > plan.rows.length && <span>{t("Showing the first")}{" "}{plan.rows.length.toLocaleString()}</span>}
           </div>
-          {plan.needs_analysis && !opts.analyse && <p className="tools-muted">The template uses tempo, key or kind. Files not analyzed yet leave those fields empty; tick detection above to fill them.</p>}
+          {plan.needs_analysis && !opts.analyse && <p className="tools-muted">{t("The template uses tempo, key or kind. Files not analyzed yet leave those fields empty; tick detection above to fill them.")}</p>}
           <table className="data-table tools-table">
-            <thead><tr><th /><th>Now</th><th>After</th><th>Status</th></tr></thead>
+            <thead><tr><th /><th>{t("Now")}</th><th>{t("After")}</th><th>{t("Status")}</th></tr></thead>
             <tbody>
               {plan.rows.map((r) => (
                 <tr key={r.path}>
@@ -386,7 +387,7 @@ export function MusicAnalysisCard({ path, auto = false }: { path: string; auto?:
     return (
       <div className="tools-analysis">
         {error && <WorkIssue message={error} />}
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => load()}>{busy ? "Listening…" : "Find key, chords and sections"}</Button>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => load()}>{busy ? t("Listening…") : t("Find key, chords and sections")}</Button>
       </div>
     );
   }
@@ -395,14 +396,14 @@ export function MusicAnalysisCard({ path, auto = false }: { path: string; auto?:
   return (
     <div className="tools-analysis">
       <div className="health-stats">
-        <span>Tempo <strong>{result.tempo.bpm ? `${result.tempo.bpm} BPM` : "none"}</strong>{result.tempo.bars ? ` (${result.tempo.bars} bars)` : ""}</span>
-        <span>Key <strong>{result.key.key ?? "none"}</strong>{result.key.camelot ? ` · ${result.key.camelot}` : ""}{result.key.alternative ? ` or ${result.key.alternative}` : ""}</span>
-        <span>Kind <strong>{result.kind.kind ?? "—"}</strong></span>
-        {result.analysed_s && result.analysed_s < result.duration_s && <span>First {clock(result.analysed_s)} analyzed</span>}
+        <span>{t("Tempo")}{" "}<strong>{result.tempo.bpm ? `${result.tempo.bpm} BPM` : "none"}</strong>{result.tempo.bars ? ` (${result.tempo.bars} bars)` : ""}</span>
+        <span>{t("Key")}{" "}<strong>{result.key.key ?? "none"}</strong>{result.key.camelot ? ` · ${result.key.camelot}` : ""}{result.key.alternative ? ` or ${result.key.alternative}` : ""}</span>
+        <span>{t("Kind")}{" "}<strong>{result.kind.kind ?? "—"}</strong></span>
+        {result.analysed_s && result.analysed_s < result.duration_s && <span>{t("First")}{" "}{clock(result.analysed_s)} analyzed</span>}
       </div>
       {result.kind.why && <p className="tools-muted">{result.kind.why}.</p>}
       {result.sections && result.sections.length > 1 && (
-        <div className="tools-sections" aria-label="Sections">
+        <div className="tools-sections" aria-label={t("Sections")}>
           {result.sections.map((s, i) => (
             <span key={i} className={`tools-section tools-section-${s.label.charCodeAt(0) % 6}`} style={{ flexGrow: s.end - s.start }} title={`${s.label}: ${clock(s.start)}–${clock(s.end)}`}>{s.label}</span>
           ))}
@@ -410,19 +411,19 @@ export function MusicAnalysisCard({ path, auto = false }: { path: string; auto?:
       )}
       {result.chords && result.chords.length > 0 && (
         <details>
-          <summary>Chords ({result.chords.filter((c) => c.chord !== "N").length})</summary>
+          <summary>{t("Chords (")}{result.chords.filter((c) => c.chord !== "N").length})</summary>
           <p className="tools-chords">{result.chords.map((c, i) => <span key={i} title={clock(c.start)}>{c.chord === "N" ? "·" : c.chord}</span>)}</p>
         </details>
       )}
       {result.presence && (
         <div className="tools-presence">
           {Object.entries(result.presence).map(([k, v]) => <ScoreBar key={k} label={PRESENCE_LABEL[k] ?? k} value={v} />)}
-          <p className="tools-muted">{result.presence_source === "stems" ? "From this song's separated stems." : result.presence_source === "extension" ? "From the installed analysis extension." : "A guess from the spectrum; separate stems for a sure answer."}</p>
+          <p className="tools-muted">{result.presence_source === "stems" ? t("From this song's separated stems.") : result.presence_source === "extension" ? t("From the installed analysis extension.") : t("A guess from the spectrum; separate stems for a sure answer.")}</p>
         </div>
       )}
-      {d && <p>Feels <strong>{d.mood.join(", ")}</strong> · energy {Math.round(d.energy * 100)}% · brightness {Math.round(d.brightness * 100)}% · danceability {Math.round(d.danceability * 100)}%</p>}
-      {result.genre && <p>Genre: {result.genre.map((g) => `${g.label} ${Math.round(g.score * 100)}%`).join(", ")}</p>}
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => load(true)}>Analyze again</Button>
+      {d && <p>{t("Feels")}{" "}<strong>{d.mood.join(", ")}</strong>{" "}{t("· energy")}{" "}{Math.round(d.energy * 100)}{t("% · brightness")}{" "}{Math.round(d.brightness * 100)}{t("% · danceability")}{" "}{Math.round(d.danceability * 100)}%</p>}
+      {result.genre && <p>{t("Genre:")}{" "}{result.genre.map((g) => `${g.label} ${Math.round(g.score * 100)}%`).join(", ")}</p>}
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => load(true)}>{t("Analyze again")}</Button>
     </div>
   );
 }
@@ -445,14 +446,14 @@ export function AnalysisView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Tempo and key" detail="Tempo (snapped to whole bars for loops), key with Camelot number, chords per beat, sections and which repeat, loop or one-shot, what plays (drums, bass, vocals) and a mood description. Results are saved, so rename templates and the Library can use them." />
+      <WorkScope title={t("Tempo and key")} detail={t("Tempo (snapped to whole bars for loops), key with Camelot number, chords per beat, sections and which repeat, loop or one-shot, what plays (drums, bass, vocals) and a mood description. Results are saved, so rename templates and the Library can use them.")} />
       {error && <WorkIssue message={error} />}
       <div className="health-controls">
-        <FolderField label="Folder to analyze" value={folder} placeholder="Choose a folder" onChange={setFolder} />
-        <p><label className="checkbox-label"><input type="checkbox" checked={writeTags} onChange={(e) => setWriteTags(e.target.checked)} /> Write BPM and key tags where files have none</label></p>
+        <FolderField label={t("Folder to analyze")} value={folder} placeholder={t("Choose a folder")} onChange={setFolder} />
+        <p><label className="checkbox-label"><input type="checkbox" checked={writeTags} onChange={(e) => setWriteTags(e.target.checked)} />{" "}{t("Write BPM and key tags where files have none")}</label></p>
         <div className="health-actions">
-          <Button variant="primary" disabled={busy || running || !folder} onClick={start}>Analyze folder</Button>
-          {running && job && <Button variant="secondary" onClick={() => void cancelAnalysisJob(job.id)}>Stop</Button>}
+          <Button variant="primary" disabled={busy || running || !folder} onClick={start}>{t("Analyze folder")}</Button>
+          {running && job && <Button variant="secondary" onClick={() => void cancelAnalysisJob(job.id)}>{t("Stop")}</Button>}
         </div>
         {job && (
           <>
@@ -462,7 +463,7 @@ export function AnalysisView() {
         )}
       </div>
       <div className="health-controls">
-        <label className="form-field"><span>One file</span><input className="field-input" value={file} placeholder="Paste a file path, or pick a sound in the Library" onChange={(e) => setFile(e.target.value)} /></label>
+        <label className="form-field"><span>{t("One file")}</span><input className="field-input" value={file} placeholder={t("Paste a file path, or pick a sound in the Library")} onChange={(e) => setFile(e.target.value)} /></label>
         {file && <MusicAnalysisCard key={file} path={file} />}
       </div>
     </section>
@@ -540,31 +541,31 @@ export function UcsView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="UCS editor" detail="Edit CatID, FX name, creator, source and descriptive metadata per file in one grid, with category suggestions learnt from files already named the UCS way. Renames and iXML metadata are written together, and both can be undone." />
+      <WorkScope title={t("UCS editor")} detail={t("Edit CatID, FX name, creator, source and descriptive metadata per file in one grid, with category suggestions learnt from files already named the UCS way. Renames and iXML metadata are written together, and both can be undone.")} />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
-        <FolderField label="Sound effects folder" value={folder} placeholder="Choose a folder" onChange={setFolder} />
+        <FolderField label={t("Sound effects folder")} value={folder} placeholder={t("Choose a folder")} onChange={setFolder} />
         <div className="form-grid">
-          <label className="form-field"><span>Creator ID for every file</span><input className="field-input" value={fill.creator_id} onChange={(e) => setFill({ ...fill, creator_id: e.target.value })} /></label>
-          <label className="form-field"><span>Source ID for every file</span><input className="field-input" value={fill.source_id} onChange={(e) => setFill({ ...fill, source_id: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Creator ID for every file")}</span><input className="field-input" value={fill.creator_id} onChange={(e) => setFill({ ...fill, creator_id: e.target.value })} /></label>
+          <label className="form-field"><span>{t("Source ID for every file")}</span><input className="field-input" value={fill.source_id} onChange={(e) => setFill({ ...fill, source_id: e.target.value })} /></label>
         </div>
         <p className="tools-muted">
-          {loaded ? `${loaded} UCS categories loaded for suggestions.` : "Load the official UCS category list (its CSV export) for better suggestions."}{" "}
-          {admin && <label className="tools-file">Load list… <input type="file" accept=".csv,text/csv" onChange={(e) => void loadCategories(e.target.files)} /></label>}
+          {loaded ? `${loaded} UCS categories loaded for suggestions.` : t("Load the official UCS category list (its CSV export) for better suggestions.")}{" "}
+          {admin && <label className="tools-file">{t("Load list…")}{" "}<input type="file" accept=".csv,text/csv" onChange={(e) => void loadCategories(e.target.files)} /></label>}
         </p>
         <div className="health-actions">
-          <Button variant="secondary" disabled={busy || !folder} onClick={() => void load()}>Load files</Button>
-          <Button variant="secondary" disabled={busy || !rows.length} onClick={() => void check()}>Preview names</Button>
-          <label className="checkbox-label"><input type="checkbox" checked={rename} onChange={(e) => setRename(e.target.checked)} /> Rename</label>
-          <label className="checkbox-label"><input type="checkbox" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} /> Write iXML</label>
-          <Button variant="primary" disabled={busy || !rows.length || (!rename && !metadata)} onClick={apply}>Apply</Button>
+          <Button variant="secondary" disabled={busy || !folder} onClick={() => void load()}>{t("Load files")}</Button>
+          <Button variant="secondary" disabled={busy || !rows.length} onClick={() => void check()}>{t("Preview names")}</Button>
+          <label className="checkbox-label"><input type="checkbox" checked={rename} onChange={(e) => setRename(e.target.checked)} />{" "}{t("Rename")}</label>
+          <label className="checkbox-label"><input type="checkbox" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} />{" "}{t("Write iXML")}</label>
+          <Button variant="primary" disabled={busy || !rows.length || (!rename && !metadata)} onClick={apply}>{t("Apply")}</Button>
         </div>
       </div>
       {rows.length > 0 && (
         <div className="tools-grid-wrap">
           <table className="data-table tools-table tools-grid">
-            <thead><tr><th>File</th>{UCS_COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}<th>New name</th></tr></thead>
+            <thead><tr><th>{t("File")}</th>{UCS_COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}<th>{t("New name")}</th></tr></thead>
             <tbody>
               {rows.map((row, i) => (
                 <tr key={row.path}>

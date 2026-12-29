@@ -10,6 +10,7 @@ import type { ProgressEvent } from "../types";
 import { Badge, Button, LabeledSelect } from "../ui";
 import { useConfirm } from "./ReviewWorkbench";
 
+import { t } from "../i18n";
 export interface LogLine {
   text: string;
   level: "info" | "warn" | "error" | "detail";
@@ -118,34 +119,34 @@ export function ProcessDiagnostics({ onLoadPastLog }: Props) {
       {confirmDialog}
       <div className="toolbar">
         <Button variant="danger" disabled={busy} onClick={handleHardReset}>
-          Hard-reset rogue processes
+          {t("Hard-reset rogue processes")}
         </Button>
         <Button variant="ghost" disabled={busy} onClick={refresh}>
-          Refresh
+          {t("Refresh")}
         </Button>
       </div>
       <div className="field-stack compact">
         <label className="checkbox-label">
           <input type="checkbox" checked={killPorts} onChange={(e) => setKillPorts(e.target.checked)} />
-          Also kill stale API listeners on ports 8787–8797 (keeps this API)
+          {t("Also kill stale API listeners on ports 8787–8797 (keeps this API)")}
         </label>
         <label className="checkbox-label">
           <input type="checkbox" checked={clearArtifacts} onChange={(e) => setClearArtifacts(e.target.checked)} />
-          Clear orphan progress/control files
+          {t("Clear orphan progress/control files")}
         </label>
       </div>
       {message && <p className="count-muted">{message}</p>}
       <div className="kpi-grid">
         <div className="kpi kpi-compact">
-          <div className="label">Processes</div>
+          <div className="label">{t("Processes")}</div>
           <div className="value">{processes.length}</div>
         </div>
         <div className="kpi kpi-compact">
-          <div className="label">Orphan engines</div>
+          <div className="label">{t("Orphan engines")}</div>
           <div className="value">{orphans.length}</div>
         </div>
         <div className="kpi kpi-compact">
-          <div className="label">API ports</div>
+          <div className="label">{t("API ports")}</div>
           <div className="value">{ports.map((p) => p.port).join(", ") || "—"}</div>
         </div>
       </div>
@@ -164,19 +165,19 @@ export function ProcessDiagnostics({ onLoadPastLog }: Props) {
           className="field-input"
           wrapperClassName="context-field"
           labelClassName="context-label"
-          label="Past session logs"
+          label={t("Past session logs")}
           value={selectedLog}
           onChange={(e) => setSelectedLog(e.target.value)}
         >
-          <option value="">Select a log…</option>
+          <option value="">{t("Select a log…")}</option>
           {logs.map((log) => (
             <option key={log.id} value={log.id}>
-              {log.id} ({log.kind}, {Math.round(log.size_bytes / 1024)} KB)
+              {log.id} ({log.kind}, {Math.round(log.size_bytes / 1024)}{" "}{t("KB)")}
             </option>
           ))}
         </LabeledSelect>
         <Button variant="secondary" disabled={!selectedLog || busy} onClick={() => void handleLoadLog()}>
-          Load into progress log
+          {t("Load into progress log")}
         </Button>
       </div>
     </div>

@@ -64,8 +64,8 @@ const SUBTREE_TABS: TabId[] = [
   ...REVIEW_TAB_IDS.filter((id) => id !== "skipped"),
 ];
 
-/** System pages that work on files or settings, not on a scan run: no Run picker there. */
-const RUNLESS_PAGES = new Set<TabId>(["library-health", "library-tools", "environment"]);
+/** System pages that work on settings, not on a scan run: no Run picker there. */
+const RUNLESS_PAGES = new Set<TabId>(["environment"]);
 
 export default function App() {
   const [runs, setRuns] = useState<RunListItem[]>([]);

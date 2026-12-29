@@ -9,6 +9,7 @@ import type { SfxRecipe, SfxSpec } from "../../studio/sfx";
 import { Button } from "../../ui";
 import { formatParam, fromSlider, toSlider } from "./Mixer";
 
+import { t } from "../../i18n";
 export type SoundDesignerApi = {
   /** The sound-designer spec of the selected clip, when it was made here. */
   selected: SfxSpec | null;
@@ -57,8 +58,8 @@ export function SoundDesigner({ api }: { api: SoundDesignerApi }) {
   const disabled = !!working || api.busy;
 
   return (
-    <section className="daw-sfx" aria-label="Sound designer">
-      <div className="daw-sfx-recipes" role="radiogroup" aria-label="Sound">
+    <section className="daw-sfx" aria-label={t("Sound designer")}>
+      <div className="daw-sfx-recipes" role="radiogroup" aria-label={t("Sound")}>
         {byGroup.map(({ g, kinds }) => (
           <fieldset key={g}>
             <legend>{g}</legend>
@@ -89,38 +90,38 @@ export function SoundDesigner({ api }: { api: SoundDesignerApi }) {
         })}
       </div>
       <div className="daw-restore-actions">
-        <Button size="sm" disabled={disabled} onClick={() => void run("Rendering…", () => api.audition(render(spec), api.rate))}>Preview</Button>
-        <Button size="sm" variant="ghost" onClick={() => api.audition(null, api.rate)}>Stop</Button>
-        <Button size="sm" variant="ghost" disabled={disabled} title="Same settings, a new random take" onClick={() => {
+        <Button size="sm" disabled={disabled} onClick={() => void run("Rendering…", () => api.audition(render(spec), api.rate))}>{t("Preview")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => api.audition(null, api.rate)}>{t("Stop")}</Button>
+        <Button size="sm" variant="ghost" disabled={disabled} title={t("Same settings, a new random take")} onClick={() => {
           const next = { ...spec, seed: seedOf() };
           setSpec(next);
           void run("Rendering…", () => api.audition(render(next), api.rate));
-        }}>New take</Button>
-        <Button size="sm" variant="ghost" disabled={disabled} title="Nudge every control a little and hear it" onClick={() => {
+        }}>{t("New take")}</Button>
+        <Button size="sm" variant="ghost" disabled={disabled} title={t("Nudge every control a little and hear it")} onClick={() => {
           const next = vary(spec, amount, seedOf());
           setSpec(next);
           void run("Rendering…", () => api.audition(render(next), api.rate));
-        }}>Vary</Button>
-        <small>Take {spec.seed}</small>
+        }}>{t("Vary")}</Button>
+        <small>{t("Take")}{" "}{spec.seed}</small>
       </div>
       <div className="daw-restore-actions">
-        <Button size="sm" variant="primary" disabled={disabled} onClick={() => void run("Adding…", () => api.place([{ spec, channels: render(spec) }], false))}>Add at playhead</Button>
-        <Button size="sm" disabled={disabled || !api.selected} title={api.selected ? "Render the selected clip again with these settings" : "Select a clip made in the sound designer"}
-          onClick={() => void run("Updating…", () => api.place([{ spec, channels: render(spec) }], true))}>Update selected clip</Button>
+        <Button size="sm" variant="primary" disabled={disabled} onClick={() => void run("Adding…", () => api.place([{ spec, channels: render(spec) }], false))}>{t("Add at playhead")}</Button>
+        <Button size="sm" disabled={disabled || !api.selected} title={api.selected ? t("Render the selected clip again with these settings") : t("Select a clip made in the sound designer")}
+          onClick={() => void run("Updating…", () => api.place([{ spec, channels: render(spec) }], true))}>{t("Update selected clip")}</Button>
         <label className="daw-param daw-sfx-variations">
-          <span>Variations</span>
-          <input type="number" aria-label="How many variations" min={2} max={12} value={count} onChange={(e) => setCount(Math.max(2, Math.min(12, Math.round(e.currentTarget.valueAsNumber) || 2)))} />
+          <span>{t("Variations")}</span>
+          <input type="number" aria-label={t("How many variations")} min={2} max={12} value={count} onChange={(e) => setCount(Math.max(2, Math.min(12, Math.round(e.currentTarget.valueAsNumber) || 2)))} />
         </label>
         <label className="daw-param">
-          <span>Spread</span>
-          <input type="range" aria-label="How different variations are" min={0} max={1} step={0.01} value={amount} onChange={(e) => setAmount(e.currentTarget.valueAsNumber)} />
+          <span>{t("Spread")}</span>
+          <input type="range" aria-label={t("How different variations are")} min={0} max={1} step={0.01} value={amount} onChange={(e) => setAmount(e.currentTarget.valueAsNumber)} />
           <output>{Math.round(amount * 100)}%</output>
         </label>
-        <Button size="sm" disabled={disabled} title="Add several takes side by side on a new track, for footsteps, impacts or UI sets"
+        <Button size="sm" disabled={disabled} title={t("Add several takes side by side on a new track, for footsteps, impacts or UI sets")}
           onClick={() => void run("Rendering variations…", () => {
             const specs = Array.from({ length: count }, (_, i) => (i === 0 ? spec : vary(spec, amount, spec.seed + i * 7919)));
             api.place(specs.map((s) => ({ spec: s, channels: render(s) })), false);
-          })}>Add variations</Button>
+          })}>{t("Add variations")}</Button>
         {working && <small role="status">{working}</small>}
       </div>
     </section>

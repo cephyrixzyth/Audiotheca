@@ -13,6 +13,7 @@ import {
 
 
 
+import { t } from "../i18n";
 export interface PhaseProgressState {
 
   done?: number;
@@ -162,7 +163,7 @@ export function PhaseLinearProgress({
 
       <div className="phase-linear-header">
 
-        <span className="phase-linear-phase">{formatPhaseLabel(progress.phase) ?? "Current step"}</span>
+        <span className="phase-linear-phase">{formatPhaseLabel(progress.phase) ?? t("Current step")}</span>
 
         <span className="phase-linear-pct">{Math.round(pct)}%</span>
 
@@ -282,7 +283,7 @@ export function PhaseProgressBar({ activePhase, completedPhases = [], isActive, 
         lastProgressTs={lastProgressTs}
         nowMs={nowMs}
       />
-      <div className="phase-progress-bar" role="list" aria-label="Scan pipeline progress">
+      <div className="phase-progress-bar" role="list" aria-label={t("Scan pipeline progress")}>
         {nodes.map(({ phase, code, state }) => {
           const isHovered = hoveredId === phase.id;
           const compact = !["active", "paused", "failed"].includes(state) && !isHovered && pinnedId !== phase.id;

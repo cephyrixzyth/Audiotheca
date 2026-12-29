@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchAuditLog, fetchRuntimePolicy, fetchTransactionLedger, rollbackBatch, type RollbackResult } from "../api/client";
 import { Button, Tabs } from "../ui";
 
+import { t } from "../i18n";
 export function AuditLogPanel({ initialView = "audit" }: { initialView?: "audit" | "ledger" }) {
   const [audit, setAudit] = useState<Array<Record<string, unknown>>>([]);
   const [ledger, setLedger] = useState<Array<Record<string, unknown>>>([]);
@@ -59,12 +60,12 @@ export function AuditLogPanel({ initialView = "audit" }: { initialView?: "audit"
       {readError && <WorkIssue message={readError} retry={() => setRevision(v => v + 1)} />}
       {policy && (
         <p className="count-muted">
-          Air-gap: {policy.air_gap ? "on" : "off"} · Path mask: {policy.path_mask ? "on" : "off"} · Outbound:{" "}
+          {t("Air-gap:")}{" "}{policy.air_gap ? "on" : "off"}{" "}{t("· Path mask:")}{" "}{policy.path_mask ? "on" : "off"}{" "}{t("· Outbound:")}{" "}
           {policy.outbound_allowed ? "allowed" : "blocked"}
         </p>
       )}
       <Tabs
-        aria-label="Audit log views"
+        aria-label={t("Audit log views")}
         value={tab}
         onValueChange={(next) => setTab(next as "audit" | "ledger")}
         items={[
@@ -73,35 +74,35 @@ export function AuditLogPanel({ initialView = "audit" }: { initialView?: "audit"
         ]}
       />
       {tab === "ledger" && (
-        <section className="work-disclosure" aria-label="Restore staged files">
-          <p className="work-neutral">Preview a batch to check its original paths. Confirming restores only the entries that passed that preview.</p>
-          <label htmlFor="restore-batch">Restore staged files</label>{" "}
+        <section className="work-disclosure" aria-label={t("Restore staged files")}>
+          <p className="work-neutral">{t("Preview a batch to check its original paths. Confirming restores only the entries that passed that preview.")}</p>
+          <label htmlFor="restore-batch">{t("Restore staged files")}</label>{" "}
           <select id="restore-batch" value={selectedBatch} disabled={busy} onChange={event => {
             setSelectedBatch(event.target.value); setResult(null); setError("");
           }}>
-            <option value="">Select a batch</option>
+            <option value="">{t("Select a batch")}</option>
             {eligibleBatches.map(batch => {
               const first = ledger.find(row => row.batch_id === batch);
               return <option key={batch} value={batch}>{String(first?.op)} · {String(first?.ts).slice(0, 19)} · {batch}</option>;
             })}
           </select>{" "}
-          <Button disabled={!selectedBatch || busy} onClick={() => void reviewOrRestore(false)}>Preview restore</Button>
+          <Button disabled={!selectedBatch || busy} onClick={() => void reviewOrRestore(false)}>{t("Preview restore")}</Button>
           {error && <p role="alert">{error}</p>}
           {result && <div aria-live="polite">
-            <p>{result.rolled_back} {result.dry_run ? "ready to restore" : "restored"} · {result.failed} requiring review</p>
+            <p>{result.rolled_back} {result.dry_run ? t("ready to restore") : "restored"} · {result.failed}{" "}{t("requiring review")}</p>
             <ul>{result.results.map(row => <li key={row.entry_id}>
               {row.src} → {row.dst}{row.error && <strong> · {row.error}</strong>}
             </li>)}</ul>
             {result.dry_run && result.rolled_back > 0 &&
               <Button disabled={busy} onClick={() => void reviewOrRestore(true)}>
-                Confirm restore of {result.rolled_back} {result.rolled_back === 1 ? "entry" : "entries"}
+                {t("Confirm restore of")}{" "}{result.rolled_back} {result.rolled_back === 1 ? "entry" : "entries"}
               </Button>}
           </div>}
         </section>
       )}
-      <div className="work-record-list" aria-label={tab === "ledger" ? "File operations" : "Security events"}>
+      <div className="work-record-list" aria-label={tab === "ledger" ? t("File operations") : t("Security events")}>
         {rows.length === 0 ? (
-          <p className="work-neutral">{loading ? "Loading history…" : readError ? "History unavailable." : "No entries recorded yet."}</p>
+          <p className="work-neutral">{loading ? t("Loading history…") : readError ? t("History unavailable.") : t("No entries recorded yet.")}</p>
         ) : (
           rows
             .slice()
@@ -110,9 +111,9 @@ export function AuditLogPanel({ initialView = "audit" }: { initialView?: "audit"
               <details key={String(row.id ?? `${row.ts}-${index}`)} className="work-record">
                 <summary><span>{String(row.op ?? row.event ?? row.action ?? "Event").replaceAll("_", " ")} {row.status ? "· " + String(row.status) : ""}</span>
                   <span className="work-neutral">{String(row.ts ?? "").replace("T", " ").slice(0, 19)}</span></summary>
-                {row.src ? <p><strong>From</strong> {String(row.src)}</p> : null}
-                {row.dst ? <p><strong>To</strong> {String(row.dst)}</p> : null}
-                {row.batch_id ? <p>Batch {String(row.batch_id)}</p> : null}
+                {row.src ? <p><strong>{t("From")}</strong> {String(row.src)}</p> : null}
+                {row.dst ? <p><strong>{t("To")}</strong> {String(row.dst)}</p> : null}
+                {row.batch_id ? <p>{t("Batch")}{" "}{String(row.batch_id)}</p> : null}
                 <pre>{JSON.stringify(row, null, 2)}</pre>
               </details>
             ))

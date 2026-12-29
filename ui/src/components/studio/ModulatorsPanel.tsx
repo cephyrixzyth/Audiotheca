@@ -6,6 +6,7 @@ import type { LfoShape, Modulator, ModulatorKind } from "../../studio/modulators
 import { MASTER } from "../../studio/model";
 import type { Session } from "../../studio/model";
 
+import { t as tl } from "../../i18n";
 export type ModulatorsApi = {
   session: Session;
   change: (next: Session, label: string) => void;
@@ -43,9 +44,9 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
     return strip ? automatableParams(strip, s, id === MASTER).filter((p) => p.param !== "mute") : [];
   };
   return (
-    <section className="daw-blocks" aria-label="Modulators">
+    <section className="daw-blocks" aria-label={tl("Modulators")}>
       <header className="daw-fx-row">
-        <select aria-label="New modulator type" value={kind} onChange={(e) => setKind(e.target.value as ModulatorKind)}>
+        <select aria-label={tl("New modulator type")} value={kind} onChange={(e) => setKind(e.target.value as ModulatorKind)}>
           {Object.entries(MOD_KINDS).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -53,19 +54,19 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
           ))}
         </select>
         <button type="button" className="daw-mini" disabled={mods.length >= MAX_MODULATORS} onClick={() => set([...mods, newModulator(api.newId(), kind, mods.length)], "Add modulator")}>
-          Add modulator
+          {tl("Add modulator")}
         </button>
       </header>
-      {!mods.length && <p className="daw-empty">A modulator moves any control on any track: an LFO or random steps sweep it, an envelope follower tracks another track's level, and a macro knob moves many controls at once.</p>}
+      {!mods.length && <p className="daw-empty">{tl("A modulator moves any control on any track: an LFO or random steps sweep it, an envelope follower tracks another track's level, and a macro knob moves many controls at once.")}</p>}
       <ul className="daw-block-list">
         {mods.map((m) => (
           <li key={m.id} className="daw-block" data-kind="automation">
             <div className="daw-block-head">
-              <input type="text" aria-label="Modulator name" maxLength={100} value={m.name} onChange={(e) => patch(m.id, { name: e.target.value }, "Rename modulator")} />
+              <input type="text" aria-label={tl("Modulator name")} maxLength={100} value={m.name} onChange={(e) => patch(m.id, { name: e.target.value }, "Rename modulator")} />
               <small>{MOD_KINDS[m.kind]} · {m.targets.length} target{m.targets.length === 1 ? "" : "s"}</small>
               <label className="daw-check">
                 <input type="checkbox" checked={m.bypass} onChange={(e) => patch(m.id, { bypass: e.target.checked }, "Bypass modulator")} />
-                Off
+                {tl("Off")}
               </label>
               <button type="button" className="daw-mini" aria-label={"Delete " + m.name} onClick={() => set(mods.filter((x) => x.id !== m.id), "Delete modulator")}>
                 ×
@@ -75,7 +76,7 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
             <div className="daw-block-body">
               {(m.kind === "lfo" || m.kind === "random") && (
                 <span className="daw-fx-row">
-                  <select aria-label="Sync" value={m.sync} onChange={(e) => patch(m.id, { sync: Number(e.target.value) }, "Modulator sync")}>
+                  <select aria-label={tl("Sync")} value={m.sync} onChange={(e) => patch(m.id, { sync: Number(e.target.value) }, "Modulator sync")}>
                     {MOD_SYNCS.map((x) => (
                       <option key={x} value={x}>
                         {SYNC_LABELS[x]}
@@ -84,12 +85,12 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
                   </select>
                   {m.sync === 0 && (
                     <label>
-                      Rate{" "}
-                      <input type="number" aria-label="Rate in hertz" min={0.01} max={40} step={0.01} value={m.rate} onChange={(e) => patch(m.id, { rate: Math.min(40, Math.max(0.01, e.target.valueAsNumber || 1)) }, "Modulator rate")} /> Hz
+                      {tl("Rate")}{" "}
+                      <input type="number" aria-label={tl("Rate in hertz")} min={0.01} max={40} step={0.01} value={m.rate} onChange={(e) => patch(m.id, { rate: Math.min(40, Math.max(0.01, e.target.valueAsNumber || 1)) }, "Modulator rate")} />{" "}{tl("Hz")}
                     </label>
                   )}
                   {m.kind === "lfo" ? (
-                    <select aria-label="Shape" value={m.shape} onChange={(e) => patch(m.id, { shape: e.target.value as LfoShape }, "Modulator shape")}>
+                    <select aria-label={tl("Shape")} value={m.shape} onChange={(e) => patch(m.id, { shape: e.target.value as LfoShape }, "Modulator shape")}>
                       {Object.entries(LFO_SHAPES).map(([k, label]) => (
                         <option key={k} value={k}>
                           {label}
@@ -98,15 +99,15 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
                     </select>
                   ) : (
                     <label>
-                      Glide <input type="range" aria-label="Glide" min={0} max={1} step={0.01} value={m.smooth} onChange={(e) => patch(m.id, { smooth: e.target.valueAsNumber }, "Modulator glide", true)} onPointerUp={api.commit} />
+                      {tl("Glide")}{" "}<input type="range" aria-label={tl("Glide")} min={0} max={1} step={0.01} value={m.smooth} onChange={(e) => patch(m.id, { smooth: e.target.valueAsNumber }, "Modulator glide", true)} onPointerUp={api.commit} />
                     </label>
                   )}
                 </span>
               )}
               {m.kind === "envelope" && (
                 <span className="daw-fx-row">
-                  <select aria-label="Follow track" value={m.source ?? ""} onChange={(e) => patch(m.id, { source: e.target.value || undefined }, "Follow track")}>
-                    <option value="">Pick a track to follow…</option>
+                  <select aria-label={tl("Follow track")} value={m.source ?? ""} onChange={(e) => patch(m.id, { source: e.target.value || undefined }, "Follow track")}>
+                    <option value="">{tl("Pick a track to follow…")}</option>
                     {s.tracks.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
@@ -114,23 +115,23 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
                     ))}
                   </select>
                   <label>
-                    Attack <input type="number" aria-label="Attack" min={0.001} max={2} step={0.001} value={m.attack} onChange={(e) => patch(m.id, { attack: Math.min(2, Math.max(0.001, e.target.valueAsNumber || 0.01)) }, "Modulator attack")} /> s
+                    {tl("Attack")}{" "}<input type="number" aria-label={tl("Attack")} min={0.001} max={2} step={0.001} value={m.attack} onChange={(e) => patch(m.id, { attack: Math.min(2, Math.max(0.001, e.target.valueAsNumber || 0.01)) }, "Modulator attack")} /> s
                   </label>
                   <label>
-                    Release <input type="number" aria-label="Release" min={0.005} max={5} step={0.005} value={m.release} onChange={(e) => patch(m.id, { release: Math.min(5, Math.max(0.005, e.target.valueAsNumber || 0.2)) }, "Modulator release")} /> s
+                    {tl("Release")}{" "}<input type="number" aria-label={tl("Release")} min={0.005} max={5} step={0.005} value={m.release} onChange={(e) => patch(m.id, { release: Math.min(5, Math.max(0.005, e.target.valueAsNumber || 0.2)) }, "Modulator release")} /> s
                   </label>
                 </span>
               )}
               {m.kind === "macro" && (
                 <label className="daw-param">
-                  <span>Knob</span>
+                  <span>{tl("Knob")}</span>
                   <input type="range" aria-label={m.name + " knob"} min={0} max={1} step={0.001} value={m.value}
                     onChange={(e) => patch(m.id, { value: e.target.valueAsNumber }, "Turn macro", true)} onPointerUp={api.commit} onKeyUp={api.commit} />
                   <output>{Math.round(m.value * 100)}%</output>
                 </label>
               )}
               <fieldset className="daw-mod-targets">
-                <legend>Targets</legend>
+                <legend>{tl("Targets")}</legend>
                 {m.targets.map((t, i) => {
                   const params = paramsOf(t.strip);
                   return (
@@ -146,7 +147,7 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
                         ))}
                       </select>
                       <select aria-label={`Target ${i + 1} control`} value={t.param} onChange={(e) => patch(m.id, { targets: m.targets.map((x, j) => (j === i ? { ...x, param: e.target.value } : x)) }, "Modulator target")}>
-                        {!params.some((p) => p.param === t.param) && <option value={t.param}>(missing)</option>}
+                        {!params.some((p) => p.param === t.param) && <option value={t.param}>{tl("(missing)")}</option>}
                         {params.map((p) => (
                           <option key={p.param} value={p.param}>
                             {p.label}
@@ -166,7 +167,7 @@ export function ModulatorsPanel({ api }: { api: ModulatorsApi }) {
                   const strip = s.tracks[0]?.id ?? MASTER;
                   patch(m.id, { targets: [...m.targets, { strip, param: paramsOf(strip)[0]?.param ?? "volume", depth: 0.5 }] }, "Add modulator target");
                 }}>
-                  Add target
+                  {tl("Add target")}
                 </button>
               </fieldset>
             </div>

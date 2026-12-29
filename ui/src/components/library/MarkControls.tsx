@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { MARK_COLORS, type LibraryMark, type MarkColor } from "../../api/library";
 
+import { t } from "../../i18n";
 export const COLOR_LABELS: Record<MarkColor, string> = {
   red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", blue: "Blue", purple: "Purple", gray: "Gray",
 };
@@ -14,7 +15,7 @@ export function StarRating({ value, onChange, size = "sm", label }: {
       onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
       {[1, 2, 3, 4, 5].map((star) => (
         <button key={star} type="button" role="radio" aria-checked={value === star}
-          aria-label={`${star} star${star === 1 ? "" : "s"}`} title={value === star ? "Clear rating (0)" : `Rate ${star} (${star})`}
+          aria-label={`${star} star${star === 1 ? "" : "s"}`} title={value === star ? t("Clear rating (0)") : `Rate ${star} (${star})`}
           className={star <= value ? "is-on" : ""} tabIndex={star === Math.max(1, value) ? 0 : -1}
           onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
             if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); onChange(Math.min(5, value + 1)); }
@@ -31,7 +32,7 @@ export function StarRating({ value, onChange, size = "sm", label }: {
 export function FavoriteToggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
     <button type="button" className={`mark-favorite${on ? " is-on" : ""}`} aria-pressed={on}
-      aria-label={on ? `Remove ${label} from favorites` : `Add ${label} to favorites`} title="Favorite (F)"
+      aria-label={on ? `Remove ${label} from favorites` : `Add ${label} to favorites`} title={t("Favorite (F)")}
       onClick={(event) => { event.stopPropagation(); onChange(!on); }}>
       {on ? "♥" : "♡"}
     </button>
@@ -40,9 +41,9 @@ export function FavoriteToggle({ on, onChange, label }: { on: boolean; onChange:
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (color: MarkColor | "") => void }) {
   return (
-    <span className="mark-colors" role="radiogroup" aria-label="Color label">
-      <button type="button" role="radio" aria-checked={!value} className="mark-color mark-color-none" title="No color"
-        aria-label="No color" onClick={() => onChange("")} />
+    <span className="mark-colors" role="radiogroup" aria-label={t("Color label")}>
+      <button type="button" role="radio" aria-checked={!value} className="mark-color mark-color-none" title={t("No color")}
+        aria-label={t("No color")} onClick={() => onChange("")} />
       {MARK_COLORS.map((color) => (
         <button key={color} type="button" role="radio" aria-checked={value === color} title={COLOR_LABELS[color]}
           aria-label={COLOR_LABELS[color]} className={`mark-color mark-color-${color}`} onClick={() => onChange(color)} />

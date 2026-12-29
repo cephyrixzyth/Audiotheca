@@ -15,6 +15,7 @@ import type { Session } from "../../studio/model";
 import { reaches } from "../../studio/engine";
 import type { StudioTapSource } from "../../studio/engine";
 
+import { t } from "../../i18n";
 export type ExtrasApi = {
   session: Session;
   cursor: number;
@@ -47,13 +48,13 @@ export function EffectExtras({ api, stripId, effect, update, userPresets }: Prop
     <div className="daw-fx-extras">
       {SIDECHAIN_TYPES.has(effect.type) && (
         <label className="daw-param">
-          <span>{effect.type === "vocoder" ? "Carrier track" : "Sidechain key"}</span>
+          <span>{effect.type === "vocoder" ? t("Carrier track") : t("Sidechain key")}</span>
           <select
-            aria-label="Sidechain source"
+            aria-label={t("Sidechain source")}
             value={effect.sidechain ?? ""}
             onChange={(e) => update({ sidechain: e.target.value || undefined }, "Set sidechain")}
           >
-            <option value="">{effect.type === "vocoder" ? "Built-in carrier" : "This track (no sidechain)"}</option>
+            <option value="">{effect.type === "vocoder" ? t("Built-in carrier") : t("This track (no sidechain)")}</option>
             {keys.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -67,7 +68,7 @@ export function EffectExtras({ api, stripId, effect, update, userPresets }: Prop
       <Regions api={api} effect={effect} update={update} />
       <Compare effect={effect} update={update} userPresets={userPresets} />
       {SPECTRUM_TYPES.has(effect.type) && api.tap && api.audioContext && (
-        <Spectrum tap={api.tap} context={api.audioContext} source={{ track: stripId, point: "fx", fx: effect.id }} label="Spectrum after this insert" />
+        <Spectrum tap={api.tap} context={api.audioContext} source={{ track: stripId, point: "fx", fx: effect.id }} label={t("Spectrum after this insert")} />
       )}
     </div>
   );
@@ -78,10 +79,10 @@ function IrPicker({ api, stripId, effect, update }: Pick<Props, "api" | "stripId
   const sources = api.session.sources.filter((x) => !x.voice && x.duration <= 30);
   return (
     <label className="daw-param">
-      <span>Impulse response</span>
+      <span>{t("Impulse response")}</span>
       <span className="daw-fx-row">
-        <select aria-label="Impulse response" value={effect.ir ?? ""} onChange={(e) => update({ ir: e.target.value || undefined }, "Set impulse response")}>
-          <option value="">Built-in ({effect.type === "cabinet" ? "speaker model" : "space"})</option>
+        <select aria-label={t("Impulse response")} value={effect.ir ?? ""} onChange={(e) => update({ ir: e.target.value || undefined }, "Set impulse response")}>
+          <option value="">{t("Built-in (")}{effect.type === "cabinet" ? t("speaker model") : "space"})</option>
           {sources.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name}
@@ -91,7 +92,7 @@ function IrPicker({ api, stripId, effect, update }: Pick<Props, "api" | "stripId
         {api.loadIr && (
           <>
             <button type="button" className="daw-mini" onClick={() => file.current?.click()}>
-              Load IR…
+              {t("Load IR…")}
             </button>
             <input
               ref={file}
@@ -132,10 +133,10 @@ function AmpModelPicker({ api, stripId, effect, update }: Pick<Props, "api" | "s
   const rate = api.audioContext?.sampleRate;
   return (
     <div className="daw-param daw-ampmodel">
-      <span>Amp model</span>
+      <span>{t("Amp model")}</span>
       <span className="daw-fx-row">
-        <select aria-label="Amp model" value={effect.model ?? ""} onChange={(e) => update({ model: e.target.value || undefined }, "Set amp model")}>
-          <option value="">None (tone controls only)</option>
+        <select aria-label={t("Amp model")} value={effect.model ?? ""} onChange={(e) => update({ model: e.target.value || undefined }, "Set amp model")}>
+          <option value="">{t("None (tone controls only)")}</option>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -145,14 +146,14 @@ function AmpModelPicker({ api, stripId, effect, update }: Pick<Props, "api" | "s
         {api.loadAmpModel && (
           <>
             <button type="button" className="daw-mini" onClick={() => file.current?.click()}>
-              Load .nam…
+              {t("Load .nam…")}
             </button>
             <input
               ref={file}
               type="file"
               accept=".nam,application/json"
               hidden
-              aria-label="Amp model file"
+              aria-label={t("Amp model file")}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
@@ -165,7 +166,7 @@ function AmpModelPicker({ api, stripId, effect, update }: Pick<Props, "api" | "s
       {model && (
         <small className="daw-ampmodel-info">
           {[model.gear, model.architecture, weight && `${weight} to play live`].filter(Boolean).join(" · ")}
-          {weight === "heavy" && ". If playback crackles, print the track or bake it."}
+          {weight === "heavy" && t(". If playback crackles, print the track or bake it.")}
           {rate && Math.abs(rate - model.sampleRate) > 1 && ` Trained at ${model.sampleRate / 1000} kHz; Studio runs at ${rate / 1000} kHz, so the tone shifts slightly.`}
         </small>
       )}
@@ -180,7 +181,7 @@ function Regions({ api, effect, update }: Pick<Props, "api" | "effect" | "update
   const beat = 60 / api.session.tempo;
   return (
     <div className="daw-fx-regions">
-      <span>Runs {regions.length ? "only in these spans" : "everywhere"}</span>
+      <span>{t("Runs")}{" "}{regions.length ? t("only in these spans") : "everywhere"}</span>
       {regions.map((r, i) => (
         <span key={i} className="daw-fx-row">
           <input type="number" aria-label={`Region ${i + 1} start`} min={0} step={0.01} value={+r.start.toFixed(3)}
@@ -195,7 +196,7 @@ function Regions({ api, effect, update }: Pick<Props, "api" | "effect" | "update
         </span>
       ))}
       <button type="button" className="daw-mini" onClick={() => set([...regions, { start: api.cursor, end: api.cursor + beat * 4 }], "Add effect region")}>
-        Add span at playhead
+        {t("Add span at playhead")}
       </button>
     </div>
   );
@@ -226,27 +227,27 @@ function Compare({ effect, update, userPresets }: Pick<Props, "effect" | "update
   const found = query ? all.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())) : [];
   return (
     <div className="daw-fx-compare">
-      <span className="daw-fx-row" role="group" aria-label="Compare settings">
+      <span className="daw-fx-row" role="group" aria-label={t("Compare settings")}>
         <button type="button" className={"daw-mini" + (slots.active === "A" ? " is-on" : "")} aria-pressed={slots.active === "A"} onClick={() => slots.active !== "A" && flip()}>
           A
         </button>
         <button type="button" className={"daw-mini" + (slots.active === "B" ? " is-on" : "")} aria-pressed={slots.active === "B"} onClick={() => slots.active !== "B" && flip()}>
           B
         </button>
-        <button type="button" className="daw-mini" title="Copy these settings to the other slot" onClick={() => setSlots({ ...slots, other: { ...effect.params } })}>
-          Copy to {slots.active === "A" ? "B" : "A"}
+        <button type="button" className="daw-mini" title={t("Copy these settings to the other slot")} onClick={() => setSlots({ ...slots, other: { ...effect.params } })}>
+          {t("Copy to")}{" "}{slots.active === "A" ? "B" : "A"}
         </button>
-        <button type="button" className="daw-mini" aria-label="Previous preset" onClick={() => step(-1)}>
+        <button type="button" className="daw-mini" aria-label={t("Previous preset")} onClick={() => step(-1)}>
           ‹
         </button>
-        <small aria-live="polite">{index >= 0 && all[index] ? all[index].name : "Preset"}</small>
-        <button type="button" className="daw-mini" aria-label="Next preset" onClick={() => step(1)}>
+        <small aria-live="polite">{index >= 0 && all[index] ? all[index].name : t("Preset")}</small>
+        <button type="button" className="daw-mini" aria-label={t("Next preset")} onClick={() => step(1)}>
           ›
         </button>
-        <input type="search" aria-label="Search presets" placeholder="Search presets" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" aria-label={t("Search presets")} placeholder={t("Search presets")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </span>
       {found.length > 0 && (
-        <ul className="daw-fx-found" aria-label="Matching presets">
+        <ul className="daw-fx-found" aria-label={t("Matching presets")}>
           {found.slice(0, 12).map((p) => (
             <li key={(p.mine ? "u:" : "b:") + p.name}>
               <button type="button" className="daw-mini" onClick={() => {

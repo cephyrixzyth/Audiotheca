@@ -9,6 +9,7 @@ import { waveformPeaks } from "../../studio/waveform";
 import { MAX_SCRIPT, SCRIPT_EXAMPLES, SCRIPT_FUNCTIONS, SCRIPT_VARIABLES, ScriptError, compileScript } from "../../studio/clipScript";
 import { Button } from "../../ui";
 
+import { t } from "../../i18n";
 const W = 1000;
 const H = 100;
 
@@ -141,7 +142,7 @@ export function EnvelopeEditor({ api, clip, buffer, color }: { api: EditApi; cli
   const sel = points[picked];
   return (
     <details className="daw-envelope" open={points.length > 0 || undefined}>
-      <summary>Volume envelope{points.length ? ` · ${points.length} points` : ""}</summary>
+      <summary>{t("Volume envelope")}{points.length ? ` · ${points.length} points` : ""}</summary>
       <div
         className="daw-envelope-box"
         role="group"
@@ -180,12 +181,12 @@ export function EnvelopeEditor({ api, clip, buffer, color }: { api: EditApi; cli
         {sel ? (
           <>
             <small>
-              Point {picked + 1}: {dbText(sel.value)}
+              {t("Point")}{" "}{picked + 1}: {dbText(sel.value)}
             </small>
             <label className="daw-field">
-              <span>Curve to next point</span>
+              <span>{t("Curve to next point")}</span>
               <select
-                aria-label="Envelope curve"
+                aria-label={t("Envelope curve")}
                 value={sel.curve ?? "linear"}
                 onChange={(e) =>
                   write(
@@ -203,11 +204,11 @@ export function EnvelopeEditor({ api, clip, buffer, color }: { api: EditApi; cli
             </label>
           </>
         ) : (
-          <small className="daw-hint">Click to add a point. Drag points to shape the volume; Alt-click removes one. The middle line is unity gain.</small>
+          <small className="daw-hint">{t("Click to add a point. Drag points to shape the volume; Alt-click removes one. The middle line is unity gain.")}</small>
         )}
         {points.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => write([], "Clear envelope")}>
-            Clear envelope
+            {t("Clear envelope")}
           </Button>
         )}
       </div>
@@ -290,7 +291,7 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
   };
   return (
     <details className="daw-warp" open={!!source.origin?.warp || undefined}>
-      <summary>Warp markers{markers.length ? ` · ${markers.length}` : ""}</summary>
+      <summary>{t("Warp markers")}{markers.length ? ` · ${markers.length}` : ""}</summary>
       <div
         className="daw-warp-box"
         onPointerMove={(e) => {
@@ -304,7 +305,7 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
       >
         <div
           className="daw-warp-original"
-          title="Click to add a warp marker here"
+          title={t("Click to add a warp marker here")}
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             add(winStart + ((e.clientX - r.left) / r.width) * total);
@@ -360,29 +361,29 @@ export function WarpEditor({ api, clip, color }: { api: WarpApi; clip: Clip; col
       </div>
       <label className="daw-check">
         <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
-        Snap markers to beats
+        {t("Snap markers to beats")}
       </label>
       <div className="studio-switches">
-        <Button size="sm" disabled={!buffer} onClick={transients} title="Add a marker at each attack in the audio">
-          Detect transients
+        <Button size="sm" disabled={!buffer} onClick={transients} title={t("Add a marker at each attack in the audio")}>
+          {t("Detect transients")}
         </Button>
-        <Button size="sm" disabled={!markers.length} onClick={quantize} title="Move every marker to the nearest beat">
-          Quantize to beats
+        <Button size="sm" disabled={!markers.length} onClick={quantize} title={t("Move every marker to the nearest beat")}>
+          {t("Quantize to beats")}
         </Button>
         <Button size="sm" variant="ghost" disabled={!markers.length} onClick={() => setMarkers([])}>
-          Clear markers
+          {t("Clear markers")}
         </Button>
       </div>
       <div className="studio-switches">
         <Button size="sm" variant="primary" disabled={!dirty || !markers.length || api.busy} onClick={() => api.warp(draft)}>
-          Apply warp
+          {t("Apply warp")}
         </Button>
         <Button size="sm" variant="ghost" disabled={!source.origin?.warp || api.busy} onClick={() => api.warp(null)}>
-          Remove warp
+          {t("Remove warp")}
         </Button>
       </div>
       <p className="daw-hint">
-        Click the waveform to pin a moment of the original, then drag the handle below it to where it should land (arrow keys move by a beat). Apply renders the stretched audio; the original is kept.
+        {t("Click the waveform to pin a moment of the original, then drag the handle below it to where it should land (arrow keys move by a beat). Apply renders the stretched audio; the original is kept.")}
       </p>
     </details>
   );
@@ -431,11 +432,11 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
   };
   return (
     <details className="daw-script" open={!!applied || undefined}>
-      <summary>Clip script{applied ? ": " + applied.name : ""}</summary>
+      <summary>{t("Clip script")}{applied ? ": " + applied.name : ""}</summary>
       <label className="daw-field">
-        <span>Example</span>
+        <span>{t("Example")}</span>
         <select
-          aria-label="Script example"
+          aria-label={t("Script example")}
           value=""
           onChange={(e) => {
             const ex = SCRIPT_EXAMPLES.find((x) => x.name === e.target.value);
@@ -445,7 +446,7 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
             setProblem("");
           }}
         >
-          <option value="">Start from an example…</option>
+          <option value="">{t("Start from an example…")}</option>
           {SCRIPT_EXAMPLES.map((x) => (
             <option key={x.name} value={x.name}>
               {x.name}
@@ -454,11 +455,11 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
         </select>
       </label>
       <label className="daw-field">
-        <span>Name</span>
-        <input aria-label="Script name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        <span>{t("Name")}</span>
+        <input aria-label={t("Script name")} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
       </label>
       <textarea
-        aria-label="Script"
+        aria-label={t("Script")}
         className="daw-script-code"
         spellCheck={false}
         rows={Math.min(12, Math.max(4, code.split("\n").length + 1))}
@@ -476,18 +477,17 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
         </p>
       )}
       <div className="studio-switches">
-        <Button size="sm" disabled={!!mistake || api.busy} onClick={() => void run()} title="Render the script over this clip's audio (Ctrl+Enter)">
-          Run script
+        <Button size="sm" disabled={!!mistake || api.busy} onClick={() => void run()} title={t("Render the script over this clip's audio (Ctrl+Enter)")}>
+          {t("Run script")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={!applied || api.busy} onClick={() => void api.script("", null)} title="Go back to the audio before the script">
-          Remove script
+        <Button size="sm" variant="ghost" disabled={!applied || api.busy} onClick={() => void api.script("", null)} title={t("Go back to the audio before the script")}>
+          {t("Remove script")}
         </Button>
       </div>
       <details className="daw-script-help">
-        <summary>How scripts work</summary>
+        <summary>{t("How scripts work")}</summary>
         <p>
-          Each line is <code>name = expression</code>. The last line gives every output sample. Variables keep their value from one sample to the next. A line
-          setting <code>length</code> sets the output length in seconds. Lines starting with <code>#</code> are notes.
+          {t("Each line is")}{" "}<code>{t("name = expression")}</code>{t(". The last line gives every output sample. Variables keep their value from one sample to the next. A line setting")}{" "}<code>length</code>{" "}{t("sets the output length in seconds. Lines starting with")}{" "}<code>#</code>{" "}{t("are notes.")}
         </p>
         <dl>
           {SCRIPT_VARIABLES.map(([k, v]) => (
@@ -500,8 +500,7 @@ export function ScriptEditor({ api, clip }: { api: EditApi & { busy: boolean; sc
           ))}
         </dl>
         <p>
-          Functions: <code>{SCRIPT_FUNCTIONS}</code>. <code>input(seconds)</code> reads this channel at any moment, which is how stutters, reverses and speed changes
-          work. Scripts can only do arithmetic on the audio.
+          {t("Functions:")}{" "}<code>{SCRIPT_FUNCTIONS}</code>. <code>{t("input(seconds)")}</code>{" "}{t("reads this channel at any moment, which is how stutters, reverses and speed changes work. Scripts can only do arithmetic on the audio.")}
         </p>
       </details>
     </details>

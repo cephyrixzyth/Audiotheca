@@ -20,6 +20,7 @@ import {
 import type { ControlPhase } from "./Mixer";
 import { getJson, putJson } from "../../api/client";
 
+import { t } from "../../i18n";
 type Port = { id: string; name?: string | null; state?: string };
 type InPort = Port & { onmidimessage: ((e: { data: Uint8Array | null }) => void) | null };
 type OutPort = Port & { send(data: number[]): void };
@@ -286,59 +287,59 @@ export function ControlSurfacePanel({ session, selected, playing, recording, cur
   const lastStrip = Math.min(session.tracks.length, bank + 8);
   return (
     <details className="daw-surface">
-      <summary>Control surface (Mackie Control, HUI){connected && prefs.input ? " · on" : ""}</summary>
+      <summary>{t("Control surface (Mackie Control, HUI)")}{connected && prefs.input ? t(" · on") : ""}</summary>
       {!connected ? (
         <div className="daw-midi-learn-pick">
-          <Button size="sm" onClick={() => void connect()}>Connect a control surface</Button>
-          <small className="daw-hint">Motor faders, pan encoders, mute, solo, arm, select, transport and banks of eight tracks.</small>
+          <Button size="sm" onClick={() => void connect()}>{t("Connect a control surface")}</Button>
+          <small className="daw-hint">{t("Motor faders, pan encoders, mute, solo, arm, select, transport and banks of eight tracks.")}</small>
         </div>
       ) : (
         <>
           <div className="daw-midi-learn-pick">
             <label className="daw-field">
-              <span>Protocol</span>
-              <select aria-label="Surface protocol" value={prefs.protocol} onChange={(e) => setPrefs({ ...prefs, protocol: e.target.value as SurfaceProtocol })}>
-                <option value="mcu">Mackie Control</option>
+              <span>{t("Protocol")}</span>
+              <select aria-label={t("Surface protocol")} value={prefs.protocol} onChange={(e) => setPrefs({ ...prefs, protocol: e.target.value as SurfaceProtocol })}>
+                <option value="mcu">{t("Mackie Control")}</option>
                 <option value="hui">HUI</option>
               </select>
             </label>
             <label className="daw-field">
-              <span>From surface</span>
-              <select aria-label="Surface input" value={prefs.input} onChange={(e) => setPrefs({ ...prefs, input: e.target.value })}>
-                <option value="">None</option>
+              <span>{t("From surface")}</span>
+              <select aria-label={t("Surface input")} value={prefs.input} onChange={(e) => setPrefs({ ...prefs, input: e.target.value })}>
+                <option value="">{t("None")}</option>
                 {ports.inputs.map((p) => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
               </select>
             </label>
             <label className="daw-field">
-              <span>To surface</span>
-              <select aria-label="Surface output" value={prefs.output} onChange={(e) => setPrefs({ ...prefs, output: e.target.value })}>
-                <option value="">None</option>
+              <span>{t("To surface")}</span>
+              <select aria-label={t("Surface output")} value={prefs.output} onChange={(e) => setPrefs({ ...prefs, output: e.target.value })}>
+                <option value="">{t("None")}</option>
                 {ports.outputs.map((p) => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
               </select>
             </label>
           </div>
           <div className="daw-midi-learn-pick">
-            <Button size="sm" disabled={bank === 0} onClick={() => { setBank(moveBank(bank, -8, session.tracks.length)); last.current = undefined; }}>◀ Bank</Button>
-            <small className="daw-hint" role="status">{session.tracks.length ? `Tracks ${first}–${lastStrip} on the surface` : "No tracks yet"}</small>
-            <Button size="sm" disabled={bank + 8 >= session.tracks.length} onClick={() => { setBank(moveBank(bank, 8, session.tracks.length)); last.current = undefined; }}>Bank ▶</Button>
+            <Button size="sm" disabled={bank === 0} onClick={() => { setBank(moveBank(bank, -8, session.tracks.length)); last.current = undefined; }}>{t("◀ Bank")}</Button>
+            <small className="daw-hint" role="status">{session.tracks.length ? `Tracks ${first}–${lastStrip} on the surface` : t("No tracks yet")}</small>
+            <Button size="sm" disabled={bank + 8 >= session.tracks.length} onClick={() => { setBank(moveBank(bank, 8, session.tracks.length)); last.current = undefined; }}>{t("Bank ▶")}</Button>
           </div>
         </>
       )}
       {status && <p className="daw-hint" role="status">{status}</p>}
       <div className="daw-midi-learn-pick">
         <label className="daw-field">
-          <span>OSC from a tablet or phone</span>
+          <span>{t("OSC from a tablet or phone")}</span>
           <input type="checkbox" checked={oscFollow} onChange={(e) => setOscFollow(e.target.checked)} disabled={!osc?.enabled} />
         </label>
         {osc && !osc.enabled && (
           <Button size="sm" onClick={() => void putJson<NonNullable<typeof osc>>("/integrations/osc-in/settings", { enabled: true }).then(setOsc).catch((e) => setStatus(String(e?.message ?? e)))}>
-            Listen for OSC on UDP {osc.port}
+            {t("Listen for OSC on UDP")}{" "}{osc.port}
           </Button>
         )}
         <small className="daw-hint">
           {osc?.enabled
             ? `${osc.running ? "Listening" : "Not listening"} on UDP ${osc.port}${osc.error ? ` (${osc.error})` : ""}. Send /audiotheca/track/1/volume, …/pan, …/mute, …/solo, …/arm, /audiotheca/master/volume and /audiotheca/transport/play|stop|record.`
-            : "Controller apps send OSC to the Audiotheca server; an admin turns the listener on."}
+            : t("Controller apps send OSC to the Audiotheca server; an admin turns the listener on.")}
         </small>
       </div>
     </details>

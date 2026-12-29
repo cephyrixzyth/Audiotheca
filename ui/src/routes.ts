@@ -31,16 +31,19 @@ export const TAB_TO_PATH: Record<TabId, string> = {
   security: "/system/security",
   environment: "/system/environment",
   vendors: "/system/vendors",
-  "library-health": "/system/library-health",
-  "library-tools": "/system/library-tools",
+  "library-health": "/library/health",
+  "library-tools": "/library/tools",
   help: "/help",
 };
 
 export const DEFAULT_TAB: TabId = "dashboard";
 
-const PATH_TO_TAB: Record<string, TabId> = Object.fromEntries(
-  Object.entries(TAB_TO_PATH).map(([tab, path]) => [path, tab as TabId]),
-) as Record<string, TabId>;
+const PATH_TO_TAB: Record<string, TabId> = {
+  ...(Object.fromEntries(Object.entries(TAB_TO_PATH).map(([tab, path]) => [path, tab as TabId])) as Record<string, TabId>),
+  // Library health and Library tools used to sit under System; old links and pins still open them.
+  "/system/library-health": "library-health",
+  "/system/library-tools": "library-tools",
+};
 
 export function pathForTab(tab: TabId): string {
   return TAB_TO_PATH[tab];

@@ -3,6 +3,7 @@ import { Button } from "../../ui";
 import type { DeckId } from "../../studio/dj/decks";
 import type { DjEngine } from "../../studio/dj/engine";
 
+import { t } from "../../i18n";
 export type VisualDeck = { id: DeckId; name: string; position: number; playing: boolean; speed: number; gain: number };
 export type VisualClock = { position: number; bpm: number | null; origin: number | null; speed: number } | null;
 
@@ -244,54 +245,52 @@ export function DjVisuals({ active, engine, decks, clock, nowPlaying }: {
   return (
     <details className="dj-tool dj-visuals" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        Visuals
-        <span className="dj-device-summary">{popped ? "Showing in a window" : open ? "Showing here" : "Off"}</span>
+        {t("Visuals")}
+        <span className="dj-device-summary">{popped ? t("Showing in a window") : open ? t("Showing here") : t("Off")}</span>
       </summary>
       <div className="dj-tool-body">
         <p className="dj-muted">
-          Audio-reactive visuals from the master, pulsing with the leading deck's beat grid, mixed with a video clip per deck that follows its deck's
-          play, speed and position and fades with its channel and crossfader. Open them in a window and move it to a projector; double-click there for full screen.
-          For projection mapping and cue lists, send the mix to Eidolarium instead.
+          {t("Audio-reactive visuals from the master, pulsing with the leading deck's beat grid, mixed with a video clip per deck that follows its deck's play, speed and position and fades with its channel and crossfader. Open them in a window and move it to a projector; double-click there for full screen. For projection mapping and cue lists, send the mix to Eidolarium instead.")}
         </p>
         <div className="dj-tool-row">
           <label className="dj-field">
-            <span>Scene</span>
-            <select aria-label="Visual scene" value={options.scene} onChange={(event) => setOptions({ ...options, scene: event.target.value as Scene })}>
+            <span>{t("Scene")}</span>
+            <select aria-label={t("Visual scene")} value={options.scene} onChange={(event) => setOptions({ ...options, scene: event.target.value as Scene })}>
               {SCENES.map((scene) => <option key={scene.id} value={scene.id}>{scene.label}</option>)}
             </select>
           </label>
           <label className="dj-field">
-            <span>Trails</span>
-            <input type="range" min={0} max={1} step={0.01} value={options.trails} aria-label="Visual trails"
+            <span>{t("Trails")}</span>
+            <input type="range" min={0} max={1} step={0.01} value={options.trails} aria-label={t("Visual trails")}
               onChange={(event) => setOptions({ ...options, trails: event.currentTarget.valueAsNumber })} />
           </label>
           <label className="dj-field">
-            <span>Video level</span>
-            <input type="range" min={0} max={1} step={0.01} value={options.videoMix} aria-label="Video level"
+            <span>{t("Video level")}</span>
+            <input type="range" min={0} max={1} step={0.01} value={options.videoMix} aria-label={t("Video level")}
               onChange={(event) => setOptions({ ...options, videoMix: event.currentTarget.valueAsNumber })} />
           </label>
           <label className="dj-field dj-check">
             <input type="checkbox" checked={options.overlay} onChange={(event) => setOptions({ ...options, overlay: event.target.checked })} />
-            <span>Show the playing track</span>
+            <span>{t("Show the playing track")}</span>
           </label>
           <label className="dj-field">
-            <span>Text instead</span>
-            <input type="text" maxLength={80} value={options.text} placeholder="DJ name, venue…" aria-label="Visual text"
+            <span>{t("Text instead")}</span>
+            <input type="text" maxLength={80} value={options.text} placeholder={t("DJ name, venue…")} aria-label={t("Visual text")}
               onChange={(event) => setOptions({ ...options, text: event.target.value })} />
           </label>
-          <label className="dj-field dj-check" title="Flashes on every downbeat. Leave off if anyone watching may be sensitive to flashing light.">
+          <label className="dj-field dj-check" title={t("Flashes on every downbeat. Leave off if anyone watching may be sensitive to flashing light.")}>
             <input type="checkbox" checked={options.strobe} onChange={(event) => setOptions({ ...options, strobe: event.target.checked })} />
-            <span>Strobe on the bar (flashing light)</span>
+            <span>{t("Strobe on the bar (flashing light)")}</span>
           </label>
           <Button size="sm" onClick={popped ? () => { popout.current?.window.close(); popout.current = null; setPopped(false); } : popOut}>
-            {popped ? "Close visuals window" : "Open visuals in a window"}
+            {popped ? t("Close visuals window") : t("Open visuals in a window")}
           </Button>
-          <Button size="sm" variant="ghost" disabled={!open} onClick={() => void canvas.current?.requestFullscreen?.().catch(() => undefined)}>Full screen</Button>
+          <Button size="sm" variant="ghost" disabled={!open} onClick={() => void canvas.current?.requestFullscreen?.().catch(() => undefined)}>{t("Full screen")}</Button>
         </div>
         <div className="dj-tool-row">
           {shownDecks.map((deck) => (
             <label key={deck.id} className="dj-field">
-              <span>Deck {deck.id} video {videos[deck.id] ? `(${videos[deck.id]!.name})` : ""}</span>
+              <span>{t("Deck")}{" "}{deck.id} video {videos[deck.id] ? `(${videos[deck.id]!.name})` : ""}</span>
               <span className="dj-tool-row">
                 <input type="file" accept="video/*" aria-label={`Video clip for Deck ${deck.id}`} onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
@@ -307,12 +306,12 @@ export function DjVisuals({ active, engine, decks, clock, nowPlaying }: {
                   const next = { ...all };
                   delete next[deck.id];
                   return next;
-                })}>Remove</Button>}
+                })}>{t("Remove")}</Button>}
               </span>
             </label>
           ))}
         </div>
-        {open && <canvas ref={canvas} className="dj-visuals-canvas" aria-label="DJ visuals" />}
+        {open && <canvas ref={canvas} className="dj-visuals-canvas" aria-label={t("DJ visuals")} />}
         {Object.entries(videos).map(([id, video]) => video && (
           <video key={id} src={video.url} muted loop playsInline preload="auto" hidden
             ref={(element) => { if (element) elements.current[id as DeckId] = element; else delete elements.current[id as DeckId]; }} />

@@ -7,6 +7,7 @@ import { encodeWav } from "../../studio/encode";
 import type { Clip, Session } from "../../studio/model";
 import "./sequencing.css";
 
+import { t } from "../../i18n";
 export type GeneratePanelApi = {
   session: Session;
   /** The selected clip, used as the recording for voice conversion. */
@@ -89,10 +90,10 @@ export function GeneratePanel({ api }: { api: GeneratePanelApi }) {
     } catch (e) { setError((e as Error).message); }
   }
 
-  if (!status) return <section className="seq-panel" aria-label="Generate sounds"><p className="muted">{error || "Checking for a generator…"}</p></section>;
+  if (!status) return <section className="seq-panel" aria-label={t("Generate sounds")}><p className="muted">{error || t("Checking for a generator…")}</p></section>;
   const max = status.max_seconds;
   return (
-    <section className="seq-panel gen-panel" aria-label="Generate sounds">
+    <section className="seq-panel gen-panel" aria-label={t("Generate sounds")}>
       {status.help && (
         <div className="gen-help">
           <p>{status.help.summary}</p>
@@ -100,44 +101,44 @@ export function GeneratePanel({ api }: { api: GeneratePanelApi }) {
         </div>
       )}
       <fieldset disabled={!status.generate || running}>
-        <legend>From a description{status.generate ? "" : " (needs an extension)"}</legend>
+        <legend>{t("From a description")}{status.generate ? "" : t(" (needs an extension)")}</legend>
         <div className="gen-row">
-          <label>Kind
+          <label>{t("Kind")}
             <select value={kind} onChange={(e) => setKind(e.target.value as "music" | "sfx")}>
-              <option value="sfx">Sound effect</option>
-              <option value="music">Music</option>
+              <option value="sfx">{t("Sound effect")}</option>
+              <option value="music">{t("Music")}</option>
             </select>
           </label>
-          <label>Seconds
+          <label>{t("Seconds")}
             <input type="number" min={0.5} max={max} step={0.5} value={seconds}
               onChange={(e) => setSeconds(Math.min(max, Math.max(0.5, Number(e.target.value) || 8)))} />
           </label>
         </div>
-        <label className="gen-prompt">Description
-          <textarea rows={2} maxLength={500} value={prompt} placeholder="Heavy wooden door creaks open, then slams"
+        <label className="gen-prompt">{t("Description")}
+          <textarea rows={2} maxLength={500} value={prompt} placeholder={t("Heavy wooden door creaks open, then slams")}
             onChange={(e) => setPrompt(e.target.value)} />
         </label>
-        <button type="button" onClick={() => void generate()} disabled={!prompt.trim()}>Generate</button>
+        <button type="button" onClick={() => void generate()} disabled={!prompt.trim()}>{t("Generate")}</button>
       </fieldset>
       <fieldset disabled={!status.voice || running}>
-        <legend>Voice conversion{status.voice ? "" : " (needs an extension)"}</legend>
-        <p className="muted">{api.clip?.sourceId ? `Converts the selected clip "${api.clip.name}".` : "Select an audio clip to convert."}</p>
+        <legend>{t("Voice conversion")}{status.voice ? "" : t(" (needs an extension)")}</legend>
+        <p className="muted">{api.clip?.sourceId ? `Converts the selected clip "${api.clip.name}".` : t("Select an audio clip to convert.")}</p>
         <div className="gen-row">
-          <label>Voice
-            <input value={voice} maxLength={80} placeholder="Voice name the extension knows" onChange={(e) => setVoice(e.target.value)} />
+          <label>{t("Voice")}
+            <input value={voice} maxLength={80} placeholder={t("Voice name the extension knows")} onChange={(e) => setVoice(e.target.value)} />
           </label>
-          <button type="button" onClick={() => void convert()} disabled={!voice.trim() || !api.clip?.sourceId}>Convert</button>
+          <button type="button" onClick={() => void convert()} disabled={!voice.trim() || !api.clip?.sourceId}>{t("Convert")}</button>
         </div>
       </fieldset>
-      {running && <p role="status">Working… ({job?.engine})</p>}
+      {running && <p role="status">{t("Working… (")}{job?.engine})</p>}
       {error && <p role="alert" className="gen-error">{error}</p>}
       {results.length > 0 && (
-        <ul className="gen-results" aria-label="Generated sounds">
+        <ul className="gen-results" aria-label={t("Generated sounds")}>
           {results.map((r) => (
             <li key={r.job.id}>
               <span>{r.name}</span>
-              <button type="button" onClick={() => api.audition(r.channels, r.rate)}>Play</button>
-              <button type="button" onClick={() => api.place(r.channels, r.name)}>Place again</button>
+              <button type="button" onClick={() => api.audition(r.channels, r.rate)}>{t("Play")}</button>
+              <button type="button" onClick={() => api.place(r.channels, r.name)}>{t("Place again")}</button>
             </li>
           ))}
         </ul>

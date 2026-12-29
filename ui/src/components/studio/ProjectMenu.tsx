@@ -4,6 +4,7 @@ import type { DropdownItem } from "../../ui/DropdownMenu";
 import { listRecent } from "../../studio/projectIo";
 import type { RecentProject } from "../../studio/projectIo";
 
+import { t } from "../../i18n";
 export type ProjectMenuApi = {
   disabled: boolean;
   /** Name of the file the session was opened from or last saved to. */
@@ -36,13 +37,13 @@ export function ProjectMenu({ api }: { api: ProjectMenuApi }) {
           { id: "account-open", label: "Open from " + api.account.label + "…", title: "Open a project saved in " + api.account.label, onSelect: api.account.open },
         ]
       : []),
-    ...(recent.length ? [{ id: "recent-label", label: <small className="daw-menu-label">Recent projects</small>, disabled: true }] : []),
+    ...(recent.length ? [{ id: "recent-label", label: <small className="daw-menu-label">{t("Recent projects")}</small>, disabled: true }] : []),
     ...recent.map((r) => ({
       id: "recent-" + r.id,
       label: (
         <span className="daw-recent">
           <span>{r.name}</span>
-          <small>{r.target.kind === "path" ? r.target.path : r.target.kind === "account" ? "Saved in your account" : new Date(r.at).toLocaleString()}</small>
+          <small>{r.target.kind === "path" ? r.target.path : r.target.kind === "account" ? t("Saved in your account") : new Date(r.at).toLocaleString()}</small>
         </span>
       ),
       title: r.target.kind === "path" ? r.target.path : r.name,
@@ -52,13 +53,13 @@ export function ProjectMenu({ api }: { api: ProjectMenuApi }) {
   return (
     <DropdownMenu
       align="start"
-      ariaLabel="Project file"
+      ariaLabel={t("Project file")}
       onOpenChange={(open) => {
         if (open) void listRecent().then(setRecent);
       }}
       trigger={
-        <button type="button" className="daw-button daw-file-menu" disabled={api.disabled} aria-label="File menu">
-          File ▾
+        <button type="button" className="daw-button daw-file-menu" disabled={api.disabled} aria-label={t("File menu")}>
+          {t("File ▾")}
         </button>
       }
       items={items}

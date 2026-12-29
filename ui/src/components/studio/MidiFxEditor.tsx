@@ -10,6 +10,7 @@ import { freshSeed, mutateParams } from "../../studio/mutate";
 import type { AudioBank } from "../../studio/engine";
 import { randomId } from "../../utils/randomId";
 
+import { t as tl } from "../../i18n";
 export type MidiFxApi = {
   session: Session;
   bank: AudioBank;
@@ -76,12 +77,12 @@ export function MidiFxEditor({ api }: { api: MidiFxApi }) {
     api.change(editClip(s, c.id, { notes }), "Apply groove");
   };
   return (
-    <section className="daw-midi-fx" aria-label="MIDI effects">
+    <section className="daw-midi-fx" aria-label={tl("MIDI effects")}>
       <div className="studio-current-clip">
         <i style={{ background: t.color }} />
-        MIDI effects
+        {tl("MIDI effects")}
       </div>
-      {!chain.length && <p className="daw-hint">Arpeggiator, chord, scale lock and more. They change notes as they play, so the clips keep what you wrote.</p>}
+      {!chain.length && <p className="daw-hint">{tl("Arpeggiator, chord, scale lock and more. They change notes as they play, so the clips keep what you wrote.")}</p>}
       {chain.map((fx, i) => {
         const def = MIDI_FX[fx.type];
         return (
@@ -89,12 +90,12 @@ export function MidiFxEditor({ api }: { api: MidiFxApi }) {
             <summary>
               <span className={fx.on ? "" : "is-off"}>{def.label}</span>
               <span className="daw-midi-fx-tools" onClick={(e) => e.preventDefault()}>
-                <label className="daw-check" title={fx.on ? "Turn off" : "Turn on"}>
+                <label className="daw-check" title={fx.on ? tl("Turn off") : tl("Turn on")}>
                   <input type="checkbox" checked={fx.on} aria-label={`${def.label} on`} onChange={(e) => edit(fx.id, { on: e.target.checked }, "MIDI effect on/off")} />
                 </label>
                 <button type="button" className="daw-mini" aria-label={`Move ${def.label} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
                 <button type="button" className="daw-mini" aria-label={`Move ${def.label} down`} disabled={i === chain.length - 1} onClick={() => move(i, 1)}>↓</button>
-                <button type="button" className="daw-mini" title="Randomize" aria-label={`Randomize ${def.label}`}
+                <button type="button" className="daw-mini" title={tl("Randomize")} aria-label={`Randomize ${def.label}`}
                   onClick={() => edit(fx.id, { params: mutateParams(def.params, fx.params, 1, freshSeed(), new Set(["root", "key", "scale"])) }, "Randomize MIDI effect")}>⚄</button>
                 <button type="button" className="daw-mini" aria-label={`Remove ${def.label}`} onClick={() => write(chain.filter((x) => x.id !== fx.id), "Remove MIDI effect")}>×</button>
               </span>
@@ -102,15 +103,15 @@ export function MidiFxEditor({ api }: { api: MidiFxApi }) {
             <p className="daw-hint">{def.hint}</p>
             {fx.type === "groove" && (
               <label className="daw-field">
-                <span>Template</span>
-                <select aria-label="Groove template" value={fx.groove ?? ""} onChange={(e) => edit(fx.id, { groove: e.target.value }, "Groove template")}>
+                <span>{tl("Template")}</span>
+                <select aria-label={tl("Groove template")} value={fx.groove ?? ""} onChange={(e) => edit(fx.id, { groove: e.target.value }, "Groove template")}>
                   {grooves.map((g) => (
                     <option key={g.id} value={g.id}>{g.name}</option>
                   ))}
                 </select>
               </label>
             )}
-            {fx.type === "follow" && !s.chords?.length && <p className="daw-hint">Add chords in the Chord track panel for this to follow.</p>}
+            {fx.type === "follow" && !s.chords?.length && <p className="daw-hint">{tl("Add chords in the Chord track panel for this to follow.")}</p>}
             <div className="daw-fx-params">
               {def.params.map((p) =>
                 p.options ? (
@@ -138,41 +139,41 @@ export function MidiFxEditor({ api }: { api: MidiFxApi }) {
         );
       })}
       <div className="studio-switches">
-        <select aria-label="MIDI effect to add" value={adding} onChange={(e) => setAdding(e.target.value as MidiFxType)}>
+        <select aria-label={tl("MIDI effect to add")} value={adding} onChange={(e) => setAdding(e.target.value as MidiFxType)}>
           {MIDI_FX_TYPES.map((type) => (
             <option key={type} value={type}>{MIDI_FX[type].label}</option>
           ))}
         </select>
         <button type="button" className="daw-mini" disabled={chain.length >= 16} onClick={() => write([...chain, newMidiFx(adding, "mfx-" + randomId())], "Add MIDI effect")}>
-          Add effect
+          {tl("Add effect")}
         </button>
       </div>
       <details className="daw-grooves">
-        <summary>Grooves{s.grooves?.length ? ` · ${s.grooves.length} of yours` : ""}</summary>
-        <p className="daw-hint">Take the feel of a clip (MIDI notes, or the hits in an audio clip), then use it in a Groove effect on any track or apply it to a clip's notes.</p>
+        <summary>{tl("Grooves")}{s.grooves?.length ? ` · ${s.grooves.length} of yours` : ""}</summary>
+        <p className="daw-hint">{tl("Take the feel of a clip (MIDI notes, or the hits in an audio clip), then use it in a Groove effect on any track or apply it to a clip's notes.")}</p>
         <div className="studio-switches">
-          <button type="button" className="daw-mini" disabled={!c} onClick={extract} title="Measure the timing and accents of the selected clip">
-            Extract groove from the selected clip
+          <button type="button" className="daw-mini" disabled={!c} onClick={extract} title={tl("Measure the timing and accents of the selected clip")}>
+            {tl("Extract groove from the selected clip")}
           </button>
         </div>
         <label className="daw-field">
-          <span>Groove</span>
-          <select aria-label="Groove to apply" value={grooveFor} onChange={(e) => setGrooveFor(e.target.value)}>
+          <span>{tl("Groove")}</span>
+          <select aria-label={tl("Groove to apply")} value={grooveFor} onChange={(e) => setGrooveFor(e.target.value)}>
             {grooves.map((g) => (
               <option key={g.id} value={g.id}>{g.name}</option>
             ))}
           </select>
         </label>
         <label className="daw-param">
-          <span>Amount</span>
-          <input type="range" aria-label="Groove amount" min={0} max={1.5} step={0.01} value={amount} onChange={(e) => setAmount(e.currentTarget.valueAsNumber)} />
+          <span>{tl("Amount")}</span>
+          <input type="range" aria-label={tl("Groove amount")} min={0} max={1.5} step={0.01} value={amount} onChange={(e) => setAmount(e.currentTarget.valueAsNumber)} />
           <output>{Math.round(amount * 100)}%</output>
         </label>
         <div className="studio-switches">
-          <button type="button" className="daw-mini" disabled={!c || !isMidi(c)} onClick={applyToClip}>Apply to the clip's notes</button>
+          <button type="button" className="daw-mini" disabled={!c || !isMidi(c)} onClick={applyToClip}>{tl("Apply to the clip's notes")}</button>
           {s.grooves?.some((g) => g.id === grooveFor) && (
             <button type="button" className="daw-mini" onClick={() => api.change({ ...s, grooves: s.grooves!.filter((g) => g.id !== grooveFor) }, "Delete groove")}>
-              Delete this groove
+              {tl("Delete this groove")}
             </button>
           )}
         </div>

@@ -16,6 +16,7 @@ import { useLibraryRoot } from "../hooks/useLibraryRoot";
 import { Button } from "../ui";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 /** CLN-SWEEP, XFER-BNDL, PATH-RLOC, CUE-LOG, NET-SAFE, DIST-SCAN, SIG-CAP, DRV-COOLDWN, TAG-PROP, STRG-TIER. */
 export function OrchestrationToolsPanel() {
   const libraryRoot = useLibraryRoot();
@@ -149,48 +150,48 @@ export function OrchestrationToolsPanel() {
     <div className="orchestration-tools-panel field-stack">
       <div className="stat-grid compact">
         <div className={`stat-tile ${netStatus?.paused ? "tone-warning" : "tone-accent"}`}>
-          <div className="stat-label">NET-SAFE</div>
-          <div className="stat-value">{netStatus?.paused ? "Paused" : "Active"}</div>
+          <div className="stat-label">{t("NET-SAFE")}</div>
+          <div className="stat-value">{netStatus?.paused ? t("Paused") : t("Active")}</div>
           <div className="stat-sub">{String(netStatus?.reason ?? "link ok")}</div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">CLN-SWEEP</div>
+          <div className="stat-label">{t("CLN-SWEEP")}</div>
           <div className="stat-value">{sweepResult ? String(sweepResult.count ?? 0) : "—"}</div>
-          <div className="stat-sub">orphan files</div>
+          <div className="stat-sub">{t("orphan files")}</div>
         </div>
         <div className={`stat-tile ${sigCap?.available ? "tone-accent" : ""}`}>
-          <div className="stat-label">SIG-CAP</div>
-          <div className="stat-value">{sigCap ? (sigCap.available ? `${sigCount} in` : "None") : "—"}</div>
+          <div className="stat-label">{t("SIG-CAP")}</div>
+          <div className="stat-value">{sigCap ? (sigCap.available ? `${sigCount} in` : t("None")) : "—"}</div>
           <div className="stat-sub">{String(sigCap?.backend ?? sigDevices?.backend ?? "no capture backend")}</div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">DRV-COOLDWN</div>
+          <div className="stat-label">{t("DRV-COOLDWN")}</div>
           <div className="stat-value">
             {driveCooldown ? `${String(driveCooldown.seconds_until_ready ?? 0)}s` : "—"}
           </div>
           <div className="stat-sub">
             {driveCooldown
               ? `${String(driveCooldown.pending ?? 0)} queued · ${String(driveCooldown.cooldown_s ?? 30)}s cool`
-              : "scan spin-up queue"}
+              : t("scan spin-up queue")}
           </div>
         </div>
       </div>
       <label className="context-field">
-        <span className="context-label">Library root</span>
+        <span className="context-label">{t("Library root")}</span>
         <input className="field-input" value={root} onChange={(e) => setRoot(e.target.value)} />
       </label>
       <div className="env-actions">
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleSweep()}>
-          CLN-SWEEP
+          {t("CLN-SWEEP")}
         </Button>
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleBundle()}>
-          XFER-BNDL export
+          {t("XFER-BNDL export")}
         </Button>
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleCue()}>
-          CUE-LOG export
+          {t("CUE-LOG export")}
         </Button>
         <Button variant="ghost" disabled={!!busy} onClick={() => void handleDistScan()}>
-          DIST-SCAN preview
+          {t("DIST-SCAN preview")}
         </Button>
         <Button
           variant="ghost"
@@ -199,25 +200,25 @@ export function OrchestrationToolsPanel() {
             void setNetSafePaused(!netStatus?.paused).then(() => reloadNet())
           }
         >
-          Toggle NET-SAFE pause
+          {t("Toggle NET-SAFE pause")}
         </Button>
         <Button variant="ghost" disabled={!!busy} onClick={() => reloadStatus()}>
-          Refresh SIG-CAP / cooldown
+          {t("Refresh SIG-CAP / cooldown")}
         </Button>
       </div>
       <label className="context-field">
-        <span className="context-label">PATH-RLOC source path</span>
+        <span className="context-label">{t("PATH-RLOC source path")}</span>
         <input className="field-input" value={relocatePath} onChange={(e) => setRelocatePath(e.target.value)} />
       </label>
       <Button variant="secondary" disabled={!!busy} onClick={() => void handleRelocate()}>
-        Translate to macOS
+        {t("Translate to macOS")}
       </Button>
       <label className="context-field">
-        <span className="context-label">Asset path (TAG-PROP / STRG-TIER)</span>
+        <span className="context-label">{t("Asset path (TAG-PROP / STRG-TIER)")}</span>
         <input
           className="field-input"
           value={assetPath}
-          placeholder="Library file or folder"
+          placeholder={t("Library file or folder")}
           onChange={(e) => setAssetPath(e.target.value)}
         />
       </label>
@@ -226,31 +227,31 @@ export function OrchestrationToolsPanel() {
           className="field-input"
           style={{ maxWidth: "8rem" }}
           value={tagKey}
-          aria-label="Tag key"
+          aria-label={t("Tag key")}
           onChange={(e) => setTagKey(e.target.value)}
         />
         <input
           className="field-input"
           value={tagValue}
-          placeholder="Tag value"
-          aria-label="Tag value"
+          placeholder={t("Tag value")}
+          aria-label={t("Tag value")}
           onChange={(e) => setTagValue(e.target.value)}
         />
         <Button
           variant="ghost"
           disabled={!!busy || !assetPath.trim() || !tagValue.trim()}
-          title="Dry-run sidecar merge (TAG-PROP). Does not write."
+          title={t("Dry-run sidecar merge (TAG-PROP). Does not write.")}
           onClick={() => void handleTagPropagate()}
         >
-          TAG-PROP dry-run
+          {t("TAG-PROP dry-run")}
         </Button>
         <Button
           variant="ghost"
           disabled={!!busy || !(assetPath.trim() || root.trim())}
-          title="Recommend hot/warm/cold tier from age and size"
+          title={t("Recommend hot/warm/cold tier from age and size")}
           onClick={() => void handleStorageTier()}
         >
-          STRG-TIER
+          {t("STRG-TIER")}
         </Button>
       </div>
       {bundleMsg && <p className="count-muted">{bundleMsg}</p>}

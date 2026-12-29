@@ -4,6 +4,7 @@ import { errorText } from "../../api/features";
 import { Button } from "../../ui";
 import { count } from "../../utils/format";
 
+import { t } from "../../i18n";
 export function clock(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
   const s = Math.max(0, seconds);
@@ -79,7 +80,7 @@ export function UndoList({ batches, undo, noun = "file" }: { batches: UndoBatch[
   if (!batches.length) return null;
   return (
     <details className="tools-undo">
-      <summary>Recent changes ({batches.length})</summary>
+      <summary>{t("Recent changes (")}{batches.length})</summary>
       <ul>
         {batches.slice(0, 20).map((b) => (
           <li key={b.batch}>
@@ -87,11 +88,11 @@ export function UndoList({ batches, undo, noun = "file" }: { batches: UndoBatch[
             <span>{b.label || b.kind}</span>
             <span>{count(b.files, noun)}</span>
             {b.undone ? (
-              <span className="tools-muted">Undone</span>
+              <span className="tools-muted">{t("Undone")}</span>
             ) : (
               <Button size="sm" variant="secondary" disabled={working === b.batch}
                 onClick={() => { setWorking(b.batch); void undo(b.batch).finally(() => setWorking(null)); }}>
-                Undo
+                {t("Undo")}
               </Button>
             )}
           </li>

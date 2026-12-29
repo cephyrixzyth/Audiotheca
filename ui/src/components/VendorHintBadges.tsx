@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchVendorHints } from "../api/client";
 import { Badge } from "../ui";
 
+import { t } from "../i18n";
 type Props = {
   path: string;
   name?: string;
@@ -34,12 +35,12 @@ export function VendorHintBadges({ path, name }: Props) {
   return (
     <span className="vendor-hint-badges">
       {boutique.map((tag) => (
-        <Badge key={`b-${tag}`} tone="ready" title="BTQ-FPT boutique match">
+        <Badge key={`b-${tag}`} tone="ready" title={t("BTQ-FPT boutique match")}>
           {tag}
         </Badge>
       ))}
       {sfx.slice(0, 2).map((tag) => (
-        <Badge key={`s-${tag}`} tone="accent" title="SFX-MAP BWF library hint">
+        <Badge key={`s-${tag}`} tone="accent" title={t("SFX-MAP BWF library hint")}>
           {tag}
         </Badge>
       ))}

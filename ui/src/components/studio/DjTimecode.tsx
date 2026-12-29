@@ -5,6 +5,7 @@ import type { DeckId } from "../../studio/dj/decks";
 import type { DjEngine } from "../../studio/dj/engine";
 import { readTimecode, RPM, TimecodeFollower, TIMECODES } from "../../studio/dj/dvs";
 
+import { t } from "../../i18n";
 type Route = {
   stream: MediaStream;
   source: MediaStreamAudioSourceNode;
@@ -141,14 +142,12 @@ export function DjTimecode({ active, decks, engine, dispatch, hasTrack, playing 
   return (
     <details className="dj-tool dj-timecode" onToggle={(event) => { if (event.currentTarget.open) void listInputs(); }}>
       <summary>
-        Timecode vinyl (DVS)
-        <span className="dj-device-summary">{Object.keys(routes.current).length ? `On for Deck ${Object.keys(routes.current).join(", ")}` : "Off"}</span>
+        {t("Timecode vinyl (DVS)")}
+        <span className="dj-device-summary">{Object.keys(routes.current).length ? `On for Deck ${Object.keys(routes.current).join(", ")}` : t("Off")}</span>
       </summary>
       <div className="dj-tool-body">
         <p className="dj-muted">
-          Play control records or CDs through an audio interface. Relative mode: each deck follows its record's speed and starts and stops with it.
-          Drop the needle on the deck's waveform, not the record. Browsers cannot play audio backwards, so a deck pauses while its record turns backwards (no scratching).
-          Turn off the interface's monitoring of the timecode channels.
+          {t("Play control records or CDs through an audio interface. Relative mode: each deck follows its record's speed and starts and stops with it. Drop the needle on the deck's waveform, not the record. Browsers cannot play audio backwards, so a deck pauses while its record turns backwards (no scratching). Turn off the interface's monitoring of the timecode channels.")}
         </p>
         {decks.map((id) => {
           const setup = setupFor(id);
@@ -156,51 +155,51 @@ export function DjTimecode({ active, decks, engine, dispatch, hasTrack, playing 
           const on = !!routes.current[id];
           return (
             <fieldset key={id} className="dj-monitor">
-              <legend>Deck {id}</legend>
+              <legend>{t("Deck")}{" "}{id}</legend>
               <div className="dj-tool-row">
                 <label className="dj-field">
-                  <span>Input</span>
+                  <span>{t("Input")}</span>
                   <select aria-label={`Deck ${id} timecode input`} value={setup.device} disabled={on} onChange={(event) => save(id, { device: event.target.value })}>
-                    <option value="">Default input</option>
+                    <option value="">{t("Default input")}</option>
                     {inputs.map((input, index) => <option key={input.deviceId} value={input.deviceId}>{input.label || `Input ${index + 1}`}</option>)}
                   </select>
                 </label>
                 <label className="dj-field">
-                  <span>Channels</span>
+                  <span>{t("Channels")}</span>
                   <select aria-label={`Deck ${id} timecode channels`} value={setup.pair} disabled={on} onChange={(event) => save(id, { pair: Number(event.target.value) })}>
                     {[0, 1, 2, 3].map((pair) => <option key={pair} value={pair}>{pair * 2 + 1} and {pair * 2 + 2}</option>)}
                   </select>
                 </label>
                 <label className="dj-field">
-                  <span>Control record</span>
+                  <span>{t("Control record")}</span>
                   <select aria-label={`Deck ${id} control record`} value={setup.vinyl} onChange={(event) => save(id, { vinyl: event.target.value })}>
                     {TIMECODES.map((code) => <option key={code.id} value={code.id}>{code.label}</option>)}
                   </select>
                 </label>
                 <label className="dj-field">
-                  <span>Speed</span>
+                  <span>{t("Speed")}</span>
                   <select aria-label={`Deck ${id} record speed`} value={setup.rpm} onChange={(event) => save(id, { rpm: Number(event.target.value) })}>
                     {RPM.map((rpm) => <option key={rpm} value={rpm}>{rpm === 45 ? "45" : "33⅓"} rpm</option>)}
                   </select>
                 </label>
                 <label className="dj-field dj-check">
                   <input type="checkbox" checked={setup.swap} onChange={(event) => save(id, { swap: event.target.checked })} />
-                  <span>Swap left and right</span>
+                  <span>{t("Swap left and right")}</span>
                 </label>
                 {on
-                  ? <Button size="sm" onClick={() => stop(id)}>Stop timecode</Button>
-                  : <Button size="sm" onClick={() => void start(id)}>Use timecode on Deck {id}</Button>}
+                  ? <Button size="sm" onClick={() => stop(id)}>{t("Stop timecode")}</Button>
+                  : <Button size="sm" onClick={() => void start(id)}>{t("Use timecode on Deck")}{" "}{id}</Button>}
                 <Button size="sm" variant="ghost" disabled={!state?.locked}
-                  title="With the record playing at 0 % pitch, take its tone as the 1× speed"
+                  title={t("With the record playing at 0 % pitch, take its tone as the 1× speed")}
                   onClick={() => {
                     const vinyl = TIMECODES.find((code) => code.id === setup.vinyl) ?? TIMECODES[0];
                     const base = (vinyl.id === "custom" ? setup.custom : vinyl.frequency) * (setup.rpm / 33.333);
                     if (state?.speed) save(id, { vinyl: "custom", custom: Math.abs(state.speed) * base * (33.333 / setup.rpm) });
-                  }}>Calibrate</Button>
+                  }}>{t("Calibrate")}</Button>
               </div>
               {on && (
                 <p className="dj-muted" aria-live="polite">
-                  {!state ? "Listening…" : !state.locked ? (state.level < 0.01 ? "No signal. Check the input and channels." : "Signal but no timecode: stopped, or the wrong record type.")
+                  {!state ? t("Listening…") : !state.locked ? (state.level < 0.01 ? t("No signal. Check the input and channels.") : t("Signal but no timecode: stopped, or the wrong record type."))
                     : `${state.reverse ? "Backwards" : "Playing"} at ${Math.abs(state.speed * 100).toFixed(1)} % · level ${Math.round(state.level * 100)} %`}
                 </p>
               )}

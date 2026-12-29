@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import "./HelpPanel.css";
 import { openWalkthrough } from "./walkthrough/steps";
 
+import { t } from "../i18n";
 const sourceRepository = "https://github.com/cephyrixzyth/Audiotheca";
 const sourceRevision: string | undefined = import.meta.env.VITE_AUDIOTHECA_SOURCE_REVISION;
 const audiothecaSourceUrl = sourceRevision && /^[a-f0-9]{40}$/.test(sourceRevision)
@@ -409,7 +410,7 @@ function Media({ guide }: { guide: Lesson }) {
   const [kind, setKind] = useState<"screen" | "video" | null>(null);
   if (!guide.shot && !guide.clip) return null;
   return (
-    <section className="manual-media" aria-label="Visual reference">
+    <section className="manual-media" aria-label={t("Visual reference")}>
       <div className="manual-media-actions">
         {guide.shot && (
           <button
@@ -417,7 +418,7 @@ function Media({ guide }: { guide: Lesson }) {
             aria-expanded={kind === "screen"}
             onClick={() => setKind(kind === "screen" ? null : "screen")}
           >
-            {kind === "screen" ? "Hide screenshot" : "View screenshot"}
+            {kind === "screen" ? t("Hide screenshot") : t("View screenshot")}
           </button>
         )}
         {guide.clip && (
@@ -426,7 +427,7 @@ function Media({ guide }: { guide: Lesson }) {
             aria-expanded={kind === "video"}
             onClick={() => setKind(kind === "video" ? null : "video")}
           >
-            {kind === "video" ? "Close walkthrough" : "View walkthrough"}
+            {kind === "video" ? t("Close walkthrough") : t("View walkthrough")}
           </button>
         )}
       </div>
@@ -449,7 +450,7 @@ function Media({ guide }: { guide: Lesson }) {
           <figcaption>
             {kind === "screen"
               ? guide.caption
-              : "Silent walkthrough. The steps above describe the task."}
+              : t("Silent walkthrough. The steps above describe the task.")}
           </figcaption>
         </figure>
       )}
@@ -491,20 +492,20 @@ export function HelpPanel() {
   const routeParams = new URLSearchParams(params);
   routeParams.delete("topic");
   return (
-    <section className="manual" aria-label="Audiotheca help">
+    <section className="manual" aria-label={t("Audiotheca help")}>
       <div className="manual-layout">
-        <nav className="manual-index" aria-label="Help topics">
+        <nav className="manual-index" aria-label={t("Help topics")}>
           <button type="button" className="manual-tour" onClick={openWalkthrough}>
-            <strong>Take the app tour</strong>
-            <span>A two-minute walk through every section</span>
+            <strong>{t("Take the app tour")}</strong>
+            <span>{t("A two-minute walk through every section")}</span>
           </button>
-          <label htmlFor="manual-search">Find a guide</label>
+          <label htmlFor="manual-search">{t("Find a guide")}</label>
           <input
             id="manual-search"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search topics or actions"
+            placeholder={t("Search topics or actions")}
           />
           {filter && (
             <span className="manual-count" role="status">
@@ -536,11 +537,11 @@ export function HelpPanel() {
           ))}
           {!visible.length && (
             <button type="button" onClick={() => setQuery("")}>
-              Clear search
+              {t("Clear search")}
             </button>
           )}
           <p className="manual-source">
-            <a href={audiothecaSourceUrl} target="_blank" rel="noreferrer">Audiotheca source and license</a>
+            <a href={audiothecaSourceUrl} target="_blank" rel="noreferrer">{t("Audiotheca source and license")}</a>
           </p>
         </nav>
         <article className="manual-reader" aria-labelledby="manual-title">

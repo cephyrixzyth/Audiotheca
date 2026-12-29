@@ -12,6 +12,7 @@ import type { AutomationBlock, BlockScope, FxBlock, SendBlock, TimelineBlocks } 
 import type { Session } from "../../studio/model";
 import type { StudioTapSource } from "../../studio/engine";
 
+import { t as tl } from "../../i18n";
 export type BlocksApi = {
   session: Session;
   cursor: number;
@@ -87,9 +88,9 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
   };
   const busses = tracks.filter((t) => t.kind === "bus");
   return (
-    <section className="daw-blocks" aria-label="Timeline blocks">
+    <section className="daw-blocks" aria-label={tl("Timeline blocks")}>
       <header className="daw-fx-row">
-        <select aria-label="Effect for a new block" value={addType} onChange={(e) => setAddType(e.target.value as EffectType)}>
+        <select aria-label={tl("Effect for a new block")} value={addType} onChange={(e) => setAddType(e.target.value as EffectType)}>
           {EFFECT_TYPES.map((t) => (
             <option key={t} value={t}>
               {EFFECTS[t].label}
@@ -97,18 +98,18 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
           ))}
         </select>
         <button type="button" className="daw-mini" disabled={!tracks.length} onClick={() => add("fx")}>
-          Add effect block
+          {tl("Add effect block")}
         </button>
         <button type="button" className="daw-mini" disabled={!tracks.length} onClick={() => add("automation")}>
-          Add automation block
+          {tl("Add automation block")}
         </button>
-        <button type="button" className="daw-mini" disabled={!busses.length || !under} title={busses.length ? "" : "Add a bus to send to"} onClick={() => add("sends")}>
-          Add send block
+        <button type="button" className="daw-mini" disabled={!busses.length || !under} title={busses.length ? "" : tl("Add a bus to send to")} onClick={() => add("sends")}>
+          {tl("Add send block")}
         </button>
-        <small>New blocks cover the loop, or eight beats from the playhead.</small>
+        <small>{tl("New blocks cover the loop, or eight beats from the playhead.")}</small>
       </header>
       {!blocks.fx.length && !blocks.automation.length && !blocks.sends.length && (
-        <p className="daw-empty">No blocks yet. An effect block processes every track above it for its span; an automation block moves one control on several tracks; a send block routes audio between tracks in time.</p>
+        <p className="daw-empty">{tl("No blocks yet. An effect block processes every track above it for its span; an automation block moves one control on several tracks; a send block routes audio between tracks in time.")}</p>
       )}
       <ul className="daw-block-list">
         {blocks.fx.map((b) => (
@@ -120,8 +121,8 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
               <div className="daw-block-body">
                 <SpanScope api={api} block={b} onChange={(p, label) => patch("fx", b.id, p, label)} />
                 <label className="daw-param">
-                  <span>Effect</span>
-                  <select aria-label="Swap effect" value={b.effect.type} onChange={(e) => patch("fx", b.id, { effect: defaultEffect(e.target.value as EffectType, b.effect.id) }, "Swap block effect")}>
+                  <span>{tl("Effect")}</span>
+                  <select aria-label={tl("Swap effect")} value={b.effect.type} onChange={(e) => patch("fx", b.id, { effect: defaultEffect(e.target.value as EffectType, b.effect.id) }, "Swap block effect")}>
                     {EFFECT_TYPES.map((t) => (
                       <option key={t} value={t}>
                         {EFFECTS[t].label}
@@ -130,15 +131,15 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                   </select>
                 </label>
                 <label className="daw-param">
-                  <span>Preset</span>
-                  <select aria-label="Block preset" value="" onChange={(e) => {
+                  <span>{tl("Preset")}</span>
+                  <select aria-label={tl("Block preset")} value="" onChange={(e) => {
                     const preset = PRESETS[b.effect.type][Number(e.target.value)];
                     if (!preset) return;
                     const params = { ...b.effect.params };
                     for (const [k, v] of Object.entries(preset.params)) params[k] = clampParam(b.effect.type, k, v);
                     patch("fx", b.id, { effect: { ...b.effect, params } }, "Load block preset");
                   }}>
-                    <option value="">Presets…</option>
+                    <option value="">{tl("Presets…")}</option>
                     {PRESETS[b.effect.type].map((p, i) => (
                       <option key={i} value={i}>
                         {p.name}
@@ -156,13 +157,13 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                 ))}
                 {EFFECTS[b.effect.type].params.some((p) => p.key === "mix") && (
                   <label className="daw-param">
-                    <span>Mix curve</span>
-                    <select aria-label="Mix curve" value="" onChange={(e) => {
+                    <span>{tl("Mix curve")}</span>
+                    <select aria-label={tl("Mix curve")} value="" onChange={(e) => {
                       const v = e.target.value as Shape | "none";
                       patch("fx", b.id, { mix: v === "none" ? undefined : shapePoints(v, b.start, b.end, 0, 1) }, "Block mix curve");
                     }}>
-                      <option value="">{b.mix?.length ? "Curve set" : "Flat (uses Mix)"}</option>
-                      <option value="none">Flat (uses Mix)</option>
+                      <option value="">{b.mix?.length ? tl("Curve set") : tl("Flat (uses Mix)")}</option>
+                      <option value="none">{tl("Flat (uses Mix)")}</option>
                       {Object.entries(SHAPES).map(([k, label]) => (
                         <option key={k} value={k}>
                           {label}
@@ -191,8 +192,8 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                     patch("automation", b.id, { ...p, points }, label);
                   }} />
                   <label className="daw-param">
-                    <span>Control</span>
-                    <select aria-label="Automated control" value={b.param} onChange={(e) => {
+                    <span>{tl("Control")}</span>
+                    <select aria-label={tl("Automated control")} value={b.param} onChange={(e) => {
                       const r = blockParamRange(e.target.value);
                       patch("automation", b.id, { param: e.target.value, points: shapePoints("swell", b.start, b.end, r.min, r.max) }, "Block control");
                     }}>
@@ -204,9 +205,9 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                     </select>
                   </label>
                   <label className="daw-param">
-                    <span>Shape</span>
-                    <select aria-label="Automation shape" value="" onChange={(e) => patch("automation", b.id, { points: shapePoints(e.target.value as Shape, b.start, b.end, range.min, range.max) }, "Block shape")}>
-                      <option value="">Pick a shape…</option>
+                    <span>{tl("Shape")}</span>
+                    <select aria-label={tl("Automation shape")} value="" onChange={(e) => patch("automation", b.id, { points: shapePoints(e.target.value as Shape, b.start, b.end, range.min, range.max) }, "Block shape")}>
+                      <option value="">{tl("Pick a shape…")}</option>
                       {Object.entries(SHAPES).map(([k, label]) => (
                         <option key={k} value={k}>
                           {label}
@@ -216,7 +217,7 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                   </label>
                   <label className="daw-check">
                     <input type="checkbox" checked={!!b.reverse} onChange={(e) => patch("automation", b.id, { reverse: e.target.checked || undefined }, "Reverse block")} />
-                    Reverse
+                    {tl("Reverse")}
                   </label>
                 </div>
               )}
@@ -233,8 +234,8 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
               <div className="daw-block-body">
                 <SpanScope api={api} block={b} onChange={(p, label) => patch("sends", b.id, p, label)} />
                 <label className="daw-param">
-                  <span>Receive on</span>
-                  <select aria-label="Receive bus" value={b.target} onChange={(e) => patch("sends", b.id, { target: e.target.value }, "Send block target")}>
+                  <span>{tl("Receive on")}</span>
+                  <select aria-label={tl("Receive bus")} value={b.target} onChange={(e) => patch("sends", b.id, { target: e.target.value }, "Send block target")}>
                     {busses.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
@@ -243,20 +244,20 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
                   </select>
                 </label>
                 <label className="daw-param">
-                  <span>Amount</span>
-                  <input type="range" aria-label="Send amount" min={0} max={1.5} step={0.01} value={b.level} onChange={(e) => patch("sends", b.id, { level: e.target.valueAsNumber }, "Send block amount")} />
+                  <span>{tl("Amount")}</span>
+                  <input type="range" aria-label={tl("Send amount")} min={0} max={1.5} step={0.01} value={b.level} onChange={(e) => patch("sends", b.id, { level: e.target.valueAsNumber }, "Send block amount")} />
                   <output>{Math.round(b.level * 100)}%</output>
                 </label>
                 <label className="daw-param">
-                  <span>Receive offset</span>
-                  <input type="range" aria-label="Receive offset" min={-2} max={4} step={0.01} value={b.offset} onChange={(e) => patch("sends", b.id, { offset: e.target.valueAsNumber }, "Send block offset")} />
-                  <output>{b.offset > 0 ? `${b.offset.toFixed(2)} s later` : b.offset < 0 ? `${(-b.offset).toFixed(2)} s earlier (reversed)` : "same time"}</output>
+                  <span>{tl("Receive offset")}</span>
+                  <input type="range" aria-label={tl("Receive offset")} min={-2} max={4} step={0.01} value={b.offset} onChange={(e) => patch("sends", b.id, { offset: e.target.valueAsNumber }, "Send block offset")} />
+                  <output>{b.offset > 0 ? `${b.offset.toFixed(2)} s later` : b.offset < 0 ? `${(-b.offset).toFixed(2)} s earlier (reversed)` : tl("same time")}</output>
                 </label>
                 <label className="daw-check">
                   <input type="checkbox" checked={b.pre} onChange={(e) => patch("sends", b.id, { pre: e.target.checked }, "Send block pre-fader")} />
-                  Before the fader
+                  {tl("Before the fader")}
                 </label>
-                <small>Send a bus into itself with an offset to make a feedback echo; Amount sets the repeats.</small>
+                <small>{tl("Send a bus into itself with an offset to make a feedback echo; Amount sets the repeats.")}</small>
               </div>
             )}
           </li>
@@ -313,13 +314,13 @@ function BakeRow({ api, block }: { api: BlocksApi; block: FxBlock }) {
   if (!api.bake) return null;
   return (
     <div className="daw-fx-row daw-block-bake" data-state={state}>
-      <span>{state === "baked" ? "Baked: plays as audio" : state === "stale" ? "Bake out of date: running live" : "Running live"}</span>
-      <button type="button" className="daw-mini" disabled={!!blocked} title={blocked ?? "Render this block to audio so its effect stops using processing"} onClick={() => api.bake!(block.id)}>
-        {state === "none" ? "Bake" : "Bake again"}
+      <span>{state === "baked" ? tl("Baked: plays as audio") : state === "stale" ? tl("Bake out of date: running live") : tl("Running live")}</span>
+      <button type="button" className="daw-mini" disabled={!!blocked} title={blocked ?? tl("Render this block to audio so its effect stops using processing")} onClick={() => api.bake!(block.id)}>
+        {state === "none" ? tl("Bake") : tl("Bake again")}
       </button>
       {state !== "none" && (
         <button type="button" className="daw-mini" onClick={() => api.change(unbake(s, block.id), "Unbake block")}>
-          Unbake
+          {tl("Unbake")}
         </button>
       )}
     </div>
@@ -331,25 +332,25 @@ function SpanScope({ api, block, onChange }: { api: BlocksApi; block: AnyBlock; 
   return (
     <>
       <label className="daw-param">
-        <span>Name</span>
-        <input type="text" aria-label="Block name" maxLength={100} value={block.name ?? ""} onChange={(e) => onChange({ name: e.target.value || undefined }, "Rename block")} />
+        <span>{tl("Name")}</span>
+        <input type="text" aria-label={tl("Block name")} maxLength={100} value={block.name ?? ""} onChange={(e) => onChange({ name: e.target.value || undefined }, "Rename block")} />
       </label>
       <span className="daw-fx-row">
         <label>
-          Start{" "}
-          <input type="number" aria-label="Block start" min={0} step={0.01} value={+block.start.toFixed(3)} onChange={(e) => onChange({ start: Math.max(0, Math.min(block.end - 0.01, e.target.valueAsNumber || 0)) }, "Move block")} />
+          {tl("Start")}{" "}
+          <input type="number" aria-label={tl("Block start")} min={0} step={0.01} value={+block.start.toFixed(3)} onChange={(e) => onChange({ start: Math.max(0, Math.min(block.end - 0.01, e.target.valueAsNumber || 0)) }, "Move block")} />
         </label>
         <label>
-          End{" "}
-          <input type="number" aria-label="Block end" min={0} step={0.01} value={+block.end.toFixed(3)} onChange={(e) => onChange({ end: Math.max(block.start + 0.01, e.target.valueAsNumber || 0) }, "Move block")} />
+          {tl("End")}{" "}
+          <input type="number" aria-label={tl("Block end")} min={0} step={0.01} value={+block.end.toFixed(3)} onChange={(e) => onChange({ end: Math.max(block.start + 0.01, e.target.valueAsNumber || 0) }, "Move block")} />
         </label>
         <button type="button" className="daw-mini" onClick={() => onChange({ start: api.cursor, end: api.cursor + (block.end - block.start) }, "Move block")}>
-          Move to playhead
+          {tl("Move to playhead")}
         </button>
       </span>
       <label className="daw-param">
-        <span>Acts on</span>
-        <select aria-label="Block reach" value={block.scope === "above" ? "above:" + block.under : "tracks"}
+        <span>{tl("Acts on")}</span>
+        <select aria-label={tl("Block reach")} value={block.scope === "above" ? "above:" + block.under : "tracks"}
           onChange={(e) => {
             const v = e.target.value;
             if (v === "tracks") onChange({ scope: "tracks", tracks: blockTracks(s, block).map((t) => t.id), under: undefined }, "Block tracks");
@@ -357,15 +358,15 @@ function SpanScope({ api, block, onChange }: { api: BlocksApi; block: AnyBlock; 
           }}>
           {s.tracks.map((t) => (
             <option key={t.id} value={"above:" + t.id}>
-              {t.name} and every track above
+              {t.name}{" "}{tl("and every track above")}
             </option>
           ))}
-          <option value="tracks">Chosen tracks…</option>
+          <option value="tracks">{tl("Chosen tracks…")}</option>
         </select>
       </label>
       {block.scope === "tracks" && (
         <fieldset className="daw-block-tracks">
-          <legend>Tracks</legend>
+          <legend>{tl("Tracks")}</legend>
           {s.tracks.map((t) => (
             <label key={t.id} className="daw-check">
               <input type="checkbox" checked={!!block.tracks?.includes(t.id)} onChange={(e) => {
@@ -393,7 +394,7 @@ function Curve({ block }: { block: AutomationBlock }) {
   });
   const sorted = pts.map((p) => p.split(",").map(Number)).sort((a, b) => a[0] - b[0]).map((p) => p.join(",")).join(" ");
   return (
-    <svg className="daw-block-trace" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="Automation curve">
+    <svg className="daw-block-trace" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={tl("Automation curve")}>
       <polyline points={sorted} fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -430,5 +431,5 @@ function Trace({ api, source }: { api: BlocksApi; source: StudioTapSource | null
     };
   }, [key, tap, audioContext]);
   if (!source) return null;
-  return <canvas ref={canvas} className="daw-block-trace" width={320} height={30} role="img" aria-label="Live output" />;
+  return <canvas ref={canvas} className="daw-block-trace" width={320} height={30} role="img" aria-label={tl("Live output")} />;
 }

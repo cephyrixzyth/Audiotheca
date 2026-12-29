@@ -5,6 +5,7 @@ import { useToast } from "../../ui";
 import { ColorPicker, FavoriteToggle, StarRating } from "./MarkControls";
 import type { LibraryMarksApi } from "./useLibraryMarks";
 
+import { t } from "../../i18n";
 const AUDIO = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|m4a)$/i;
 
 /** Inspector section: rate, label, tag and collect the selected item. */
@@ -80,7 +81,7 @@ export function MarkEditor({ path, name, api, collections, collectionsChanged }:
   const others = collections.filter((c) => !member.includes(c.id));
 
   return (
-    <section className="mark-editor" aria-label="Marks">
+    <section className="mark-editor" aria-label={t("Marks")}>
       <div className="mark-editor-row">
         <StarRating size="md" value={mark?.rating ?? 0} label={name}
           onChange={(rating) => void api.apply([path], { rating }, rating ? `Rated ${name} ${rating} of 5.` : `Cleared the rating of ${name}.`)} />
@@ -100,14 +101,14 @@ export function MarkEditor({ path, name, api, collections, collectionsChanged }:
           if (words.length) void api.apply([path], { add_tags: words }, `Tagged ${name}: ${words.join(", ")}.`);
           setTag("");
         }}>
-          <label className="visually-hidden" htmlFor="mark-tag-input">Add tags</label>
-          <input id="mark-tag-input" className="field-input" value={tag} maxLength={120} placeholder="Add tags, comma separated"
+          <label className="visually-hidden" htmlFor="mark-tag-input">{t("Add tags")}</label>
+          <input id="mark-tag-input" className="field-input" value={tag} maxLength={120} placeholder={t("Add tags, comma separated")}
             onChange={(event) => setTag(event.target.value)} />
         </form>
       </div>
       {suggestions.length > 0 && (
-        <div className="mark-suggest" aria-label="Suggested tags">
-          <span className="count-muted">Sounds like</span>
+        <div className="mark-suggest" aria-label={t("Suggested tags")}>
+          <span className="count-muted">{t("Sounds like")}</span>
           {suggestions.map((t) => (
             <button key={t} type="button" className="mark-tag is-suggestion" aria-label={`Add suggested tag ${t}`}
               onClick={() => void api.apply([path], { add_tags: [t] }, `Tagged ${name}: ${t}.`)}>
@@ -123,16 +124,16 @@ export function MarkEditor({ path, name, api, collections, collectionsChanged }:
           </span>
         ))}
         <label className="form-field">
-          <span>Add to collection</span>
+          <span>{t("Add to collection")}</span>
           <select className="field-input" value={pick} onChange={(event) => { setPick(event.target.value); if (event.target.value) void collect(event.target.value); }}>
-            <option value="">Choose…</option>
+            <option value="">{t("Choose…")}</option>
             {others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            <option value="__new">New collection…</option>
+            <option value="__new">{t("New collection…")}</option>
           </select>
         </label>
       </div>
       {api.error && <p className="error" role="alert">{api.error}</p>}
-      <p className="count-muted mark-keys">Keys: 0–5 rate · F favorite · 6–9 red, yellow, green, blue</p>
+      <p className="count-muted mark-keys">{t("Keys: 0–5 rate · F favorite · 6–9 red, yellow, green, blue")}</p>
     </section>
   );
 }

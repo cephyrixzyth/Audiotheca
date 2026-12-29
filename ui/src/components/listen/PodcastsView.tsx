@@ -20,6 +20,7 @@ import { listenPlayer } from "./player";
 import { Cover } from "./shared";
 import { formatTime } from "./listenLogic";
 
+import { t } from "../../i18n";
 function episodeTrack(channel: PodcastChannel, episode: PodcastEpisode): ListenTrack {
   return {
     id: episode.id, title: episode.title, artist: channel.title, artist_id: channel.id, album: channel.title, album_id: channel.id,
@@ -60,16 +61,16 @@ export function PodcastsView() {
     const ready = episodes.filter((e) => e.status === "completed");
     return (
       <div>
-        <button type="button" className="listen-back" onClick={() => setOpen("")}>← All podcasts</button>
+        <button type="button" className="listen-back" onClick={() => setOpen("")}>{t("← All podcasts")}</button>
         <header className="listen-hero">
           <Cover id={channel.id} size={400} label={channel.title} />
           <div>
-            <small>Podcast</small><h2>{channel.title}</h2>
+            <small>{t("Podcast")}</small><h2>{channel.title}</h2>
             <p>{channel.description.slice(0, 400)}</p>
             <div className="listen-actions">
-              {ready.length > 0 && <Button variant="primary" onClick={() => void listenPlayer().playQueue(ready.map((e) => episodeTrack(channel, e)))}>Play downloaded</Button>}
-              {admin && <Button onClick={() => void refreshPodcast(channel.id).then(() => loadDetail(channel.id)).catch(fail)}>Check for new episodes</Button>}
-              {admin && <Button variant="danger" onClick={() => { if (window.confirm(`Unsubscribe from ${channel.title} and delete its downloads?`)) void deletePodcast(channel.id).then(() => { setOpen(""); reload(); }).catch(fail); }}>Unsubscribe</Button>}
+              {ready.length > 0 && <Button variant="primary" onClick={() => void listenPlayer().playQueue(ready.map((e) => episodeTrack(channel, e)))}>{t("Play downloaded")}</Button>}
+              {admin && <Button onClick={() => void refreshPodcast(channel.id).then(() => loadDetail(channel.id)).catch(fail)}>{t("Check for new episodes")}</Button>}
+              {admin && <Button variant="danger" onClick={() => { if (window.confirm(`Unsubscribe from ${channel.title} and delete its downloads?`)) void deletePodcast(channel.id).then(() => { setOpen(""); reload(); }).catch(fail); }}>{t("Unsubscribe")}</Button>}
             </div>
             {channel.error && <p className="listen-error">{channel.error}</p>}
           </div>
@@ -85,10 +86,10 @@ export function PodcastsView() {
                 {e.error && <small className="listen-error">{e.error}</small>}
               </div>
               <div className="listen-actions">
-                {e.status === "completed" && <Button size="sm" variant="primary" onClick={() => void listenPlayer().playQueue([episodeTrack(channel, e)], 0, e.resume_ms / 1000)}>{e.resume_ms > 0 ? "Resume" : "Play"}</Button>}
-                {admin && (e.status === "new" || e.status === "error" || e.status === "deleted") && <Button size="sm" onClick={() => void downloadEpisode(e.id).then(() => loadDetail(channel.id)).catch(fail)}>Download</Button>}
-                {e.status === "downloading" && <span>Downloading…</span>}
-                {admin && e.status === "completed" && <Button size="sm" onClick={() => void deleteEpisode(e.id).then(() => loadDetail(channel.id)).catch(fail)}>Delete file</Button>}
+                {e.status === "completed" && <Button size="sm" variant="primary" onClick={() => void listenPlayer().playQueue([episodeTrack(channel, e)], 0, e.resume_ms / 1000)}>{e.resume_ms > 0 ? t("Resume") : t("Play")}</Button>}
+                {admin && (e.status === "new" || e.status === "error" || e.status === "deleted") && <Button size="sm" onClick={() => void downloadEpisode(e.id).then(() => loadDetail(channel.id)).catch(fail)}>{t("Download")}</Button>}
+                {e.status === "downloading" && <span>{t("Downloading…")}</span>}
+                {admin && e.status === "completed" && <Button size="sm" onClick={() => void deleteEpisode(e.id).then(() => loadDetail(channel.id)).catch(fail)}>{t("Delete file")}</Button>}
               </div>
             </li>
           ))}
@@ -99,31 +100,31 @@ export function PodcastsView() {
 
   return (
     <div>
-      <header className="listen-head"><h2>Podcasts and radio</h2></header>
+      <header className="listen-head"><h2>{t("Podcasts and radio")}</h2></header>
       {error && <p className="listen-error" role="alert">{error}</p>}
       {admin && (
         <form className="listen-inline" onSubmit={(e) => { e.preventDefault(); setBusy(true); setError(""); void addPodcast(url, keep).then(() => { setUrl(""); reload(); }).catch(fail).finally(() => setBusy(false)); }}>
-          <input type="url" required placeholder="Podcast feed address (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Podcast feed address" />
-          <label>Keep newest <select value={keep} onChange={(e) => setKeep(Number(e.target.value))}>{[0, 1, 3, 5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? "Reading feed…" : "Subscribe"}</Button>
+          <input type="url" required placeholder={t("Podcast feed address (https://…)")} value={url} onChange={(e) => setUrl(e.target.value)} aria-label={t("Podcast feed address")} />
+          <label>{t("Keep newest")}{" "}<select value={keep} onChange={(e) => setKeep(Number(e.target.value))}>{[0, 1, 3, 5, 10].map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? t("Reading feed…") : t("Subscribe")}</Button>
         </form>
       )}
       <ul className="listen-grid">
         {channels.map((c) => (
           <li key={c.id}><button type="button" className="listen-card" onClick={() => setOpen(c.id)}>
-            <Cover id={c.id} label={c.title} /><strong>{c.title}</strong><small>{c.downloaded ?? 0} of {c.episode_count} episodes downloaded</small>
+            <Cover id={c.id} label={c.title} /><strong>{c.title}</strong><small>{c.downloaded ?? 0} of {c.episode_count}{" "}{t("episodes downloaded")}</small>
           </button></li>
         ))}
       </ul>
-      {!channels.length && <p className="listen-empty">No podcasts yet.{admin ? " Paste a feed address above." : ""}</p>}
+      {!channels.length && <p className="listen-empty">{t("No podcasts yet.")}{admin ? t(" Paste a feed address above.") : ""}</p>}
 
       <section className="listen-shelf">
-        <h3>Internet radio</h3>
+        <h3>{t("Internet radio")}</h3>
         {admin && (
           <form className="listen-inline" onSubmit={(e) => { e.preventDefault(); void addRadio(station.name, station.url).then(() => { setStation({ name: "", url: "" }); reload(); }).catch(fail); }}>
-            <input required placeholder="Station name" value={station.name} onChange={(e) => setStation({ ...station, name: e.target.value })} aria-label="Station name" />
-            <input required type="url" placeholder="Stream address" value={station.url} onChange={(e) => setStation({ ...station, url: e.target.value })} aria-label="Stream address" />
-            <Button type="submit">Add station</Button>
+            <input required placeholder={t("Station name")} value={station.name} onChange={(e) => setStation({ ...station, name: e.target.value })} aria-label={t("Station name")} />
+            <input required type="url" placeholder={t("Stream address")} value={station.url} onChange={(e) => setStation({ ...station, url: e.target.value })} aria-label={t("Stream address")} />
+            <Button type="submit">{t("Add station")}</Button>
           </form>
         )}
         <ul className="listen-stations">
@@ -133,7 +134,7 @@ export function PodcastsView() {
               {admin && <Button size="sm" variant="ghost" aria-label={`Remove ${r.name}`} onClick={() => void deleteRadio(r.id).then(reload).catch(fail)}>×</Button>}
             </li>
           ))}
-          {!radio.length && <li className="listen-empty">No stations saved.</li>}
+          {!radio.length && <li className="listen-empty">{t("No stations saved.")}</li>}
         </ul>
       </section>
     </div>

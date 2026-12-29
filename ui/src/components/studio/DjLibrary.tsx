@@ -8,6 +8,7 @@ import { setPlaylist } from "../../studio/dj/history";
 import { camelotName } from "../../studio/dj/key";
 import { download } from "./studioPrefs";
 
+import { t } from "../../i18n";
 // The library stream endpoint whitelists these audio formats.
 const AUDIO_FILE = /\.(wav|wave|mp3|flac|ogg|opus|aif|aiff|m4a)$/i;
 type Listing = { entries: BrowseEntry[]; parent: string | null; cursor: string | null; path: string; query: string };
@@ -18,11 +19,11 @@ function TrackBadges({ track, playedNow }: { track?: CollectionTrack; playedNow:
   if (!track && !playedNow) return null;
   return (
     <span className="dj-track-badges">
-      {track?.bpm ? <span title="Tempo">{track.bpm.toFixed(1)}</span> : null}
-      {track?.musicalKey ? <span title="Key (Camelot)">{camelotName(track.musicalKey)}</span> : null}
-      {track?.energy ? <span title="Energy, 1 to 10" data-energy={track.energy}>E{track.energy}</span> : null}
-      {track?.cues?.some((cue) => cue !== null) ? <span title={`Hot cues${track.source && track.source !== "analysed" ? " from " + track.source : ""}`}>Cues</span> : null}
-      {playedNow ? <span className="dj-played" title="Played in this set">Played</span>
+      {track?.bpm ? <span title={t("Tempo")}>{track.bpm.toFixed(1)}</span> : null}
+      {track?.musicalKey ? <span title={t("Key (Camelot)")}>{camelotName(track.musicalKey)}</span> : null}
+      {track?.energy ? <span title={t("Energy, 1 to 10")} data-energy={track.energy}>E{track.energy}</span> : null}
+      {track?.cues?.some((cue) => cue !== null) ? <span title={`Hot cues${track.source && track.source !== "analysed" ? " from " + track.source : ""}`}>{t("Cues")}</span> : null}
+      {playedNow ? <span className="dj-played" title={t("Played in this set")}>{t("Played")}</span>
         : track?.plays ? <span className="dj-played-before" title={`Played ${track.plays} times${track.lastPlayed ? ", last " + new Date(track.lastPlayed).toLocaleDateString() : ""}`}>{track.plays}×</span> : null}
     </span>
   );
@@ -169,26 +170,26 @@ export function DjLibrary({ load, share, decks = ["A", "B"], collection, version
   }
 
   return (
-    <section className="dj-library" aria-label="DJ library">
-      <header><h3>Library</h3></header>
+    <section className="dj-library" aria-label={t("DJ library")}>
+      <header><h3>{t("Library")}</h3></header>
       <form className="dj-library-toolbar" onSubmit={(event) => {
         event.preventDefault();
         if (query.trim().length >= 2) void list("", query.trim());
       }}>
         <label className="dj-field dj-library-query">
-          <span>Search library audio</span>
+          <span>{t("Search library audio")}</span>
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
-        <Button type="submit" size="sm" disabled={query.trim().length < 2}>Search</Button>
-        <Button type="button" size="sm" onClick={() => void list("")}>Browse folders</Button>
+        <Button type="submit" size="sm" disabled={query.trim().length < 2}>{t("Search")}</Button>
+        <Button type="button" size="sm" onClick={() => void list("")}>{t("Browse folders")}</Button>
         {!crate && listing?.parent != null && (
-          <Button type="button" size="sm" onClick={() => void list(listing.parent ?? "")}>Parent folder</Button>
+          <Button type="button" size="sm" onClick={() => void list(listing.parent ?? "")}>{t("Parent folder")}</Button>
         )}
         {collection && (
           <label className="dj-field">
-            <span>Playlists</span>
-            <select aria-label="DJ playlist" value={crate} onChange={(event) => openCrate(event.target.value)}>
-              <option value="">{crates.length ? "Library folders" : "No playlists imported"}</option>
+            <span>{t("Playlists")}</span>
+            <select aria-label={t("DJ playlist")} value={crate} onChange={(event) => openCrate(event.target.value)}>
+              <option value="">{crates.length ? t("Library folders") : t("No playlists imported")}</option>
               {crates.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.tracks.length})</option>)}
             </select>
           </label>
@@ -197,27 +198,27 @@ export function DjLibrary({ load, share, decks = ["A", "B"], collection, version
       {collection && (
         <div className="dj-library-toolbar">
           {analyse && (analysing
-            ? <Button size="sm" onClick={() => analysing.abort()}>Stop analysis</Button>
-            : <Button size="sm" disabled={!files.length} title="Find tempo, key, energy and phrases for the tracks listed, for suggestions and automix"
-              onClick={() => void runAnalysis()}>Analyze listed tracks</Button>)}
-          <label className="dj-btn dj-file" title="rekordbox XML, Traktor NML, Serato crate or database V2, M3U, M3U8 or PLS">
-            <span>{importing ? "Importing…" : "Import from DJ software"}</span>
-            <input type="file" accept=".xml,.nml,.crate,.m3u,.m3u8,.pls,*" disabled={importing} aria-label="Import a DJ library or playlist"
+            ? <Button size="sm" onClick={() => analysing.abort()}>{t("Stop analysis")}</Button>
+            : <Button size="sm" disabled={!files.length} title={t("Find tempo, key, energy and phrases for the tracks listed, for suggestions and automix")}
+              onClick={() => void runAnalysis()}>{t("Analyze listed tracks")}</Button>)}
+          <label className="dj-btn dj-file" title={t("rekordbox XML, Traktor NML, Serato crate or database V2, M3U, M3U8 or PLS")}>
+            <span>{importing ? t("Importing…") : t("Import from DJ software")}</span>
+            <input type="file" accept=".xml,.nml,.crate,.m3u,.m3u8,.pls,*" disabled={importing} aria-label={t("Import a DJ library or playlist")}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
                 if (file) void importFile(file);
               }} />
           </label>
-          <Button size="sm" variant="ghost" disabled={!collection.tracks.size} title="Cues, grids, keys and playlists as rekordbox XML, which rekordbox and most DJ software can import"
-            onClick={exportRekordbox}>Export rekordbox XML</Button>
+          <Button size="sm" variant="ghost" disabled={!collection.tracks.size} title={t("Cues, grids, keys and playlists as rekordbox XML, which rekordbox and most DJ software can import")}
+            onClick={exportRekordbox}>{t("Export rekordbox XML")}</Button>
           {chosenCrate && (
             <>
               <Button size="sm" variant="ghost" onClick={() => download(new Blob([setPlaylist(chosenCrate.tracks.map((key) => collection.track(key)).filter((track): track is CollectionTrack => !!track?.path)
                 .map((track) => ({ trackKey: track.key, name: track.name, deck: "", at: 0, bpm: track.bpm ?? null, key: null, path: track.path, duration: track.duration })))],
-              { type: "audio/x-mpegurl" }), chosenCrate.name.replace(/[\\/:*?"<>|]/g, "_") + ".m3u8")}>Save playlist (M3U8)</Button>
-              {queue && <Button size="sm" variant="ghost" onClick={() => crateEntries?.forEach(queue)}>Queue playlist for automix</Button>}
-              <Button size="sm" variant="ghost" onClick={() => { void collection.removeCrate(chosenCrate.id); setCrate(""); }}>Remove playlist</Button>
+              { type: "audio/x-mpegurl" }), chosenCrate.name.replace(/[\\/:*?"<>|]/g, "_") + ".m3u8")}>{t("Save playlist (M3U8)")}</Button>
+              {queue && <Button size="sm" variant="ghost" onClick={() => crateEntries?.forEach(queue)}>{t("Queue playlist for automix")}</Button>}
+              <Button size="sm" variant="ghost" onClick={() => { void collection.removeCrate(chosenCrate.id); setCrate(""); }}>{t("Remove playlist")}</Button>
             </>
           )}
         </div>
@@ -238,14 +239,14 @@ export function DjLibrary({ load, share, decks = ["A", "B"], collection, version
                     {decks.length > 4 ? id : `Load ${id}`}
                   </Button>
                 ))}
-                {queue && <Button size="sm" variant="ghost" aria-label={`Queue ${entry.name} for automix`} onClick={() => queue(entry)}>Queue</Button>}
+                {queue && <Button size="sm" variant="ghost" aria-label={`Queue ${entry.name} for automix`} onClick={() => queue(entry)}>{t("Queue")}</Button>}
               </>
             )}
           </li>)}
         </ul>
       )}
       {!crate && listing?.cursor && (
-        <Button size="sm" onClick={() => void list(listing.path, listing.query, listing.cursor ?? "")}>More results</Button>
+        <Button size="sm" onClick={() => void list(listing.path, listing.query, listing.cursor ?? "")}>{t("More results")}</Button>
       )}
     </section>
   );

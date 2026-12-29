@@ -58,6 +58,7 @@ import { ExtensionsView } from "./automation/ExtensionsView";
 import { AiModelsView } from "./automation/AiModelsView";
 import "./BackupsView.css";
 
+import { t as tl } from "../i18n";
 interface Props {
   stamp?: string;
 }
@@ -73,7 +74,7 @@ export function AutomationPanel({ stamp }: Props) {
         value={view}
         onValueChange={setView}
         rootClassName="automation-tabs"
-        aria-label="Automation views"
+        aria-label={tl("Automation views")}
         items={[
           { value: "schedules", label: "Schedules", title: "Scheduled scans" },
           ...(admin ? [{ value: "backups", label: "Backups" }] : []),
@@ -167,11 +168,11 @@ function SchedulesView() {
   return (
     <section>
       <WorkScope
-        title="Scheduled scans"
-        detail="Schedules always run as dry runs: they find new duplicates, unknown vendors and recoverable space, then send a notification. Nothing moves until you review it. A slot is skipped when another scan is already running."
+        title={tl("Scheduled scans")}
+        detail={tl("Schedules always run as dry runs: they find new duplicates, unknown vendors and recoverable space, then send a notification. Nothing moves until you review it. A slot is skipped when another scan is already running.")}
       />
       {data && !data.enabled && (
-        <div className="banner dry">The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0).</div>
+        <div className="banner dry">{tl("The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0).")}</div>
       )}
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
@@ -179,10 +180,10 @@ function SchedulesView() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>When</th>
-              <th>Next run</th>
-              <th>Last run</th>
+              <th>{tl("Name")}</th>
+              <th>{tl("When")}</th>
+              <th>{tl("Next run")}</th>
+              <th>{tl("Last run")}</th>
               <th />
             </tr>
           </thead>
@@ -207,13 +208,13 @@ function SchedulesView() {
                 </td>
                 <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => runScheduleNow(s.id), `Started "${s.name}".`)}>
-                    Run now
+                    {tl("Run now")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => void act(() => updateSchedule(s.id, { enabled: !s.enabled }))}>
-                    {s.enabled ? "Pause" : "Resume"}
+                    {s.enabled ? tl("Pause") : tl("Resume")}
                   </Button>
                   <Button size="sm" variant="danger" onClick={() => void act(() => deleteSchedule(s.id))}>
-                    Delete
+                    {tl("Delete")}
                   </Button>
                 </td>
               </tr>
@@ -221,25 +222,25 @@ function SchedulesView() {
           </tbody>
         </table>
       )}
-      <h3>New schedule</h3>
+      <h3>{tl("New schedule")}</h3>
       <div className="form-grid">
         <label className="form-field">
-          <span>Schedule name</span>
+          <span>{tl("Schedule name")}</span>
           <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="form-field">
-          <span>When to run</span>
-          <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder="@nightly or 0 2 * * *" />
+          <span>{tl("When to run")}</span>
+          <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder={tl("@nightly or 0 2 * * *")} />
         </label>
         <label className="form-field">
-          <span>Folder to scan</span>
-          <input className="field-input" value={root} onChange={(e) => setRoot(e.target.value)} placeholder="Library root (default)" />
+          <span>{tl("Folder to scan")}</span>
+          <input className="field-input" value={root} onChange={(e) => setRoot(e.target.value)} placeholder={tl("Library root (default)")} />
         </label>
-        <Button variant="primary" onClick={() => void add()}>Add schedule</Button>
+        <Button variant="primary" onClick={() => void add()}>{tl("Add schedule")}</Button>
       </div>
       <p className="count-muted">
-        Five-field cron (minute hour day month weekday) or {data?.aliases.join(", ") ?? "@nightly"}.{" "}
-        {preview.length > 0 ? `Next: ${preview.slice(0, 3).map((p) => new Date(p).toLocaleString()).join(" · ")}` : "Invalid expression."}
+        {tl("Five-field cron (minute hour day month weekday) or")}{" "}{data?.aliases.join(", ") ?? tl("@nightly")}.{" "}
+        {preview.length > 0 ? `Next: ${preview.slice(0, 3).map((p) => new Date(p).toLocaleString()).join(" · ")}` : tl("Invalid expression.")}
       </p>
     </section>
   );
@@ -321,11 +322,11 @@ function BackupsView() {
     <section className="backup-view">
       {dialog}
       <WorkScope
-        title="Backups"
-        detail="Backups include accounts, settings, library marks, extensions, decisions, schedules and scan history. Saved Studio projects can contain audio, and UCS undo files can include original recordings. Store these ZIPs on a separate, private disk because they also contain password hashes and keys."
+        title={tl("Backups")}
+        detail={tl("Backups include accounts, settings, library marks, extensions, decisions, schedules and scan history. Saved Studio projects can contain audio, and UCS undo files can include original recordings. Store these ZIPs on a separate, private disk because they also contain password hashes and keys.")}
       />
       {data && !data.scheduler_enabled && (
-        <div className="banner dry">The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0), so backups only run when you start one.</div>
+        <div className="banner dry">{tl("The scheduler is turned off on this server (AUDIOTHECA_SCHEDULER=0), so backups only run when you start one.")}</div>
       )}
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
@@ -340,7 +341,7 @@ function BackupsView() {
                 onChange={(e) => void act(() => saveBackupSettings({ enabled: e.target.checked }),
                   e.target.checked ? "Automatic backups are on." : "Automatic backups are off.")}
               />{" "}
-              Back up automatically
+              {tl("Back up automatically")}
             </label>{" "}
             <label className="checkbox-label">
               <input
@@ -349,56 +350,56 @@ function BackupsView() {
                 disabled={busy}
                 onChange={(e) => void act(() => saveBackupSettings({ notify_on_failure: e.target.checked }))}
               />{" "}
-              Send a notification if a backup fails
+              {tl("Send a notification if a backup fails")}
             </label>
           </p>
           <p className="count-muted">
-            {scheduled && data.next_run ? `Next backup: ${when(data.next_run)}.` : "No automatic backup is planned."}{" "}
+            {scheduled && data.next_run ? `Next backup: ${when(data.next_run)}.` : tl("No automatic backup is planned.")}{" "}
             {last
               ? `Last backup: ${when(last.at)}, ${last.outcome === "ok" ? "done" : "failed"}${last.detail ? ` (${last.detail})` : ""}.`
-              : "No backup has run yet."}
+              : tl("No backup has run yet.")}
           </p>
-          <p className="count-muted">Schedules use server time ({data.server_zone}). Dates below use your device time.</p>
+          <p className="count-muted">{tl("Schedules use server time (")}{data.server_zone}{tl("). Dates below use your device time.")}</p>
           <div className="form-grid">
             <label className="form-field">
-              <span>When to back up</span>
-              <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder="30 3 * * * or @daily" />
+              <span>{tl("When to back up")}</span>
+              <input className="field-input" value={cron} onChange={(e) => setCron(e.target.value)} placeholder={tl("30 3 * * * or @daily")} />
             </label>
             <label className="form-field">
-              <span>Backup folder</span>
+              <span>{tl("Backup folder")}</span>
               <input className="field-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={data.default_folder} />
             </label>
             <label className="form-field">
-              <span>Backups to keep</span>
+              <span>{tl("Backups to keep")}</span>
               <input className="field-input" type="number" min={1} max={365} value={keep} onChange={(e) => setKeep(e.target.value)} />
             </label>
-            <Button variant="primary" disabled={busy || !cron.trim()} onClick={() => void save()}>Save</Button>
+            <Button variant="primary" disabled={busy || !cron.trim()} onClick={() => void save()}>{tl("Save")}</Button>
           </div>
           <p className="count-muted">
-            {dirty && <strong>Unsaved settings. </strong>}
-            Use five cron fields or @daily, @weekly.{" "}
+            {dirty && <strong>{tl("Unsaved settings.")}{" "}</strong>}
+            {tl("Use five cron fields or @daily, @weekly.")}{" "}
             {preview?.cron === cron && (preview.runs.length
-              ? <>{!scheduled ? "If enabled" : dirty ? "If saved" : "Schedule preview"}: {preview.runs.slice(0, 3).map(when).join(" · ")}. </>
-              : "Invalid expression. ")}
-            Leave the folder empty to use {data.default_folder}. Only successful backups trigger retention.
+              ? <>{!scheduled ? tl("If enabled") : dirty ? tl("If saved") : tl("Schedule preview")}: {preview.runs.slice(0, 3).map(when).join(" · ")}. </>
+              : tl("Invalid expression. "))}
+            {tl("Leave the folder empty to use")}{" "}{data.default_folder}{tl(". Only successful backups trigger retention.")}
           </p>
-          <h3>Saved backups</h3>
-          <p className="count-muted">Active destination <code>{data.folder_in_use}</code> · Keep {data.keep}</p>
+          <h3>{tl("Saved backups")}</h3>
+          <p className="count-muted">{tl("Active destination")}{" "}<code>{data.folder_in_use}</code>{" "}{tl("· Keep")}{" "}{data.keep}</p>
           <p>
             <Button disabled={busy} onClick={() => void act(async () => {
               const r = await runBackupNow();
               setMsg(`Saved ${r.name} (${megabytes(r.size)}, ${count(r.files, "file")}).`);
             })}>
-              {busy ? "Working…" : "Back up now"}
+              {busy ? tl("Working…") : tl("Back up now")}
             </Button>
           </p>
           {verified && (
             <article className="work-record">
-              <strong>Last successful rehearsal · {when(verified.at)}</strong>
+              <strong>{tl("Last successful rehearsal ·")}{" "}{when(verified.at)}</strong>
               <p><code>{verified.name}</code></p>
               <p>
-                Manifest complete · {count(verified.files, "file")} ·{" "}
-                {verified.sqlite_checked ? `SQLite checks passed (${verified.sqlite_checked})` : "No SQLite databases in this archive"}
+                {tl("Manifest complete ·")}{" "}{count(verified.files, "file")} ·{" "}
+                {verified.sqlite_checked ? `SQLite checks passed (${verified.sqlite_checked})` : tl("No SQLite databases in this archive")}
               </p>
               {Object.entries(verified.components).map(([key, item]) => (
                 <p key={key}>{componentNames[key] ?? key} · {megabytes(item.bytes)} · <code>{verified.destinations[key]}</code></p>
@@ -406,13 +407,13 @@ function BackupsView() {
             </article>
           )}
           {data.backups.length === 0 ? (
-            <p className="count-muted">No backups in this folder yet.</p>
+            <p className="count-muted">{tl("No backups in this folder yet.")}</p>
           ) : (
             <>
-              <p className="count-muted">Verify extracts a temporary copy, checks the manifest and SQLite databases, and previews restore paths. Live files stay in place.</p>
+              <p className="count-muted">{tl("Verify extracts a temporary copy, checks the manifest and SQLite databases, and previews restore paths. Live files stay in place.")}</p>
               <table className="data-table backup-list">
                 <thead>
-                  <tr><th>Backup</th><th>Made</th><th>Size</th><th>Actions</th><th aria-label="Remove" /></tr>
+                  <tr><th>{tl("Backup")}</th><th>{tl("Made")}</th><th>{tl("Size")}</th><th>{tl("Actions")}</th><th aria-label={tl("Remove")} /></tr>
                 </thead>
                 <tbody>
                   {data.backups.map((b) => (
@@ -423,9 +424,9 @@ function BackupsView() {
                       <td>
                         <div className="backup-actions">
                           <Button size="sm" variant="ghost" onClick={() => void downloadBackup(b.name).catch((err) => setError(errorText(err)))}>
-                            Download
+                            {tl("Download")}
                           </Button>
-                          <Button size="sm" disabled={busy} onClick={() => void act(() => verifyBackup(b.name), "Backup verified.")}>Verify</Button>
+                          <Button size="sm" disabled={busy} onClick={() => void act(() => verifyBackup(b.name), "Backup verified.")}>{tl("Verify")}</Button>
                         </div>
                       </td>
                       <td>
@@ -441,7 +442,7 @@ function BackupsView() {
                             setError(null);
                             await load(false);
                           },
-                        })}>Delete</Button>
+                        })}>{tl("Delete")}</Button>
                       </td>
                     </tr>
                   ))}
@@ -449,18 +450,18 @@ function BackupsView() {
               </table>
             </>
           )}
-          {restore && <p>Last queued restore · {when(restore.at)} · {restore.outcome === "ok" ? "Succeeded" : "Failed"} · <code>{restore.restored_from}</code> {restore.detail}</p>}
+          {restore && <p>{tl("Last queued restore ·")}{" "}{when(restore.at)} · {restore.outcome === "ok" ? tl("Succeeded") : tl("Failed")} · <code>{restore.restored_from}</code> {restore.detail}</p>}
           <details className="work-disclosure u-mt-3">
-            <summary>How to restore a backup</summary>
-            <p>Choose a trusted ZIP from <code>{data.folder_in_use}</code>. Verify it first. Use its full path in place of <code>&lt;backup.zip&gt;</code>.</p>
+            <summary>{tl("How to restore a backup")}</summary>
+            <p>{tl("Choose a trusted ZIP from")}{" "}<code>{data.folder_in_use}</code>{tl(". Verify it first. Use its full path in place of")}{" "}<code>{"<backup.zip>"}</code>.</p>
             {data.deployment === "split" ? (
-              <p>Run <code>docker compose exec api run-as-user python -m audiotheca.backups restore --next-start &quot;&lt;backup.zip&gt;&quot;</code> using the path inside the API container, then run <code>docker compose restart api</code>.</p>
+              <p>{tl("Run")}{" "}<code>{"docker compose exec api run-as-user python -m audiotheca.backups restore --next-start \"<backup.zip>\""}</code>{" "}{tl("using the path inside the API container, then run")}{" "}<code>{"docker compose restart api"}</code>.</p>
             ) : data.deployment === "all-in-one" ? (
-              <p>Use your container name and its internal ZIP path. Run <code>docker exec &lt;container&gt; run-as-user python -m audiotheca.backups restore --next-start &quot;&lt;backup.zip&gt;&quot;</code>, then restart that container.</p>
+              <p>{tl("Use your container name and its internal ZIP path. Run")}{" "}<code>{"docker exec <container> run-as-user python -m audiotheca.backups restore --next-start \"<backup.zip>\""}</code>{tl(", then restart that container.")}</p>
             ) : (
-              <p>Stop Audiotheca, run <code>python -m audiotheca.backups restore &quot;&lt;backup.zip&gt;&quot;</code> with the same storage settings, then restart Audiotheca.</p>
+              <p>{tl("Stop Audiotheca, run")}{" "}<code>{"python -m audiotheca.backups restore \"<backup.zip>\""}</code>{" "}{tl("with the same storage settings, then restart Audiotheca.")}</p>
             )}
-            <p>Restore stages every component before moving the current files aside. Keep enough free space for both copies.</p>
+            <p>{tl("Restore stages every component before moving the current files aside. Keep enough free space for both copies.")}</p>
           </details>
         </>
       )}
@@ -520,25 +521,25 @@ function NotificationsView() {
   return (
     <section>
       <WorkScope
-        title="Notifications"
-        detail="Get a one-line digest when a scan finishes, such as '12 new duplicate groups, 3 new unknown vendors, 4.1 GB recoverable'. Targets use Apprise-style URLs; tokens are never shown again after you save them."
+        title={tl("Notifications")}
+        detail={tl("Get a one-line digest when a scan finishes, such as '12 new duplicate groups, 3 new unknown vendors, 4.1 GB recoverable'. Targets use Apprise-style URLs; tokens are never shown again after you save them.")}
       >
-        <Button onClick={() => void test()} disabled={!data?.targets.length}>Send test</Button>
+        <Button onClick={() => void test()} disabled={!data?.targets.length}>{tl("Send test")}</Button>
       </WorkScope>
-      {data?.air_gap && <div className="banner dry">Air-gap mode is on. Notifications are not sent.</div>}
+      {data?.air_gap && <div className="banner dry">{tl("Air-gap mode is on. Notifications are not sent.")}</div>}
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       {data && (
         <div className="toolbar">
           <label>
-            Notify after{" "}
+            {tl("Notify after")}{" "}
             <select
               value={data.notify_on}
               onChange={(e) => void act(() => saveNotificationSettings({ notify_on: e.target.value }))}
             >
-              <option value="scheduled">Scheduled scans</option>
-              <option value="all">Every scan</option>
-              <option value="never">Never</option>
+              <option value="scheduled">{tl("Scheduled scans")}</option>
+              <option value="all">{tl("Every scan")}</option>
+              <option value="never">{tl("Never")}</option>
             </select>
           </label>
           <label className="checkbox-label">
@@ -547,7 +548,7 @@ function NotificationsView() {
               checked={data.only_when_changed}
               onChange={(e) => void act(() => saveNotificationSettings({ only_when_changed: e.target.checked }))}
             />{" "}
-            Only when something changed
+            {tl("Only when something changed")}
           </label>
         </div>
       )}
@@ -560,20 +561,20 @@ function NotificationsView() {
                 <td><code>{t.url_masked}</code></td>
                 <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => updateNotifyTarget(t.id, { enabled: !t.enabled }))}>
-                    {t.enabled ? "Disable" : "Enable"}
+                    {t.enabled ? tl("Disable") : tl("Enable")}
                   </Button>
-                  <Button size="sm" variant="danger" onClick={() => void act(() => deleteNotifyTarget(t.id))}>Delete</Button>
+                  <Button size="sm" variant="danger" onClick={() => void act(() => deleteNotifyTarget(t.id))}>{tl("Delete")}</Button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <h3>Add a target</h3>
+      <h3>{tl("Add a target")}</h3>
       <div className="form-grid">
-        <label className="form-field"><span>Name</span>
-          <input className="field-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="form-field"><span>Address</span>
+        <label className="form-field"><span>{tl("Name")}</span>
+          <input className="field-input" placeholder={tl("Name")} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Address")}</span>
           <input className="field-input" placeholder="URL" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
         <Button
           variant="primary"
@@ -586,7 +587,7 @@ function NotificationsView() {
             }, "Target added.")
           }
         >
-          Add
+          {tl("Add")}
         </Button>
       </div>
       <ul className="count-muted">
@@ -595,11 +596,11 @@ function NotificationsView() {
             {label}: <code>{example}</code>
           </li>
         ))}
-        {data?.apprise_available && <li>Apprise is installed, so any other Apprise URL works too.</li>}
+        {data?.apprise_available && <li>{tl("Apprise is installed, so any other Apprise URL works too.")}</li>}
       </ul>
       {data && data.history.length > 0 && (
         <>
-          <h3>Recent</h3>
+          <h3>{tl("Recent")}</h3>
           <ul className="count-muted">
             {data.history.slice(0, 8).map((h) => (
               <li key={h.ts + h.title}>
@@ -630,19 +631,18 @@ function AutoApplyStatus({ settings, busy, onRun }: {
 }) {
   const threshold = settings.auto_apply_threshold;
   if (threshold == null) {
-    return <p className="count-muted">Auto-apply is off. Set a threshold to file confident new items and newer versions without asking.</p>;
+    return <p className="count-muted">{tl("Auto-apply is off. Set a threshold to file confident new items and newer versions without asking.")}</p>;
   }
   const interval = settings.auto_interval_s ?? 0;
   return (
     <div className="toolbar">
       <span className="count-muted" role="status">
-        Auto-apply is on for new items and newer versions at {Math.round(threshold * 100)}% confidence or higher
-        {interval ? `, checked every ${describeInterval(interval)}` : ", run by hand only"}.
-        Duplicates and older versions always wait for you.
+        {tl("Auto-apply is on for new items and newer versions at")}{" "}{Math.round(threshold * 100)}{tl("% confidence or higher")}
+        {interval ? `, checked every ${describeInterval(interval)}` : tl(", run by hand only")}{tl(". Duplicates and older versions always wait for you.")}
         {settings.last_auto ? ` ${describeAutoRun(settings.last_auto)}` : ""}
       </span>
       <Button variant="secondary" disabled={busy || !settings.incoming} onClick={onRun}>
-        File confident items now
+        {tl("File confident items now")}
       </Button>
     </div>
   );
@@ -761,57 +761,57 @@ function ImportView() {
   return (
     <section>
       <WorkScope
-        title="Import new downloads"
-        detail="Point Audiotheca at an Incoming folder. Each new item is identified, compared with your library and given a destination from the naming template. Choose apply, as-is or skip; every move can be undone from the audit log."
+        title={tl("Import new downloads")}
+        detail={tl("Point Audiotheca at an Incoming folder. Each new item is identified, compared with your library and given a destination from the naming template. Choose apply, as-is or skip; every move can be undone from the audit log.")}
       />
       {error && <WorkIssue message={error} retry={reload} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="form-grid">
-        <label className="form-field"><span>Incoming folder</span>
-          <input className="field-input" placeholder="Incoming folder (inside a library root)" value={incoming} onChange={(e) => setIncoming(e.target.value)} /></label>
-        <label className="form-field"><span>Library root</span>
-          <input className="field-input" placeholder="Library root (default: first root)" value={libraryRoot} onChange={(e) => setLibraryRoot(e.target.value)} /></label>
-        <label className="form-field"><span>Default bin</span>
-          <input className="field-input" placeholder="Default bin, e.g. a" value={defaultBin} onChange={(e) => setDefaultBin(e.target.value)} /></label>
-        <label className="form-field"><span>Apply on its own at confidence</span>
+        <label className="form-field"><span>{tl("Incoming folder")}</span>
+          <input className="field-input" placeholder={tl("Incoming folder (inside a library root)")} value={incoming} onChange={(e) => setIncoming(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Library root")}</span>
+          <input className="field-input" placeholder={tl("Library root (default: first root)")} value={libraryRoot} onChange={(e) => setLibraryRoot(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Default bin")}</span>
+          <input className="field-input" placeholder={tl("Default bin, e.g. a")} value={defaultBin} onChange={(e) => setDefaultBin(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Apply on its own at confidence")}</span>
           <input
             className="field-input"
-            placeholder="Auto-apply ≥ (0.5–1.0, blank = off)"
+            placeholder={tl("Auto-apply ≥ (0.5–1.0, blank = off)")}
             value={threshold}
             onChange={(e) => setThreshold(e.target.value)}
           /></label>
-        <Button onClick={() => void saveSettings()}>Save</Button>
+        <Button onClick={() => void saveSettings()}>{tl("Save")}</Button>
       </div>
       {data && <AutoApplyStatus settings={data.settings} busy={busy} onRun={() => void runAutoNow()} />}
       {failures.length > 0 && <details open>
-        <summary>Failed decisions ({failures.length})</summary>
+        <summary>{tl("Failed decisions (")}{failures.length})</summary>
         <ul>{failures.map((row, i) => <li key={i}>{row.path} — {row.error}</li>)}</ul>
       </details>}
       {data?.error && <WorkIssue message={data.error} />}
       {data && data.configured && data.items.length === 0 && !data.error && (
-        <p className="empty">Nothing new in the Incoming folder.</p>
+        <p className="empty">{tl("Nothing new in the Incoming folder.")}</p>
       )}
       {data && data.waiting.length > 0 && (
         <details>
-          <summary>Waiting for downloads ({data.waiting.length})</summary>
-          <ul>{data.waiting.map(name => <li key={name}>{name} — {data.waiting_reasons?.[name] ?? "Recently changed"}</li>)}</ul>
+          <summary>{tl("Waiting for downloads (")}{data.waiting.length})</summary>
+          <ul>{data.waiting.map(name => <li key={name}>{name} — {data.waiting_reasons?.[name] ?? tl("Recently changed")}</li>)}</ul>
         </details>
       )}
       {data && data.items.length > 0 && (
         <>
           {data.items.length > pageSize && <div className="toolbar">
-            <Button disabled={busy || offset === 0} onClick={() => setOffset(offset - pageSize)}>Previous</Button>
-            <span>Only items {offset + 1}–{offset + page.length} of {data.items.length} are in this batch.</span>
-            <Button disabled={busy || offset + pageSize >= data.items.length} onClick={() => setOffset(offset + pageSize)}>Next</Button>
+            <Button disabled={busy || offset === 0} onClick={() => setOffset(offset - pageSize)}>{tl("Previous")}</Button>
+            <span>{tl("Only items")}{" "}{offset + 1}–{offset + page.length} of {data.items.length}{" "}{tl("are in this batch.")}</span>
+            <Button disabled={busy || offset + pageSize >= data.items.length} onClick={() => setOffset(offset + pageSize)}>{tl("Next")}</Button>
           </div>}
           <table className="data-table">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Vendor</th>
-                <th>Library</th>
-                <th>Destination</th>
-                <th>Action</th>
+                <th>{tl("Item")}</th>
+                <th>{tl("Vendor")}</th>
+                <th>{tl("Library")}</th>
+                <th>{tl("Destination")}</th>
+                <th>{tl("Action")}</th>
               </tr>
             </thead>
             <tbody>
@@ -819,7 +819,7 @@ function ImportView() {
                 <tr key={item.path}>
                   <td>
                     {item.name}
-                    {item.restored && <div className="count-muted">Restored by undo. Choose an action to file it again.</div>}
+                    {item.restored && <div className="count-muted">{tl("Restored by undo. Choose an action to file it again.")}</div>}
                     <div className="count-muted">{item.size_mb.toLocaleString()} MB</div>
                   </td>
                   <td>
@@ -843,10 +843,10 @@ function ImportView() {
                       value={choices[importChoiceKey(item)] || item.recommended}
                       onChange={(e) => setChoices((prev) => ({ ...prev, [importChoiceKey(item)]: e.target.value }))}
                     >
-                      <option value="pending">Keep pending</option>
-                      <option value="apply" disabled={!item.destination}>Apply</option>
-                      <option value="as_is">As-is</option>
-                      <option value="skip">Skip</option>
+                      <option value="pending">{tl("Keep pending")}</option>
+                      <option value="apply" disabled={!item.destination}>{tl("Apply")}</option>
+                      <option value="as_is">{tl("As-is")}</option>
+                      <option value="skip">{tl("Skip")}</option>
                     </select>
                   </td>
                 </tr>
@@ -854,8 +854,8 @@ function ImportView() {
             </tbody>
           </table>
           <div className="toolbar">
-            <Button onClick={() => void run(false)} disabled={busy}>Preview</Button>
-            <Button variant="primary" onClick={() => void run(true)} disabled={busy}>{data.items.length > pageSize ? "File this page" : "File these items"}</Button>
+            <Button onClick={() => void run(false)} disabled={busy}>{tl("Preview")}</Button>
+            <Button variant="primary" onClick={() => void run(true)} disabled={busy}>{data.items.length > pageSize ? tl("File this page") : tl("File these items")}</Button>
           </div>
         </>
       )}
@@ -914,8 +914,8 @@ function NamingView({ stamp }: Props) {
   return (
     <section>
       <WorkScope
-        title="Restructure naming template"
-        detail="Choose the folder scheme restructure uses for identified items. Brackets mark optional parts that disappear when a field is empty. Items that need investigation still go to _requiresinvestigation."
+        title={tl("Restructure naming template")}
+        detail={tl("Choose the folder scheme restructure uses for identified items. Brackets mark optional parts that disappear when a field is empty. Items that need investigation still go to _requiresinvestigation.")}
       />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
@@ -923,9 +923,9 @@ function NamingView({ stamp }: Props) {
         <select
           value=""
           onChange={(e) => e.target.value && setTemplate(e.target.value)}
-          aria-label="Template presets"
+          aria-label={tl("Template presets")}
         >
-          <option value="">Presets…</option>
+          <option value="">{tl("Presets…")}</option>
           {config?.presets.map((p) => (
             <option key={p.template} value={p.template}>
               {p.label}
@@ -937,26 +937,26 @@ function NamingView({ stamp }: Props) {
           value={template}
           onChange={(e) => setTemplate(e.target.value)}
           style={{ minWidth: "24rem", fontFamily: "var(--font-mono, monospace)" }}
-          aria-label="Naming template"
+          aria-label={tl("Naming template")}
         />
         <label className="checkbox-label">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Use for restructure
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{" "}{tl("Use for restructure")}
         </label>
-        <Button variant="primary" onClick={() => void save()}>Save</Button>
+        <Button variant="primary" onClick={() => void save()}>{tl("Save")}</Button>
       </div>
-      <p className="count-muted">Fields: {config?.fields.map((f) => `{${f}}`).join(" ")}</p>
+      <p className="count-muted">{tl("Fields:")}{" "}{config?.fields.map((f) => `{${f}}`).join(" ")}</p>
       {preview && (
         <>
           <p className="count-muted">
-            {preview.routed_items} routed items in run {preview.stamp ?? "—"} → {preview.distinct_folders} folders.
+            {preview.routed_items}{" "}{tl("routed items in run")}{" "}{preview.stamp ?? "—"} → {preview.distinct_folders} folders.
             {preview.collisions > 0 && ` ${preview.collisions} items share a destination with another item and will merge.`}
           </p>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Current plan</th>
-                <th>With this template</th>
+                <th>{tl("Item")}</th>
+                <th>{tl("Current plan")}</th>
+                <th>{tl("With this template")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1020,11 +1020,11 @@ function ReleasesView() {
   return (
     <section>
       <WorkScope
-        title="Wanted list"
-        detail="Add news or changelog feeds (RSS or Atom) for vendors you own. Each check flags newer versions of products you have and products you do not own yet. Feeds are fetched over HTTPS only and never in air-gap mode."
+        title={tl("Wanted list")}
+        detail={tl("Add news or changelog feeds (RSS or Atom) for vendors you own. Each check flags newer versions of products you have and products you do not own yet. Feeds are fetched over HTTPS only and never in air-gap mode.")}
       >
         <Button variant="primary" onClick={() => void check()} disabled={busy || !data?.feeds.length}>
-          {busy ? "Checking…" : "Check feeds"}
+          {busy ? tl("Checking…") : tl("Check feeds")}
         </Button>
       </WorkScope>
       {error && <WorkIssue message={error} />}
@@ -1033,9 +1033,9 @@ function ReleasesView() {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Vendor</th>
-              <th>Entry</th>
-              <th>Status</th>
+              <th>{tl("Vendor")}</th>
+              <th>{tl("Entry")}</th>
+              <th>{tl("Status")}</th>
               <th />
             </tr>
           </thead>
@@ -1055,21 +1055,21 @@ function ReleasesView() {
                 <td>
                   {e.kind === "update" ? (
                     <span className="env-degraded">
-                      Update: you have v{e.owned_version}, v{e.version} is out
+                      {tl("Update: you have v")}{e.owned_version}, v{e.version}{" "}{tl("is out")}
                     </span>
                   ) : e.kind === "not_owned" ? (
-                    <span>Not in your library</span>
+                    <span>{tl("Not in your library")}</span>
                   ) : (
-                    <span className="env-ok">Owned</span>
+                    <span className="env-ok">{tl("Owned")}</span>
                   )}
-                  {e.user_state === "wanted" && <strong> · wanted</strong>}
+                  {e.user_state === "wanted" && <strong>{" "}{tl("· wanted")}</strong>}
                 </td>
                 <td className="u-nowrap">
                   <Button size="sm" variant="ghost" onClick={() => void act(() => markReleaseEntry(e.id, e.user_state === "wanted" ? "" : "wanted"))}>
-                    {e.user_state === "wanted" ? "Unmark" : "Want"}
+                    {e.user_state === "wanted" ? tl("Unmark") : tl("Want")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => void act(() => markReleaseEntry(e.id, "dismissed"))}>
-                    Dismiss
+                    {tl("Dismiss")}
                   </Button>
                 </td>
               </tr>
@@ -1077,20 +1077,20 @@ function ReleasesView() {
           </tbody>
         </table>
       )}
-      {data && data.entries.length === 0 && <p className="empty">No open entries. Add a feed and check it.</p>}
-      <h3>Feeds</h3>
+      {data && data.entries.length === 0 && <p className="empty">{tl("No open entries. Add a feed and check it.")}</p>}
+      <h3>{tl("Feeds")}</h3>
       {data?.feeds.map((f) => (
         <div className="toolbar" key={f.id}>
           <strong>{f.vendor}</strong>
           <code>{f.url}</code>
           <span className="count-muted">{f.last_error ? `error: ${f.last_error}` : `checked ${when(f.last_checked)}`}</span>
-          <Button size="sm" variant="ghost" onClick={() => void act(() => deleteReleaseFeed(f.id))}>Remove</Button>
+          <Button size="sm" variant="ghost" onClick={() => void act(() => deleteReleaseFeed(f.id))}>{tl("Remove")}</Button>
         </div>
       ))}
       <div className="form-grid">
-        <label className="form-field"><span>Vendor</span>
-          <input className="field-input" placeholder="Vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
-        <label className="form-field"><span>Feed address</span>
+        <label className="form-field"><span>{tl("Vendor")}</span>
+          <input className="field-input" placeholder={tl("Vendor")} value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Feed address")}</span>
           <input className="field-input" placeholder="https://… feed URL" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
         <Button
           variant="primary"
@@ -1103,7 +1103,7 @@ function ReleasesView() {
             }, "Feed added.")
           }
         >
-          Add feed
+          {tl("Add feed")}
         </Button>
       </div>
     </section>
@@ -1185,38 +1185,38 @@ function UcsView() {
   return (
     <section>
       <WorkScope
-        title="UCS rename and tagging"
-        detail="Rename sound effects to the Universal Category System (CatID_FXName_CreatorID_SourceID) and write the same fields into each WAV's iXML chunk. Renames go through the transaction ledger; tagging keeps a backup copy of every file so it can be undone."
+        title={tl("UCS rename and tagging")}
+        detail={tl("Rename sound effects to the Universal Category System (CatID_FXName_CreatorID_SourceID) and write the same fields into each WAV's iXML chunk. Renames go through the transaction ledger; tagging keeps a backup copy of every file so it can be undone.")}
       />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <label className="form-field">
-        <span>Files (one path per line)</span>
+        <span>{tl("Files (one path per line)")}</span>
         <textarea className="field-input" rows={4} value={paths} onChange={(e) => setPaths(e.target.value)} />
       </label>
       <div className="form-grid u-mt-3">
-        <label className="form-field"><span>CatID</span>
-          <input className="field-input" placeholder="e.g. DOORWood" value={catId} onChange={(e) => setCatId(e.target.value)} /></label>
-        <label className="form-field"><span>Creator ID</span>
+        <label className="form-field"><span>{tl("CatID")}</span>
+          <input className="field-input" placeholder={tl("e.g. DOORWood")} value={catId} onChange={(e) => setCatId(e.target.value)} /></label>
+        <label className="form-field"><span>{tl("Creator ID")}</span>
           <input className="field-input" value={creator} onChange={(e) => setCreator(e.target.value)} /></label>
-        <label className="form-field"><span>Source ID</span>
+        <label className="form-field"><span>{tl("Source ID")}</span>
           <input className="field-input" placeholder="library" value={source} onChange={(e) => setSource(e.target.value)} /></label>
       </div>
       <div className="toolbar">
         <label className="checkbox-label">
-          <input type="checkbox" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} /> Write iXML tags
+          <input type="checkbox" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} />{" "}{tl("Write iXML tags")}
         </label>
-        <Button onClick={() => void plan()}>Preview</Button>
+        <Button onClick={() => void plan()}>{tl("Preview")}</Button>
         <Button variant="primary" disabled={!rows.length || rows.some((r) => r.error)} onClick={() => void apply()}>
-          Apply
+          {tl("Apply")}
         </Button>
       </div>
       {rows.length > 0 && (
         <table className="data-table">
           <thead>
             <tr>
-              <th>Current</th>
-              <th>New name</th>
+              <th>{tl("Current")}</th>
+              <th>{tl("New name")}</th>
             </tr>
           </thead>
           <tbody>
@@ -1231,7 +1231,7 @@ function UcsView() {
       )}
       {batches.length > 0 && (
         <>
-          <h3>Tagging batches</h3>
+          <h3>{tl("Tagging batches")}</h3>
           {batches.map((b) => (
             <div className="toolbar" key={b.batch}>
               <span>
@@ -1242,7 +1242,7 @@ function UcsView() {
                 <span className="count-muted">restored</span>
               ) : (
                 <Button size="sm" variant="ghost" onClick={() => void undoTags(b.batch)}>
-                  {b.conflicts ? "Retry undo" : "Undo tags"}
+                  {b.conflicts ? tl("Retry undo") : tl("Undo tags")}
                 </Button>
               )}
             </div>

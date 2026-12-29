@@ -5,6 +5,7 @@ import type { DeckId } from "../../studio/dj/decks";
 import { DJ_MIDI_TARGETS, DjMidiBindings, djMidiTargetsFor, isDjMidiFader, loadDjMidiBindings, saveDjMidiBindings } from "../../studio/dj/midi";
 import { MidiInput, midiSupport, type MidiPortInfo } from "../../studio/midiInput";
 
+import { t } from "../../i18n";
 type Connection = "off" | "connecting" | "on";
 
 export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"], crossfaders = 1 }: {
@@ -111,11 +112,11 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
 
   return (
     <details className="dj-midi">
-      <summary>MIDI controller</summary>
+      <summary>{t("MIDI controller")}</summary>
       <div className="dj-midi-body">
         <div className="dj-midi-actions">
           {connection === "off" ? (
-            <Button size="sm" disabled={!!unsupported} onClick={() => void connect()}>Enable MIDI</Button>
+            <Button size="sm" disabled={!!unsupported} onClick={() => void connect()}>{t("Enable MIDI")}</Button>
           ) : (
             <Button size="sm" onClick={() => {
               disconnect();
@@ -123,13 +124,13 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
               setPorts([]);
               learn(null);
               setError("");
-            }}>{connection === "on" ? "Disable MIDI" : "Cancel MIDI connection"}</Button>
+            }}>{connection === "on" ? t("Disable MIDI") : t("Cancel MIDI connection")}</Button>
           )}
           <p role="status" className={error ? "dj-error" : "dj-muted"}>{error || unsupported || status}</p>
         </div>
         <div className="dj-midi-actions">
           <label className="dj-field">
-            <span>Control to map</span>
+            <span>{t("Control to map")}</span>
             <select value={target} onChange={(event) => {
               setTarget(event.target.value);
               learn(null);
@@ -138,29 +139,29 @@ export function DjMidiPanel({ active, dispatch, unlockAudio, decks = ["A", "B"],
             </select>
           </label>
           <Button size="sm" disabled={connection !== "on" || !ports.length}
-            onClick={() => learn(learningTarget ? null : target)}>{learningTarget ? "Cancel learn" : "Learn control"}</Button>
+            onClick={() => learn(learningTarget ? null : target)}>{learningTarget ? t("Cancel learn") : t("Learn control")}</Button>
           <Button size="sm" variant="ghost" disabled={!binding} onClick={() => {
             bindings.forget(target);
             learn(null);
             updateMappings();
-          }}>Remove mapping</Button>
+          }}>{t("Remove mapping")}</Button>
         </div>
         <p className="dj-muted" aria-live="polite">
           {learningTarget ? (
             <>
-              <strong>Learning {targetLabel}</strong>{" · "}
-              {isDjMidiFader(learningTarget) ? "Move a fader or knob that sends MIDI CC." : "Press a pad or button that sends a MIDI note or CC."}
+              <strong>{t("Learning")}{" "}{targetLabel}</strong>{" · "}
+              {isDjMidiFader(learningTarget) ? t("Move a fader or knob that sends MIDI CC.") : t("Press a pad or button that sends a MIDI note or CC.")}
             </>
           ) : lastMapped === target ? (
             "Mapping set for " + targetLabel + "."
           ) : (
-            "Enable MIDI, choose a control, then select Learn control and use it on your hardware."
+            t("Enable MIDI, choose a control, then select Learn control and use it on your hardware.")
           )}
         </p>
         <p className="dj-muted" aria-live="polite">
           {binding
             ? binding.port.name + " · Channel " + (binding.channel + 1) + " · " + (binding.kind === "cc" ? "CC " : "Note ") + binding.number
-            : "No mapping for this control."}
+            : t("No mapping for this control.")}
         </p>
       </div>
     </details>

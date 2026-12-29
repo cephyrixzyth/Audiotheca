@@ -12,6 +12,7 @@ import { randomId } from "../../utils/randomId";
 import { download } from "./studioPrefs";
 import "./sequencing.css";
 
+import { t as tl } from "../../i18n";
 export type KitMakerApi = {
   session: Session;
   track?: Track;
@@ -92,15 +93,15 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
     setPads((p) => [...p, ...add].slice(0, 128));
   }
   const addAll = (
-    <button type="button" className="daw-button" onClick={addAllSources} title="Add every sound in the project as a pad, such as files added from a Library search or collection">
-      Add every project sound to kit
+    <button type="button" className="daw-button" onClick={addAllSources} title={tl("Add every sound in the project as a pad, such as files added from a Library search or collection")}>
+      {tl("Add every project sound to kit")}
     </button>
   );
 
   if (!audio || !buffer) {
     return (
-      <section className="seq-panel kit-panel" aria-label="Sample kits">
-        <p className="daw-hint">Select an audio clip to slice it. Slices go to the timeline, a slice sampler, or a kit for software and hardware samplers.</p>
+      <section className="seq-panel kit-panel" aria-label={tl("Sample kits")}>
+        <p className="daw-hint">{tl("Select an audio clip to slice it. Slices go to the timeline, a slice sampler, or a kit for software and hardware samplers.")}</p>
         <div className="seq-bar">{addAll}</div>
         {pads.length > 0 && kitList()}
       </section>
@@ -199,13 +200,13 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
     return (
       <div className="kit-pads">
         <header className="seq-bar">
-          <b>Kit · {pads.length} pads</b>
+          <b>{tl("Kit ·")}{" "}{pads.length} pads</b>
           <label className="daw-field">
-            <span>Name</span>
-            <input type="text" aria-label="Kit name" value={kitName} maxLength={60} onChange={(e) => setKitName(e.currentTarget.value)} />
+            <span>{tl("Name")}</span>
+            <input type="text" aria-label={tl("Kit name")} value={kitName} maxLength={60} onChange={(e) => setKitName(e.currentTarget.value)} />
           </label>
           <button type="button" className="daw-button" onClick={() => { setPads([]); setPicked(null); }}>
-            Clear kit
+            {tl("Clear kit")}
           </button>
         </header>
         <ol className="kit-grid">
@@ -225,47 +226,47 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
         {pad && (
           <div className="kit-pad-editor" role="group" aria-label={"Pad " + pad.name}>
             <label className="daw-field">
-              <span>Pad name</span>
-              <input type="text" aria-label="Pad name" value={pad.name} maxLength={60} onChange={(e) => setPad({ name: e.currentTarget.value })} />
+              <span>{tl("Pad name")}</span>
+              <input type="text" aria-label={tl("Pad name")} value={pad.name} maxLength={60} onChange={(e) => setPad({ name: e.currentTarget.value })} />
             </label>
             <label className="daw-field">
-              <span>Root note</span>
-              <input type="number" aria-label="Pad root note" min={0} max={127} value={pad.root} onChange={(e) => setPad({ root: Math.max(0, Math.min(127, e.currentTarget.valueAsNumber || 60)) })} />
+              <span>{tl("Root note")}</span>
+              <input type="number" aria-label={tl("Pad root note")} min={0} max={127} value={pad.root} onChange={(e) => setPad({ root: Math.max(0, Math.min(127, e.currentTarget.valueAsNumber || 60)) })} />
             </label>
             <label className="daw-check">
               <input type="checkbox" checked={!!pad.loop} onChange={(e) => setPad({ loop: e.currentTarget.checked ? { start: (pad.end - pad.start) * 0.25, end: pad.end - pad.start } : undefined })} />
-              Loop while held
+              {tl("Loop while held")}
             </label>
             {pad.loop && (
               <>
                 <label className="daw-field">
-                  <span>Loop start · {pad.loop.start.toFixed(3)} s</span>
-                  <input type="range" aria-label="Loop start" min={0} max={pad.end - pad.start} step={0.001} value={pad.loop.start} onChange={(e) => setPad({ loop: { start: Math.min(e.currentTarget.valueAsNumber, pad.loop!.end - 0.005), end: pad.loop!.end } })} />
+                  <span>{tl("Loop start ·")}{" "}{pad.loop.start.toFixed(3)} s</span>
+                  <input type="range" aria-label={tl("Loop start")} min={0} max={pad.end - pad.start} step={0.001} value={pad.loop.start} onChange={(e) => setPad({ loop: { start: Math.min(e.currentTarget.valueAsNumber, pad.loop!.end - 0.005), end: pad.loop!.end } })} />
                 </label>
                 <label className="daw-field">
-                  <span>Loop end · {pad.loop.end.toFixed(3)} s</span>
-                  <input type="range" aria-label="Loop end" min={0} max={pad.end - pad.start} step={0.001} value={pad.loop.end} onChange={(e) => setPad({ loop: { start: pad.loop!.start, end: Math.max(e.currentTarget.valueAsNumber, pad.loop!.start + 0.005) } })} />
+                  <span>{tl("Loop end ·")}{" "}{pad.loop.end.toFixed(3)} s</span>
+                  <input type="range" aria-label={tl("Loop end")} min={0} max={pad.end - pad.start} step={0.001} value={pad.loop.end} onChange={(e) => setPad({ loop: { start: pad.loop!.start, end: Math.max(e.currentTarget.valueAsNumber, pad.loop!.start + 0.005) } })} />
                 </label>
               </>
             )}
             <button type="button" className="daw-button" onClick={() => { setPads((list) => list.filter((p) => p.id !== pad.id)); setPicked(null); }}>
-              Remove pad
+              {tl("Remove pad")}
             </button>
           </div>
         )}
         <div className="seq-bar">
           <label className="daw-field">
-            <span>Export as</span>
-            <select aria-label="Kit format" value={formatId} onChange={(e) => setFormatId(e.currentTarget.value)}>
+            <span>{tl("Export as")}</span>
+            <select aria-label={tl("Kit format")} value={formatId} onChange={(e) => setFormatId(e.currentTarget.value)}>
               {KIT_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             </select>
           </label>
           <label className="daw-check">
             <input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.currentTarget.checked)} />
-            Normalize each pad
+            {tl("Normalize each pad")}
           </label>
           <button type="button" className="daw-button daw-primary" disabled={!pads.length} onClick={() => void exportKit()}>
-            Export kit
+            {tl("Export kit")}
           </button>
         </div>
         <p className="daw-hint">{format.note}</p>
@@ -279,30 +280,30 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
         <b>{audio.name}</b>
         <small>{cuts.length} slices</small>
         <label className="daw-field">
-          <span>Slice by</span>
-          <select aria-label="Slice mode" value={mode} onChange={(e) => setMode(e.currentTarget.value as Mode)}>
-            <option value="transients">Transients</option>
-            <option value="equal">Equal parts</option>
-            <option value="grid">Beat grid</option>
-            <option value="manual">By hand</option>
+          <span>{tl("Slice by")}</span>
+          <select aria-label={tl("Slice mode")} value={mode} onChange={(e) => setMode(e.currentTarget.value as Mode)}>
+            <option value="transients">{tl("Transients")}</option>
+            <option value="equal">{tl("Equal parts")}</option>
+            <option value="grid">{tl("Beat grid")}</option>
+            <option value="manual">{tl("By hand")}</option>
           </select>
         </label>
         {mode === "transients" && (
           <label className="daw-field">
-            <span>Sensitivity · {Math.round(sensitivity * 100)}%</span>
-            <input type="range" aria-label="Slice sensitivity" min={0} max={1} step={0.01} value={sensitivity} onChange={(e) => setSensitivity(e.currentTarget.valueAsNumber)} />
+            <span>{tl("Sensitivity ·")}{" "}{Math.round(sensitivity * 100)}%</span>
+            <input type="range" aria-label={tl("Slice sensitivity")} min={0} max={1} step={0.01} value={sensitivity} onChange={(e) => setSensitivity(e.currentTarget.valueAsNumber)} />
           </label>
         )}
         {mode === "equal" && (
           <label className="daw-field">
-            <span>Parts</span>
-            <input type="number" aria-label="Slice parts" min={1} max={128} value={parts} onChange={(e) => setParts(Math.max(1, Math.min(128, e.currentTarget.valueAsNumber || 1)))} />
+            <span>{tl("Parts")}</span>
+            <input type="number" aria-label={tl("Slice parts")} min={1} max={128} value={parts} onChange={(e) => setParts(Math.max(1, Math.min(128, e.currentTarget.valueAsNumber || 1)))} />
           </label>
         )}
         {mode === "grid" && (
           <label className="daw-field">
-            <span>Every</span>
-            <select aria-label="Slice grid" value={gridBeats} onChange={(e) => setGridBeats(Number(e.currentTarget.value))}>
+            <span>{tl("Every")}</span>
+            <select aria-label={tl("Slice grid")} value={gridBeats} onChange={(e) => setGridBeats(Number(e.currentTarget.value))}>
               {GRID.map((g) => <option key={g.beats} value={g.beats}>{g.label}</option>)}
             </select>
           </label>
@@ -317,7 +318,7 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
           </g>
         ))}
       </svg>
-      <div className="kit-slices" role="group" aria-label="Play slices">
+      <div className="kit-slices" role="group" aria-label={tl("Play slices")}>
         {ranges.slice(0, 64).map((r, i) => (
           <button key={i} type="button" className="daw-mini" onClick={() => play(r.start, r.end)} title={`Slice ${i + 1}: ${r.start.toFixed(3)}–${r.end.toFixed(3)} s`}>
             {i + 1}
@@ -326,16 +327,16 @@ export function KitMaker({ api }: { api: KitMakerApi }) {
       </div>
       <div className="seq-bar">
         <button type="button" className="daw-button" disabled={cuts.length < 2} onClick={splitAtSlices}>
-          Split clip at slices
+          {tl("Split clip at slices")}
         </button>
         <button type="button" className="daw-button" onClick={sliceSampler}>
-          Make a slice sampler
+          {tl("Make a slice sampler")}
         </button>
         <button type="button" className="daw-button" onClick={addSlicesToKit}>
-          Add slices to kit
+          {tl("Add slices to kit")}
         </button>
         <button type="button" className="daw-button" onClick={addClipToKit}>
-          Add whole clip to kit
+          {tl("Add whole clip to kit")}
         </button>
         {addAll}
       </div>

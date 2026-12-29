@@ -3,6 +3,7 @@ import { Button } from "../../ui";
 import { controlChanges, SyncSender, type ClockReading, type MirroredControl, type MtcRate, type SyncOptions } from "../../studio/syncOut";
 import "./eidolarium.css";
 
+import { t } from "../../i18n";
 type Saved = SyncOptions & { port: string; ccChannel: number };
 const DEFAULTS: Saved = { port: "", clock: true, mtc: 0, markerChannel: 0, ccChannel: 0 };
 const channel = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 16 ? (n as number) : 0);
@@ -131,54 +132,52 @@ export function SyncOutPanel({ heading, storageKey, read, markers, controls, chi
     }}>
       <summary>
         {heading}
-        {on && <span className="eidolarium-live">Sending sync</span>}
+        {on && <span className="eidolarium-live">{t("Sending sync")}</span>}
       </summary>
       {!supported ? (
-        <p className="eidolarium-muted">This browser has no Web MIDI, so it cannot send sync. Use Chrome, Edge or the desktop app.</p>
+        <p className="eidolarium-muted">{t("This browser has no Web MIDI, so it cannot send sync. Use Chrome, Edge or the desktop app.")}</p>
       ) : (
         <>
           <p className="eidolarium-muted">
-            Sends tempo and position to a MIDI output. Eidolarium follows MIDI clock as a tempo source and time code in its
-            cue list show clock. To reach another app on this computer, create a virtual port (loopMIDI on Windows, the IAC
-            driver on macOS) and pick it in both apps.
+            {t("Sends tempo and position to a MIDI output. Eidolarium follows MIDI clock as a tempo source and time code in its cue list show clock. To reach another app on this computer, create a virtual port (loopMIDI on Windows, the IAC driver on macOS) and pick it in both apps.")}
           </p>
           <div className="eidolarium-controls">
             <label>
-              <span>MIDI output</span>
+              <span>{t("MIDI output")}</span>
               <select value={settings.port} onChange={(e) => set({ port: e.target.value })}>
-                <option value="">Choose an output</option>
-                {!ports.some((p) => p.id === settings.port) && settings.port && <option value={settings.port}>Disconnected output</option>}
+                <option value="">{t("Choose an output")}</option>
+                {!ports.some((p) => p.id === settings.port) && settings.port && <option value={settings.port}>{t("Disconnected output")}</option>}
                 {ports.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
             <label className="eidolarium-check">
               <input type="checkbox" checked={settings.clock} onChange={(e) => set({ clock: e.target.checked })} />
-              <span>MIDI clock</span>
+              <span>{t("MIDI clock")}</span>
             </label>
             <label>
-              <span>Time code</span>
+              <span>{t("Time code")}</span>
               <select value={settings.mtc} onChange={(e) => set({ mtc: Number(e.target.value) as MtcRate | 0 })}>
-                <option value={0}>Off</option>
-                <option value={24}>MTC 24 fps</option>
-                <option value={25}>MTC 25 fps</option>
-                <option value={30}>MTC 30 fps</option>
+                <option value={0}>{t("Off")}</option>
+                <option value={24}>{t("MTC 24 fps")}</option>
+                <option value={25}>{t("MTC 25 fps")}</option>
+                <option value={30}>{t("MTC 30 fps")}</option>
               </select>
             </label>
             {markers && (
               <label>
-                <span>Marker notes</span>
+                <span>{t("Marker notes")}</span>
                 <select value={settings.markerChannel} onChange={(e) => set({ markerChannel: Number(e.target.value) })}>
-                  <option value={0}>Off</option>
-                  {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>Channel {i + 1}</option>)}
+                  <option value={0}>{t("Off")}</option>
+                  {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>{t("Channel")}{" "}{i + 1}</option>)}
                 </select>
               </label>
             )}
             {controls && (
               <label>
-                <span>Mixer as MIDI CC</span>
+                <span>{t("Mixer as MIDI CC")}</span>
                 <select value={settings.ccChannel} onChange={(e) => set({ ccChannel: Number(e.target.value) })}>
-                  <option value={0}>Off</option>
-                  {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>Channel {i + 1}</option>)}
+                  <option value={0}>{t("Off")}</option>
+                  {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>{t("Channel")}{" "}{i + 1}</option>)}
                 </select>
               </label>
             )}
@@ -186,14 +185,14 @@ export function SyncOutPanel({ heading, storageKey, read, markers, controls, chi
           </div>
           <div className="eidolarium-actions">
             <Button size="sm" variant={on ? "secondary" : "primary"} onClick={() => { setMessage(""); setOn(!on); }}>
-              {on ? "Stop sync" : "Send sync"}
+              {on ? t("Stop sync") : t("Send sync")}
             </Button>
           </div>
           <p className="eidolarium-muted">
-            Clock starts on the next bar line after playback starts or jumps, so a follower's beat 1 lands on the downbeat.
-            {markers && " Marker notes play note 0 for the first marker, 1 for the second and so on, as the playhead passes them."}
-            {controls && " Mixer as MIDI CC sends CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30: volume, filter, low, mid, high, echo, playing. Learn them in Eidolarium's MIDI settings."}
-            {settings.mtc !== 0 && !sysex && " Without SysEx permission, time code is sent as quarter frames only."}
+            {t("Clock starts on the next bar line after playback starts or jumps, so a follower's beat 1 lands on the downbeat.")}
+            {markers && t(" Marker notes play note 0 for the first marker, 1 for the second and so on, as the playhead passes them.")}
+            {controls && t(" Mixer as MIDI CC sends CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30: volume, filter, low, mid, high, echo, playing. Learn them in Eidolarium's MIDI settings.")}
+            {settings.mtc !== 0 && !sysex && t(" Without SysEx permission, time code is sent as quarter frames only.")}
           </p>
           {message && <p className="eidolarium-message" aria-live="polite">{message}</p>}
         </>

@@ -23,6 +23,7 @@ import {
 } from "./ExecuteResultsPanel";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 interface Props {
   stamp: string;
 }
@@ -165,35 +166,35 @@ export function SceneRenames({ stamp }: Props) {
     );
   }, [items, query, overrides]);
 
-  if (loading) return <LoadingStatus>Loading scene renames…</LoadingStatus>;
+  if (loading) return <LoadingStatus>{t("Loading scene renames…")}</LoadingStatus>;
   if (readError) return <WorkIssue message={readError} retry={() => setRevision(v => v + 1)} />;
-  if (items.length === 0) return <div className="empty">No scene rename plans for this run.</div>;
+  if (items.length === 0) return <div className="empty">{t("No scene rename plans for this run.")}</div>;
 
   return (
     <div className="review-workspace">
       {dialog}
-      <WorkScope title="Rename approved folders" detail="Compare the scene ID and source folder with the proposed product name. Approvals apply across the current run.">
+      <WorkScope title={t("Rename approved folders")} detail={t("Compare the scene ID and source folder with the proposed product name. Approvals apply across the current run.")}>
         <Button
           variant="secondary"
-          title="Simulate approved scene folder renames without moving disk"
+          title={t("Simulate approved scene folder renames without moving disk")}
           onClick={() => void handleExecute(true).catch((err: Error) => setMsg(err.message))}
         >
-          Dry run
+          {t("Dry run")}
         </Button>
         <Button
           variant="danger"
-          title="Rename approved scene-hash folders to product names on disk"
+          title={t("Rename approved scene-hash folders to product names on disk")}
           onClick={() => ask({title: "Rename approved folders?", detail: "This applies the saved approvals for run " + stamp + " on disk.", scope: <pre>{approved.join("\n")}</pre>, writesFiles: true, action: "Rename approved folders", accept: () => handleExecute(false)})}
           disabled={approved.length === 0}
         >
-          Rename approved ({approved.length})
+          {t("Rename approved (")}{approved.length})
         </Button>
       </WorkScope>
-      {visibleItems.length === 0 && <p className="empty">No scene renames match this search. Saved approvals are listed in the execution confirmation.</p>}
+      {visibleItems.length === 0 && <p className="empty">{t("No scene renames match this search. Saved approvals are listed in the execution confirmation.")}</p>}
       {msg && <p role="status" className="banner dry">{msg}</p>}
       {executeResults.length > 0 && (
         <ExecuteResultsPanel
-          title="Scene rename execute results"
+          title={t("Scene rename execute results")}
           dryRun={executeDryRun}
           results={executeResults}
           staged={executeSummary?.staged}
@@ -209,11 +210,11 @@ export function SceneRenames({ stamp }: Props) {
         estimateSize={80}
         header={
           <tr>
-            <th>Scene ID</th>
-            <th>Proposed name</th>
-            <th>Multipart</th>
-            <th>Source</th>
-            <th>Actions</th>
+            <th>{t("Scene ID")}</th>
+            <th>{t("Proposed name")}</th>
+            <th>{t("Multipart")}</th>
+            <th>{t("Source")}</th>
+            <th>{t("Actions")}</th>
           </tr>
         }
         renderRow={(row, _index, rowAttrs) => {
@@ -243,34 +244,34 @@ export function SceneRenames({ stamp }: Props) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Include this rename in the next dry-run or live execute"
+                  title={t("Include this rename in the next dry-run or live execute")}
                   onClick={() => void handleApprove(row)}
                 >
-                  {isApproved ? "Approve again" : "Approve"}
+                  {isApproved ? t("Approve again") : t("Approve")}
                 </Button>{" "}
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Edit the proposed product folder name"
+                  title={t("Edit the proposed product folder name")}
                   onClick={() => void handleOverride(row)}
                 >
-                  Edit name
+                  {t("Edit name")}
                 </Button>{" "}
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Skip this rename — engine will not propose it again"
+                  title={t("Skip this rename — engine will not propose it again")}
                   onClick={() => void handleReject(row)}
                 >
-                  Reject
+                  {t("Reject")}
                 </Button>{" "}
                 <Button
                   variant="secondary"
                   size="sm"
-                  title="Mark multipart set as missing part 01 — defers rename"
+                  title={t("Mark multipart set as missing part 01 — defers rename")}
                   onClick={() => void handleMissingPart01(row)}
                 >
-                  Missing part01
+                  {t("Missing part01")}
                 </Button>
               </td>
             </tr>
