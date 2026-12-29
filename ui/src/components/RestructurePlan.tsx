@@ -141,7 +141,7 @@ export function RestructurePlan({ stamp }: Props) {
           title="Simulate moves for approved sections without changing disk"
           onClick={() => void handleExecute(true).catch((err: Error) => setMsg(err.message))}
         >
-          Dry-run approved sections
+          Dry run
         </Button>
         <Button
           variant="danger"
@@ -149,7 +149,7 @@ export function RestructurePlan({ stamp }: Props) {
           onClick={() => ask({title: "Move approved sections?", detail: "This applies the saved approvals for run " + stamp + " on disk.", scope: <pre>{approvedSections.join(", ")}</pre>, writesFiles: true, action: "Move approved sections", accept: () => handleExecute(false, true)})}
           disabled={approvedSections.length === 0}
         >
-          Execute approved ({approvedSections.length} sections)
+          Move approved ({count(approvedSections.length, "section")})
         </Button>
       </WorkScope>
       {readError && <WorkIssue message={readError} retry={() => setRevision(v => v + 1)} />}
@@ -185,13 +185,13 @@ export function RestructurePlan({ stamp }: Props) {
           onChange={(e) => setStatus(e.target.value)}
         >
           <option value="">All</option>
-          <option value="READY">READY</option>
-          <option value="NEEDS REVIEW">NEEDS REVIEW</option>
-          <option value="DEST EXISTS (merge)">DEST EXISTS (merge)</option>
+          <option value="READY">Ready</option>
+          <option value="NEEDS REVIEW">Needs review</option>
+          <option value="DEST EXISTS (merge)">Destination exists (merge)</option>
         </LabeledSelect>
         <span className="count-muted">
-          {loading ? <LoadingStatus /> : `${total.toLocaleString()} routes`}
-          {approvedSections.length ? ` · ${approvedSections.length} sections approved` : ""}
+          {loading ? <LoadingStatus /> : count(total.toLocaleString(), "route")}
+          {approvedSections.length ? ` · ${count(approvedSections.length, "section")} approved` : ""}
         </span>
       </div>
 

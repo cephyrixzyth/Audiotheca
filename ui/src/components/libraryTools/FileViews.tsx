@@ -162,11 +162,11 @@ function PackEditor({ pack, licences, saved }: { pack: PackRow; licences: Record
   return (
     <div className="tools-card">
       {error && <WorkIssue message={error} />}
-      {pack.evidence && <p className="tools-muted">Found in its licence file: “{pack.evidence}”</p>}
+      {pack.evidence && <p className="tools-muted">Found in its license file: “{pack.evidence}”</p>}
       {pack.detected_note && <p className="tools-muted">{pack.detected_note}.</p>}
-      {pack.licence_files.length > 0 && <p className="tools-muted">Licence files: {pack.licence_files.map((f) => <PathLink key={f} path={f} />)}</p>}
+      {pack.licence_files.length > 0 && <p className="tools-muted">License files: {pack.licence_files.map((f) => <PathLink key={f} path={f} />)}</p>}
       <div className="form-grid">
-        <label className="form-field"><span>Licence</span>
+        <label className="form-field"><span>License</span>
           <select className="field-input" value={draft.licence} onChange={(e) => setDraft({ ...draft, licence: e.target.value })}>
             {Object.entries(licences).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
@@ -176,7 +176,7 @@ function PackEditor({ pack, licences, saved }: { pack: PackRow; licences: Record
       </div>
       <div className="health-actions">
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(async () => { await savePack(pack.folder, draft); saved(); })}>Save</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await redetectPack(pack.folder); saved(); })}>Read licence files again</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await redetectPack(pack.folder); saved(); })}>Read license files again</Button>
       </div>
     </div>
   );
@@ -229,7 +229,7 @@ export function PacksView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Sample packs" detail="Where each pack came from and what its licence allows, read from its licence and readme files where it has them. With DAW projects indexed (Automation, Project index), each pack shows the projects that use it, so packs you never use stand out." />
+      <WorkScope title="Sample packs" detail="Where each pack came from and what its license allows, read from its license and readme files where it has them. With DAW projects indexed (Automation, Project index), each pack shows the projects that use it, so packs you never use stand out." />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
@@ -250,14 +250,14 @@ export function PacksView() {
       {data && (
         <>
           <div className="health-chips">
-            {([["all", `All ${data.packs.length}`], ["unknown", `No licence on record ${data.flags.unknown_licence}`], ["noncommercial", `No commercial use ${data.flags.no_commercial_use}`],
+            {([["all", `All ${data.packs.length}`], ["unknown", `No license on record ${data.flags.unknown_licence}`], ["noncommercial", `No commercial use ${data.flags.no_commercial_use}`],
               ["credit", `Credit required ${data.flags.credit_required}`], ["unused", `Never used ${data.flags.unused}${unusedBytes ? ` (${size(unusedBytes)})` : ""}`]] as const).map(([k, label]) => (
               <button key={k} type="button" className={`chip${filter === k ? " is-active" : ""}`} onClick={() => setFilter(k)}>{label}</button>
             ))}
           </div>
           {!data.projects_indexed && <p className="tools-muted">No DAW projects are indexed yet, so usage is unknown. Add project folders under Automation, Project index.</p>}
           <table className="data-table tools-table">
-            <thead><tr><th /><th>Pack</th><th>Files</th><th>Size</th><th>Licence</th><th>From</th><th>Projects</th><th /></tr></thead>
+            <thead><tr><th /><th>Pack</th><th>Files</th><th>Size</th><th>License</th><th>From</th><th>Projects</th><th /></tr></thead>
             <tbody>
               {rows.map((p) => (
                 <Fragment key={p.folder}>

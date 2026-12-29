@@ -764,7 +764,7 @@ export const PRESETS: Record<EffectType, { name: string; params: Record<string, 
   ],
   // Whole starting graphs are in graphPresets(); these only set the knobs.
   graph: [
-    { name: "Macros centred", params: { m1: 0.5, m2: 0.5, m3: 0.5, m4: 0.5, mix: 1, output: 0 } },
+    { name: "Macros centered", params: { m1: 0.5, m2: 0.5, m3: 0.5, m4: 0.5, mix: 1, output: 0 } },
     { name: "Half wet", params: { mix: 0.5 } },
   ],
 };

@@ -29,9 +29,9 @@ interface Props {
 }
 
 const QUICK_FILTERS = [
-  { id: "unknown", label: "UNKNOWN vendor", flags: "unknown_vendor", title: "Rows flagged unknown_vendor — need vendor ID or feedback" },
+  { id: "unknown", label: "Unknown vendor", flags: "unknown_vendor", title: "Rows flagged unknown_vendor — need vendor ID or feedback" },
   { id: "tentative", label: "Tentative ID", flags: "tentative_id", title: "Identification confidence is tentative — review before live run" },
-  { id: "not_ready", label: "Not READY", status: "NEEDS REVIEW", title: "Routes blocked until investigation or override" },
+  { id: "not_ready", label: "Not ready", status: "NEEDS REVIEW", title: "Routes blocked until investigation or override" },
   { id: "failed", label: "Scan failed", status: "SCAN_FAILED", title: "Engine could not complete scan for this path" },
 ];
 
@@ -193,7 +193,7 @@ export function ScanAudit({ stamp }: Props) {
           title="Show only routes ready to move on next live run"
           onClick={() => { setFilter("status", "READY"); setFlags(""); }}
         >
-          READY only
+          Ready only
         </Button>
       </div>
 

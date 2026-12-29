@@ -179,9 +179,9 @@ export function CommandPalette() {
     });
     list.push({
       id: "act-library-tools",
-      label: "Tag, analyse and organise the library",
+      label: "Tag, analyze and organize the library",
       hint: "Library tools",
-      keywords: "musicbrainz discogs cover art tag lookup bpm tempo key camelot chords sections rename cue split ucs sample pack licence midi preset scrobble listenbrainz last.fm rclone offsite plugin update",
+      keywords: "musicbrainz discogs cover art tag lookup bpm tempo key camelot chords sections rename cue split ucs sample pack license midi preset scrobble listenbrainz last.fm rclone offsite plugin update",
       run: () => goTab("library-tools"),
     });
     list.push({

@@ -97,6 +97,13 @@
   font-size: var(--ui-fs-sm);
 }
 
+/* A form control without a class of its own gets the .field-input size, so a bare select or
+   search box doesn't fall back to the browser's 16 px. Studio sizes its own controls.
+   Kept at low specificity so any rule written for a particular panel still wins. */
+:where(.workspace-content:not([data-page="studio"])) :where(select, textarea, input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="password"], input[type="url"]):not([class]) {
+  font-size: var(--ui-fs-sm);
+}
+
 .field-input:focus,
 .field-textarea:focus {
   outline: none;

@@ -52,7 +52,7 @@ export function DjSuggestions({ collection, version, decks, visible, leading, pl
       </summary>
       <div className="dj-tool-body">
         <p className="dj-muted">
-          Suggestions come from tracks DJ mode has analysed ({analysed} so far): load them once, or use <b>Analyse listed tracks</b> in the library.
+          Suggestions come from tracks DJ mode has analyzed ({analysed} so far): load them once, or use <b>Analyze listed tracks</b> in the library.
           Keys follow the Camelot wheel, and tempos allow for the speed change shown.
         </p>
         <div className="dj-tool-row">
@@ -107,7 +107,7 @@ export function DjSuggestions({ collection, version, decks, visible, leading, pl
             })}
           </ul>
         )}
-        {playing && !results.length && <p className="dj-muted">No analysed track fits. Widen the tempo range, change the style or analyse more of the library.</p>}
+        {playing && !results.length && <p className="dj-muted">No analyzed track fits. Widen the tempo range, change the style or analyze more of the library.</p>}
       </div>
     </details>
   );

@@ -313,10 +313,10 @@ export function Inspector({ api }: { api: InspectorApi }) {
         <h3>{t.name}</h3>
       </header>
       <div className="studio-switches">
-        <Button active={t.mute} aria-pressed={t.mute} title="Silence this track" onClick={() => api.change(editTrack(s, t.id, { mute: !t.mute }), "Mute")}>
+        <Button size="sm" active={t.mute} aria-pressed={t.mute} title="Silence this track" onClick={() => api.change(editTrack(s, t.id, { mute: !t.mute }), "Mute")}>
           Mute
         </Button>
-        <Button active={t.solo} aria-pressed={t.solo} onClick={() => api.change(editTrack(s, t.id, { solo: !t.solo }), "Solo")}>
+        <Button size="sm" active={t.solo} aria-pressed={t.solo} onClick={() => api.change(editTrack(s, t.id, { solo: !t.solo }), "Solo")}>
           Solo
         </Button>
         {t.kind !== "bus" && (

@@ -134,8 +134,8 @@ function LedgerView({ stamp }: Props) {
         <Button variant="primary" onClick={() => void rescan()} disabled={busy}>
           {busy ? "Scanning…" : "Scan installed plugins"}
         </Button>
-        <Button onClick={() => void downloadReinstallChecklist("markdown")}>Reinstall checklist</Button>
-        <Button variant="ghost" onClick={() => void downloadReinstallChecklist("csv")}>CSV</Button>
+        <Button onClick={() => void downloadReinstallChecklist("markdown")}>Export reinstall checklist</Button>
+        <Button variant="ghost" title="The same checklist as a spreadsheet" onClick={() => void downloadReinstallChecklist("csv")}>Export CSV</Button>
       </WorkScope>
       {error && <WorkIssue message={error} retry={reload} />}
       {msg && <div className="banner dry">{msg}</div>}
@@ -597,7 +597,7 @@ function ProjectsView() {
     <section>
       <WorkScope
         title="DAW project dependencies"
-        detail="Index Ableton Live, REAPER, Studio One, FL Studio, Bitwig, Cubase and Logic projects to see which plugins and samples each one uses. The Ledger then shows how many projects use each plugin, so you know what still matters before you uninstall or stage anything. Bitwig, Cubase and Logic files are undocumented, so those are read on a best-effort basis: run a Plugin Ledger scan first so installed plugin names can be recognised."
+        detail="Index Ableton Live, REAPER, Studio One, FL Studio, Bitwig, Cubase and Logic projects to see which plugins and samples each one uses. The Ledger then shows how many projects use each plugin, so you know what still matters before you uninstall or stage anything. Bitwig, Cubase and Logic files are undocumented, so those are read on a best-effort basis: run a Plugin Ledger scan first so installed plugin names can be recognized."
       />
       {error && <WorkIssue message={error} />}
       <label className="field-stack">

@@ -9,14 +9,10 @@ import { primaryNavId, tabDef } from "../utils/navTabs";
 import { NAV_MODE_EVENT, readLastVisible, readNavMode, storeNavMode, type NavMode } from "../utils/navMode";
 import type { TabId } from "../types";
 
-export const pageTitles: Partial<Record<TabId, string>> = {
-  dashboard: "Library workspace", library: "Sound library", listen: "Listening room", scan: "Scan library", studio: "Studio",
-  investigation: "Investigation inbox", duplicates: "Duplicate review", restructure: "Restructure plan",
-  archives: "Archive review", "scene-renames": "Scene renames", "deep-identify": "Deep identification",
-  "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", "library-health": "Library health", "library-tools": "Library tools", plugins: "Plugin ledger", automation: "Automation", security: "Security",
-  environment: "Environment", vendors: "Vendor research", help: "Field guide",
-};
-const familyNames = { dashboard: "Workspace", scan: "Workspace", library: "Workspace", listen: "Listening", studio: "Production", review: "Review", system: "System", help: "Reference" };
+/** A page is titled with its name in the navigation, so the two always match. */
+export const pageTitle = (tab: TabId) => tabDef(tab).label;
+// The breadcrumb names the navigation item you are on; Review, System and Library add the page inside them.
+const familyNames: Partial<Record<string, string>> = { review: "Review", system: "System", library: "Library" };
 
 interface Props { tab: TabId; scanActive: boolean; version: string; root: string; children: ReactNode }
 
@@ -91,7 +87,7 @@ export function WorkspaceFrame({ tab, scanActive, version, root, children }: Pro
     };
   }, [menu]);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [tab]);
-  const family = familyNames[primaryNavId(tab)];
+  const family = tab === "library" ? undefined : familyNames[primaryNavId(tab)];
   const rootName = root.split(/[/\\]/).filter(Boolean).pop();
   return <div className={"app-shell workspace-shell" + (menu ? " menu-open" : "") + (collapsed ? " rail-collapsed" : "") + (hidden ? " rail-hidden" : "")}>
     <a className="skip-link" href="#workspace-content" inert={menu} onClick={event => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to content</a>
@@ -125,7 +121,7 @@ export function WorkspaceFrame({ tab, scanActive, version, root, children }: Pro
         <button ref={trigger} className="mobile-menu" aria-label={menu ? "Close workspace menu" : "Open workspace menu"} aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(value => !value)}><WorkspaceIcon name={menu ? "close" : "route"} /></button>
         <button type="button" className="rail-hide-toggle" aria-label={hidden ? "Show navigation" : "Hide navigation"} aria-expanded={!hidden} aria-controls="workspace-navigation"
           title={(hidden ? "Show navigation" : "Hide navigation for more room") + ` (${commandKey}+Shift+\\)`} onClick={toggleHidden}><WorkspaceIcon name="sidebar" size={17} /></button>
-        <span className="workspace-breadcrumb"><span>{family}</span><WorkspaceIcon name="chevron" size={13}/><strong>{tabDef(tab).label}</strong></span>
+        <span className="workspace-breadcrumb">{family && <><span>{family}</span><WorkspaceIcon name="chevron" size={13}/></>}<strong>{tabDef(tab).label}</strong></span>
         <div className="topbar-tools"><button className="workspace-search" aria-label={`Search ${commandKey}K`} title={`Search commands (${commandKey} K)`} onClick={(event) => window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail: event.currentTarget }))}><WorkspaceIcon name="search" size={16}/><span>Search commands</span><kbd>{commandKey} K</kbd></button><ThemeSwitcher /><AccountMenu /></div>
       </header>
       {children}

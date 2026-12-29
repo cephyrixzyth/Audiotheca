@@ -77,7 +77,7 @@ export function unscramblePtx(input: Uint8Array): Uint8Array {
   let d: number;
   if (type === 0x01) d = delta(53, false);
   else if (type === 0x05) d = delta(11, true);
-  else throw new Error("This Pro Tools session version is not recognised.");
+  else throw new Error("This Pro Tools session version is not recognized.");
   const key = new Uint8Array(256);
   for (let i = 0; i < 256; i++) key[i] = (i * d) & 0xff;
   for (let i = 0x14; i < b.length; i++) b[i] ^= key[type === 0x01 ? i & 0xff : (i >> 12) & 0xff];

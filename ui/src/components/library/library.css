@@ -304,7 +304,8 @@ form.library-bulk-collect input { font-size: var(--ui-fs-sm); min-width: 10rem; 
 
 /* Filter by marks */
 .library-filter-chips { display: flex; flex-wrap: wrap; gap: var(--ui-space-1); align-items: center; margin: var(--ui-space-1) 0; }
-.library-filter-chips select { font-size: var(--ui-fs-sm); }
+/* Same height and shape as the Favorites chip beside them. */
+.library-filter-chips select { min-height: 30px; padding: 0 0.6rem; border-radius: 999px; font-size: var(--ui-fs-caption); }
 .library-filter-active { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-1); }
 .library-filter-save { display: inline-flex; gap: var(--ui-space-1); align-items: center; }
 .library-filter-save input { font-size: var(--ui-fs-sm); min-width: 10rem; }

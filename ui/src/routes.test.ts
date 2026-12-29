@@ -57,6 +57,9 @@ describe("routes", () => {
   it("opens the first section of Review and System for their bare paths", () => {
     expect(tabForPath("/review")).toBe("investigation");
     expect(tabForPath("/system/")).toBe("space-recovery");
+    // Library health and Library tools moved from System to Library; the old addresses still open them.
+    expect(tabForPath("/system/library-health")).toBe("library-health");
+    expect(tabForPath("/system/library-tools/")).toBe("library-tools");
   });
 
   it("falls back to the default tab for unknown paths", () => {

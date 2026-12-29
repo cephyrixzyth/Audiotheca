@@ -40,8 +40,8 @@ test("an unconfigured appearance starts dark even on light systems", async ({ pa
 test("workspace themes change the shell and restore the selected design after reload", async ({ page }) => {
   await page.goto("/#/dashboard");
   const rail = page.getByRole("complementary", { name: "Workspace navigation" });
-  const station = page.getByRole("button", { name: /Sound library/ });
-  const heading = page.getByRole("heading", { name: "Library workspace" });
+  const station = page.getByRole("button", { name: /^Library Browse/ });
+  const heading = page.getByRole("heading", { name: "Dashboard" });
   const originalRadius = await station.evaluate((element) => getComputedStyle(element).borderRadius);
   const originalRailGap = await rail.evaluate((element) => getComputedStyle(element).gap);
 

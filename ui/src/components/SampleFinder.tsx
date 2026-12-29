@@ -108,8 +108,8 @@ export function SampleFinderView() {
         detail="Find sounds that sound alike, across packs and vendors. Audiotheca measures each sample's tone, brightness, noisiness and shape on this computer; nothing is uploaded. Index your sample folders once, then pick a sound to see its closest matches. Select an audio file in the Library to do the same from there."
       />
       {error && <WorkIssue message={error} />}
-      <label className="field-stack">
-        <span className="context-label">Sample folders (one per line, inside a library root)</span>
+      <label className="form-field">
+        <span>Sample folders (one per line, inside a library root)</span>
         <textarea className="field-input" rows={3} value={roots} onChange={(e) => setRoots(e.target.value)} />
       </label>
       <div className="toolbar">
@@ -120,7 +120,7 @@ export function SampleFinderView() {
           <span className="count-muted">
             {status.count.toLocaleString()} sounds indexed
             {status.skipped > 0 && ` · ${status.skipped.toLocaleString()} skipped`}
-            {status.remaining ? ` · ${status.remaining.toLocaleString()} still to analyse` : ""}
+            {status.remaining ? ` · ${status.remaining.toLocaleString()} still to analyze` : ""}
             {" · "}
             {status.method}
             {status.indexed_at && ` · ${new Date(status.indexed_at).toLocaleString()}`}

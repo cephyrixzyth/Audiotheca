@@ -12,8 +12,8 @@ interface Props {
   stamp: string; selectRun: (stamp: string) => void; onNavigate: (tab: TabId) => void;
 }
 const stations: Array<{ route: TabId; icon: WorkspaceIconName; title: string; action: string; photo: string }> = [
-  { route: "library", icon: "library", title: "Sound library", action: "Browse and audition", photo: "library" },
-  { route: "investigation", icon: "review", title: "Review desk", action: "Resolve scan findings", photo: "review" },
+  { route: "library", icon: "library", title: "Library", action: "Browse and audition", photo: "library" },
+  { route: "investigation", icon: "review", title: "Review", action: "Resolve scan findings", photo: "review" },
   { route: "studio", icon: "studio", title: "Studio", action: "Record, arrange and mix", photo: "studio" },
 ];
 

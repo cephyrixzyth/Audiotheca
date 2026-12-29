@@ -235,7 +235,7 @@ export default function ListenWorkspace() {
     <div className={`listen-workspace panel-${panel}`}>
       <aside className="listen-nav" aria-label="Listen sections">
         <form role="search" onSubmit={(e) => { e.preventDefault(); if (query.trim()) go({ kind: "search", q: query.trim() }); }}>
-          <input type="search" placeholder="Search songs, albums, artists" aria-label="Search music" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" placeholder="Search music" title="Search songs, albums and artists" aria-label="Search music" value={query} onChange={(e) => setQuery(e.target.value)} />
         </form>
         <NavButton active={view.kind === "home"} onClick={() => go({ kind: "home" })}>Home</NavButton>
         <NavButton active={view.kind === "albums" && !view.audiobooks} onClick={() => go({ kind: "albums", order: "alphabeticalByName" })}>Albums</NavButton>

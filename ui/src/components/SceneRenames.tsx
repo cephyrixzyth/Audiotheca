@@ -178,7 +178,7 @@ export function SceneRenames({ stamp }: Props) {
           title="Simulate approved scene folder renames without moving disk"
           onClick={() => void handleExecute(true).catch((err: Error) => setMsg(err.message))}
         >
-          Dry-run approved
+          Dry run
         </Button>
         <Button
           variant="danger"
@@ -186,7 +186,7 @@ export function SceneRenames({ stamp }: Props) {
           onClick={() => ask({title: "Rename approved folders?", detail: "This applies the saved approvals for run " + stamp + " on disk.", scope: <pre>{approved.join("\n")}</pre>, writesFiles: true, action: "Rename approved folders", accept: () => handleExecute(false)})}
           disabled={approved.length === 0}
         >
-          Execute approved ({approved.length})
+          Rename approved ({approved.length})
         </Button>
       </WorkScope>
       {visibleItems.length === 0 && <p className="empty">No scene renames match this search. Saved approvals are listed in the execution confirmation.</p>}

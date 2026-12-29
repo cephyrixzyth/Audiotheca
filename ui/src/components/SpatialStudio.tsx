@@ -1,3 +1,4 @@
+import { count } from "../utils/format";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -882,8 +883,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   function addTrack(kind: Track["kind"] = "audio", preset?: string) {
     const s = current.current;
-    const count = s.tracks.filter((t) => t.kind === kind).length + 1;
-    const t = newTrack(newId(), ({ bus: "Bus ", midi: "MIDI ", audio: "Audio " } as const)[kind] + count, s.tracks.length, kind);
+    const nth = s.tracks.filter((t) => t.kind === kind).length + 1;
+    const t = newTrack(newId(), ({ bus: "Bus ", midi: "MIDI ", audio: "Audio " } as const)[kind] + nth, s.tracks.length, kind);
     let clipId = "";
     if (kind === "midi") {
       if (preset) {
@@ -3061,7 +3062,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             onChange={(e) => seek(e.currentTarget.valueAsNumber)}
           />
         </label>
-        <Button disabled={!ready || !!busy || !duration} onClick={exportMix}>
+        <Button size="sm" disabled={!ready || !!busy || !duration} onClick={exportMix}>
           Export stereo WAV
         </Button>
         {rendered?.session === session && (
@@ -3317,7 +3318,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
               <div>
                 <h3>Arrangement</h3>
                 <small>
-                  {session.tracks.length} tracks · {formatClock(duration)} · {session.tempo} BPM
+                  {count(session.tracks.length, "track")} · {formatClock(duration)} · {session.tempo} BPM
                 </small>
               </div>
               <div className="daw-track-actions">
@@ -3330,7 +3331,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 <Button size="sm" disabled={!ready} onClick={() => addTrack("bus")}>
                   Add bus
                 </Button>
-                <Button disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
+                <Button size="sm" disabled={!ready || !!busy} onClick={() => fileInput.current?.click()} title="Audio files, or MIDI files (.mid)">
                   Import audio
                 </Button>
                 <Button size="sm" disabled={!ready || !!busy} onClick={() => videoInput.current?.click()} title="A film to score; its sound lands on an audio track">

@@ -101,7 +101,7 @@ export async function parseProject(name: string, bytes: Uint8Array, folder: stri
   if (head.includes("<REAPER_PROJECT")) return parseReaper(await text(), name);
   if (head.includes("<Session") && head.includes("sample-rate")) return parseArdour(await text(), name);
   if (head.includes("OTIO_SCHEMA")) return parseOtio(await text(), name);
-  throw new Error(`Studio does not recognise ${name} as a project. Supported formats: ${PROJECT_FORMATS.filter((f) => f.support !== "none").map((f) => f.label.split(" (")[0]).join(", ")}.`);
+  throw new Error(`Studio does not recognize ${name} as a project. Supported formats: ${PROJECT_FORMATS.filter((f) => f.support !== "none").map((f) => f.label.split(" (")[0]).join(", ")}.`);
 }
 
 export type { ImportedProject };

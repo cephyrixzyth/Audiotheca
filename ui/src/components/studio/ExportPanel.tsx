@@ -207,7 +207,7 @@ const GROUPS = [...new Set(DELIVERY_TARGETS.map((t) => t.group))];
 const BED_ROLES: { id: BedRole | "object"; label: string }[] = [
   { id: "object", label: "Object (placed by 3D position)" },
   { id: "front", label: "Bed: front left/right" },
-  { id: "center", label: "Bed: centre" },
+  { id: "center", label: "Bed: center" },
   { id: "rear", label: "Bed: rear surrounds" },
   { id: "wide", label: "Bed: side surrounds" },
   { id: "lfe", label: "Bed: LFE (sub)" },
@@ -314,7 +314,7 @@ export function ExportPanel({
           </select>
         </label>
         <label className="daw-field">
-          <span>Normalise</span>
+          <span>Normalize</span>
           <select aria-label="Normalise" value={o.normalize} onChange={(e) => field("normalize", e.target.value as BounceSettings["normalize"])}>
             <option value="off">Off</option>
             <option value="peak">Peak to -1 dBFS</option>
@@ -409,7 +409,7 @@ export function ExportPanel({
               </label>
               <label className="daw-check">
                 <input type="checkbox" checked={o.upmix} onChange={(e) => field("upmix", e.target.checked)} />
-                Upmix the stereo front bed into centre and surrounds
+                Upmix the stereo front bed into center and surrounds
               </label>
             </>
           )}

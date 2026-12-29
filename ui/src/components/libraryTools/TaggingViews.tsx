@@ -42,7 +42,7 @@ import { baseName, clock, ScoreBar, UndoList, useAction, useJob } from "./shared
 
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", artist: "Artist", album: "Album", albumartist: "Album artist", tracknumber: "Track", discnumber: "Disc",
-  date: "Date", originaldate: "Original date", genre: "Genre", label: "Label", catalognumber: "Catalogue no.",
+  date: "Date", originaldate: "Original date", genre: "Genre", label: "Label", catalognumber: "Catalog no.",
   barcode: "Barcode", isrc: "ISRC", media: "Media", musicbrainz_trackid: "MusicBrainz recording",
   musicbrainz_albumid: "MusicBrainz release", musicbrainz_artistid: "MusicBrainz artist",
   musicbrainz_albumartistid: "MusicBrainz album artist", musicbrainz_releasegroupid: "MusicBrainz release group",
@@ -134,7 +134,7 @@ export function LookupView() {
   return (
     <section className="health-view">
       {dialog}
-      <WorkScope title="Album lookup" detail="Find an album on MusicBrainz or Discogs from the folder's tags or name, a barcode, a catalogue number or a fingerprint of one track. Review every tag that would change, then write them with the cover. Every write can be undone." />
+      <WorkScope title="Album lookup" detail="Find an album on MusicBrainz or Discogs from the folder's tags or name, a barcode, a catalog number or a fingerprint of one track. Review every tag that would change, then write them with the cover. Every write can be undone." />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
       <div className="health-controls">
@@ -144,7 +144,7 @@ export function LookupView() {
           <label className="form-field"><span>Artist</span><input className="field-input" value={query.artist} onChange={(e) => setQuery({ ...query, artist: e.target.value })} /></label>
           <label className="form-field"><span>Album</span><input className="field-input" value={query.album} onChange={(e) => setQuery({ ...query, album: e.target.value })} /></label>
           <label className="form-field"><span>Barcode</span><input className="field-input" value={query.barcode} onChange={(e) => setQuery({ ...query, barcode: e.target.value })} /></label>
-          <label className="form-field"><span>Catalogue number</span><input className="field-input" value={query.catno} onChange={(e) => setQuery({ ...query, catno: e.target.value })} /></label>
+          <label className="form-field"><span>Catalog number</span><input className="field-input" value={query.catno} onChange={(e) => setQuery({ ...query, catno: e.target.value })} /></label>
         </div>
         <p>
           {(["musicbrainz", "discogs"] as const).map((s) => (
@@ -351,7 +351,7 @@ export function RenameView() {
             {Object.entries(plan.summary).map(([k, v]) => <span key={k}><strong>{v.toLocaleString()}</strong> {RENAME_LABEL[k as RenameRow["status"]] ?? k}</span>)}
             {plan.total > plan.rows.length && <span>Showing the first {plan.rows.length.toLocaleString()}</span>}
           </div>
-          {plan.needs_analysis && !opts.analyse && <p className="tools-muted">The template uses tempo, key or kind. Files not analysed yet leave those fields empty; tick detection above to fill them.</p>}
+          {plan.needs_analysis && !opts.analyse && <p className="tools-muted">The template uses tempo, key or kind. Files not analyzed yet leave those fields empty; tick detection above to fill them.</p>}
           <table className="data-table tools-table">
             <thead><tr><th /><th>Now</th><th>After</th><th>Status</th></tr></thead>
             <tbody>
@@ -398,7 +398,7 @@ export function MusicAnalysisCard({ path, auto = false }: { path: string; auto?:
         <span>Tempo <strong>{result.tempo.bpm ? `${result.tempo.bpm} BPM` : "none"}</strong>{result.tempo.bars ? ` (${result.tempo.bars} bars)` : ""}</span>
         <span>Key <strong>{result.key.key ?? "none"}</strong>{result.key.camelot ? ` · ${result.key.camelot}` : ""}{result.key.alternative ? ` or ${result.key.alternative}` : ""}</span>
         <span>Kind <strong>{result.kind.kind ?? "—"}</strong></span>
-        {result.analysed_s && result.analysed_s < result.duration_s && <span>First {clock(result.analysed_s)} analysed</span>}
+        {result.analysed_s && result.analysed_s < result.duration_s && <span>First {clock(result.analysed_s)} analyzed</span>}
       </div>
       {result.kind.why && <p className="tools-muted">{result.kind.why}.</p>}
       {result.sections && result.sections.length > 1 && (
@@ -422,7 +422,7 @@ export function MusicAnalysisCard({ path, auto = false }: { path: string; auto?:
       )}
       {d && <p>Feels <strong>{d.mood.join(", ")}</strong> · energy {Math.round(d.energy * 100)}% · brightness {Math.round(d.brightness * 100)}% · danceability {Math.round(d.danceability * 100)}%</p>}
       {result.genre && <p>Genre: {result.genre.map((g) => `${g.label} ${Math.round(g.score * 100)}%`).join(", ")}</p>}
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => load(true)}>Analyse again</Button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => load(true)}>Analyze again</Button>
     </div>
   );
 }
@@ -439,7 +439,7 @@ export function AnalysisView() {
   function start() {
     const go = async () => { const started = await run(() => startAnalysis([folder], writeTags)); if (started) follow(started); };
     if (!writeTags) { void go(); return; }
-    confirm({ title: "Write tempo and key tags?", detail: "Files that have no BPM or key tag get one from the analysis. Existing tags are left alone.", action: "Analyse and tag", danger: true, run: go });
+    confirm({ title: "Write tempo and key tags?", detail: "Files that have no BPM or key tag get one from the analysis. Existing tags are left alone.", action: "Analyze and tag", danger: true, run: go });
   }
 
   return (
@@ -448,16 +448,16 @@ export function AnalysisView() {
       <WorkScope title="Tempo and key" detail="Tempo (snapped to whole bars for loops), key with Camelot number, chords per beat, sections and which repeat, loop or one-shot, what plays (drums, bass, vocals) and a mood description. Results are saved, so rename templates and the Library can use them." />
       {error && <WorkIssue message={error} />}
       <div className="health-controls">
-        <FolderField label="Folder to analyse" value={folder} placeholder="Choose a folder" onChange={setFolder} />
+        <FolderField label="Folder to analyze" value={folder} placeholder="Choose a folder" onChange={setFolder} />
         <p><label className="checkbox-label"><input type="checkbox" checked={writeTags} onChange={(e) => setWriteTags(e.target.checked)} /> Write BPM and key tags where files have none</label></p>
         <div className="health-actions">
-          <Button variant="primary" disabled={busy || running || !folder} onClick={start}>Analyse folder</Button>
+          <Button variant="primary" disabled={busy || running || !folder} onClick={start}>Analyze folder</Button>
           {running && job && <Button variant="secondary" onClick={() => void cancelAnalysisJob(job.id)}>Stop</Button>}
         </div>
         {job && (
           <>
             <progress className="health-progress" max={job.total || 1} value={job.done} />
-            <p className="tools-muted">{job.done.toLocaleString()} of {job.total.toLocaleString()} analysed{job.tagged ? `, ${job.tagged.toLocaleString()} tagged` : ""}{job.failed ? `, ${job.failed} could not be read` : ""}{job.state !== "running" ? ` (${job.state})` : ""}.</p>
+            <p className="tools-muted">{job.done.toLocaleString()} of {job.total.toLocaleString()} analyzed{job.tagged ? `, ${job.tagged.toLocaleString()} tagged` : ""}{job.failed ? `, ${job.failed} could not be read` : ""}{job.state !== "running" ? ` (${job.state})` : ""}.</p>
           </>
         )}
       </div>

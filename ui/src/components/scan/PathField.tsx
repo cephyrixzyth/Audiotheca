@@ -60,7 +60,7 @@ export function PathField({ label, value, onChange, onBrowse, browseLabel, place
           />
         )}
         <Button variant="secondary" size="sm" aria-label={browseLabel} title={browseLabel} onClick={onBrowse}>
-          Browse…
+          Choose…
         </Button>
       </div>
     </div>

@@ -27,7 +27,7 @@ test("opening another page as the run list arrives stays on that page", async ({
     });
     await page.goto("/#/dashboard");
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Library workspace", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
     await page.keyboard.press("Control+k");
     const input = page.getByPlaceholder("Search tabs, actions, and spec codes…");
     await input.fill("Restructure");

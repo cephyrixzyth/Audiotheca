@@ -351,8 +351,8 @@ export function SpaceRecovery({ stamp }: Props) {
             value={issueFilter}
             onChange={(e) => setIssueFilter(e.target.value)}
           >
-            <option value="DEEP_INSTALLER">DEEP_INSTALLER</option>
-            <option value="ARCHIVE_EXTRACTED_SIBLING">ARCHIVE_EXTRACTED_SIBLING</option>
+            <option value="DEEP_INSTALLER">Installer inside a product folder</option>
+            <option value="ARCHIVE_EXTRACTED_SIBLING">Archive next to its extracted folder</option>
             <option value="">All types</option>
           </LabeledSelect>
         </div>

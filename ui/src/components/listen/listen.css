@@ -12,6 +12,8 @@
   border-radius: var(--ui-radius-md, 8px);
   overflow: hidden;
   color: var(--text);
+  /* Same body size as the other pages; headings and lyrics set their own. */
+  font-size: var(--ui-fs-body);
 }
 .listen-workspace.panel-queue,
 .listen-workspace.panel-lyrics {
@@ -31,6 +33,8 @@
 }
 .listen-nav input[type="search"] {
   width: 100%;
+  min-height: 32px;
+  padding: 0.35rem 0.6rem;
   margin-bottom: var(--ui-space-2, 8px);
 }
 .listen-nav-btn {
@@ -42,6 +46,7 @@
   color: var(--text-muted);
   cursor: pointer;
   font: inherit;
+  font-size: var(--ui-fs-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

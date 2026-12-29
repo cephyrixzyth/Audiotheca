@@ -253,7 +253,7 @@ export const GEAR_CATALOG: Record<GearPiece, GearSkin[]> = {
     },
     {
       id: "club-rubber", name: "Club Rubber",
-      description: "Black rubber pads lit in a different colour per slot.",
+      description: "Black rubber pads lit in a different color per slot.",
       vars: {
         c1: "#ff3b6b", c2: "#3bd1ff", c3: "#7cff5a", c4: "#ffb13b", "off-fill": "8%", "off-text": "#d9dde2",
         "set-fill": "30%", "set-text": "#ffffff", glow: "55%", led: "transparent", radius: "0.45rem",

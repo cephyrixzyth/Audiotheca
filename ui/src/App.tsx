@@ -16,7 +16,7 @@ import { ProcessBanner } from "./components/ProcessBanner";
 import { ReadOnlyLibraryBanner } from "./components/ReadOnlyLibraryBanner";
 import { SectionTabs, REVIEW_TAB_IDS } from "./components/NavTabs";
 import { WorkspaceBoundary } from "./components/WorkspaceBoundary";
-import { WorkspaceFrame, pageTitles } from "./components/WorkspaceFrame";
+import { WorkspaceFrame, pageTitle } from "./components/WorkspaceFrame";
 import { WorkspaceIcon } from "./ui/WorkspaceIcon";
 import { scanLabel } from "./utils/scanDisplay";
 import { primaryNavId } from "./utils/navTabs";
@@ -62,6 +62,9 @@ const StudioWorkspace = lazy(() => import("./components/studio/StudioWorkspace")
 const SUBTREE_TABS: TabId[] = [
   ...REVIEW_TAB_IDS.filter((id) => id !== "skipped"),
 ];
+
+/** System pages that work on settings, not on a scan run: no Run picker there. */
+const RUNLESS_PAGES = new Set<TabId>(["environment"]);
 
 export default function App() {
   const [runs, setRuns] = useState<RunListItem[]>([]);
@@ -234,20 +237,20 @@ export default function App() {
                 <section className="workspace-masthead overview-cover" aria-labelledby="workspace-title">
                   <img src={`${import.meta.env.BASE_URL}rooms/${room}.webp`} alt="" />
                   <div className="cover-copy">
-                    <h2 id="workspace-title">Library workspace</h2>
+                    <h2 id="workspace-title">Dashboard</h2>
                     <p>{runs.length ? `${runs.length.toLocaleString()} saved scan${runs.length === 1 ? "" : "s"}${summary ? " · " + summary.scanned.toLocaleString() + " items in selected scan" : ""}` : "Scan your first audio library or open a mix session."}</p>
                     <div className="workspace-actions"><Button variant="primary" onClick={() => setTab("scan")}><WorkspaceIcon name="scan" size={17} />Scan library</Button></div>
                   </div>
                 </section>
               ) : (
                 <div className={["review", "system"].includes(primaryNavId(tab)) ? "page-heading compact" : "page-heading"}>
-                  <h2>{pageTitles[tab]}</h2>
+                  <h2>{pageTitle(tab)}</h2>
                   <img alt="" src={`${import.meta.env.BASE_URL}rooms/${({review: "review", system: "system", dashboard: "library", listen: "vinyl-lounge"} as Record<string, string>)[primaryNavId(tab)] ?? primaryNavId(tab)}.webp`} />
                 </div>
               ))}
               {!showUiKit && <SectionTabs tab={tab} />}
               {showUiKit && <Suspense fallback={<LoadingStatus />}><UiKitGallery /></Suspense>}
-              {["dashboard", "review", "system"].includes(primaryNavId(tab)) && !showUiKit && runs.length > 0 && (
+              {["dashboard", "review", "system"].includes(primaryNavId(tab)) && !RUNLESS_PAGES.has(tab) && !showUiKit && runs.length > 0 && (
                 <div className="toolbar compact-toolbar run-strip">
                   <LabeledSelect
                     className="field-input"

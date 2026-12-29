@@ -183,9 +183,9 @@ export const DELIVERY_TARGETS: DeliveryTarget[] = [
   { id: "apple", label: "Apple Music", group: "Streaming", lufs: -16, tolerance: 1, truePeak: -1, format: { kind: "wav", rate: 48000, bits: 24 }, note: "Sound Check plays at -16 LUFS. 24-bit masters qualify for lossless." },
   { id: "youtube", label: "YouTube", group: "Streaming", lufs: -14, tolerance: 1, truePeak: -1, format: { kind: "wav", rate: 48000, bits: 24 }, note: "Louder uploads are turned down; quieter ones are not raised." },
   { id: "amazon", label: "Amazon Music", group: "Streaming", lufs: -14, tolerance: 1, truePeak: -2, format: { kind: "wav", rate: 44100, bits: 16 }, note: "Normalises near -14 LUFS; keep peaks at -2 dBTP." },
-  { id: "tidal", label: "TIDAL", group: "Streaming", lufs: -14, tolerance: 1, truePeak: -1, format: { kind: "flac", rate: 44100, bits: 24 }, note: "Album normalisation near -14 LUFS." },
+  { id: "tidal", label: "TIDAL", group: "Streaming", lufs: -14, tolerance: 1, truePeak: -1, format: { kind: "flac", rate: 44100, bits: 24 }, note: "Album normalization near -14 LUFS." },
   { id: "deezer", label: "Deezer", group: "Streaming", lufs: -15, tolerance: 1, truePeak: -1, format: { kind: "wav", rate: 44100, bits: 16 }, note: "Normalises to about -15 LUFS." },
-  { id: "soundcloud", label: "SoundCloud / Bandcamp", group: "Streaming", lufs: -14, tolerance: 2, truePeak: -1, format: { kind: "wav", rate: 44100, bits: 16 }, note: "No normalisation; their own encoders clip loud peaks, so leave -1 dBTP." },
+  { id: "soundcloud", label: "SoundCloud / Bandcamp", group: "Streaming", lufs: -14, tolerance: 2, truePeak: -1, format: { kind: "wav", rate: 44100, bits: 16 }, note: "No normalization; their own encoders clip loud peaks, so leave -1 dBTP." },
   { id: "social", label: "TikTok, Instagram, Reels", group: "Streaming", lufs: -14, tolerance: 2, truePeak: -1, format: { kind: "aac", kbps: 256, rate: 48000 }, note: "Phone speakers: keep the low end in check." },
   { id: "podcast", label: "Podcast (stereo)", group: "Podcast and audiobook", lufs: -16, tolerance: 1, truePeak: -1, format: { kind: "mp3", kbps: 128, rate: 44100 }, note: "The common podcast target." },
   { id: "podcastMono", label: "Podcast (mono)", group: "Podcast and audiobook", lufs: -19, tolerance: 1, truePeak: -1, format: { kind: "mp3", kbps: 96, rate: 44100, mono: true }, note: "Mono plays 3 LU louder per channel, so it aims at -19 LUFS." },
@@ -196,7 +196,7 @@ export const DELIVERY_TARGETS: DeliveryTarget[] = [
   { id: "netflix", label: "Streaming film (Netflix)", group: "Broadcast and film", lufs: -27, tolerance: 2, truePeak: -2, format: { kind: "wav", rate: 48000, bits: 24 }, note: "Measured on dialogue there; this check uses the whole programme." },
   { id: "games", label: "Games (console and PC)", group: "Games", lufs: -23, tolerance: 2, truePeak: -1, format: { kind: "wav", rate: 48000, bits: 24 }, note: "Common console target (ASWG-R001)." },
   { id: "gamesMobile", label: "Games (mobile)", group: "Games", lufs: -18, tolerance: 2, truePeak: -1, format: { kind: "opus", kbps: 128, rate: 48000 }, note: "Phones play quieter, so mobile games aim louder." },
-  { id: "club", label: "Club / DJ master", group: "Loud masters", lufs: -8, tolerance: 1.5, truePeak: -0.5, format: { kind: "wav", rate: 44100, bits: 24 }, note: "Played without normalisation on club systems." },
+  { id: "club", label: "Club / DJ master", group: "Loud masters", lufs: -8, tolerance: 1.5, truePeak: -0.5, format: { kind: "wav", rate: 44100, bits: 24 }, note: "Played without normalization on club systems." },
   { id: "cd", label: "CD master", group: "Loud masters", lufs: -10, tolerance: 2, truePeak: -0.3, format: { kind: "wav", rate: 44100, bits: 16 }, note: "Red Book: 44.1 kHz 16-bit with dither." },
 ];
 

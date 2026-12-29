@@ -187,9 +187,9 @@ export function ArrangeSurface({ layout, onChange, editing, label, itemLabel, re
                     </button>
                     {groupHead?.(group)}
                     {editing && <>
-                      <select className="arr-color" aria-label={`Colour of ${groupName(group)}`} title="Group colour" value={group.color ?? ""}
-                        onChange={(event) => change(updateGroup(layout, group.id, { color: event.target.value || undefined }), "Group colour")}>
-                        <option value="">No colour</option>
+                      <select className="arr-color" aria-label={`Color of ${groupName(group)}`} title="Group color" value={group.color ?? ""}
+                        onChange={(event) => change(updateGroup(layout, group.id, { color: event.target.value || undefined }), "Group color")}>
+                        <option value="">No color</option>
                         {GROUP_COLORS.map((color) => <option key={color.id} value={color.id}>{color.name}</option>)}
                       </select>
                       {allowFader && (
