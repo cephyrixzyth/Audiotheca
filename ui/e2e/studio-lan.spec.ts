@@ -94,7 +94,8 @@ test("studio imports, opens library audio and reopens projects on a LAN HTTP ori
     // The page really is an insecure context without randomUUID.
     expect(await page.evaluate(() => [window.isSecureContext, typeof crypto.randomUUID])).toEqual([false, "undefined"]);
 
-    // Local WAV import.
+    // Local WAV import, once the audio engine is up: an import before that is ignored.
+    await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
     await page.getByLabel("Import audio files").setInputFiles({ name: "Piano take.wav", mimeType: "audio/wav", buffer: wavBytes() });
     await expect(page.getByRole("heading", { name: "Piano take.wav" })).toBeVisible();
     await page.getByRole("button", { name: "Solo", exact: true }).click();

@@ -99,7 +99,7 @@ test("Studio mixer strips group, stack in rows and go compact", async ({ page })
   await expect(page.getByRole("button", { name: "Reset layout" })).toHaveCount(0);
 });
 
-test("a mixer group gets a fader, mute, solo, a colour and a set width", async ({ page }) => {
+test("a mixer group gets a fader, mute, solo, a color and a set width", async ({ page }) => {
   await page.goto("/#/studio");
   await expect(page.getByRole("button", { name: "Play mix" })).toBeEnabled();
   await page.getByRole("tab", { name: "Mix" }).click();
@@ -110,7 +110,7 @@ test("a mixer group gets a fader, mute, solo, a colour and a set width", async (
   await page.getByRole("button", { name: `Group ${first} with the next block` }).click();
   await page.getByLabel(`Name of ${first}, ${second}`).fill("Rhythm");
   await page.getByRole("button", { name: "Group fader: Rhythm" }).click();
-  await page.getByLabel("Colour of Rhythm").selectOption({ label: "Teal" });
+  await page.getByLabel("Color of Rhythm").selectOption({ label: "Teal" });
   const width = page.getByRole("separator", { name: "Width of Rhythm" });
   await width.focus();
   await width.press("ArrowRight");
