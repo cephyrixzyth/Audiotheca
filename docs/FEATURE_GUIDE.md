@@ -225,7 +225,7 @@ External tester checklist: [Testing Guide](TESTING.md).
 
 **System → Library health** reads files and never changes audio. It has four views.
 
-- **Health checks** play every audio file from start to end (WAV, AIFF, FLAC, Ogg, Opus and MP3 with the bundled decoder; M4A/AAC/ALAC, WavPack and APE when ffmpeg is installed) and report:
+- **Health checks** play every audio file from start to end (WAV, AIFF, FLAC, Ogg, Opus and MP3 with the bundled decoder; M4A/AAC/ALAC, WavPack and APE through ffmpeg, which the Docker images include; on other installs, install ffmpeg for these) and report:
   - *Damage*: the decoder stops or reports errors, the file is shorter than its header says, a FLAC file's audio no longer matches the MD5 stored in it, or the file holds no audio.
   - *QC*: clipped runs (three or more samples in a row at full scale by default), inter-sample overs above 0 dBTP, DC offset, a silent file, long silence at the start, end or inside, mono saved as stereo, one silent channel, and channels out of phase or with one inverted.
   - *Loudness*: integrated loudness (ITU-R BS.1770 / EBU R128), loudness range, maximum momentary and short-term loudness, sample and true peak (4x oversampled), PLR and the DR value.
@@ -249,7 +249,7 @@ External tester checklist: [Testing Guide](TESTING.md).
 - **Presets**: indexes preset files and groups them by plugin, from the file itself or its folder name, with author, category, tags and comments where the format stores them.
 - **Listening**: play counts and recently played per user. A play counts after half the track or four minutes, for tracks over 30 seconds. Connect ListenBrainz with your user token, or Last.fm with your own free API key and secret; listens that fail are queued and sent later. Tokens are encrypted at rest (needs the `cryptography` package).
 - **Plugin updates**: for each product in the Plugin ledger, set where its newest version is published (GitHub releases, a page with an optional pattern, an RSS/Atom feed, or by hand). **Check now** or a weekly check compares it with the installed version. Known open-source plugins come with a suggested source.
-- **Offsite copies** (admins): needs rclone (included in the Docker image, or set `AUDIOTHECA_RCLONE` to its path) and remotes set up with `rclone config`. Each target copies or mirrors a library folder on a cron schedule, with an optional bandwidth limit and excludes, then checks sizes, checksums or every file read back. In mirror mode, deleted and replaced files are kept in `.audiotheca-deleted/<date>` at the destination. **Dry run** shows what would happen; a failed run sends a notification.
+- **Offsite copies** (admins): needs rclone (included in the Docker images, or set `AUDIOTHECA_RCLONE` to its path) and remotes set up with `rclone config`. Each target copies or mirrors a library folder on a cron schedule, with an optional bandwidth limit and excludes, then checks sizes, checksums or every file read back. In mirror mode, deleted and replaced files are kept in `.audiotheca-deleted/<date>` at the destination. **Dry run** shows what would happen; a failed run sends a notification.
 
 **Notes and markers** in the Library inspector are private to each user. Add markers or regions by time, import the cue points stored in a WAV file or an Audacity label file, and export them as CSV, Audacity labels, REAPER regions or a CUE sheet.
 
