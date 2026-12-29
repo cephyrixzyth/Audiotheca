@@ -2196,6 +2196,53 @@
 .daw-sfx-variations input { width: 4rem; }
 .daw-rack-save, .daw-rack-remove { margin-top: 4px; }
 
+/* Regions, tempo guides and comment pins in the ruler */
+.daw-region {
+  position: absolute;
+  top: 0;
+  height: 7px;
+  font-size: var(--ui-fs-3xs);
+  line-height: 7px;
+  overflow: hidden;
+  border-radius: 2px;
+  pointer-events: auto;
+  color: var(--text);
+}
+.daw-region.is-loop { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+.daw-region.is-choke { background: color-mix(in oklab, var(--danger, #e66) 40%, transparent); }
+.daw-region.is-start { width: 10px; transform: translateX(-1px); border-left: 2px solid var(--accent); }
+.daw-guide-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--accent);
+  pointer-events: none;
+}
+.daw-comment-pin {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  font: inherit;
+  font-size: var(--ui-fs-3xs);
+  padding: 0 3px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface, #222);
+  color: var(--text);
+  cursor: pointer;
+}
+.daw-comment-pin.is-resolved { opacity: 0.45; }
+.daw-lane-area[data-tool="slice"], .daw-lane-area[data-tool="slice"] .daw-clip { cursor: crosshair; }
+.daw-lane-area[data-tool="stamp"], .daw-lane-area[data-tool="stamp"] .daw-clip { cursor: copy; }
+
+/* Touch screens: bigger handles and controls */
+@media (pointer: coarse) {
+  .daw-handle { min-width: 14px; }
+  .daw-marker, .daw-comment-pin { padding: 4px 8px; }
+  .daw-mini, .daw-button { min-height: 36px; }
+  .daw-tool-panel input, .daw-tool-panel select, .daw-tool-panel button { min-height: 36px; }
+}
 /* Waveform pencil and batch restore */
 .daw-pencil {
   border: 1px solid var(--border);
@@ -2248,3 +2295,44 @@
 .daw-builder-mods, .daw-builder-macros { border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: grid; gap: 6px; }
 .daw-builder-macro { display: grid; gap: 4px; }
 .daw-builder-macro > input[type="text"] { max-width: 12rem; font-weight: 600; }
+
+/* Editing, voice, capture, post and collaboration panels */
+.daw-tool-panel { display: grid; gap: 8px; padding: 4px 2px; font-size: var(--ui-fs-sm, 0.9rem); }
+.daw-tool-panel details > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.daw-tool-panel details[open] > summary { margin-bottom: 6px; }
+.daw-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; align-items: end; margin-bottom: 6px; }
+.daw-tool-row { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin: 4px 0; }
+.daw-tool-grid .daw-field, .daw-tool-row .daw-field { display: grid; gap: 2px; min-width: 0; }
+.daw-tool-grid .daw-field input, .daw-tool-grid .daw-field select { width: 100%; }
+.daw-tool-row .daw-field input[type="number"] { width: 7em; }
+.daw-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.daw-tool-note { margin: 2px 0; color: var(--muted, var(--text)); opacity: 0.85; }
+.daw-tool-list { margin: 4px 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.daw-tool-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.daw-tool-list li.is-resolved { opacity: 0.55; }
+.daw-tool-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.daw-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.daw-file { cursor: pointer; display: inline-flex; align-items: center; }
+.daw-swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border, #555); cursor: pointer; padding: 0; }
+.daw-words { display: flex; flex-wrap: wrap; gap: 2px 4px; max-height: 220px; overflow: auto; padding: 4px; border: 1px solid var(--border, #444); border-radius: 6px; }
+.daw-word { background: none; border: 1px solid transparent; border-radius: 4px; padding: 0 3px; font: inherit; color: var(--text); cursor: pointer; }
+.daw-word:hover { border-color: var(--border, #555); }
+.daw-word.is-filler { text-decoration: underline wavy color-mix(in oklab, var(--warning, #db5) 70%, transparent); }
+.daw-word.is-picked { background: color-mix(in oklab, var(--danger, #e66) 35%, transparent); text-decoration: line-through; }
+.daw-pitch-view { width: 100%; height: 220px; background: color-mix(in oklab, var(--surface, #222) 80%, black); border-radius: 6px; touch-action: none; }
+.daw-pitch-view line { stroke: color-mix(in oklab, var(--text) 10%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.daw-pitch-view line.is-sharp { stroke: color-mix(in oklab, var(--text) 4%, transparent); }
+.daw-pitch-curve { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: 0.7; }
+.daw-pitch-note { fill: color-mix(in oklab, var(--accent) 60%, transparent); cursor: ns-resize; }
+.daw-tuner { display: flex; align-items: center; gap: 12px; font-size: 1.1em; }
+.daw-tuner b { font-size: 1.6em; min-width: 3em; }
+.daw-tuner meter { width: 220px; }
+.daw-beat.is-2 { color: var(--accent); }
+.daw-beat.is-0 { opacity: 0.5; }
+.daw-buffer { border: 1px solid var(--border, #444); border-radius: 6px; padding: 6px; margin: 4px 0; }
+.daw-pieces { display: flex; flex-wrap: wrap; gap: 4px; }
+.daw-piece { height: 26px; min-width: 8px; border-radius: 4px; border: 1px solid var(--accent); background: color-mix(in oklab, var(--accent) 25%, transparent); color: var(--text); font-size: var(--ui-fs-3xs); overflow: hidden; cursor: pointer; }
+.daw-timecode { font-family: var(--font-mono, monospace); font-size: 1.2em; }
+.daw-adr input { min-width: 8em; }
+.daw-reply { margin-left: 1.5em; width: 100%; }
+.daw-compare { width: 100%; margin: 2px 0 4px 1.5em; }

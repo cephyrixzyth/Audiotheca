@@ -421,7 +421,7 @@ export function RestorePanel({ api }: { api: RestoreApi }) {
           <option value="">+ Add module…</option>
           {REPAIR_GROUPS.map((g) => (
             <optgroup key={g} label={g}>
-              {REPAIR_KINDS.filter((k) => REPAIRS[k].group === g && k !== "spectral" && k !== "redraw").map((k) => (
+              {REPAIR_KINDS.filter((k) => REPAIRS[k].group === g && k !== "spectral" && k !== "redraw" && k !== "pitch").map((k) => (
                 <option key={k} value={k} title={REPAIRS[k].about}>{REPAIRS[k].label}</option>
               ))}
             </optgroup>
