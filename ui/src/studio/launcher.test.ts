@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addScene, cleanLauncher, emptyLauncher, followTarget, nextBoundary, removeScene, setSlot, slotFromClip } from "./launcher";
+import { addScene, cleanLauncher, recordTakes, emptyLauncher, followTarget, nextBoundary, removeScene, setSlot, slotFromClip } from "./launcher";
 import { LaunchRuntime } from "./launchRuntime";
 import { newMidiClip } from "./midi";
 import { emptySession, newTrack } from "./model";
@@ -74,5 +74,50 @@ describe("clip launcher", () => {
     expect(spans[0]).toEqual({ slot: "a", when: 0.03 });
     expect(spans.find((x) => x.slot === "b")?.when).toBeCloseTo(2.03, 5);
     expect(spans.filter((x) => x.slot === "a")).toHaveLength(1);
+  });
+
+  it("mutes the track's arrangement while a slot plays and records the launcher into the arrangement", () => {
+    const s = emptySession();
+    s.tempo = 120;
+    const t = newTrack("t", "Keys", 0, "midi");
+    t.clips = [{ ...clip("arr"), id: "arr", start: 0, length: 8 }];
+    s.tracks = [t];
+    const l = launcher();
+    l.quantize = 0;
+    s.launcher = l;
+    let now = 0;
+    const mutes: { at: number; muted: boolean }[] = [];
+    let recorded: Parameters<typeof recordTakes>[1] = [];
+    const host = {
+      context: { get currentTime() { return now; } } as BaseAudioContext,
+      playing: true,
+      get cursor() { return now; },
+      launchGraph: () => graph,
+    };
+    const graph = {
+      launchSpan: (_t: string, _c: Clip, _f: number, _to: number, when: number) => [{ at: when, stop: () => {} }],
+      muteArrangement: (_t: string, at: number, muted: boolean) => mutes.push({ at, muted }),
+    };
+    const run = new LaunchRuntime(host, () => 0.5);
+    expect(run.startRecording((takes) => (recorded = takes))).toBe(true);
+    run.launch(s, "sa");
+    for (now = 0; now < 3; now += 0.05) run.tick();
+    run.stopTrack(s, "t", true);
+    for (; now < 3.2; now += 0.05) run.tick();
+    run.stopRecording();
+    run.dispose();
+    expect(mutes[0]).toEqual({ at: 0.03, muted: true });
+    expect(mutes.some((m) => !m.muted && m.at > 3)).toBe(true);
+    // Two passes of the 2 s slot, the second cut off where the track was stopped.
+    expect(recorded).toHaveLength(2);
+    expect(recorded[0]).toMatchObject({ track: "t", from: 0, to: 2, at: 0.03 });
+    expect(recorded[1].at).toBeCloseTo(2.03, 5);
+    expect(recorded[1].to).toBeLessThan(1.1);
+    const next = recordTakes(s, recorded, (() => { let i = 0; return () => "n" + i++; })());
+    const clips = next.tracks[0].clips;
+    // The arrangement clip keeps what is outside the recorded range; the takes sit in between.
+    expect(clips.map((c) => [+c.start.toFixed(2), +c.length.toFixed(2)])).toEqual([[0, 0.03], [0.03, 2], [2.03, +recorded[1].to.toFixed(2)], [+(2.03 + recorded[1].to).toFixed(2), +(8 - 2.03 - recorded[1].to).toFixed(2)]]);
+    expect(clips[1].name).toBe("a");
+    expect(clips[3].offset).toBeCloseTo(2.03 + recorded[1].to, 5);
   });
 });

@@ -45,6 +45,7 @@ import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
 import { GeneratePanel } from "./studio/GeneratePanel";
+import { recordTakes } from "../studio/launcher";
 import { KitMaker } from "./studio/KitMaker";
 import { Launcher } from "./studio/Launcher";
 import { SetlistPanel } from "./studio/SetlistPanel";
@@ -162,6 +163,7 @@ import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayo
 import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
+import { NetworkTempoPanel } from "./studio/NetworkTempoPanel";
 import { OscOutPanel } from "./studio/OscOutPanel";
 import { playedClipNotes } from "../studio/midiFx";
 import { faderGroups, groupStripId, quartersAt, sectionAt as tempoSectionAt, stripOf } from "../studio/model";
@@ -3271,6 +3273,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         {ready && transport.current && (
           <OscOutPanel storageKey="audiotheca.studio.osc-out.v1" markers={() => session.markers} read={readStudioClock} />
         )}
+        {ready && transport.current && (
+          <NetworkTempoPanel read={readStudioClock}
+            setTempo={(bpm) => { const next = Math.min(300, Math.max(20, bpm)); if (Math.abs(current.current.tempo - next) > 0.001) change({ ...current.current, tempo: next }, "Follow network tempo"); }}
+            start={(delay) => {
+              // Transport.play starts 50 ms after it is called.
+              window.setTimeout(() => { if (!transport.current?.playing) void playback(); }, Math.max(0, delay * 1000 - 50));
+            }}
+            stop={() => { if (transport.current?.playing) stop(); }} />
+        )}
       </div>
 
       <input
@@ -3481,6 +3492,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             session, clip, track, change,
             launch: (id) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launch(current.current, id); },
             launchScene: (row) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launchScene(current.current, row); },
+            record: async (on) => {
+              const p = transport.current;
+              if (!p) return;
+              if (!on) { p.launcher.stopRecording(); return; }
+              if (!p.playing) await playback();
+              p.launcher.startRecording((takes) => {
+                if (!mounted.current) return;
+                const next = recordTakes(current.current, takes, newId);
+                if (next !== current.current) change(next, "Record clip launcher");
+              });
+            },
             stopTrack: (id) => transport.current?.launcher.stopTrack(current.current, id),
             stopAll: () => transport.current?.launcher.stopAll(),
             state: () => transport.current?.launcher.state() ?? null,

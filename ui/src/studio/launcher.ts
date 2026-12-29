@@ -170,3 +170,54 @@ export function cleanLauncher(raw: unknown, trackIds: Set<string>, cleanClip: (c
   const quantize = typeof r.quantize === "number" && QUANTIZE_STEPS.some((q) => q.bars === r.quantize) ? r.quantize : 1;
   return { scenes: scenes.length ? scenes : emptyLauncher().scenes, slots, quantize };
 }
+
+/** A stretch of a launcher clip that played while the launcher was recording; `at` is where it starts on the timeline. */
+export type LaunchTake = { track: string; clip: Clip; from: number; to: number; at: number };
+
+const MIN_TAKE = 0.005;
+
+/**
+ * Writes recorded launcher takes into the arrangement: each becomes a clip on
+ * its track at the time it played, replacing whatever the track had under it
+ * (the launcher muted those clips while it played).
+ */
+export function recordTakes(s: Session, takes: LaunchTake[], newId: () => string): Session {
+  const kinds = new Map(s.tracks.map((t) => [t.id, t.kind]));
+  const usable = takes.filter((t) => t.to - t.from >= MIN_TAKE && kinds.get(t.track) === (isMidi(t.clip) ? "midi" : "audio"));
+  if (!usable.length) return s;
+  return {
+    ...s,
+    tracks: s.tracks.map((track) => {
+      const mine = usable.filter((t) => t.track === track.id).sort((a, b) => a.at - b.at);
+      if (!mine.length) return track;
+      let clips = track.clips;
+      for (const take of mine) clips = clearRange(clips, take.at, take.at + (take.to - take.from), newId);
+      const added: Clip[] = mine.map((take) => {
+        const c: Clip = { ...take.clip, id: newId(), start: take.at, offset: take.clip.offset + (take.clip.reverse ? take.clip.length - take.to : take.from), length: take.to - take.from };
+        delete c.link;
+        if (take.from > 0) c.fadeIn = Math.min(c.fadeIn, 0.005);
+        if (take.to < take.clip.length) c.fadeOut = Math.min(c.fadeOut, 0.005);
+        return c;
+      });
+      return { ...track, clips: [...clips, ...added].sort((a, b) => a.start - b.start) };
+    }),
+  };
+}
+
+/** Removes the part of each clip between `from` and `to`, splitting clips that span it. */
+function clearRange(clips: Clip[], from: number, to: number, newId: () => string): Clip[] {
+  return clips.flatMap((c) => {
+    const end = c.start + c.length;
+    if (end <= from + MIN_TAKE || c.start >= to - MIN_TAKE) return [c];
+    const out: Clip[] = [];
+    if (c.start < from - MIN_TAKE) out.push({ ...c, length: from - c.start, fadeOut: Math.min(c.fadeOut, from - c.start) });
+    if (end > to + MIN_TAKE) {
+      const cut = to - c.start;
+      const right: Clip = { ...c, id: out.length ? newId() : c.id, start: to, offset: c.offset + cut, length: end - to, fadeIn: 0, fadeOut: Math.min(c.fadeOut, end - to) };
+      if (out.length) delete right.link;
+      out.push(right);
+    }
+    if (out.length === 2) delete out[0].link;
+    return out;
+  });
+}
