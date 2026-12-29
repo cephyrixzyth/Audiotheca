@@ -25,6 +25,11 @@ import type { StepPattern } from "./sequencer";
 import type { ChordEvent, Groove, MidiFx } from "./midiFx";
 
 export type { Point, Voice };
+export type { SpatialRole } from "./surround";
+import type { TimelineBlocks } from "./blocks";
+import type { Modulator } from "./modulators";
+import type { MixSnapshot } from "./mixSnapshots";
+import type { SpatialRole } from "./surround";
 export { clamp };
 
 export type FadeShape = "linear" | "equalPower" | "exponential" | "sCurve";
@@ -157,6 +162,12 @@ export type Send = {
   level: number;
   pre: boolean;
   mute?: boolean;
+  /** Timeline spans the send is open in (seconds). Unset is always open. */
+  regions?: { start: number; end: number }[];
+  /** Seconds the receive sounds after the send. A delayed send may feed back into its own path. */
+  delay?: number;
+  /** The receive sits before the send: the audio arrives reversed, in windows this many seconds long. */
+  reverse?: number;
 };
 
 export type AutomationPoint = { time: number; value: number };
@@ -217,6 +228,8 @@ export type Track = {
   showTakes?: boolean;
   /** Row height in the arrange view, in px, when someone dragged it to a size; unset follows the Track height setting. */
   height?: number;
+  /** Surround and ambisonic exports: part of the bed, or an object placed by its 3D position. Unset follows the pan mode. */
+  spatial?: SpatialRole;
   /** Frozen audio standing in for the clips, instrument and inserts while they stay as they were. */
   freeze?: Freeze;
   /** The track's own tempo, when it differs from the session's: its tempo-synced effects follow it. */
@@ -332,6 +345,16 @@ export type Session = {
   grooves?: Groove[];
   /** The clip launcher: clips per track and scene for playing live. */
   launcher?: Launcher;
+  /** Title, artist and the other tags written into exported files. */
+  meta?: SessionMeta;
+  /** Effects, automation and sends placed on the timeline over a stretch of tracks. */
+  blocks?: TimelineBlocks;
+  /** LFOs, random steps, envelope followers and macro knobs that move controls on any track. */
+  modulators?: Modulator[];
+  /** Reference tracks (source ids) for A/B listening and tone matching; never part of the mix. */
+  references?: string[];
+  /** Saved mix scenes: faders, pans, mutes, insert settings and send levels. */
+  snapshots?: MixSnapshot[];
   punch?: PunchRange;
   click?: ClickSettings;
   comments?: Comment[];
@@ -351,6 +374,8 @@ export type Session = {
   /** The name of the arrangement shown now, when the project has scenes. */
   scene?: string;
 };
+
+export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
 
 /**
  * A timeline region. "loop" repeats the first `span` seconds of what is under it to its end,
@@ -538,6 +563,10 @@ export function usedSources(s: Session): Set<string> {
     if (t.instrument?.sample) used.add(t.instrument.sample);
     if (t.freeze) used.add(t.freeze.sourceId);
   }
+  // Impulse responses loaded by convolver and cabinet inserts.
+  for (const t of [s.master, ...s.tracks]) for (const e of t.inserts) if (e.ir) used.add(e.ir);
+  for (const b of s.blocks?.fx ?? []) if (b.effect.ir) used.add(b.effect.ir);
+  for (const r of s.references ?? []) used.add(r);
   if (s.video) used.add(s.video.sourceId);
   for (const slot of s.launcher?.slots ?? []) if (!isMidi(slot.clip)) used.add(slot.clip.sourceId);
   // Named versions keep the audio they play, so restoring one never finds it missing.

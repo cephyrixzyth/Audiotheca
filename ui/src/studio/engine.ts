@@ -8,9 +8,15 @@ import { laneActive, lane, valueAt } from "./automation";
 import { SOFT_CLIP, SOFT_CLIP_RANGE, createEffect } from "./dsp";
 import { reversedBuffer } from "./link";
 import { chokeClips, chokeNotes, envelopeCurve } from "./shape";
-import type { FxNode, Target } from "./dsp";
+import type { FxEnv, FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
+import { expandBlocks } from "./blocks";
+import { bipolar, liveTargets, modRate, randomSteps, targetSpan } from "./modulators";
+import type { Modulator } from "./modulators";
+import { staticValue } from "./automation";
+import { REVERSE_PROCESSOR } from "./dspMore";
+import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWorklets";
 import { EFFECTS } from "./effects";
 import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
@@ -58,7 +64,13 @@ function toneTargets([lp, hs]: [BiquadFilterNode, BiquadFilterNode], value: numb
 }
 
 /** A point in the live Studio mix that can be sent outside it. */
-export type StudioTapSource = "master" | "monitor" | { readonly track: string; readonly point: "pre" | "post" };
+export type ListenMode = "stereo" | "mono" | "side" | "left" | "right" | "swap";
+
+export type StudioTapSource =
+  | "master"
+  | "monitor"
+  | { readonly track: string; readonly point: "pre" | "post" }
+  | { readonly track: string; readonly point: "fx"; readonly fx: string };
 
 export type GraphOptions = {
   panningModel?: PanningModelType;
@@ -85,8 +97,9 @@ export function meterWindow(sampleRate: number) {
 }
 
 /** Parts of a session that need a rebuilt graph when they change. */
-export function structureKey(s: Session) {
-  const fx = (list: Effect[]) => list.map((f) => f.id + ":" + f.type + (f.graph ? ":" + JSON.stringify(f.graph) : "")).join(",");
+export function structureKey(session: Session) {
+  const s = expandBlocks(session);
+  const fx = (list: Effect[]) => list.map((f) => [f.id, f.type, f.sidechain ?? "", f.ir ?? "", f.regions?.length ? "r" : "", f.graph ? JSON.stringify(f.graph) : ""].join(":")).join(",");
   return JSON.stringify([
     s.tracks.map((t) => [
       t.id,
@@ -94,9 +107,10 @@ export function structureKey(s: Session) {
       t.output,
       t.panMode,
       fx(t.inserts),
-      t.sends.map((x) => [x.id, x.target, x.pre]),
+      t.sends.map((x) => [x.id, x.target, x.pre, x.delay ?? 0, x.reverse ?? 0, x.regions?.length ? 1 : 0]),
     ]),
     fx(s.master.inserts),
+    (s.modulators ?? []).map((m) => [m.id, m.kind, m.shape, m.source ?? "", m.targets.map((t) => t.strip + ">" + t.param)]),
   ]);
 }
 /** Parts that need clips rescheduled. */
@@ -128,9 +142,12 @@ function clipListKey(clips: Track["clips"]) {
   return key;
 }
 /** Parts that need automation rescheduled. */
-export function automationKey(s: Session) {
+export function automationKey(session: Session) {
+  const s = expandBlocks(session);
+  const regions = (t: Pick<Track, "inserts">) => t.inserts.map((e) => (e.regions?.length ? [e.bypass, e.regions] : 0));
   return JSON.stringify([
-    s.tracks.map((t) => [t.automationMode, t.automation]),
+    s.tracks.map((t) => [t.automationMode, t.automation, regions(t), t.sends.map((x) => x.regions ?? 0)]),
+    regions(s.master),
     s.master.automationMode,
     s.master.automation,
     faderGroups(s).map((g) => [g.items, g.automationMode, g.automation]),
@@ -163,6 +180,11 @@ export class MixGraph {
   private readonly clipIn: GainNode;
   private readonly clipper: WaveShaperNode;
   readonly key: string;
+  private readonly env: FxEnv;
+  /** Send gates that open only inside the send's timeline regions. */
+  private readonly sendGates = new Map<string, { gate: GainNode; regions: { start: number; end: number }[] }>();
+  private readonly extraNodes: AudioNode[] = [];
+  private mods: { mod: Modulator; level: GainNode; rate: (m: Modulator, tempo: number) => void; depths: { strip: string; param: string; depth: number; gains: GainNode[] }[]; sources: AudioScheduledSourceNode[] }[] = [];
   session: Session;
 
   constructor(
@@ -172,8 +194,10 @@ export class MixGraph {
     readonly options: GraphOptions = {},
     destination: AudioNode = ctx.destination,
   ) {
+    session = expandBlocks(session);
     this.session = session;
-    this.key = structureKey(session);
+    this.key = graphKey(ctx, session);
+    this.env = { buffer: (id) => bank.get(id), worklets: studioWorkletsReady(ctx) };
     this.buf = new Float32Array(meterWindow(ctx.sampleRate));
     this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
     this.clipIn = ctx.createGain();
@@ -193,10 +217,36 @@ export class MixGraph {
         const bus = this.strips.get(send.target);
         if (!bus) continue;
         const g = ctx.createGain();
-        (send.pre ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out).connect(g).connect(bus.input);
+        (send.pre ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out).connect(g);
+        let tail: AudioNode = g;
+        if (send.regions?.length) {
+          const gate = ctx.createGain();
+          gate.gain.value = 0;
+          tail = tail.connect(gate);
+          this.sendGates.set(t.id + "/" + send.id, { gate, regions: send.regions });
+          this.extraNodes.push(gate);
+        }
+        if (send.reverse) {
+          // A receive placed before its send plays the sent audio backwards, a window at a time.
+          if (!this.env.worklets) continue;
+          const rev = new AudioWorkletNode(ctx, REVERSE_PROCESSOR, { outputChannelCount: [2] });
+          rev.parameters.get("length")!.value = Math.min(2, Math.max(0.01, send.reverse));
+          tail = tail.connect(rev);
+          this.extraNodes.push(rev);
+        }
+        if (send.delay || this.feedsBack(session, t.id, send.target)) {
+          // A delay also makes a send that loops back into its own path legal (a feedback delay).
+          const d = ctx.createDelay(Math.max(1, (send.delay ?? 0) + 0.01));
+          d.delayTime.value = Math.max(128 / ctx.sampleRate, send.delay ?? 0);
+          tail = tail.connect(d);
+          this.extraNodes.push(d);
+        }
+        tail.connect(bus.input);
         s.sends.set(send.id, g);
       }
     }
+    this.connectSidechains(session);
+    this.buildModulators(session);
     this.update(session);
   }
 
@@ -213,7 +263,7 @@ export class MixGraph {
     input.connect(phase);
     let tail: AudioNode = phase;
     const fx = inserts.map((e) => {
-      const node = createEffect(ctx, e, tempo);
+      const node = createEffect(ctx, e, tempo, this.env);
       tail.connect(node.input);
       tail = node.output;
       return node;
@@ -262,8 +312,130 @@ export class MixGraph {
     return detune.length ? { detune } : undefined;
   }
 
+  /** Whether audio from `to` can already reach `from` (so a plain connection would close a loop). */
+  private feedsBack(s: Session, from: string, to: string) {
+    return reaches(s, to, from);
+  }
+
+  /** Feeds each sidechain key from its source track, after the source's inserts and before its fader. */
+  private connectSidechains(s: Session) {
+    const strips: [Strip, Effect[]][] = [[this.master, s.master.inserts], ...s.tracks.map((t) => [this.strips.get(t.id)!, t.inserts] as [Strip, Effect[]])];
+    for (const [strip, inserts] of strips) {
+      inserts.forEach((e, i) => {
+        const node = strip.fx[i];
+        if (!node?.key || !e.sidechain) return;
+        const src = this.strips.get(e.sidechain);
+        // A key from a track this strip feeds would close a loop; skip it.
+        if (!src || src === strip || reaches(s, strip.id, src.id)) return;
+        (src.fx[src.fx.length - 1]?.output ?? src.phase).connect(node.key);
+      });
+    }
+  }
+
+  /**
+   * Builds each modulator's signal and feeds it into the AudioParams of its
+   * targets. The depth gains are set in `update`, so depth edits are cheap.
+   */
+  private buildModulators(s: Session) {
+    const ctx = this.ctx;
+    for (const mod of s.modulators ?? []) {
+      const level = ctx.createGain();
+      const sources: AudioScheduledSourceNode[] = [];
+      let rate: (m: Modulator, tempo: number) => void = () => undefined;
+      if (mod.kind === "lfo") {
+        const osc = new OscillatorNode(ctx, { type: mod.shape === "ramp" ? "sawtooth" : mod.shape });
+        // The oscillator's sawtooth rises; the "Saw down" shape flips it.
+        const sign = ctx.createGain();
+        sign.gain.value = mod.shape === "sawtooth" ? -1 : 1;
+        osc.connect(sign).connect(level);
+        sources.push(osc);
+        this.extraNodes.push(sign);
+        rate = (m, tempo) => (osc.frequency.value = modRate(m, tempo));
+      } else if (mod.kind === "random") {
+        const step = 256;
+        const steps = randomSteps(64, mod.id);
+        const buf = ctx.createBuffer(1, steps.length * step, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = steps[Math.floor(i / step)];
+        const src = new AudioBufferSourceNode(ctx, { buffer: buf, loop: true });
+        const smooth = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5 });
+        src.connect(smooth).connect(level);
+        sources.push(src);
+        this.extraNodes.push(smooth);
+        rate = (m, tempo) => {
+          const r = modRate(m, tempo);
+          src.playbackRate.value = (r * step) / ctx.sampleRate;
+          smooth.frequency.value = Math.min(ctx.sampleRate / 2.2, r * (1 + (1 - m.smooth) * 40));
+        };
+      } else if (mod.kind === "envelope") {
+        const src = mod.source ? this.strips.get(mod.source) : undefined;
+        const rect = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.abs(i / 512 - 1)) });
+        const smooth = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5 });
+        const scale = ctx.createGain();
+        scale.gain.value = 2;
+        // Reading a track that the targets feed would close a loop; such targets are dropped below.
+        if (src) (src.fx[src.fx.length - 1]?.output ?? src.phase).connect(rect);
+        rect.connect(smooth).connect(scale).connect(level);
+        this.extraNodes.push(rect, smooth, scale);
+        rate = (m) => (smooth.frequency.value = 1 / (2 * Math.PI * Math.max(0.002, (m.attack + m.release) / 2)));
+      } else {
+        const c = new ConstantSourceNode(ctx, { offset: mod.value });
+        c.connect(level);
+        sources.push(c);
+        rate = (m) => c.offset.setTargetAtTime(m.value, ctx.currentTime, 0.01);
+      }
+      for (const n of sources) n.start(0);
+      this.extraNodes.push(level);
+      const depths = liveTargets(s, mod)
+        .filter((t) => !(mod.kind === "envelope" && mod.source && (t.strip === mod.source || reaches(s, t.strip, mod.source))))
+        .map((t) => {
+          const strip = t.strip === MASTER ? this.master : this.strips.get(t.strip);
+          const view = t.strip === MASTER ? { ...s.master, sends: [] } : s.tracks.find((x) => x.id === t.strip);
+          const gains = strip && view ? this.laneTargets(strip, view, t.param, staticValue(view, t.param)).map((x) => {
+            const g = ctx.createGain();
+            g.gain.value = 0;
+            level.connect(g).connect(x.param);
+            this.extraNodes.push(g);
+            return g;
+          }) : [];
+          return { strip: t.strip, param: t.param, depth: t.depth, gains };
+        });
+      this.mods.push({ mod, level, rate, depths, sources });
+    }
+  }
+
+  /** Sets modulator rates, knob positions and the depth of each target around its current value. */
+  private updateModulators(s: Session) {
+    for (const entry of this.mods) {
+      const mod = (s.modulators ?? []).find((m) => m.id === entry.mod.id) ?? entry.mod;
+      entry.mod = mod;
+      entry.level.gain.value = mod.bypass ? 0 : 1;
+      entry.rate(mod, s.tempo);
+      for (const d of entry.depths) {
+        const target = mod.targets.find((t) => t.strip === d.strip && t.param === d.param);
+        const strip = d.strip === MASTER ? this.master : this.strips.get(d.strip);
+        const view = d.strip === MASTER ? { ...s.master, sends: [] } : s.tracks.find((x) => x.id === d.strip);
+        const span = target && targetSpan(s, target);
+        if (!strip || !view || !span || !target) {
+          d.gains.forEach((g) => (g.gain.value = 0));
+          continue;
+        }
+        const base = staticValue(view, d.param);
+        const reach = (span.max - span.min) * target.depth * (bipolar(mod.kind) ? 0.5 : 1);
+        const top = Math.min(span.max, Math.max(span.min, base + reach));
+        // The AudioParams move by the difference their own mapping gives between the two values.
+        const a = this.laneTargets(strip, view, d.param, base);
+        const b = this.laneTargets(strip, view, d.param, top === base ? base + reach : top);
+        d.gains.forEach((g, i) => (g.gain.value = a[i] && b[i] ? b[i].value - a[i].value : 0));
+        // Some inserts remember the last value they were given; hand them the real one again.
+        this.laneTargets(strip, view, d.param, base);
+      }
+    }
+  }
+
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
   update(session: Session) {
+    session = expandBlocks(session);
     this.session = session;
     const audible = audibleTracks(session);
     const groups = groupControls(session);
@@ -317,6 +489,7 @@ export class MixGraph {
       this.master.fader.gain.value = 1;
       this.master.fx.forEach((f) => f.setBypass(true));
     }
+    this.updateModulators(session);
   }
 
   private follows(strip: Pick<Track, "automation" | "automationMode">, param: string, id: string) {
@@ -399,6 +572,27 @@ export class MixGraph {
           : { param: s.group.gain, value }), l, from, to, when, mute);
       }
     }
+    // Effects and sends placed in timeline regions switch in and out on schedule.
+    const gate = (regions: { start: number; end: number }[], on: (open: boolean, at: number) => void) => {
+      const inside = (t: number) => regions.some((r) => t >= r.start && t < r.end);
+      on(inside(from), when);
+      for (const r of regions) {
+        if (r.start > from && r.start < to) on(true, when + (r.start - from));
+        if (r.end > from && r.end < to) on(inside(r.end), when + (r.end - from));
+      }
+    };
+    for (const [s, t] of strips)
+      t.inserts.forEach((e, i) => {
+        const node = s.fx[i];
+        if (!node || node.id !== e.id || !e.regions?.length) return;
+        const [dry, wet] = node.switches;
+        gate(e.regions, (open, at) => {
+          const run = open && !e.bypass;
+          dry.setValueAtTime(run ? 0 : 1, at);
+          wet.setValueAtTime(run ? 1 : 0, at);
+        });
+      });
+    for (const { gate: g, regions } of this.sendGates.values()) gate(regions, (open, at) => g.gain.setValueAtTime(open ? 1 : 0, at));
   }
 
   private rampLane(
@@ -436,10 +630,12 @@ export class MixGraph {
       const inserts = s.id === MASTER ? this.session.master.inserts : this.session.tracks.find((t) => t.id === s.id)?.inserts ?? [];
       inserts.forEach((e, i) => {
         if (s.fx[i]?.id !== e.id) return;
+        params.push(...s.fx[i].switches);
         for (const spec of EFFECTS[e.type].params)
           for (const x of s.fx[i].targets(spec.key, e.params[spec.key] ?? spec.value)) params.push(x.param);
       });
     }
+    for (const { gate } of this.sendGates.values()) params.push(gate.gain);
     for (const p of params) p.cancelScheduledValues(when);
   }
 
@@ -794,8 +990,9 @@ export class MixGraph {
   /** The node a track tap listens to: a track or bus after its fader and pan, or before its fader. */
   tapNode(source: StudioTapSource): AudioNode | null {
     if (typeof source === "string") return null;
-    const s = this.strips.get(source.track);
+    const s = source.track === MASTER ? this.master : this.strips.get(source.track);
     if (!s) return null;
+    if (source.point === "fx") return s.fx.find((f) => f.id === source.fx)?.output ?? null;
     return source.point === "pre" ? s.fx[s.fx.length - 1]?.output ?? s.phase : s.out;
   }
 
@@ -826,9 +1023,47 @@ export class MixGraph {
         for (const f of [...s.inst.tone, ...s.inst.sharedTone]) f.disconnect();
       }
     }
+    for (const m of this.mods) for (const n of m.sources) {
+      try {
+        n.stop();
+      } catch {
+        /* never started */
+      }
+      n.disconnect();
+    }
+    for (const n of this.extraNodes) n.disconnect();
     this.clipIn.disconnect();
     this.clipper.disconnect();
   }
+}
+
+/** The graph key: the session's structure plus whether the effect worklets were loaded. */
+export function graphKey(ctx: BaseAudioContext, s: Session) {
+  return structureKey(s) + (studioWorkletsReady(ctx) ? "|w" : "");
+}
+
+/** Whether audio leaving track `from` can arrive at strip `to` (through outputs, sends and sidechain keys). */
+export function reaches(s: Session, from: string, to: string) {
+  const seen = new Set<string>();
+  const next = (id: string): string[] => {
+    const t = s.tracks.find((x) => x.id === id);
+    const out: string[] = t ? [t.output, ...t.sends.filter((x) => !x.delay).map((x) => x.target)] : [];
+    for (const k of s.tracks) if (k.inserts.some((e) => e.sidechain === id)) out.push(k.id);
+    if (s.master.inserts.some((e) => e.sidechain === id)) out.push(MASTER);
+    return out;
+  };
+  const stack = [from];
+  while (stack.length) {
+    const id = stack.pop()!;
+    for (const n of next(id)) {
+      if (n === to) return true;
+      if (!seen.has(n)) {
+        seen.add(n);
+        stack.push(n);
+      }
+    }
+  }
+  return false;
 }
 
 /** Tracks a stem keeps open: the chosen tracks and the busses they feed. */
@@ -873,10 +1108,26 @@ export class Transport {
     session: Session,
   ) {
     this.session = session;
+    // Pitch, formant and reverse effects run in worklets; rebuild the graph once they load.
+    void loadStudioWorklets(context).then((ok) => {
+      if (ok && this.graph && needsWorklets(expandBlocks(this.session))) this.update(this.session);
+    });
     this.outputRouter = new StudioOutputRouter(context, (id) =>
       this.session.tracks.some((track) => track.id === id && track.kind === "bus"),
     );
     this.monitor = this.outputRouter.monitor;
+    this.mixOut = context.createGain();
+    // A 2x2 matrix after the mix sets the listening mode (stereo, mono, sides, one channel).
+    const split = context.createChannelSplitter(2);
+    const merge = context.createChannelMerger(2);
+    this.mixOut.connect(split);
+    this.matrix = [0, 1].map((from) => [0, 1].map((to) => {
+      const g = context.createGain();
+      g.gain.value = from === to ? 1 : 0;
+      split.connect(g, from).connect(merge, 0, to);
+      return g;
+    }));
+    merge.connect(this.outputRouter.master);
     this.launcher = new LaunchRuntime(this);
     this.launcher.update(session);
   }
@@ -888,10 +1139,73 @@ export class Transport {
     return this.ensureGraph(this.playing ? this.session : session);
   }
 
+  private readonly matrix: GainNode[][];
+
+  /** How the mix is heard: as is, folded to mono, the side signal only, one channel on both speakers, or swapped. */
+  setListenMode(mode: ListenMode) {
+    const m: Record<ListenMode, number[][]> = {
+      stereo: [[1, 0], [0, 1]],
+      mono: [[0.5, 0.5], [0.5, 0.5]],
+      side: [[0.5, -0.5], [-0.5, 0.5]],
+      left: [[1, 1], [0, 0]],
+      right: [[0, 0], [1, 1]],
+      swap: [[0, 1], [1, 0]],
+    };
+    const now = this.context.currentTime;
+    m[mode].forEach((row, from) => row.forEach((v, to) => this.matrix[from][to].gain.setTargetAtTime(v, now, 0.005)));
+  }
+
+  /** The mix before the master output, so a reference track can stand in for it. */
+  private readonly mixOut: GainNode;
+  private reference: { buffer: AudioBuffer; level: GainNode; gain: number; active: boolean; node: AudioBufferSourceNode | null } | null = null;
+
+  /**
+   * Sets the reference track for A/B listening. While `active`, the reference
+   * (at `gainDb`, usually the loudness match) plays in place of the mix, in
+   * time with the timeline. Meters and taps on the master hear what plays.
+   */
+  setReference(buffer: AudioBuffer | null, gainDb = 0, active = false) {
+    const ref = this.reference;
+    if (!buffer) {
+      ref?.node?.stop();
+      ref?.level.disconnect();
+      this.reference = null;
+      this.mixOut.gain.setTargetAtTime(1, this.context.currentTime, 0.005);
+      return;
+    }
+    if (!ref || ref.buffer !== buffer) {
+      this.setReference(null);
+      const level = this.context.createGain();
+      level.connect(this.outputRouter.master);
+      this.reference = { buffer, level, gain: gainDb, active, node: null };
+      if (this.playing) this.startReference(this.cursor, this.context.currentTime);
+    }
+    const r = this.reference!;
+    r.gain = gainDb;
+    r.active = active;
+    const now = this.context.currentTime;
+    r.level.gain.setTargetAtTime(active ? 10 ** (gainDb / 20) : 0, now, 0.005);
+    this.mixOut.gain.setTargetAtTime(active ? 0 : 1, now, 0.005);
+  }
+
+  private startReference(from: number, when: number) {
+    const r = this.reference;
+    if (!r) return;
+    r.node?.stop(when);
+    if (from >= r.buffer.duration) {
+      r.node = null;
+      return;
+    }
+    const node = new AudioBufferSourceNode(this.context, { buffer: r.buffer });
+    node.connect(r.level);
+    node.start(when, from);
+    r.node = node;
+  }
+
   private ensureGraph(session: Session) {
-    if (this.graph && this.graph.key === structureKey(session)) return this.graph;
+    if (this.graph && this.graph.key === graphKey(this.context, session)) return this.graph;
     this.disposeGraph();
-    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.outputRouter.master);
+    this.graph = new MixGraph(this.context, session, this.bank, { touched: this.touched }, this.mixOut);
     this.outputRouter.setBusOutputs(this.graph.busOutputs);
     for (const [target, source] of this.taps) this.graph.tapNode(source)?.connect(target);
     return this.graph;
@@ -955,6 +1269,7 @@ export class Transport {
     const g = this.graph!;
     g.scheduleClips(from, to, when);
     g.scheduleAutomation(from, to, when);
+    this.startReference(from, when);
     if (this.metronome && (this.recordingNow || !clickOf(this.session).recordOnly)) g.scheduleClicks(from, to, when, this.monitor);
     this.segments.push({ when, from, to });
     if (this.segments.length > 4) this.segments.shift();
@@ -997,12 +1312,12 @@ export class Transport {
     this.session = session;
     this.launcher.update(session);
     if (!this.playing) {
-      if (this.graph && this.graph.key !== structureKey(session)) this.disposeGraph();
+      if (this.graph && this.graph.key !== graphKey(this.context, session)) this.disposeGraph();
       else this.graph?.update(session);
       return;
     }
     const restart =
-      this.graph!.key !== structureKey(session) ||
+      this.graph!.key !== graphKey(this.context, session) ||
       clipKey(session) !== this.keys.clips ||
       prev.loop.enabled !== session.loop.enabled ||
       (session.loop.enabled && (prev.loop.start !== session.loop.start || prev.loop.end !== session.loop.end));
@@ -1085,6 +1400,8 @@ export class Transport {
     this.parked = this.cursor;
     this.playing = false;
     this.segments = [];
+    this.reference?.node?.stop();
+    if (this.reference) this.reference.node = null;
     // Drop any automation ramps that were queued.
     this.disposeGraph();
   }
@@ -1111,6 +1428,8 @@ export type RenderOptions = {
   bypassMaster?: boolean;
   /** Extra seconds rendered after the end for reverb and delay tails. */
   tail?: number;
+  /** "HRTF" renders 3D tracks binaurally (headphones); the default is plain equal-power stereo. */
+  panningModel?: PanningModelType;
 };
 
 export async function renderSession(full: Session, bank: AudioBank, o: RenderOptions = {}) {
@@ -1123,9 +1442,10 @@ export async function renderSession(full: Session, bank: AudioBank, o: RenderOpt
   for (const t of session.tracks)
     for (const c of t.clips) if (!isMidi(c) && t.kind === "audio" && !bank.has(c.sourceId)) throw new Error("Missing audio for " + c.name);
   const ctx = new OfflineAudioContext(2, frames, rate);
+  if (needsWorklets(expandBlocks(session))) await loadStudioWorklets(ctx);
   // A conventional stereo render that does not wait for a browser HRTF database.
   const graph = new MixGraph(ctx, session, bank, {
-    panningModel: "equalpower",
+    panningModel: o.panningModel ?? "equalpower",
     only: o.only,
     bypassMaster: o.bypassMaster,
     meters: false,

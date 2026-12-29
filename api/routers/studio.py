@@ -8,18 +8,22 @@ existing one: a name that is taken gets a " (2)", " (3)" … suffix.
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import re
+import subprocess
+import tempfile
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Body, HTTPException, Query, Request
+from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
 from api import security
 
 router = APIRouter()
 
 BOUNCE_FOLDER = "Studio Bounces"
-BOUNCE_EXTENSIONS = frozenset({".wav", ".flac", ".zip", ".mid"})
+BOUNCE_EXTENSIONS = frozenset({".wav", ".flac", ".zip", ".mid", ".mp3", ".m4a", ".opus", ".ogg", ".wv"})
 MAX_BOUNCE_BYTES = 2 * 1024 * 1024 * 1024
 _UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 
@@ -30,7 +34,7 @@ def _clean_name(raw: str) -> str:
         raise HTTPException(status_code=400, detail="A file name is required")
     stem, dot, ext = name.rpartition(".")
     if not dot or "." + ext.lower() not in BOUNCE_EXTENSIONS:
-        raise HTTPException(status_code=415, detail="Only WAV, FLAC, MIDI or ZIP bounces can be saved")
+        raise HTTPException(status_code=415, detail="Only WAV, FLAC, MP3, M4A, Opus, Ogg, MIDI or ZIP bounces can be saved")
     return stem[:150].rstrip(" .") + "." + ext.lower()
 
 
@@ -111,6 +115,82 @@ async def save_bounce(
         raise HTTPException(status_code=400, detail="The bounce is empty")
     security.audit("studio_bounce_saved", path=str(target), bytes=size)
     return {"ok": True, "path": str(target), "name": target.name, "bytes": size}
+
+
+# --------------------------------------------------------------------------- lossy encoding
+
+MAX_TRANSCODE_BYTES = 1024 * 1024 * 1024
+TRANSCODE_FORMATS = {
+    "mp3": (["-c:a", "libmp3lame"], ".mp3", "audio/mpeg"),
+    "aac": (["-c:a", "aac", "-movflags", "+faststart"], ".m4a", "audio/mp4"),
+    "opus": (["-c:a", "libopus", "-ar", "48000"], ".opus", "audio/ogg"),
+    "vorbis": (["-c:a", "libvorbis"], ".ogg", "audio/ogg"),
+}
+TAG_KEYS = {
+    "title": "title", "artist": "artist", "album": "album", "albumArtist": "album_artist", "year": "date",
+    "genre": "genre", "track": "track", "composer": "composer", "comment": "comment", "copyright": "copyright",
+    "isrc": "isrc", "replaygain_track_gain": "REPLAYGAIN_TRACK_GAIN", "replaygain_track_peak": "REPLAYGAIN_TRACK_PEAK",
+}
+
+
+def transcode_command(ffmpeg: str, src: str, dst: str, fmt: str, bitrate: int, tags: dict[str, str]) -> list[str]:
+    codec, _, _ = TRANSCODE_FORMATS[fmt]
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", src, "-map", "0:a:0", *codec, "-b:a", f"{bitrate}k"]
+    for key, value in tags.items():
+        name = TAG_KEYS.get(key)
+        if name and isinstance(value, str) and value.strip():
+            cmd += ["-metadata", f"{name}={value.strip()[:500]}"]
+    cmd.append(dst)
+    return cmd
+
+
+@router.get("/api/studio/transcode/status")
+def transcode_status() -> dict[str, object]:
+    from audiotheca import convert
+
+    return {"available": convert._ffmpeg() is not None, "formats": sorted(TRANSCODE_FORMATS)}
+
+
+@router.post("/api/studio/transcode")
+async def transcode(
+    request: Request,
+    format: str = Query(..., max_length=10),
+    bitrate: int = Query(default=192, ge=32, le=512),
+    tags: str = Query(default="{}", max_length=8000),
+) -> Response:
+    """Encodes a posted WAV bounce to MP3, AAC, Opus or Vorbis with ffmpeg and returns the file."""
+    from audiotheca import convert
+
+    if format not in TRANSCODE_FORMATS:
+        raise HTTPException(status_code=400, detail="Choose mp3, aac, opus or vorbis")
+    ffmpeg = convert._ffmpeg()
+    if not ffmpeg:
+        raise HTTPException(status_code=501, detail="ffmpeg is not installed on the server")
+    try:
+        meta = json.loads(tags)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="tags must be JSON") from exc
+    if not isinstance(meta, dict):
+        raise HTTPException(status_code=400, detail="tags must be an object")
+    _, ext, mime = TRANSCODE_FORMATS[format]
+    with tempfile.TemporaryDirectory(prefix="audiotheca-transcode-") as tmp:
+        src = os.path.join(tmp, "in.wav")
+        dst = os.path.join(tmp, "out" + ext)
+        size = 0
+        with open(src, "wb") as handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_TRANSCODE_BYTES:
+                    raise HTTPException(status_code=413, detail="The bounce is larger than 1 GB")
+                await asyncio.to_thread(handle.write, chunk)
+        if size < 44:
+            raise HTTPException(status_code=400, detail="The bounce is empty")
+        cmd = transcode_command(ffmpeg, src, dst, format, bitrate, {k: v for k, v in meta.items() if isinstance(v, str)})
+        proc = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, timeout=600)
+        if proc.returncode != 0 or not os.path.exists(dst):
+            raise HTTPException(status_code=500, detail="ffmpeg could not encode the bounce: " + (proc.stderr or "").strip()[-300:])
+        data = await asyncio.to_thread(Path(dst).read_bytes)
+    return Response(content=data, media_type=mime)
 
 
 # --------------------------------------------------------------------------- stem separation

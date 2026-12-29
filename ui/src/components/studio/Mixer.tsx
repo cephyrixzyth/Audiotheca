@@ -42,6 +42,8 @@ import { isPlainMixer, mixerLayoutOf } from "../../studio/mixerLayout";
 import { updateGroup } from "../../studio/surfaceLayout";
 import type { LayoutGroup, SurfaceLayout } from "../../studio/surfaceLayout";
 import { ArrangeSurface } from "./ArrangeSurface";
+import { EffectExtras } from "./EffectExtras";
+import type { ExtrasApi } from "./EffectExtras";
 import { EffectBuilder } from "./EffectBuilder";
 import { cleanGraph } from "../../studio/effectGraph";
 
@@ -69,7 +71,7 @@ export type MixerApi = {
   writing?: (stripId: string, param: string) => boolean;
   /** Opens the right-click menu for a strip; `openEffect` shows an insert's settings. */
   menu?: (e: ReactMouseEvent, stripId: string, openEffect: (id: string) => void) => void;
-};
+} & Omit<ExtrasApi, "session" | "cursor">;
 
 /**
  * The value a slider gesture ends on: the last one it sent while moving, or the
@@ -295,6 +297,7 @@ export function EffectEditor({ api, stripId, effect }: { api: MixerApi; stripId:
           );
         })}
       </div>
+      <EffectExtras api={api} stripId={stripId} effect={effect} update={update} userPresets={mine} />
       {effect.type === "graph" && <EffectBuilder effect={effect} update={update} />}
       {savePreset && <NameDialog title="Save effect preset" label="Preset name" action="Save preset" limit={60} required
         close={() => {

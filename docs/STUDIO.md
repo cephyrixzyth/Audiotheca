@@ -248,6 +248,25 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Exciter | Above (frequency), drive, amount. Adds harmonics to the highs only |
 | Stereo width | Width (0 is mono, 1 unchanged, 2 twice as wide), output |
 | Effect builder | Your own effect: up to four lanes side by side, LFOs, four macros, mix and output (see below) |
+| Dynamic EQ | Three bands, each with frequency, Q, static gain, threshold and a dynamic boost or cut that acts only when the band is loud; speed. Takes a sidechain |
+| Spectral ducker | Ducks only the band (lowest to highest) where the sidechain key is busy, by up to the set amount |
+| Convolution reverb | Your own impulse response or a built-in space (room, hall, plate, spring, chamber, cathedral); stretch, start trim, reverse, pre-delay, low and high cut, mix |
+| Amp | Six models (clean, crunch, lead, high gain, bass, vintage combo), gain, bass, middle, treble, presence, master |
+| Cabinet | Ten speakers (guitar and bass cabinets, radio, telephone, megaphone, laptop, TV) or your own impulse response; mic position and distance, output |
+| Pedal | Overdrive, distortion, fuzz, octave fuzz or bit fuzz; drive, tone, level |
+| Wah | Pedal position, auto (follows your playing) or LFO; sensitivity, rate, resonance |
+| Tape | Drive, wow, flutter, head bump, high loss, hiss |
+| Vocoder | 16 bands; carrier from a built-in synth (single, fifth, octave, major or minor chord), noise (whisper) or a sidechain track; formant shift, release, output |
+| Pitch shifter | Semitones and cents, mix |
+| Harmonizer | Two extra voices with their own intervals and levels, stereo spread |
+| Widener | Pitch detune and delay between the sides |
+| Formant shifter | Moves the formants and the pitch separately |
+| Reverse echo | Plays the last window of audio backwards, with repeats |
+| Grain freeze | Hold grabs a grain and plays it for as long as Hold stays on, with pitch and drift. Automate Hold to freeze chosen moments |
+| Vowel tract | Five formant filters that morph between a, e, i, o and u, with throat size and resonance |
+| Phase disperser | Up to 64 all-pass stages: plucks, squelches and laser zaps from a frequency and a pinch |
+| Wavecycle bender | Splits the sound into single wavecycles at zero crossings and replays them at a new pitch, tilted, with a crossfade |
+| Spring reverb | One to three springs with tension, decay, chirp and tone |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
 
@@ -260,7 +279,50 @@ Each effect has built-in presets; **Save preset** keeps your own in this browser
 
 Save a builder with **Save preset** or **Save as rack** to use it on other strips.
 
+**Sidechain, impulse responses and spans**. Under an insert's controls:
+
+- **Sidechain key** (compressor, gate, ducker, dynamic EQ, vocoder carrier): pick the track whose sound drives the effect, such as a kick for pumping or a voice to duck music. Tracks that would make a loop are not offered.
+- **Impulse response** (convolution reverb, cabinet): pick a source in the project or **Load IR…** a file up to 30 seconds long. It is saved with the project.
+- **Runs only in these spans**: add one or more stretches of time; outside them the insert is bypassed.
+- **A / B**: switch between two sets of settings; **Copy to B** copies the current one. **‹ ›** step through the presets and **Search presets** finds one by name.
+- EQ-type inserts (EQ, dynamic EQ, multiband, filter, de-esser) show a **live spectrum** of what comes out of them, with peak hold, while the session plays.
+
 **Effect racks** keep a whole insert chain. Press **Save as rack** under a strip's inserts and name it; the rack, with every effect's settings and bypass, then appears under **Effect racks** in every strip's **+ Insert…** list, marked ★. Choosing a rack adds its effects after the strip's own (up to ten inserts). A rack saved under an existing name replaces it, and **Remove a rack…** deletes one. Racks are kept in this browser. Built-in racks to start from: Vocal chain, Podcast voice, Lo-fi tape, Space echo, Master bus and Psychedelic guitar.
+
+### Timeline blocks
+
+The **Timeline blocks** panel (in the Mixing layout, or from Layouts) places effects, automation and sends on the timeline:
+
+- **Effect block**: an effect that runs for the block's span on the track it sits under and every track above it, or on chosen tracks. Swap its effect, load a preset, give it a **Mix curve** (ramp, fall, rise and fall, dip, steps or wobble). A live trace shows its output while the session plays.
+- **Automation block**: moves one control (volume, pan, mute, or a setting of every insert of one type) on all the tracks it covers, for its span, in a chosen shape. **Reverse** plays the shape backwards. Outside the span each track keeps its own value or automation.
+- **Send block**: sends audio from the covered tracks to a bus for its span. A positive **Receive offset** delays it (up to 4 s); a negative one means the receive comes before the send, so the audio arrives reversed, a window at a time. A bus that sends to itself with an offset is a feedback echo, and Amount sets how long the repeats last.
+
+Blocks are saved with the project and play in bounces and stems like any insert, lane or send.
+
+### Modulators
+
+The **Modulators** panel adds LFOs (sine, triangle, square, saw up or down), random steps (with glide), envelope followers (follow another track's level, with attack and release) and macro knobs. Each one moves any number of targets, any automatable control on any track or the master, with its own depth from -100% to +100% around the control's value. LFOs and random steps can run free in Hz or follow the tempo (1/16 to 4 bars). **Off** bypasses a modulator. Targets that would make a loop (an envelope follower moving the track it listens to, or a track that feeds it) are skipped.
+
+### Mastering assistant
+
+The **Mastering assistant** panel (in the Mastering layout):
+
+- **Suggest a master chain** listens to the mix (the loop, if one is set), then builds an EQ, multiband glue, exciter, width and limiter for the chosen **genre** (13 profiles) and **platform** (Spotify, Apple Music, YouTube, podcasts, ACX, EBU R 128, ATSC, Netflix, games, club and more), with a **Strength** control. The tonal balance chart shows the mix against the genre's curve. **Replace master inserts** or **Add after current inserts**, then **Check the master** to see loudness, true peak and every check for the platform.
+- **Reference tracks**: **Add reference…** keeps a track with the project but out of the mix. **A: Mix / B: Reference** switches playback between your mix and the reference, in time with the timeline, with **Match loudness** on so neither wins by being louder. **Match the reference's tone** builds the chain toward the reference's tonal balance instead of a genre curve.
+- **Mix helpers**: **Balance faders by loudness** sets every track to the same loudness, with an optional lead lifted 3 dB. **Write rider automation** rides a vocal (or any track) toward a steady level within a range. **Add ducking** puts a sidechain compressor on one track keyed by another. **Find frequency clashes** lists bands where two tracks crowd each other, with a one-click cut on the quieter one.
+- **Print to a new track** renders the whole mix, a bus or a track (for the loop or the whole session) onto a new audio track in place.
+
+### Analyser
+
+The **Analyser** panel shows the master: a spectrum with peak hold or third-octave bars, a vectorscope, phase correlation, momentary, short-term and loudest momentary loudness and a 2-second peak hold. **Listen** switches what you hear between stereo, mono, side, left only, right only and swapped channels; it does not change bounces.
+
+### Snapshots and templates
+
+- **Mix snapshots** save every strip's fader, pan, mute, insert settings and send levels with the project. **Recall** can be limited to faders, pans, mutes, insert settings or send levels, and **Safe tracks** are never changed. **Update** saves the current mix into a snapshot. With two or more, the **Morph** slider moves the mix between two snapshots (mutes and bypass switch halfway).
+- **Channel strip presets** keep a track's fader, pan, phase and inserts; load one onto the selected track. Four built-in strips to start from.
+- **Track templates** keep the selected track with the busses it feeds (routing, inserts, sends and instrument, no clips). **Add tracks from a template** puts them in any project. Built-in templates: lead vocal with reverb and delay returns, drum bus with parallel crush, podcast with a music bed ducked under the voices, guitar amp and cabinet, and a synth pumped by a kick.
+
+Strip presets and templates are kept in this browser.
 
 ## Restore and clean
 
@@ -431,9 +493,12 @@ Browsers only allow microphones on HTTPS or `localhost`. When Studio is opened o
 
 **Export stereo WAV** renders a quick 16-bit, 44.1 kHz mix. **Bounce mix or stems…** offers:
 
-- WAV 16/24-bit or 32-bit float, or FLAC 16/24-bit, at 44.1, 48 or 96 kHz
+- WAV 16/24-bit or 32-bit float, FLAC 16/24-bit or WavPack 16/24-bit or 32-bit float, at 44.1, 48 or 96 kHz
+- MP3, AAC (.m4a) or Opus at a chosen bitrate. The browser encodes them where it can; otherwise the server does it with ffmpeg, if installed
 - The whole session or the loop range, with a 0–6 s tail for reverbs and delays
-- Normalisation to -1 dBFS peak or to -14, -16 or -23 LUFS (LUFS targets never push the true peak above -1 dBTP)
+- Normalisation to -1 dBFS peak, to -14, -16 or -23 LUFS, or to a **delivery target** (20 platforms, from streaming services to ACX audiobooks, broadcast, film and games). A target normalises, limits the true peak with a look-ahead limiter, and lists every check it passes or fails; **Use its format** picks the platform's file format. **Save loudness report** writes the numbers to a text file
+- **Mono**, and **surround** (5.1, 7.1 and 7.1.4 WAV) or **ambisonics** (first-order AmbiX) with each track set as part of the bed (front, centre, rear, wide or LFE) or as an object placed by its 3D position, or a **binaural** headphone render
+- **Tags**: title, artist, album, year, genre, track, composer, comment, copyright and ISRC (saved with the project), album artwork, markers as chapters, and ReplayGain-style loudness tags, written into every format
 - TPDF dither for 16-bit files
 - **Stems**: one file per audio track, each with the busses it feeds, zipped
 
@@ -690,6 +755,8 @@ Plugins playing live while the session plays: plugins are rendered into clips (s
 Tempo sync with other apps over a local network: that needs UDP multicast, which a browser cannot open. Studio sends MIDI clock and time code instead (see [Sync out](#sync-out-midi-clock-time-code-and-marker-notes)).
 
 The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips. Tempo-synced delays follow the starting tempo, and MIDI notes keep their place in seconds when the tempo changes.
+
+Neural amp model files, Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Pre-rendering ("baking") timeline blocks to save processing: blocks always run live. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
 
 ### Saved audio and server limits
 
