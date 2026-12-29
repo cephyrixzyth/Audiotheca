@@ -121,8 +121,11 @@ def fields_for(*, name: str, vendor: str, bin_name: str, version_key: str = "") 
     }
 
 
-def render(template: str, fields: dict[str, str]) -> str:
-    """Render to a forward-slash relative path. Empty segments are dropped."""
+def render(template: str, fields: dict[str, str], *, collapse: bool = True) -> str:
+    """Render to a forward-slash relative path. Empty segments are dropped.
+
+    ``collapse`` folds a folder named like its parent into it (vendor/product folders).
+    """
 
     def optional(match: re.Match[str]) -> str:
         inner = match.group(1)
@@ -135,6 +138,8 @@ def render(template: str, fields: dict[str, str]) -> str:
     text = _FIELD_RE.sub(lambda m: (fields.get(m.group(1)) or "").replace("/", "-").replace("\\", "-"), text)
     segments = [_clean_segment(seg) for seg in re.split(r"[\\/]", text)]
     segments = [seg for seg in segments if seg]
+    if not collapse:
+        return "/".join(segments)
     # A product folder named like its vendor collapses, matching the built-in behavior.
     collapsed: list[str] = []
     for seg in segments:

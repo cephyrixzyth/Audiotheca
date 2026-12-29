@@ -519,6 +519,8 @@ export type TabId =
   | "scan-audit"
   | "skipped"
   | "vendors"
+  | "library-health"
+  | "library-tools"
   | "space-recovery"
   | "plugins"
   | "automation"

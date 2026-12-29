@@ -164,7 +164,7 @@ def test_extension_catalog_install_toggle_uninstall(tmp_path, monkeypatch):
     monkeypatch.setattr(extensions, "_state_path", lambda: tmp_path / "extensions.json")
     extensions._loaded["key"] = None
     entries = {e["id"]: e for e in extensions.catalog()["entries"]}
-    assert {"listenbrainz_scrobbler", "csv_run_export", "event_log"} <= set(entries)
+    assert {"csv_run_export", "event_log"} <= set(entries)
     assert not entries["csv_run_export"]["installed"]
     extensions.install("csv_run_export")
     described = extensions.describe()

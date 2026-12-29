@@ -206,6 +206,9 @@ def listen_played(request: Request, body: dict = Body(...)) -> dict[str, Any]:
         music_index.set_now_playing(identity.storage_key, listen_auth.player_username(identity), "Audiotheca web", track_id)
     else:
         music_index.record_play(identity.storage_key, track_id)
+    played = body.get("played")
+    listen_media.forward_play(identity.storage_key, track_id, now_playing=bool(body.get("now_playing")),
+                              played=float(played) if isinstance(played, (int, float)) else None)
     try:
         from audiotheca import events
 

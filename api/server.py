@@ -38,12 +38,16 @@ from api.routers import (
     browse,
     environment,
     integrations,
+    library_health,
+    library_services,
+    library_tools,
     jobs,
     runs,
     security_routes,
     studio,
     transcripts,
     system,
+    tag_tools,
     tools,
     vendors,
 )
@@ -219,6 +223,10 @@ app.include_router(listen.router)
 app.include_router(subsonic.router)
 app.include_router(share_public.router)
 app.include_router(cast_routes.router)
+app.include_router(library_health.router)
+app.include_router(tag_tools.router)
+app.include_router(library_tools.router)
+app.include_router(library_services.router)
 
 
 def main() -> None:

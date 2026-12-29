@@ -2,20 +2,13 @@
   "name": "Built in",
   "extensions": [
     {
-      "id": "listenbrainz_scrobbler",
-      "name": "ListenBrainz scrobbler",
-      "version": "1.0.0",
-      "description": "Sends what you play (web player and connected apps) to your ListenBrainz profile. Needs AUDIOTHECA_LISTENBRAINZ_TOKEN.",
-      "hooks": ["on_event"],
-      "file": "listenbrainz_scrobbler.py",
-      "network": ["api.listenbrainz.org"]
-    },
-    {
       "id": "csv_run_export",
       "name": "CSV run export",
       "version": "1.0.0",
       "description": "Adds a CSV spreadsheet export for scan runs.",
-      "hooks": ["export_run"],
+      "hooks": [
+        "export_run"
+      ],
       "file": "csv_run_export.py",
       "network": []
     },
@@ -24,7 +17,9 @@
       "name": "Event log file",
       "version": "1.0.0",
       "description": "Writes every event to a JSON-lines file that scripts can follow.",
-      "hooks": ["on_event"],
+      "hooks": [
+        "on_event"
+      ],
       "file": "event_log.py",
       "network": []
     }
