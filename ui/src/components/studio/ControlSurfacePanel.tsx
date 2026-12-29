@@ -285,7 +285,7 @@ export function ControlSurfacePanel({ session, selected, playing, recording, cur
   const first = bank + 1;
   const lastStrip = Math.min(session.tracks.length, bank + 8);
   return (
-    <details className="daw-midi-learn">
+    <details className="daw-surface">
       <summary>Control surface (Mackie Control, HUI){connected && prefs.input ? " · on" : ""}</summary>
       {!connected ? (
         <div className="daw-midi-learn-pick">
