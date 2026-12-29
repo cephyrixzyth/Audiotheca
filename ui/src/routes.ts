@@ -14,6 +14,7 @@ import { tabForPrimaryNav } from "./utils/navTabs";
 export const TAB_TO_PATH: Record<TabId, string> = {
   dashboard: "/dashboard",
   library: "/library",
+  listen: "/listen",
   scan: "/scan",
   studio: "/studio",
   investigation: "/review/investigation",

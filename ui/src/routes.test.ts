@@ -14,6 +14,7 @@ import type { TabId } from "./types";
 
 const ALL_TABS: TabId[] = [
   "dashboard",
+  "listen",
   "studio",
   "library",
   "scan",

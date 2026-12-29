@@ -13,7 +13,6 @@ import {
   downloadBackup,
   errorText,
   fetchBackups,
-  fetchExtensions,
   fetchImport,
   fetchNamingTemplate,
   fetchNotifications,
@@ -54,6 +53,9 @@ import { NoctifluxView } from "./NoctifluxPanel";
 import { PathLink } from "./PathLink";
 import { SampleFinderView } from "./SampleFinder";
 import { SharedCatalogView } from "./SharedCatalog";
+import { EventsView } from "./automation/EventsView";
+import { ExtensionsView } from "./automation/ExtensionsView";
+import { AiModelsView } from "./automation/AiModelsView";
 import "./BackupsView.css";
 
 interface Props {
@@ -75,6 +77,7 @@ export function AutomationPanel({ stamp }: Props) {
           { value: "schedules", label: "Scheduled scans" },
           ...(admin ? [{ value: "backups", label: "Backups" }] : []),
           { value: "notifications", label: "Notifications" },
+          ...(admin ? [{ value: "events", label: "Events and webhooks" }] : []),
           { value: "import", label: "Import" },
           { value: "naming", label: "Naming template" },
           { value: "releases", label: "Wanted list" },
@@ -82,12 +85,14 @@ export function AutomationPanel({ stamp }: Props) {
           { value: "samples", label: "Sample finder" },
           { value: "catalog", label: "Shared catalog" },
           { value: "extensions", label: "Extensions" },
+          ...(admin ? [{ value: "ai-models", label: "AI models" }] : []),
           { value: "noctiflux", label: "Noctiflux" },
         ]}
       />
       {view === "schedules" && <SchedulesView />}
       {view === "backups" && admin && <BackupsView />}
       {view === "notifications" && <NotificationsView />}
+      {view === "events" && admin && <EventsView />}
       {view === "import" && <ImportView />}
       {view === "naming" && <NamingView stamp={stamp} />}
       {view === "releases" && <ReleasesView />}
@@ -95,7 +100,8 @@ export function AutomationPanel({ stamp }: Props) {
       {view === "samples" && <SampleFinderView />}
       {view === "catalog" && <SharedCatalogView />}
       {view === "noctiflux" && <NoctifluxView />}
-      {view === "extensions" && <ExtensionsView />}
+      {view === "extensions" && <ExtensionsView admin={admin} />}
+      {view === "ai-models" && admin && <AiModelsView />}
     </div>
   );
 }
@@ -1236,54 +1242,3 @@ function UcsView() {
 
 // ── Extensions ───────────────────────────────────────────────────────────────
 
-function ExtensionsView() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof fetchExtensions>> | null>(null);
-  useEffect(() => {
-    fetchExtensions().then(setData).catch(() => setData(null));
-  }, []);
-  return (
-    <section>
-      <WorkScope
-        title="Extensions"
-        detail="Python files in the extensions folder can add vendor rules, notifiers, run exporters and an audio embedding model for the sample finder. They run with Audiotheca's permissions, so they load only when AUDIOTHECA_EXTENSIONS=1 is set. See docs/EXTENSIONS.md."
-      />
-      {data && (
-        <p className="count-muted">
-          {data.enabled ? "Enabled" : "Disabled"} · folder <code>{data.folder}</code>
-        </p>
-      )}
-      {data && data.extensions.length > 0 && (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Extension</th>
-              <th>Vendor rules</th>
-              <th>Notifier</th>
-              <th>Exporter</th>
-              <th>Audio embedding</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.extensions.map((x) => (
-              <tr key={x.file}>
-                <td>
-                  {x.name}
-                  <div className="count-muted">{x.file}</div>
-                </td>
-                <td>{x.vendor_rules}</td>
-                <td>{x.notifier ? "yes" : "—"}</td>
-                <td>{x.exporter ? "yes" : "—"}</td>
-                <td>{x.embedder ? "yes" : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {data?.errors.map((e) => (
-        <p className="error" key={e.file}>
-          {e.file}: {e.error}
-        </p>
-      ))}
-    </section>
-  );
-}

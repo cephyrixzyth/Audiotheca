@@ -32,6 +32,8 @@ STEM_FOLDER = "Stems"
 MODES = {
     "two": {"label": "Vocals and the rest", "stems": ["vocals", "no_vocals"]},
     "four": {"label": "Drums, bass, vocals and the rest", "stems": ["drums", "bass", "vocals", "other"]},
+    "six": {"label": "Drums, bass, vocals, guitar, piano and the rest",
+            "stems": ["drums", "bass", "vocals", "guitar", "piano", "other"]},
 }
 DEMUCS_MODEL = "htdemucs"
 TIMEOUT_SECONDS = 60 * 60
@@ -130,7 +132,13 @@ def existing(source: Path, roots: list[Path]) -> list[Path]:
 
 def _run_demucs(source: Path, out_dir: Path, mode: str) -> list[Path]:
     with tempfile.TemporaryDirectory(prefix="audiotheca-stems-") as work:
-        cmd = [sys.executable, "-m", "demucs", "-n", DEMUCS_MODEL, "-o", work, "--filename", "{stem}.{ext}"]
+        try:
+            from audiotheca import ai_models
+
+            model_args = ai_models.demucs_args(mode)
+        except Exception:  # noqa: BLE001 — settings are optional
+            model_args = ["-n", "htdemucs_6s" if mode == "six" else DEMUCS_MODEL]
+        cmd = [sys.executable, "-m", "demucs", *model_args, "-o", work, "--filename", "{stem}.{ext}"]
         if mode == "two":
             cmd += ["--two-stems", "vocals"]
         cmd.append(str(source))
@@ -153,7 +161,7 @@ def _run_demucs(source: Path, out_dir: Path, mode: str) -> list[Path]:
 def separate(source: Path, out_dir: Path, mode: str = "four") -> list[Path]:
     """Publish the complete set with one pointer swap. Open decks keep their old paths."""
     if mode not in MODES:
-        raise StemError("Choose two or four stems.")
+        raise StemError("Choose two, four or six stems.")
     revision = _revision(source)
     out_dir.mkdir(parents=True, exist_ok=True)
     generation = uuid.uuid4().hex
@@ -197,7 +205,7 @@ def _prune() -> None:
 
 def start(source: Path, out_dir: Path, mode: str) -> dict[str, Any]:
     if mode not in MODES:
-        raise StemError("Choose two or four stems.")
+        raise StemError("Choose two, four or six stems.")
     if not status()["available"]:
         raise StemError("No stem separator is installed.")
     with _lock:

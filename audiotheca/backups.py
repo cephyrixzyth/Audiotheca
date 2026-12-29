@@ -152,6 +152,9 @@ def _record(result: dict[str, Any]) -> None:
         if result["outcome"] == "ok":
             settings["last_components"] = [name for name, stats in result["components"].items() if stats["files"]]
         write_json(settings_path(), settings)
+    from audiotheca import events
+
+    events.emit("backup.finished", {k: result.get(k) for k in ("outcome", "trigger", "name", "size", "files", "detail")})
 
 
 def next_backup(settings: dict[str, Any] | None = None, now: datetime | None = None) -> datetime | None:

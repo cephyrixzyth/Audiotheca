@@ -26,7 +26,23 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `separate_stems(path, out_dir, stems)` | function returning a list of file paths | Optional. Splits the song at `path` into the stems named in `stems` (`vocals`, `no_vocals`, or `drums`, `bass`, `vocals`, `other`), writes them as WAV files into `out_dir` and returns their paths. Used by "Separate stems" in the Library ahead of Demucs. Without it, and without the `demucs` package installed, the Library shows how to install Demucs |
 | `transcribe(path, language)` | function returning a list of words | Optional. Transcribes the audio file at `path` (`language` is a code such as `en`, or empty to detect it) and returns `[{"start": seconds, "end": seconds, "text": "word", "speaker": "optional"}, ...]`. Used by Studio's Speech panel and the library speech search ahead of the `faster-whisper`, `openai-whisper` and `whisper.cpp` engines |
 
+| `on_event(name, data)` | function | Called for every event (a song starts or is scrobbled, a scan or backup finishes, a share link is made; see `LISTENING.md`). `data` is a plain dict |
+
 An exception in one extension is caught and reported. It does not stop the scan or other extensions.
+
+## Catalog
+
+**System → Automation → Extensions** lists a catalog of extensions an admin can install with one click: a CSV run export and an event log file ship with Audiotheca. Installing copies the file into the extensions folder and records its SHA-256; each extension can be switched off without removing it, and only catalog installs can be removed from the page.
+
+Admins can add online catalogs: an HTTPS JSON file of the form
+
+```json
+{"extensions": [{"id": "my_rules", "name": "My rules", "version": "1.0.0", "description": "…",
+  "hooks": ["VENDOR_RULES"], "url": "https://example.com/my_rules.py", "sha256": "<64 hex>",
+  "network": [], "author": "…", "homepage": "https://…"}]}
+```
+
+Installing from an online catalog also needs `AUDIOTHECA_EXTENSIONS_INSTALL=1`, and the downloaded file must match the listed SHA-256.
 
 ## Example
 
