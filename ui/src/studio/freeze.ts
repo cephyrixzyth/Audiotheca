@@ -30,7 +30,7 @@ const covers = (s: Pick<Session, "tracks">, b: BlockScope, t: Track) => blockTra
 export function freezeKey(s: Pick<Session, "tempo" | "meter" | "tempoMap" | "tracks" | "blocks" | "modulators">, t: Track): string {
   // Effect blocks and effect-control automation blocks over the track are part of its frozen sound,
   // and so are modulators that move its inserts.
-  const fxBlocks = (s.blocks?.fx ?? []).filter((b) => covers(s, b, t)).map(({ name: _n, ...b }) => b);
+  const fxBlocks = (s.blocks?.fx ?? []).filter((b) => covers(s, b, t)).map(({ name: _n, bake: _b, ...b }) => b);
   const fxAuto = (s.blocks?.automation ?? []).filter((b) => b.param.startsWith("fx:") && covers(s, b, t)).map(({ name: _n, ...b }) => b);
   const mods = (s.modulators ?? []).filter((m) => m.targets.some((x) => x.strip === t.id && x.param.startsWith("fx:")));
   return hash(JSON.stringify([

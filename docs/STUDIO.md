@@ -267,6 +267,7 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Phase disperser | Up to 64 all-pass stages: plucks, squelches and laser zaps from a frequency and a pinch |
 | Wavecycle bender | Splits the sound into single wavecycles at zero crossings and replays them at a new pitch, tilted, with a crossfade |
 | Spring reverb | One to three springs with tension, decay, chirp and tone |
+| Neural amp model | Plays a `.nam` capture of an amp, pedal or cabinet, with input and output gain, bass, middle and treble, level match and mix |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
 
@@ -285,6 +286,7 @@ Save a builder with **Save preset** or **Save as rack** to use it on other strip
 - **Impulse response** (convolution reverb, cabinet): pick a source in the project or **Load IR…** a file up to 30 seconds long. It is saved with the project.
 - **Runs only in these spans**: add one or more stretches of time; outside them the insert is bypassed.
 - **A / B**: switch between two sets of settings; **Copy to B** copies the current one. **‹ ›** step through the presets and **Search presets** finds one by name.
+- **Amp model** (neural amp model): pick a model in the project or **Load .nam…** a WaveNet or LSTM capture file. It is saved with the project. Studio says how heavy the model is to play live; a standard-size WaveNet takes a good share of one CPU core, so on a slower computer print the track or bake the block it is in. **Level match** brings the model to a steady level using the loudness stored in the file. Models are mono and are played at the session's sample rate: a model trained at another rate sounds slightly different. FiLM-conditioned, grouped and other newer layouts are refused with the reason.
 - EQ-type inserts (EQ, dynamic EQ, multiband, filter, de-esser) show a **live spectrum** of what comes out of them, with peak hold, while the session plays.
 
 **Effect racks** keep a whole insert chain. Press **Save as rack** under a strip's inserts and name it; the rack, with every effect's settings and bypass, then appears under **Effect racks** in every strip's **+ Insert…** list, marked ★. Choosing a rack adds its effects after the strip's own (up to ten inserts). A rack saved under an existing name replaces it, and **Remove a rack…** deletes one. Racks are kept in this browser. Built-in racks to start from: Vocal chain, Podcast voice, Lo-fi tape, Space echo, Master bus and Psychedelic guitar.
@@ -298,6 +300,8 @@ The **Timeline blocks** panel (in the Mixing layout, or from Layouts) places eff
 - **Send block**: sends audio from the covered tracks to a bus for its span. A positive **Receive offset** delays it (up to 4 s); a negative one means the receive comes before the send, so the audio arrives reversed, a window at a time. A bus that sends to itself with an offset is a feedback echo, and Amount sets how long the repeats last.
 
 Blocks are saved with the project and play in bounces and stems like any insert, lane or send.
+
+**Bake** renders an effect block to audio once, for each track it covers, so its effect stops using processing while the session plays. The baked audio is what the block adds to the track, through the end of its tail, so the result sounds the same as the live block, edges included. Change the block, the track's clips, inserts or instrument, another block over it, a modulator on it or the tempo and the bake goes out of date: the block runs live again until you press **Bake again**. **Unbake** drops the audio. A block whose effect listens to another track, a block over a bus, and a block overlapping another baked block on the same track can't be baked. Frozen tracks already hold the effect blocks over them.
 
 ### Modulators
 
@@ -750,13 +754,11 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 
 ### Not yet included
 
-Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. A browser cannot load VST3, AU or CLAP plugins, so live plugin playback would need a native audio host.
+Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Neural amp models with FiLM conditioning, a conditioning network, grouped convolutions or a post-stack head. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
 
 Tempo sync with other apps over a local network: that needs UDP multicast, which a browser cannot open. Studio sends MIDI clock and time code instead (see [Sync out](#sync-out-midi-clock-time-code-and-marker-notes)).
 
-The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips. Tempo-synced delays follow the starting tempo, and MIDI notes keep their place in seconds when the tempo changes.
-
-Neural amp model files, Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Pre-rendering ("baking") timeline blocks to save processing: blocks always run live. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips.
 
 ### Saved audio and server limits
 
