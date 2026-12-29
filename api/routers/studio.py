@@ -352,3 +352,47 @@ def generate_job(job_id: str) -> dict[str, object]:
     if not job:
         raise HTTPException(status_code=404, detail="That job is no longer known.")
     return job
+
+
+# --------------------------------------------------------------------------- network tempo sync
+
+
+@router.get("/api/studio/link")
+def studio_link_status() -> dict[str, object]:
+    """The shared network tempo and beat, read on the server (browsers cannot join the multicast session)."""
+    from audiotheca import tempo_link
+
+    try:
+        return tempo_link.status()
+    except tempo_link.LinkError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/api/studio/link")
+def studio_link_configure(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Join or leave network tempo sync, or push the Studio's tempo, beats per bar or play state."""
+    from audiotheca import tempo_link
+
+    def num(key: str) -> float | None:
+        value = body.get(key)
+        if value is None:
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=f"{key} must be a number") from exc
+
+    enabled = body.get("enabled")
+    playing = body.get("playing")
+    try:
+        result = tempo_link.configure(
+            enabled=None if enabled is None else bool(enabled),
+            tempo=num("tempo"),
+            quantum=num("quantum"),
+            playing=None if playing is None else bool(playing),
+        )
+    except tempo_link.LinkError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if enabled is not None:
+        security.audit("studio_link", enabled=bool(enabled))
+    return result

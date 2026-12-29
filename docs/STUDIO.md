@@ -406,7 +406,9 @@ Each sound is the same every time for the same settings and take, so projects op
 
 ## Clip launcher and setlists
 
-The **Clip launcher** (in the **Live** layout) is a grid of slots, one column per track and one row per scene. Put the selected clip in a slot, then click a slot to start it on the next beat, half bar, bar, 2 bars or 4 bars (**Launch quantize**), or start a whole row with its scene button. Each slot has a launch mode (trigger, toggle, or gate while held), a loop switch, and a **follow action** after a number of bars: keep looping, stop, play again, the next or previous slot, the first or last, any slot, or any other slot. Stop buttons stop one track or everything. The launcher plays alongside the arrangement and is saved with the project.
+The **Clip launcher** (in the **Live** layout) is a grid of slots, one column per track and one row per scene. Put the selected clip in a slot, then click a slot to start it on the next beat, half bar, bar, 2 bars or 4 bars (**Launch quantize**), or start a whole row with its scene button. Each slot has a launch mode (trigger, toggle, or gate while held), a loop switch, and a **follow action** after a number of bars: keep looping, stop, play again, the next or previous slot, the first or last, any slot, or any other slot. Stop buttons stop one track or everything. The launcher plays alongside the arrangement and is saved with the project. While one of a track's slots plays, that track's own timeline clips are silent, and they come back when the slot stops.
+
+**● Record to arrangement** writes what the launcher plays into the timeline from the playhead (it starts playback if needed): each pass of a slot becomes a clip on its track, replacing what the track had there. Stop recording with the same button or by stopping playback. Turn the loop off first, since recording follows the playhead in a straight line.
 
 The **Setlist** panel keeps an ordered list of Studio projects for a show. Make, rename and delete setlists; add this project or a recent one; reorder songs; and give each one stage notes. **Next** and **Previous** load the songs in order, **Autoplay** starts a song when it loads, and **Advance at the end** loads the next song when the current one finishes. Setlists are kept in this browser.
 
@@ -698,6 +700,17 @@ In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue
 - **Marker notes** (Studio): a note on the chosen channel as the playhead passes each marker: note 0 for the first marker, 1 for the second and so on. Map them to cues in Eidolarium's MIDI settings to fire visuals on song sections.
 - **Mixer as MIDI CC** (DJ mode): the mixer's controls as control changes on the chosen channel, sent whenever they move: CC 20 crossfader, 21 master, then deck A from CC 22 and deck B from CC 30 (volume, filter, low, mid, high, echo, playing), CC 86 booth level and CC 87 to 89 crossfaders 2 to 4. Use MIDI learn in Eidolarium to tie them to visual parameters.
 
+### Network tempo sync
+
+**Network tempo sync** (under the Sync out panels) shares one tempo and bar grid with music apps on the same local network that support the Link protocol. A browser cannot open the multicast sockets this needs, so the Audiotheca server joins the session for Studio; the server must be on the same network as the other apps (in Docker, run the API container with host networking).
+
+- **Join network tempo** connects, starting the session at Studio's tempo when nobody else is there. The panel shows how many other apps are in the session, the shared tempo and the beat in the bar.
+- **Follow the network tempo** sets Studio's tempo to the shared one whenever it changes. Turn it off to let Studio lead: changing Studio's tempo then changes everyone's.
+- **Start and stop together** starts Studio on the next bar line when another app starts, stops it when they stop, and shares Studio's own starts and stops.
+- **Play on the next bar** starts Studio on the next bar line of the shared grid. The panel shows how closely the browser knows the beat (half the round trip to the server, usually a few milliseconds on a local network).
+
+The server needs the `aalink` package (installed with Audiotheca's requirements).
+
 ### OSC out
 
 **OSC out** (below Sync out, in Studio and DJ mode) sends the same clock over the network as OSC. Browsers cannot send OSC themselves, so the page hands the messages to the Audiotheca server, which sends them over UDP. In Eidolarium, turn on its OSC input, then enter that computer's address and OSC port (9000 by default) and choose **Save target**. Changing the target needs an admin account; on Docker or Unraid it can also be set with `AUDIOTHECA_OSC_HOST` and `AUDIOTHECA_OSC_PORT`.
@@ -755,10 +768,6 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 ### Not yet included
 
 Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Neural amp models with FiLM conditioning, a conditioning network, grouped convolutions or a post-stack head. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
-
-Tempo sync with other apps over a local network: that needs UDP multicast, which a browser cannot open. Studio sends MIDI clock and time code instead (see [Sync out](#sync-out-midi-clock-time-code-and-marker-notes)).
-
-The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips.
 
 ### Saved audio and server limits
 
