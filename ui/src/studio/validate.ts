@@ -6,10 +6,14 @@ import { EFFECTS, IR_TYPES, SIDECHAIN_TYPES, clampParam, graphEffectId } from ".
 import { cleanGraph } from "./effectGraph";
 import { MAX_BLOCKS, blockParamRange, emptyBlocks } from "./blocks";
 import { MAX_SNAPSHOTS } from "./mixSnapshots";
+import { MAX_AMP_MODELS, MAX_AMP_MODEL_WEIGHTS, createNamRunner, decodeWeights } from "./nam";
+import type { AmpModel } from "./nam";
 import type { MixSnapshot } from "./mixSnapshots";
 import { LFO_SHAPES, MAX_MODULATORS, MAX_MOD_TARGETS, MOD_KINDS, MOD_SYNCS } from "./modulators";
 import type { LfoShape, Modulator, ModulatorKind } from "./modulators";
 import type { BlockScope, TimelineBlocks } from "./blocks";
+import { bakeKey, bakeState } from "./bake";
+import type { BlockBake } from "./bake";
 import type { Effect, EffectType } from "./effects";
 import type {
   AutomationLane,
@@ -77,6 +81,7 @@ function effect(v: unknown): Effect {
     ...(typeof e.ir === "string" && IR_TYPES.has(type) ? { ir: str(e.ir, 80) } : {}),
     ...(regs.length ? { regions: regs } : {}),
     ...(type === "graph" ? { graph: cleanGraph(e.graph, graphEffectId) } : {}),
+    ...(typeof e.model === "string" && type === "ampmodel" ? { model: str(e.model, 80) } : {}),
   };
 }
 
@@ -128,6 +133,37 @@ function modulators(v: unknown, tracks: Track[]): { modulators?: Modulator[] } {
   return out.length ? { modulators: out } : {};
 }
 
+/** Neural amp models kept in the project. One that can't be played is dropped. */
+function ampModels(v: unknown): { ampModels?: AmpModel[] } {
+  if (!Array.isArray(v)) return {};
+  const out: AmpModel[] = [];
+  for (const x of list(v, MAX_AMP_MODELS, "amp models")) {
+    const m = obj(x);
+    if ((m.architecture !== "WaveNet" && m.architecture !== "LSTM") || typeof m.weights !== "string" || m.weights.length > (MAX_AMP_MODEL_WEIGHTS * 16) / 3 + 4) continue;
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(m.weights)) continue;
+    let config: unknown;
+    try {
+      const text = JSON.stringify(m.config ?? null);
+      if (text.length > 200_000) continue;
+      config = JSON.parse(text);
+      createNamRunner(m.architecture, config, decodeWeights(m.weights));
+    } catch {
+      continue;
+    }
+    out.push({
+      id: str(m.id, 80),
+      name: typeof m.name === "string" && m.name.trim() ? m.name.slice(0, 120) : "Amp model",
+      architecture: m.architecture,
+      config,
+      weights: m.weights,
+      sampleRate: num(m.sampleRate ?? 48000, 8000, 384000),
+      ...(typeof m.loudness === "number" && Number.isFinite(m.loudness) ? { loudness: num(m.loudness, -120, 20) } : {}),
+      ...(typeof m.gear === "string" ? { gear: m.gear.slice(0, 40) } : {}),
+    });
+  }
+  return out.length ? { ampModels: out } : {};
+}
+
 function snapshots(v: unknown): { snapshots?: MixSnapshot[] } {
   if (!Array.isArray(v)) return {};
   const out = list(v, MAX_SNAPSHOTS, "snapshots").map((x): MixSnapshot => {
@@ -152,6 +188,21 @@ function snapshots(v: unknown): { snapshots?: MixSnapshot[] } {
   return out.length ? { snapshots: out } : {};
 }
 
+/** A baked block's audio per track. Whether it is still current is checked when it plays. */
+function blockBake(v: unknown, ids: Set<string>): { bake?: BlockBake } {
+  if (!v || typeof v !== "object") return {};
+  const b = obj(v);
+  const raw = b.tracks && typeof b.tracks === "object" ? (b.tracks as Record<string, unknown>) : {};
+  const tracks: BlockBake["tracks"] = {};
+  for (const [id, x] of Object.entries(raw).slice(0, 1000)) {
+    if (!ids.has(id)) continue;
+    const k = obj(x);
+    if (typeof k.sourceId !== "string") continue;
+    tracks[id] = { sourceId: str(k.sourceId, 80), start: num(k.start, 0, MAX_TIME) };
+  }
+  return typeof b.key === "string" && Object.keys(tracks).length ? { bake: { key: str(b.key, 80), tracks } } : {};
+}
+
 function timelineBlocks(v: unknown, tracks: Track[]): { blocks?: TimelineBlocks } {
   if (!v || typeof v !== "object") return {};
   const b = obj(v);
@@ -172,7 +223,7 @@ function timelineBlocks(v: unknown, tracks: Track[]): { blocks?: TimelineBlocks 
       const k = obj(p);
       return { time: num(k.time, 0, MAX_TIME), value: num(k.value, 0, 1) };
     }).sort((a, c) => a.time - c.time) : [];
-    out.fx.push({ ...head(r), ...sc, effect: fx, ...(mixPoints.length ? { mix: mixPoints } : {}) });
+    out.fx.push({ ...head(r), ...sc, effect: fx, ...(mixPoints.length ? { mix: mixPoints } : {}), ...blockBake(r.bake, ids) });
   }
   for (const x of list(b.automation ?? [], MAX_BLOCKS, "automation blocks")) {
     const r = obj(x);
@@ -812,6 +863,7 @@ export function parseSession(raw: unknown, nested = false): Session {
     ...timelineBlocks(d.blocks, tracks),
     ...modulators(d.modulators, tracks),
     ...snapshots(d.snapshots),
+    ...ampModels(d.ampModels),
     ...(Array.isArray(d.references) && d.references.some((r) => sources.some((x) => x.id === r))
       ? { references: [...new Set(d.references.filter((r): r is string => typeof r === "string" && sources.some((x) => x.id === r)))].slice(0, 16) }
       : {}),
@@ -850,13 +902,18 @@ export function remapSources(s: Session, fresh: () => string, shared?: Map<strin
     })),
     master: { ...s.master, inserts: s.master.inserts.map(fxIr) },
     ...(s.references ? { references: s.references.map((r) => map.get(r) ?? r) } : {}),
-    ...(s.blocks ? { blocks: { ...s.blocks, fx: s.blocks.fx.map((x) => ({ ...x, effect: fxIr(x.effect) })) } } : {}),
+    ...(s.blocks ? { blocks: { ...s.blocks, fx: s.blocks.fx.map((x) => ({ ...x, effect: fxIr(x.effect), ...(x.bake ? { bake: { ...x.bake, tracks: Object.fromEntries(Object.entries(x.bake.tracks).map(([id, b]) => [id, { ...b, sourceId: map.get(b.sourceId) ?? b.sourceId }])) } } : {}) })) } } : {}),
     ...(s.launcher ? { launcher: { ...s.launcher, slots: s.launcher.slots.map((x) => ({ ...x, clip: clip(x.clip) })) } } : {}),
     ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
     ...(s.versions ? { versions: s.versions.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
     ...(s.scenes ? { scenes: s.scenes.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
   };
-  // A freeze that was current stays current under the new source ids.
+  // A bake or freeze that was current stays current under the new source ids.
+  if (s.blocks && remapped.blocks) {
+    const was = new Set(s.blocks.fx.filter((b) => bakeState(s, b) === "baked").map((b) => b.id));
+    const fx = remapped.blocks.fx;
+    remapped.blocks = { ...remapped.blocks, fx: fx.map((b) => (b.bake && was.has(b.id) ? { ...b, bake: { ...b.bake, key: bakeKey(remapped, b) } } : b)) };
+  }
   remapped.tracks = remapped.tracks.map((t, i) => {
     const before = s.tracks[i];
     return t.freeze && before?.freeze && before.freeze.key === freezeKey(s, before) ? { ...t, freeze: { ...t.freeze, key: freezeKey(remapped, t) } } : t;

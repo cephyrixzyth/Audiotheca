@@ -2607,3 +2607,10 @@
 .daw-adr input { min-width: 8em; }
 .daw-reply { margin-left: 1.5em; width: 100%; }
 .daw-compare { width: 100%; margin: 2px 0 4px 1.5em; }
+
+/* Neural amp model picker and block baking */
+.daw-ampmodel { display: grid; gap: 4px; }
+.daw-ampmodel-info { color: var(--text-muted, inherit); opacity: 0.8; line-height: 1.35; }
+.daw-block-bake { align-items: center; gap: 6px; font-size: var(--ui-fs-sm, 0.9rem); }
+.daw-block-bake[data-state="baked"] > span { color: var(--accent); }
+.daw-block-bake[data-state="stale"] > span { opacity: 0.75; font-style: italic; }
