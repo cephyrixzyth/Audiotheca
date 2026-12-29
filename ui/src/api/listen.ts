@@ -228,7 +228,7 @@ export const fetchTracks = (ids: string[]) => postJson<{ tracks: ListenTrack[] }
 export const fetchStarred = () => getJson<{ songs: ListenTrack[]; albums: ListenAlbum[]; artists: ListenArtist[] }>("/listen/starred");
 export const setStarred = (ids: string[], starred: boolean) => postJson("/listen/star", { ids, starred });
 export const setRating = (id: string, rating: number) => postJson("/listen/rating", { id, rating });
-export const reportPlayed = (id: string, nowPlaying = false) => postJson("/listen/played", { id, now_playing: nowPlaying });
+export const reportPlayed = (id: string, nowPlaying = false, played?: number) => postJson("/listen/played", { id, now_playing: nowPlaying, played });
 export const fetchLyrics = (id: string) => getJson<LyricsResult>(`/listen/lyrics/${encodeURIComponent(id)}`);
 export const saveLyrics = (id: string, text: string) => putJson<LyricsResult>(`/listen/lyrics/${encodeURIComponent(id)}`, { text });
 

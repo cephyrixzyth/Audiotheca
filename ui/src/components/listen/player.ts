@@ -618,7 +618,7 @@ export class ListenPlayer {
     const track = this.current();
     if (track && !this.reported.has(`pl:${track.id}:${this.state.index}`) && (position > duration / 2 || position > 240)) {
       this.reported.add(`pl:${track.id}:${this.state.index}`);
-      void reportPlayed(track.id).catch(() => undefined);
+      void reportPlayed(track.id, false, position).catch(() => undefined);
     }
     if (this.state.sleepAt && this.state.sleepAt > 0 && Date.now() >= this.state.sleepAt) {
       this.patch({ sleepAt: null });

@@ -349,3 +349,41 @@ def test_public_paths_do_not_open_the_rest_of_the_api():
     assert security.is_public_path("/rest/ping")
     assert security.is_public_path("/share/abc")
     assert not security.is_public_path("/api/listen")
+
+
+def test_plays_reach_the_shared_scrobble_service(library, client, monkeypatch):
+    import threading
+
+    from api import scrobble
+
+    calls: list[tuple] = []
+    done = threading.Event()
+
+    def fake_record(owner, path, **kw):
+        calls.append(("play", owner, path, kw))
+        if len(calls) >= 3:
+            done.set()
+
+    def fake_now(owner, path, **kw):
+        calls.append(("now", owner, path, kw))
+        if len(calls) >= 3:
+            done.set()
+
+    monkeypatch.setattr(scrobble, "record_play", fake_record)
+    monkeypatch.setattr(scrobble, "now_playing", fake_now)
+    creds = {"u": "owner", "p": _owner_password()["secret"]}
+    rest = TestClient(app)
+    song = _rest(rest, "getRandomSongs", creds, size=1)["randomSongs"]["song"][0]
+    _rest(rest, "scrobble", creds, id=song["id"], submission="false")
+    _rest(rest, "scrobble", creds, id=song["id"], time=1_700_000_000_000)
+    res = client.post("/api/listen/played", json={"id": song["id"], "played": 2.5})
+    assert res.status_code == 200, res.text
+    assert done.wait(5)
+    kinds = sorted(c[0] for c in calls)
+    assert kinds == ["now", "play", "play"]
+    track = music_index.get_track(song["id"])
+    assert all(c[2] == track["path"] for c in calls)
+    plays = [c[3] for c in calls if c[0] == "play"]
+    assert any(p.get("started_at") == 1_700_000_000 for p in plays)
+    assert any(p.get("played") == 2.5 for p in plays)
+    assert all(p["meta"]["title"] == track["title"] for p in plays)

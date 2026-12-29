@@ -673,11 +673,14 @@ def h_scrobble(ctx: Ctx):
     times = ctx.all("time")
     submission = ctx.bool("submission", True)
     for index, track_id in enumerate(ids):
+        at = None
         if submission:
             at = float(times[index]) / 1000.0 if index < len(times) else None
             music_index.record_play(ctx.key, track_id, at=at)
         else:
             music_index.set_now_playing(ctx.key, listen_auth.player_username(ctx.identity), ctx.get("c", "player") or "player", track_id)
+        # The player has already decided this counts as a play.
+        listen_media.forward_play(ctx.key, track_id, now_playing=not submission, at=at)
     try:
         from audiotheca import events
 

@@ -87,7 +87,6 @@ Alternative allowlist file: `dedupe_reports/.library_roots.json` (see API securi
 | `AUDIOTHECA_NOCTIFLUX_OUTPUT` | Folder where Noctiflux writes results, as Audiotheca sees it |
 | `AUDIOTHECA_OSC_HOST` | Host for OSC out from Studio and DJ mode, for example the computer running Eidolarium (turns OSC out on; see [Studio](STUDIO.md#osc-out)) |
 | `AUDIOTHECA_OSC_PORT` | UDP port for OSC out (default 9000) |
-| `AUDIOTHECA_LISTENBRAINZ_TOKEN` | User token for the built-in ListenBrainz scrobbler extension |
 | `AUDIOTHECA_EVENT_LOG` | File for the built-in event log extension (default `<reports>/events.jsonl`) |
 | `AUDIOTHECA_WHISPER_DIR` | Where Whisper model files are cached (default `~/.cache/whisper`); `TORCH_HOME` and `HF_HOME` move the Demucs and Faster Whisper caches |
 

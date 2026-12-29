@@ -223,3 +223,37 @@ def cover_response(ref: str, size: int = 0) -> Response:
                 pass
             return Response(resized[0], media_type=resized[1], headers=headers)
     return Response(data, media_type=mime, headers=headers)
+
+
+def forward_play(owner: str, track_id: str, *, now_playing: bool, played: float | None = None,
+                 at: float | None = None) -> None:
+    """Pass a play (or a now-playing update) to the shared play counts and scrobble services.
+
+    Runs in the background: scrobble services can be slow or unreachable, and a
+    player should never wait on them. Podcast episodes are not scrobbled.
+    """
+    import threading
+
+    track = music_index.get_track(track_id)
+    if track is None or str(track_id).startswith("pe-"):
+        return
+    path = str(track.get("path") or "")
+    if not path:
+        return
+    duration = float(track.get("duration") or 0) or None
+    meta = {"artist": track.get("artist") or "", "title": track.get("title") or "", "album": track.get("album") or "",
+            "albumartist": track.get("album_artist") or "", "tracknumber": str(track.get("track_no") or "")}
+
+    def send() -> None:
+        try:
+            from api import scrobble
+
+            if now_playing:
+                scrobble.now_playing(owner, path, duration=duration, meta=meta)
+            else:
+                scrobble.record_play(owner, path, played=float(played if played is not None else duration or 0),
+                                     duration=duration, started_at=at, meta=meta)
+        except Exception:  # noqa: BLE001 - play counts and scrobbles are best effort
+            pass
+
+    threading.Thread(target=send, name="audiotheca-scrobble", daemon=True).start()

@@ -13,7 +13,7 @@ export const pageTitles: Partial<Record<TabId, string>> = {
   dashboard: "Library workspace", library: "Sound library", listen: "Listening room", scan: "Scan library", studio: "Studio",
   investigation: "Investigation inbox", duplicates: "Duplicate review", restructure: "Restructure plan",
   archives: "Archive review", "scene-renames": "Scene renames", "deep-identify": "Deep identification",
-  "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", plugins: "Plugin ledger", automation: "Automation", security: "Security",
+  "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", "library-health": "Library health", "library-tools": "Library tools", plugins: "Plugin ledger", automation: "Automation", security: "Security",
   environment: "Environment", vendors: "Vendor research", help: "Field guide",
 };
 const familyNames = { dashboard: "Workspace", scan: "Workspace", library: "Workspace", listen: "Listening", studio: "Production", review: "Review", system: "System", help: "Reference" };
