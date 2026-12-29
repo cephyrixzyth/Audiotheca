@@ -15,6 +15,8 @@ import { PluginChainEditor, TrackPluginEditor } from "./PluginTools";
 import type { PluginSlot } from "../../studio/plugins";
 import type { Warp } from "../../studio/shape";
 import { InstrumentBrowser, type InstrumentMonitor } from "./InstrumentBrowser";
+import { MidiFxEditor } from "./MidiFxEditor";
+import { freshSeed, mutateParams } from "../../studio/mutate";
 
 const DEFAULT_TRACK_INSTRUMENT = instrumentFromPreset("Soft keys");
 
@@ -45,6 +47,9 @@ export type InspectorApi = {
   /** Bounces the selected track through a plugin chain onto a new track; resolves to an error message or "". */
   bounceThrough: (chain: PluginSlot[]) => Promise<string>;
   busy: boolean;
+  /** The audio clip the MIDI keyboard plays (pitched from middle C), if any. */
+  keyClip?: string;
+  setKeyClip: (clipId: string | null) => void;
 };
 
 /** The clip's name. What was typed is kept when another clip is picked before the field loses focus. */
@@ -98,9 +103,9 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
           const next = instrumentFromPreset(preset);
           // Switching between sample presets keeps the chosen sample.
           const sample = inst.sample ?? firstAudio;
-          set(usesSample(next) && sample ? { ...next, sample } : next, "Instrument preset");
+          set((usesSample(next) || next.type === "wavetable") && sample ? { ...next, sample } : next, "Instrument preset");
         }} />
-      {usesSample(inst) && (
+      {(usesSample(inst) || inst.type === "wavetable") && (
         <label className="daw-field">
           <span>Sample</span>
           <select aria-label="Instrument sample" value={inst.sample ?? ""} onChange={(e) => set({ ...inst, sample: e.target.value || undefined }, "Instrument sample")}>
@@ -114,6 +119,20 @@ function InstrumentEditor({ api, track }: { api: InspectorApi; track: Track }) {
         </label>
       )}
       {usesSample(inst) && !inst.sample && <p className="daw-hint">Choose a sample, or use "Play on a sampler" on any audio clip.</p>}
+      <label className="daw-check" title="The master's Shared pitch and Shared tone automation lanes move every MIDI track's instrument together">
+        <input type="checkbox" checked={!track.ignoreShared} onChange={(e) => api.change(editTrack(s, track.id, { ignoreShared: e.target.checked ? undefined : true }), "Follow shared lanes")} />
+        Follow the shared pitch and tone lanes
+      </label>
+      <div className="studio-switches">
+        <Button size="sm" title="New random settings for this instrument (its level stays)"
+          onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 1, freshSeed()) }, "Randomize instrument")}>
+          Randomize
+        </Button>
+        <Button size="sm" title="Nudge every setting a little at random"
+          onClick={() => set({ ...inst, preset: "", params: mutateParams(INSTRUMENT_PARAMS[inst.type], inst.params, 0.12, freshSeed()) }, "Mutate instrument")}>
+          Mutate
+        </Button>
+      </div>
       <div className="studio-sliders">
         {INSTRUMENT_PARAMS[inst.type].map((spec) => {
           const v = inst.params[spec.key] ?? spec.value;
@@ -381,6 +400,7 @@ export function Inspector({ api }: { api: InspectorApi }) {
           )}
         </div>
       )}
+      {t.kind === "midi" && <MidiFxEditor api={{ session: s, bank: api.bank, track: t, clip: c, change: api.change, preview: api.preview, commit: api.commit }} />}
       {t.kind === "midi" && <InstrumentEditor api={api} track={t} />}
       {c && (
         <section className="daw-clip-inspector" aria-label="Clip editor">
@@ -429,6 +449,12 @@ export function Inspector({ api }: { api: InspectorApi }) {
                 Reverse
               </label>
             )}
+            {!isMidi(c) && (
+              <label className="daw-check" title="Your MIDI keyboard plays this clip, pitched from middle C, until you turn this off">
+                <input type="checkbox" checked={api.keyClip === c.id} onChange={(e) => api.setKeyClip(e.target.checked ? c.id : null)} />
+                Play from the keyboard
+              </label>
+            )}
           </div>
           {c.link && <p className="daw-hint">Linked with {linkCount(s, c) - 1} other {linkCount(s, c) === 2 ? "clip" : "clips"}: changes to contents apply to all of them.</p>}
           <div className="studio-sliders">
@@ -443,6 +469,30 @@ export function Inspector({ api }: { api: InspectorApi }) {
               set={(db) => setClip({ gain: db <= -36 ? 0 : fromDb(db) }, "Clip gain")}
               done={api.commit}
             />
+            <Slider
+              label="Clip pan"
+              value={c.pan ?? 0}
+              min={-1}
+              max={1}
+              step={0.01}
+              unit=""
+              display={!c.pan ? "C" : (c.pan < 0 ? "L" : "R") + Math.round(Math.abs(c.pan) * 100)}
+              set={(pan) => setClip({ pan: Math.abs(pan) < 0.005 ? undefined : pan }, "Clip pan")}
+              done={api.commit}
+            />
+            {isMidi(c) && (
+              <Slider
+                label="Clip transpose"
+                value={c.pitch ?? 0}
+                min={-24}
+                max={24}
+                step={1}
+                unit="st"
+                display={(c.pitch ?? 0) > 0 ? "+" + c.pitch + " st" : (c.pitch ?? 0) + " st"}
+                set={(pitch) => setClip({ pitch: pitch || undefined }, "Clip transpose")}
+                done={api.commit}
+              />
+            )}
             <Slider
               label="Timeline position"
               value={c.start}

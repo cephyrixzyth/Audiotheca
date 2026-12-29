@@ -17,6 +17,14 @@ export const STUDIO_PANELS = {
   history: "History",
   restore: "Restore and clean",
   sounds: "Sound designer",
+  steps: "Step sequencer",
+  chords: "Chord track",
+  score: "Score",
+  field: "Texture field",
+  kits: "Sample kits",
+  launcher: "Clip launcher",
+  setlist: "Setlist",
+  generate: "Generate sounds",
   blocks: "Timeline blocks",
   modulators: "Modulators",
   mastering: "Mastering assistant",
@@ -66,7 +74,7 @@ function layout(docks: Partial<Record<Dock, readonly PanelId[]>>, folded: readon
 
 const bottom = ["export", "keys"] as const;
 export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
-  arrange: layout({ center: ["arrangement", "library", "piano", "tempo", "restore", "sounds", "cliptools"], right: ["video", "inspector", "recording"], bottom }, ["restore", "sounds", "cliptools"]),
+  arrange: layout({ center: ["arrangement", "library", "piano", "steps", "chords", "score", "field", "kits", "launcher", "tempo", "restore", "sounds", "generate", "cliptools"], right: ["video", "inspector", "recording", "setlist"], bottom }, ["steps", "chords", "score", "field", "kits", "launcher", "restore", "sounds", "setlist", "generate", "cliptools"]),
   mix: layout({ center: ["mixer"], bottom }),
   room: layout({ center: ["room"], bottom }),
 };
@@ -78,10 +86,11 @@ export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; pane
   { id: "restoration", label: "Restoration", view: "arrange", panels: layout({ center: ["arrangement", "restore"], left: ["history"], right: ["inspector", "meters", "markers"], bottom: ["export"] }) },
   { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement", "blocks"], right: ["meters", "inspector", "modulators", "snapshots"], bottom }, ["blocks", "modulators", "snapshots"]) },
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "mastering", "export"], right: ["analyser", "meters", "history"] }) },
-  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
+  { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "generate", "field", "kits", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
   { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "speech", "restore"], right: ["markers", "recording", "inspector", "collab"], bottom: ["export", "history"] }, ["restore", "collab"]) },
   { id: "post", label: "Post-production", view: "arrange", panels: layout({ center: ["arrangement", "post", "speech", "restore"], left: ["markers"], right: ["video", "inspector", "collab"], bottom: ["mixer", "export"] }, ["speech", "restore"]) },
-  { id: "live", label: "Live", view: "mix", panels: layout({ center: ["mixer"], left: ["markers"], right: ["meters", "recording"] }) },
+  { id: "beats", label: "Beats and sequencing", view: "arrange", panels: layout({ center: ["arrangement", "steps", "piano", "chords", "score"], left: ["library"], right: ["inspector", "recording"], bottom: ["mixer"] }) },
+  { id: "live", label: "Live", view: "mix", panels: layout({ center: ["launcher", "mixer"], left: ["setlist", "markers"], right: ["meters", "recording"] }) },
 ];
 
 function savedPanels(value: unknown, view: StudioView): StudioLayout {

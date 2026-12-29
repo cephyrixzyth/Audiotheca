@@ -39,6 +39,7 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: effect builder**. Build your own live effect from parallel lanes of built-in effects with LFOs and four named, automatable macros, start from six examples, and keep it as a preset or rack.
 - **Studio: many more live effects**. Dynamic EQ, spectral ducker, convolution reverb with your own impulse responses, amp, cabinet (with impulse responses), pedals, wah, tape, vocoder, pitch shifter, harmonizer, widener, formant shifter, reverse echo, grain freeze, vowel tract filter, phase disperser, wavecycle bender and spring reverb. Compressor, gate, ducker, dynamic EQ and vocoder take a sidechain key from another track. Any insert can run only in chosen spans of time, has A/B settings and preset search, and EQ-type inserts show a live spectrum.
 - **Studio: timeline blocks**. Effects that process every track above them for a stretch of time, automation that moves one control on several tracks at once (with reverse), and sends placed in time: delayed, reversed when the receive comes first, or looping back as a feedback echo.
+- **Studio: neural amp models and baked blocks**. A neural amp model insert plays `.nam` captures (WaveNet and LSTM) live and in bounces, with tone controls and level match; models are saved with the project. Timeline effect blocks can be baked to audio to save processing, and go back to live by themselves when anything they were rendered from changes.
 - **Studio: modulators**. LFOs, random steps, envelope followers and macro knobs that move any control on any track, each target with its own depth.
 - **Studio: mastering assistant and analyser**. A master chain for 13 genres and 20 delivery targets, reference tracks with loudness-matched A/B and tone matching, fader balancing by loudness, a vocal rider, auto ducking, frequency clash finding, and printing the mix, a bus or a track to a new track. A master analyser with spectrum, third-octave bars, vectorscope, correlation, live loudness and mono, side and single-channel listening.
 - **Studio: snapshots and templates**. Mix snapshots with partial recall, safe tracks and morphing; channel strip presets; track templates with their busses.
@@ -52,6 +53,20 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: recording**. Click sounds, levels, accents, subdivisions, count-in bars and a click only while recording; a tuner with instrument tunings; punch in and out with pre- and post-roll. Input buffers keep everything played above a threshold even when not recording (add as many as you like) and drop a piece in with a click, trimmed of silence. The Studio's own output can be captured continuously and grabbed as a clip for resampling.
 - **Studio: post-production**. Project timecode (including drop frame), an ADR cue list with a CSV cue sheet and markers, markers as an EDL, field recorder import that places Broadcast WAV files by timecode and splits polyphonic files into one track per microphone, and conforming to a new picture cut with a change list.
 - **Studio: comments and versions**. Timeline comments with replies and resolve, named versions kept in the project with a comparison, restore and branch, and, for projects saved to an account, every save kept as a version plus sharing with other people on the server to listen, comment or edit.
+
+- **Studio: step sequencer**. Drum grids and melodic step lanes on MIDI clips with per-step probability, trig conditions, ratchets, nudge, gate, pitch offset, swing, polymeter rows, Euclidean and random fills, starter beats, and conversion to and from notes.
+- **Studio: MIDI effects**. Arpeggiator (13 modes, live from a keyboard too), chord, scale lock, follow chord track, groove, humanize, velocity, transpose, note echo, random and note length, in a chain per MIDI track. Bounces and MIDI export include them.
+- **Studio: grooves and chord track**. Swing and feel templates, grooves extracted from MIDI or audio clips, a chord track with progressions and chord detection, and parts generated from it.
+- **Studio: tempo ramps** between tempo changes, and **Randomize** and **Mutate** for instruments, insert effects and MIDI effects.
+- **Studio: new instruments**. Wavetable, FM, duo FM (cross-mod, noise and width), noise and vocal tract instruments, with shared pitch, tone and envelope parameters so lanes and mappings carry across instruments. Granular speed, transpose, smoothness and regularity; sampler end and slices.
+- **Studio: per-note expression**. Bend, pressure and timbre curves on each note, drawn in the piano roll or recorded from an MPE controller, with eight ready shapes.
+- **Studio: score**. A grand-staff view of MIDI clips with key detection, MusicXML and SVG export and printing.
+- **Studio: clip pan and transpose** for MIDI clips, **value ranges** for automation lanes, and **Play from the keyboard** for audio clips.
+- **Studio: texture field**. A field of drifting sound nodes that bend each other by distance, with freeze, randomize and render to the timeline.
+- **Studio: sample kits**. Slice by hits, equal parts or the grid, split clips, make a slice sampler track, and export kits as SFZ, Decent Sampler, WAV folders, sample chains and hardware-ready formats.
+- **Studio: clip launcher**. Slots and scenes with launch quantize, trigger, toggle and gate modes, and follow actions.
+- **Studio: setlists**. Ordered lists of projects with stage notes, autoplay and advance at the end of a song.
+- **Studio: generate sounds**. Music and sound effects from a description, and voice conversion, through new `generate_audio` and `convert_voice` extension hooks.
 
 ## v1.12.0
 

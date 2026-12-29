@@ -8,6 +8,8 @@
 import { valueAt } from "./automation";
 import { EFFECTS, clampParam } from "./effects";
 import type { Effect } from "./effects";
+import { bakeState } from "./bake";
+import type { BlockBake } from "./bake";
 import type { AutomationLane, AutomationPoint, Send, Session, Track } from "./model";
 
 export type BlockScope = {
@@ -26,6 +28,8 @@ export type FxBlock = BlockScope & {
   effect: Effect;
   /** Wet/dry amount over the block (session times, 0 to 1), for effects with a Mix control. */
   mix?: AutomationPoint[];
+  /** The block rendered to audio per track (see bake.ts). */
+  bake?: BlockBake;
 };
 
 /** An automation block that moves one parameter on every track it covers. */
@@ -110,6 +114,8 @@ export function expandBlocks(s: Session): Session {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   for (const fx of b.fx) {
     if (fx.end <= fx.start) continue;
+    // A current bake plays in place of the block, so its effect isn't built.
+    if (fx.bake && bakeState(s, fx) === "baked") continue;
     const hasMix = EFFECTS[fx.effect.type].params.some((p) => p.key === "mix");
     for (const t0 of blockTracks(s, fx)) {
       const t = byId.get(t0.id)!;
