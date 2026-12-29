@@ -30,7 +30,14 @@ export class InputRecorder {
   private firstChunkTime: number | null = null;
   private peakValue = 0;
   private generation = 0;
+  private listeners = new Set<(data: Float32Array[]) => void>();
   channels = 1;
+
+  /** Hears every block of input, recording or not (rolling buffers, the tuner). Returns a remover. */
+  listen(fn: (data: Float32Array[]) => void) {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  }
 
   constructor(
     readonly ctx: AudioContext,
@@ -66,6 +73,7 @@ export class InputRecorder {
     this.source.connect(this.monitorGain);
     const take = (data: Float32Array[], at?: number) => {
       for (const c of data) for (let i = 0; i < c.length; i++) this.peakValue = Math.max(this.peakValue, Math.abs(c[i]));
+      for (const fn of this.listeners) fn(data);
       if (this.capturing && (at === undefined || at >= this.captureStart)) {
         if (!this.chunks.length) this.firstChunkTime = at ?? null;
         this.chunks.push(data);

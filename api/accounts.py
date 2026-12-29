@@ -153,6 +153,23 @@ CREATE TABLE IF NOT EXISTS projects (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS projects_owner ON projects(storage_key);
+CREATE TABLE IF NOT EXISTS project_versions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL,
+    saved_by TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_versions_project ON project_versions(project_id);
+CREATE TABLE IF NOT EXISTS project_shares (
+    project_id TEXT NOT NULL,
+    target_key TEXT NOT NULL,
+    access TEXT NOT NULL DEFAULT 'view',
+    created_at REAL NOT NULL,
+    PRIMARY KEY (project_id, target_key)
+);
+CREATE INDEX IF NOT EXISTS project_shares_target ON project_shares(target_key);
 """
 
 _write_lock = threading.RLock()
@@ -627,42 +644,82 @@ def _clean_project_name(name: str | None) -> str:
     return text or "Untitled project"
 
 
-def _project_row(row: sqlite3.Row) -> dict[str, object]:
-    return {
+def _project_row(row: sqlite3.Row, access: str = "owner", owner_name: str = "") -> dict[str, object]:
+    out: dict[str, object] = {
         "id": row["id"],
         "name": row["name"],
         "size": int(row["size"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        "access": access,
     }
+    if access != "owner":
+        out["shared"] = True
+        out["owner"] = owner_name
+    return out
+
+
+def _owner_name(conn: sqlite3.Connection, storage_key: str) -> str:
+    if storage_key == "local":
+        row = conn.execute("SELECT display_name, username FROM users WHERE owner = 1 LIMIT 1").fetchone()
+    else:
+        row = conn.execute("SELECT display_name, username FROM users WHERE id = ?", (int(storage_key[1:]),)).fetchone()
+    return (row["display_name"] or row["username"]) if row else "This workspace"
 
 
 def list_projects(identity: Identity) -> list[dict[str, object]]:
+    """Projects this account owns, then projects others shared with it."""
     with _connect() as conn:
         rows = conn.execute(
             "SELECT * FROM projects WHERE storage_key = ? ORDER BY updated_at DESC", (identity.storage_key,)
         ).fetchall()
-    return [_project_row(row) for row in rows]
+        shared = conn.execute(
+            "SELECT p.*, s.access AS share_access FROM projects p JOIN project_shares s ON s.project_id = p.id "
+            "WHERE s.target_key = ? AND p.storage_key != ? ORDER BY p.updated_at DESC",
+            (identity.storage_key, identity.storage_key),
+        ).fetchall()
+        return [_project_row(row) for row in rows] + [
+            _project_row(row, row["share_access"], _owner_name(conn, row["storage_key"])) for row in shared
+        ]
+
+
+ACCESS_LEVELS = ("view", "comment", "edit")
+_RANK = {"view": 0, "comment": 1, "edit": 2, "owner": 3}
+
+
+def _project_access(conn: sqlite3.Connection, identity: Identity, project_id: str, need: str = "view") -> tuple[sqlite3.Row, str]:
+    """A project row and this account's access to it: its own, or shared with it at least at `need`."""
+    if not PROJECT_ID_RE.match(project_id or ""):
+        raise AccountError("No such project.", status=404)
+    row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if row is None:
+        raise AccountError("No such project.", status=404)
+    if row["storage_key"] == identity.storage_key:
+        return row, "owner"
+    share = conn.execute(
+        "SELECT access FROM project_shares WHERE project_id = ? AND target_key = ?", (project_id, identity.storage_key)
+    ).fetchone()
+    if share is None:
+        raise AccountError("No such project.", status=404)
+    if need == "owner":
+        raise AccountError("Only the project's owner can do this.", status=403)
+    if _RANK.get(share["access"], 0) < _RANK[need]:
+        raise AccountError(f"This project was shared with you to {share['access']} only.", status=403)
+    return row, share["access"]
 
 
 def _owned_project(conn: sqlite3.Connection, identity: Identity, project_id: str) -> sqlite3.Row:
-    if not PROJECT_ID_RE.match(project_id or ""):
-        raise AccountError("No such project.", status=404)
-    row = conn.execute(
-        "SELECT * FROM projects WHERE id = ? AND storage_key = ?", (project_id, identity.storage_key)
-    ).fetchone()
-    if row is None:
-        raise AccountError("No such project.", status=404)
-    return row
+    return _project_access(conn, identity, project_id, "owner")[0]
 
 
 def project_file(identity: Identity, project_id: str) -> tuple[Path, dict[str, object]]:
     with _connect() as conn:
-        row = _owned_project(conn, identity, project_id)
-    path = projects_dir(identity.storage_key) / f"{row['id']}.audiotheca"
+        row, access = _project_access(conn, identity, project_id, "view")
+        meta = _project_row(row, access, _owner_name(conn, row["storage_key"]) if access != "owner" else "")
+    path = projects_dir(row["storage_key"]) / f"{row['id']}.audiotheca"
     if not path.is_file():
         raise AccountError("This project's file is missing.", status=404)
-    return path, _project_row(row)
+    return path, meta
 
 
 def save_project(identity: Identity, project_id: str | None, name: str | None, chunks: Iterator[bytes]) -> dict[str, object]:
@@ -717,6 +774,41 @@ def _publish_with_index(tmp: Path, target: Path) -> Iterator[sqlite3.Connection]
         previous.unlink(missing_ok=True)
 
 
+MAX_PROJECT_VERSIONS = 20
+
+
+def versions_dir(storage_key: str, project_id: str) -> Path:
+    if not PROJECT_ID_RE.fullmatch(project_id):
+        raise AccountError("No such project.", status=404)
+    return projects_dir(storage_key) / "versions" / project_id
+
+
+def _keep_version(conn: sqlite3.Connection, row: sqlite3.Row, identity: Identity, label: str = "") -> None:
+    """Keeps the project's current file as a version before it is replaced, and drops the oldest unlabelled ones."""
+    current = projects_dir(row["storage_key"]) / f"{row['id']}.audiotheca"
+    if not current.is_file():
+        return
+    folder = versions_dir(row["storage_key"], row["id"])
+    folder.mkdir(parents=True, exist_ok=True)
+    vid = secrets.token_urlsafe(9)
+    target = folder / f"{vid}.audiotheca"
+    try:
+        os.link(current, target)
+    except OSError:
+        shutil.copyfile(current, target)
+    conn.execute(
+        "INSERT INTO project_versions (id, project_id, label, size, saved_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (vid, row["id"], label[:120], int(row["size"]), identity.display_name or identity.username, row["updated_at"]),
+    )
+    old = conn.execute(
+        "SELECT id FROM project_versions WHERE project_id = ? AND label = '' ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+        (row["id"], MAX_PROJECT_VERSIONS),
+    ).fetchall()
+    for v in old:
+        conn.execute("DELETE FROM project_versions WHERE id = ?", (v["id"],))
+        (folder / f"{v['id']}.audiotheca").unlink(missing_ok=True)
+
+
 def publish_project(identity: Identity, project_id: str | None, name: str | None, tmp: Path) -> dict[str, object]:
     """Publish only a complete, closed upload from this account's project directory."""
     folder = projects_dir(identity.storage_key)
@@ -731,10 +823,18 @@ def publish_project(identity: Identity, project_id: str | None, name: str | None
     if project_id and not PROJECT_ID_RE.fullmatch(project_id):
         raise AccountError("No such project.", status=404)
     pid = project_id or secrets.token_urlsafe(12)
-    with _write_lock, _publish_with_index(tmp, folder / f"{pid}.audiotheca") as conn:
+    owner_key = identity.storage_key
+    access = "owner"
+    if project_id:
+        with _connect() as conn:
+            existing, access = _project_access(conn, identity, project_id, "edit")
+            owner_key = existing["storage_key"]
+    target = projects_dir(owner_key) / f"{pid}.audiotheca"
+    with _write_lock, _publish_with_index(tmp, target) as conn:
         if project_id:
-            row = _owned_project(conn, identity, project_id)
-            final_name = _clean_project_name(name) if name else row["name"]
+            row, access = _project_access(conn, identity, project_id, "edit")
+            _keep_version(conn, row, identity)
+            final_name = _clean_project_name(name) if name and access == "owner" else row["name"]
             conn.execute(
                 "UPDATE projects SET name = ?, size = ?, updated_at = ? WHERE id = ?",
                 (final_name, size, now, row["id"]),
@@ -745,7 +845,109 @@ def publish_project(identity: Identity, project_id: str | None, name: str | None
                 (pid, identity.storage_key, _clean_project_name(name), size, now, now),
             )
         row = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
-    return _project_row(row)
+        return _project_row(row, access, _owner_name(conn, row["storage_key"]) if access != "owner" else "")
+
+
+def list_versions(identity: Identity, project_id: str) -> list[dict[str, object]]:
+    with _connect() as conn:
+        row, _ = _project_access(conn, identity, project_id, "view")
+        rows = conn.execute(
+            "SELECT * FROM project_versions WHERE project_id = ? ORDER BY created_at DESC", (row["id"],)
+        ).fetchall()
+    return [{"id": v["id"], "label": v["label"], "size": int(v["size"]), "saved_by": v["saved_by"], "saved_at": v["created_at"]} for v in rows]
+
+
+def version_file(identity: Identity, project_id: str, version_id: str) -> tuple[Path, dict[str, object]]:
+    with _connect() as conn:
+        row, _ = _project_access(conn, identity, project_id, "view")
+        v = conn.execute("SELECT * FROM project_versions WHERE id = ? AND project_id = ?", (version_id, row["id"])).fetchone()
+    if v is None:
+        raise AccountError("No such version.", status=404)
+    path = versions_dir(row["storage_key"], row["id"]) / f"{v['id']}.audiotheca"
+    if not path.is_file():
+        raise AccountError("This version's file is missing.", status=404)
+    return path, {"name": row["name"], "label": v["label"], "saved_at": v["created_at"]}
+
+
+def label_version(identity: Identity, project_id: str, version_id: str, label: str) -> dict[str, object]:
+    """Names a version, which also keeps it from being pruned."""
+    with _write_lock, _connect() as conn:
+        row, _ = _project_access(conn, identity, project_id, "edit")
+        cur = conn.execute(
+            "UPDATE project_versions SET label = ? WHERE id = ? AND project_id = ?",
+            (" ".join(str(label).split())[:120], version_id, row["id"]),
+        )
+        if not cur.rowcount:
+            raise AccountError("No such version.", status=404)
+    return {"ok": True}
+
+
+def restore_version(identity: Identity, project_id: str, version_id: str) -> dict[str, object]:
+    """Makes a version the current project again. The file it replaces is kept as a version too."""
+    path, _ = version_file(identity, project_id, version_id)
+    tmp = new_upload(identity)
+    shutil.copyfile(path, tmp)
+    try:
+        return publish_project(identity, project_id, None, tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def share_targets(identity: Identity) -> list[dict[str, object]]:
+    """Other accounts a project can be shared with."""
+    with _connect() as conn:
+        rows = conn.execute("SELECT id, username, display_name, owner FROM users WHERE disabled = 0 ORDER BY username").fetchall()
+    out = []
+    for r in rows:
+        key = "local" if r["owner"] else f"u{r['id']}"
+        if key != identity.storage_key:
+            out.append({"username": r["username"], "display_name": r["display_name"] or r["username"]})
+    return out
+
+
+def _user_key(conn: sqlite3.Connection, username: str) -> str:
+    r = conn.execute("SELECT id, owner, disabled FROM users WHERE username = ?", (str(username).strip(),)).fetchone()
+    if r is None or r["disabled"]:
+        raise AccountError(f"There is no account called {username}.", status=404)
+    return "local" if r["owner"] else f"u{r['id']}"
+
+
+def list_shares(identity: Identity, project_id: str) -> list[dict[str, object]]:
+    with _connect() as conn:
+        row = _owned_project(conn, identity, project_id)
+        rows = conn.execute("SELECT target_key, access FROM project_shares WHERE project_id = ? ORDER BY created_at", (row["id"],)).fetchall()
+        out = []
+        for r in rows:
+            if r["target_key"] == "local":
+                u = conn.execute("SELECT username, display_name FROM users WHERE owner = 1 LIMIT 1").fetchone()
+            else:
+                u = conn.execute("SELECT username, display_name FROM users WHERE id = ?", (int(r["target_key"][1:]),)).fetchone()
+            if u:
+                out.append({"username": u["username"], "display_name": u["display_name"] or u["username"], "access": r["access"]})
+    return out
+
+
+def set_shares(identity: Identity, project_id: str, shares: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Replaces who a project is shared with: [{username, access: view | comment | edit}]."""
+    if not isinstance(shares, list) or len(shares) > 100:
+        raise AccountError("Share with at most 100 accounts.")
+    with _write_lock, _connect() as conn:
+        row = _owned_project(conn, identity, project_id)
+        wanted: dict[str, str] = {}
+        for item in shares:
+            if not isinstance(item, dict):
+                continue
+            access = str(item.get("access") or "view")
+            if access not in ACCESS_LEVELS:
+                raise AccountError("Access must be view, comment or edit.")
+            key = _user_key(conn, str(item.get("username") or ""))
+            if key != row["storage_key"]:
+                wanted[key] = access
+        conn.execute("DELETE FROM project_shares WHERE project_id = ?", (row["id"],))
+        now = _now()
+        for key, access in wanted.items():
+            conn.execute("INSERT INTO project_shares (project_id, target_key, access, created_at) VALUES (?, ?, ?, ?)", (row["id"], key, access, now))
+    return list_shares(identity, project_id)
 
 
 def rename_project(identity: Identity, project_id: str, name: str) -> dict[str, object]:
@@ -760,6 +962,9 @@ def delete_project(identity: Identity, project_id: str) -> None:
     with _write_lock, _connect() as conn:
         row = _owned_project(conn, identity, project_id)
         conn.execute("DELETE FROM projects WHERE id = ?", (row["id"],))
+        conn.execute("DELETE FROM project_versions WHERE project_id = ?", (row["id"],))
+        conn.execute("DELETE FROM project_shares WHERE project_id = ?", (row["id"],))
+    shutil.rmtree(versions_dir(row["storage_key"], row["id"]), ignore_errors=True)
     path = projects_dir(identity.storage_key) / f"{row['id']}.audiotheca"
     try:
         path.unlink()
