@@ -60,13 +60,12 @@
   gap: 0.25rem;
 }
 
+/* Field labels are sentence case, like .form-field labels in every other form. */
 .context-label,
 .field-label-inline {
   font-size: var(--ui-fs-xs);
   font-weight: 500;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .field-label-inline {
