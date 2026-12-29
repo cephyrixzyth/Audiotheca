@@ -97,8 +97,14 @@ def _ucs_args(body: dict) -> dict[str, object]:
         # Keys are the caller's raw paths; re-key them to the validated ones.
         fx_names = {str(c): str(fx_names.get(str(raw)) or "") for raw, c in zip(paths, checked)
                     if fx_names.get(str(raw))}
+    overrides = body.get("rows") if isinstance(body.get("rows"), dict) else None
+    if overrides:
+        # Per-file values from the batch editor grid, keyed by the caller's raw paths.
+        overrides = {str(c): {str(k): str(v)[:2000] for k, v in dict(overrides.get(str(raw)) or {}).items()}
+                     for raw, c in zip(paths, checked) if isinstance(overrides.get(str(raw)), dict)}
     return {
         "paths": checked,
+        "overrides": overrides,
         "cat_id": str(body.get("cat_id") or "").strip(),
         "creator_id": str(body.get("creator_id") or "").strip(),
         "source_id": str(body.get("source_id") or "").strip(),

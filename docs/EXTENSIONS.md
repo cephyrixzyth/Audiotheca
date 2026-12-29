@@ -21,6 +21,8 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `embed_audio(path)` | function returning a list of floats | Audio embedding for the sample finder (for example a CLAP model you install). When present, the index stores these vectors and ranks by them instead of the built-in spectral features. Changing or removing the embedder re-analyses the index on the next run. Only the first extension with `embed_audio` is used |
 | `embed_text(text)` | function returning a list of floats | Optional, next to `embed_audio` in the same extension. Text embedding in the same space as the audio embeddings, so the Library's "Search by sound" ranks samples by a plain description. Without it, descriptions use the built-in descriptor words (bright, dark, noisy, tonal, punchy, soft, short, long, busy, sparse, sustained, decaying, one-shot, loop) |
 | `classify_audio(path)` | function returning a list of `(label, score)` pairs | Optional. Sound types heard in the file (for example a trained classifier), with scores from 0 to 1; labels scoring 0.5 or more become suggested tags in the Library. Without it, built-in rules suggest kick, snare, hi-hat, cymbal, tom, bass, pad, pluck, loop, texture and one-shot |
+| `detect_instruments(path)` | function returning a dict of name to score (0 to 1) | Optional. What plays in a song (for example `drums`, `bass`, `vocals`, `guitar`, `piano`). Used in **Tempo and key** and the Library inspector in place of the built-in spectral guess and of levels read from separated stems |
+| `classify_genre(path)` | function returning a list of `(label, score)` pairs | Optional. Genres for a song, shown with its analysis |
 | `separate_stems(path, out_dir, stems)` | function returning a list of file paths | Optional. Splits the song at `path` into the stems named in `stems` (`vocals`, `no_vocals`, or `drums`, `bass`, `vocals`, `other`), writes them as WAV files into `out_dir` and returns their paths. Used by "Separate stems" in the Library ahead of Demucs. Without it, and without the `demucs` package installed, the Library shows how to install Demucs |
 | `transcribe(path, language)` | function returning a list of words | Optional. Transcribes the audio file at `path` (`language` is a code such as `en`, or empty to detect it) and returns `[{"start": seconds, "end": seconds, "text": "word", "speaker": "optional"}, ...]`. Used by Studio's Speech panel and the library speech search ahead of the `faster-whisper`, `openai-whisper` and `whisper.cpp` engines |
 
@@ -52,5 +54,7 @@ def export_run(stamp: str, items: list[dict]) -> tuple[str, str]:
     lines += [f'{i["vendor"]},{i["item_name"]},{i["size_mb"]}' for i in items]
     return f"vendor_sizes_{stamp}.csv", "\n".join(lines)
 ```
+
+`docs/extensions/clap_search.py` is a working example of `embed_audio`, `embed_text`, `classify_genre` and `detect_instruments` built on an open CLAP model. Copy it into your extensions folder and install `torch` and `transformers`; the model (about 600 MB) downloads on first use, or set `AUDIOTHECA_CLAP_MODEL` to another checkpoint or a local folder.
 
 The air-gap setting does not reach inside extension code. An extension that makes network calls does so on its own.
