@@ -11,6 +11,7 @@ import { MAX_ENV, envelopeAt } from "../../studio/shape";
 import type { AudioBank } from "../../studio/engine";
 import {
   AUTOMATION_MODES,
+  MIN_CLIP,
   MASTER,
   TRACK_ROW_MAX,
   TRACK_ROW_MIN,
@@ -104,6 +105,17 @@ export type TimelineApi = {
   /** Mixer controls such as mute, so a press records into automation like the mixer's does. */
   control?: (stripId: string, param: string, value: number, phase: ControlPhase) => void;
   writing?: (stripId: string, param: string) => boolean;
+  /** A modal tool that stays on until Escape: clicks slice clips, or stamp copies of the selection. */
+  tool?: "slice" | "stamp" | null;
+  applyTool?: (trackId: string, clipId: string | null, time: number) => void;
+  /** Where the pointer is over the lanes (null when it leaves), and how far down its row (0 to 1). */
+  hover?: (time: number | null, depth: number) => void;
+  /** Widens a clip selection to whole clip groups. */
+  expand?: (ids: string[]) => string[];
+  /** Stretches a clip to a new length by changing its speed (Ctrl-drag of the end handle). */
+  stretch?: (clipId: string, length: number) => void;
+  /** The unprocessed audio under a clip whose source is a same-length render (repair, plugins, script). */
+  original?: (clip: Clip) => AudioBuffer | undefined;
 };
 
 /* ---------- Waveform peaks, cached per decoded buffer ---------- */
@@ -130,7 +142,7 @@ function peaks(buffer: AudioBuffer) {
   return p;
 }
 
-function ClipWave({ clip, buffer, color, width, rowHeight }: { clip: Clip; buffer?: AudioBuffer; color: string; width: number; rowHeight: number }) {
+function ClipWave({ clip, buffer, original, color, width, rowHeight }: { clip: Clip; buffer?: AudioBuffer; original?: AudioBuffer; color: string; width: number; rowHeight: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current,
@@ -141,7 +153,10 @@ function ClipWave({ clip, buffer, color, width, rowHeight }: { clip: Clip; buffe
     canvas.width = w;
     canvas.height = h;
     ctx.clearRect(0, 0, w, h);
-    const p = peaks(buffer);
+    // The processed audio draws faintly over the unprocessed original, so a change shows.
+    for (const [buf, alpha] of (original ? [[original, 0.28], [buffer, 0.7]] : [[buffer, 1]]) as [AudioBuffer, number][]) {
+    ctx.globalAlpha = alpha;
+    const p = peaks(buf);
     ctx.fillStyle = color;
     const from = clip.offset * PEAK_RATE,
       span = clip.length * PEAK_RATE;
@@ -159,7 +174,9 @@ function ClipWave({ clip, buffer, color, width, rowHeight }: { clip: Clip; buffe
       const y = Math.max(0.5, Math.min(1, m * g) * h * 0.46);
       ctx.fillRect(x, h / 2 - y, 1, y * 2);
     }
-  }, [buffer, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, clip.reverse, color, width, rowHeight]);
+    }
+    ctx.globalAlpha = 1;
+  }, [buffer, original, clip.offset, clip.length, clip.gain, clip.fadeIn, clip.fadeOut, clip.fadeInShape, clip.fadeOutShape, clip.reverse, color, width, rowHeight]);
   return <canvas ref={ref} className="daw-clip-wave" aria-hidden="true" />;
 }
 
@@ -313,6 +330,33 @@ function Ruler({ api, width }: { api: TimelineApi; width: number }) {
             ♩{Math.round(x.tempo * 10) / 10} {x.meter.join("/")}
           </span>
         ))}
+      {(s.regions ?? []).map((r) => (
+        <span
+          key={"region" + r.id}
+          className={"daw-region is-" + r.kind}
+          style={{ left: r.start * pps, width: r.kind === "start" ? undefined : Math.max(2, (r.end - r.start) * pps) }}
+          title={(r.name ? r.name + " · " : "") + (r.kind === "loop" ? `Loop region: repeats ${formatClock(r.span ?? r.end - r.start)} to ${formatClock(r.end)}` : r.kind === "choke" ? `Choke region to ${formatClock(r.end)}` : "Restart point")}
+        >
+          {r.kind === "start" ? "▶" : r.kind === "loop" ? "⟲" : "✕"}
+        </span>
+      ))}
+      {(s.tempoGuides ?? []).map((g, i) => (
+        <span key={"guide" + i} className="daw-guide-mark" style={{ left: g * pps }} title={`Tempo guide ${i + 1} at ${formatClock(g)}`} aria-hidden="true" />
+      ))}
+      {(s.comments ?? []).map((c) => (
+        <button
+          type="button"
+          key={"note" + c.id}
+          className={"daw-comment-pin" + (c.resolved ? " is-resolved" : "")}
+          style={{ left: c.time * pps }}
+          title={`${c.author ? c.author + ": " : ""}${c.text}${c.replies?.length ? ` (${c.replies.length} replies)` : ""}`}
+          aria-label={"Comment at " + formatClock(c.time)}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => api.seek(c.time)}
+        >
+          ✎
+        </button>
+      ))}
       {s.markers.map((m) => (
         <button
           type="button"
@@ -386,21 +430,30 @@ function rowShift(now: Session, origin: Session, anchor: Clip, x: number, y: num
 
 type Drag =
   | { kind: "move"; origin: Session; x: number; y: number; ids: string[]; anchor: Clip; moved?: boolean }
-  | { kind: "trimStart" | "trimEnd" | "fadeIn" | "fadeOut" | "gain"; origin: Session; x: number; y: number; clip: Clip };
+  | { kind: "trimStart" | "trimEnd" | "stretch" | "fadeIn" | "fadeOut" | "gain"; origin: Session; x: number; y: number; clip: Clip };
 
 function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; clip: Clip; drag: React.MutableRefObject<Drag | null> }) {
   const { pps } = api;
   const selected = api.selection.includes(clip.id);
   const width = Math.max(2, clip.length * pps);
+  const midi = isMidi(clip);
   const begin = (e: ReactPointerEvent, kind: Drag["kind"]) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (api.tool && api.applyTool) {
+      const r = (e.currentTarget as HTMLElement).closest(".daw-clip")!.getBoundingClientRect();
+      const raw = clip.start + clamp((e.clientX - r.left) / pps, 0, clip.length);
+      api.applyTool(track.id, clip.id, api.snapStep && !e.altKey ? api.snapTime(raw) : raw);
+      return;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (kind === "trimEnd" && (e.ctrlKey || e.metaKey) && api.stretch && !midi) kind = "stretch";
     if (kind === "move") {
       let ids = api.selection;
       if (e.shiftKey || e.metaKey || e.ctrlKey)
         ids = selected ? ids.filter((x) => x !== clip.id) : [...ids, clip.id];
       else if (!selected) ids = [clip.id];
+      if (api.expand && !e.altKey) ids = api.expand(ids);
       api.select(track.id, ids);
       drag.current = { kind, origin: api.session, x: e.clientX, y: e.clientY, ids, anchor: clip };
     } else {
@@ -429,6 +482,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
     const sn = (t: number) => (step && !e.altKey ? api.snapTime(t) : t);
     if (d.kind === "trimStart") api.preview(trimStart(s, c.id, sn(c.start + dt)), "Trim clip start");
     else if (d.kind === "trimEnd") api.preview(trimEnd(s, c.id, sn(clipEnd(c) + dt)), "Trim clip end");
+    else if (d.kind === "stretch") api.preview(editClip(s, c.id, { length: Math.max(MIN_CLIP, sn(clipEnd(c) + dt) - c.start) }), "Stretch clip");
     else if (d.kind === "fadeIn") api.preview(editClip(s, c.id, { fadeIn: Math.max(0, c.fadeIn + dt) }), "Fade in");
     else if (d.kind === "fadeOut") api.preview(editClip(s, c.id, { fadeOut: Math.max(0, c.fadeOut - dt) }), "Fade out");
     else if (d.kind === "gain") {
@@ -437,10 +491,18 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
     }
   };
   const end = () => {
-    if (drag.current) api.commit();
+    const d = drag.current;
     drag.current = null;
+    if (d?.kind === "stretch" && api.stretch) {
+      const now = api.session.tracks.flatMap((t) => t.clips).find((x) => x.id === d.clip.id);
+      // The preview only showed the new length; the stretch renders from the clip as it was.
+      api.preview(d.origin, "Stretch clip");
+      api.commit();
+      if (now && Math.abs(now.length - d.clip.length) > 1e-3) api.stretch(d.clip.id, now.length);
+      return;
+    }
+    if (d) api.commit();
   };
-  const midi = isMidi(clip);
   const path = midi ? "" : fadePath(clip, width, 100);
   return (
     <div
@@ -472,7 +534,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       }}
     >
       {midi ? <ClipNotes clip={clip} width={width} /> : api.showWaveforms &&
-        <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} color={track.color} width={width} rowHeight={api.rowHeight} />}
+        <ClipWave clip={clip} buffer={api.bank.get(clip.sourceId)} original={api.original?.(clip)} color={track.color} width={width} rowHeight={api.rowHeight} />}
       {path && (
         <svg className="daw-clip-fades" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} />
@@ -495,7 +557,7 @@ function ClipView({ api, track, clip, drag }: { api: TimelineApi; track: Track; 
       {width > 14 && (
         <>
           <i className="daw-handle daw-trim-l" title="Trim start" onPointerDown={(e) => begin(e, "trimStart")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-          <i className="daw-handle daw-trim-r" title="Trim end" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+          <i className="daw-handle daw-trim-r" title="Trim end (Ctrl-drag to stretch)" onPointerDown={(e) => begin(e, "trimEnd")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
           {!midi && (
           <>
           <i
@@ -1171,7 +1233,45 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
       api.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, zoomAnchor.current.time);
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    // Two-finger pinch zooms on touch screens, around the point between the fingers.
+    const touches = new Map<number, number>();
+    let spread = 0;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      touches.set(e.pointerId, e.clientX);
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        spread = Math.abs(a - b);
+      }
+    };
+    const moved = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || !touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, e.clientX);
+      if (touches.size !== 2 || spread < 20) return;
+      const [a, b] = [...touches.values()];
+      const now = Math.abs(a - b);
+      if (Math.abs(now - spread) < 12) return;
+      const r = el.getBoundingClientRect();
+      const x = (a + b) / 2 - r.left - HEADER;
+      zoomAnchor.current = { time: Math.max(0, (el.scrollLeft + x) / pps), x, at: performance.now() };
+      api.zoomBy(now / spread, zoomAnchor.current.time);
+      spread = now;
+    };
+    const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) spread = 0;
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", moved);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", moved);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
   });
   return (
     <>
@@ -1209,6 +1309,7 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
               <div className="daw-row" style={{ height: h }} data-density={h < 44 ? "tight" : h < 60 ? "compact" : undefined} data-sized={t.height !== undefined || undefined}>
                 <TrackHeader api={api} track={t} height={h} />
                 <div
+                  data-tool={api.tool || undefined}
                   className={"daw-lane-area" + (t.kind === "bus" ? " is-bus" : t.kind === "midi" ? " is-midi" : "")}
                   style={{ width }}
                   onDoubleClick={(e) => {
@@ -1222,10 +1323,20 @@ export function Timeline({ api: given }: { api: TimelineApi }) {
                     api.select(t.id, [clip.id]);
                     api.openClip(clip.id);
                   }}
+                  onPointerMove={(e) => {
+                    if (!api.hover) return;
+                    const r = e.currentTarget.getBoundingClientRect();
+                    api.hover(Math.max(0, (e.clientX - r.left) / pps), clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1));
+                  }}
+                  onPointerLeave={() => api.hover?.(null, 0)}
                   onPointerDown={(e) => {
                     if (e.button !== 0 || e.target !== e.currentTarget) return;
                     const r = e.currentTarget.getBoundingClientRect();
                     const time = (e.clientX - r.left) / pps;
+                    if (api.tool && api.applyTool) {
+                      api.applyTool(t.id, null, api.snapStep && !e.altKey ? api.snapTime(time) : time);
+                      return;
+                    }
                     api.select(t.id, []);
                     api.seek(api.snapStep ? api.snapTime(time) : time);
                   }}

@@ -275,6 +275,67 @@ Open **Sound designer** (folded under the timeline in the default layout, or the
 
 Each sound is the same every time for the same settings and take, so projects open the same everywhere. Sounds are peak-normalised to -3 dBFS.
 
+## Clip tools
+
+The **Clip tools** panel works on the clips selected on the timeline.
+
+- **Strip silence and split**: split at silence (threshold, shortest silence and sound, how much to keep before and after, remove the silent parts or only split around them) or at transients (sensitivity, shortest gap). New edges get a short fade.
+- **Change every selected clip**: add or set gain, normalize to a peak or loudness, set fades, rename with a pattern (`#` is the number, `##` pads it, `{name}` is the old name), line clips up end to end with a gap, quantize starts to beats, trim silent ends, reverse and mute.
+- **Groups**: Ctrl+G groups the selected clips and Ctrl+Shift+G ungroups. Clicking any clip of a group selects the whole group (Alt-click picks one clip). Groups can hold groups.
+- **Apply in place** writes clip gain, fades, envelope and reverse into new audio; the old audio stays in the project until you remove unused audio.
+- **Export**: selected clips as WAV files (a ZIP for several), selected clips or the selected track as a project file to import into another project.
+- **Track**: freeze renders the track with its instrument and effects and plays that audio until something on the track changes (then it says the freeze is out of date). A track can have its own tempo, which its synced effects follow. Track colours can be picked freely and saved as presets.
+
+## Faster timeline editing
+
+- **Slice tool** (C): every click cuts the clip under it (or the clips at that time on the lane) until Escape. **Stamp tool** (P): every click places a copy of the selection. Alt turns snapping off for one click.
+- **Scrub**: hold Tab with the pointer over the lanes. Playback retriggers from the pointer; near the top of a row it repeats every second, near the bottom every tenth of a millisecond.
+- **Magnetic** edit mode pulls clips to grid lines, clip edges, markers, tempo guides and regions, but only when they come close.
+- **Stretch**: Ctrl-drag a clip's end handle to stretch it to a new length; it renders from the original audio like Time and pitch.
+- **Shift**: G and H pull or push everything after the playhead by one grid step; Shift+G and Shift+H do the selected track only.
+- Waveforms of restored, plugin-rendered or scripted clips show the original faintly underneath the new audio.
+- On touch screens, pinch with two fingers to zoom, long-press for menus, and controls are larger.
+
+## Sections, scenes and regions
+
+The **Sections and scenes** panel lists the song's sections from its markers (anything before the first marker is "Start"). Move a section earlier or later, duplicate or delete it, and everything in it moves: clips, automation and markers.
+
+**Scenes** are other arrangements kept in the same project. They share its audio, so a sound recorded in one scene is there for all. Start an empty scene or a copy, switch with **Show**, and copy selected clips into another scene.
+
+**Regions** sit in the ruler. A loop region repeats the start of what is under it (for the length you set) up to its end. A choke region cuts each clip off where the next clip on its track starts. A restart point is where Return to start goes (the nearest one before the playhead).
+
+**Free time**: start without a tempo (the grid is in tenths of a second), place bar guides at the playhead or let **Guides from selected clip** find the beat in free playing, even when it speeds up and slows down, then **Make tempo map**. Tap tempo is there too.
+
+## Speech
+
+The **Speech** panel transcribes the selected clip on the server. It needs a transcription engine: `pip install faster-whisper` (recommended), `openai-whisper`, or `whisper.cpp` (`whisper-cli` on the path with `AUDIOTHECA_WHISPER_MODEL` pointing at a model file), or an extension with a `transcribe` hook. Library files are transcribed once and kept; other clips are uploaded and not kept. SRT and VTT subtitles can be imported instead.
+
+Click a word to go there; Shift-click words and **Cut picked words** removes them from the audio (and, with **Cut every track**, from every track so they stay in sync). **Remove fillers** cuts um, uh and the like, and **Shorten pauses** trims long gaps. Find words across the project, export SRT, VTT or text, and search speech across every transcribed library file (`GET /api/transcripts/search`).
+
+## Pitch editor
+
+Select a sung or played clip (one voice or instrument) and press **Find notes**. Drag a note up or down (Shift for cents), or pick a key and scale and **Correct to scale** with an amount and drift flattening. **Apply pitch edits** renders from the original as a step in the clip's restore chain, so it can be changed or removed later. The waveform pencil is in the Restore panel's spectral editor.
+
+## Click, tuner and capture
+
+- **Click**: sound (beep, woodblock, sticks, cowbell, hat, low), level, subdivisions, accent pattern (click a beat to cycle accent, normal, silent), count-in bars, and only while recording.
+- **Punch in and out**: record only between two points, starting a pre-roll before and stopping a post-roll after.
+- **Tuner**: chromatic or for guitar, bass, ukulele, violin and cello tunings.
+- **Input buffers**: each buffer keeps whatever the input plays above its threshold, even when Studio is not recording, up to the length you set. Click a piece to drop it in at the playhead (trimmed of silence), Alt-click to listen. Add as many buffers as you need.
+- **Capture the Studio's output**: keeps the last stretch of everything Studio plays; **Grab as clip** turns it into a clip for resampling.
+
+## Post-production
+
+- **Timecode**: frame rate (23.976 to 60, drop frame at 29.97 and 59.94) and the timecode of timeline zero.
+- **ADR cues**: cues from the loop range with character, line and status, a CSV cue sheet and markers from the cues.
+- **Markers as EDL** for picture editors.
+- **Field recorder import**: Broadcast WAV and RF64 files are placed by their timecode, named from scene, take and iXML channel names, and polyphonic files can be split into one track per channel, skipping channels the recorder marked unused.
+- **Conform**: load the EDL the sound was cut to and the EDL of the new picture edit; the change list shows what moved, and **Conform** rebuilds the timeline to the new cut, marking new picture.
+
+## Comments and versions
+
+Leave comments at the playhead (or over the loop range), reply, resolve and reopen them; they show as pins in the ruler. **Versions in this project** keeps named copies inside the project file: compare one with now, restore it, branch it into a separate project file, or delete it. For a project saved to your account, every save keeps the one before as a version on the server, and the project can be shared with other people on the server to listen, comment or edit.
+
 ## Automation
 
 Press **A** on a track header to show its automation lane and pick the parameter: volume, pan, mute, each send, or any effect parameter (except the few that rebuild a buffer, such as reverb decay).
@@ -290,7 +351,7 @@ Open **Recording → MIDI controller mappings** to control the mixer from a hard
 
 ## Recording
 
-Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, a one-bar count-in and input monitoring in the **Recording** panel. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
+Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, count-in and input monitoring in the **Recording** panel; click sounds, punch in and out and rolling input buffers are in **Click and capture**. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
 
 Browsers only allow microphones on HTTPS or `localhost`. When Studio is opened over plain HTTP on a LAN address (for example a NAS), recording is unavailable; everything else works.
 
@@ -330,6 +391,10 @@ Every shortcut can be changed: open **Keyboard shortcuts** below the studio, pre
 | Ctrl+Z, Shift+Ctrl+Z | Undo, redo |
 | ← → / ↑ ↓ | Nudge / previous or next track |
 | + − , Ctrl+wheel | Zoom |
+| C / P | Slice tool / stamp tool (Escape ends) |
+| Hold Tab | Scrub at the pointer |
+| G H, Shift+G H | Shift everything (or the track) after the playhead |
+| Ctrl+G, Ctrl+Shift+G | Group, ungroup |
 | 1 2 3 | Arrange, Mix, Room |
 
 ## Project files
