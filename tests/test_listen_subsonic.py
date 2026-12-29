@@ -287,7 +287,7 @@ def test_podcast_feed_parsing_and_download(library, tmp_path):
 
     episode_audio = tmp_path / "ep.mp3"
     _tone(episode_audio, 3)
-    feed = f"""<?xml version="1.0"?>
+    feed = """<?xml version="1.0"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
 <channel><title>Field Notes</title><description>Sounds</description><itunes:image href="https://example.org/c.jpg"/>
 <item><title>Episode 1</title><guid>ep1</guid><pubDate>Mon, 01 Dec 2025 10:00:00 GMT</pubDate>
