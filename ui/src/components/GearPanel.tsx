@@ -79,7 +79,7 @@ export function GearPanel() {
             <div className="gear-options" role="group" aria-label={label + " skin"}>
               {option("theme", themeSkin ? `Theme: ${themeSkin.name}` : "Follow theme",
                 "Use whatever the active theme sets for this piece", themeSkin?.id)}
-              {option("plain", "Plain", "The standard look in theme colours", undefined)}
+              {option("plain", "Plain", "The standard look in theme colors", undefined)}
               {GEAR_CATALOG[piece].map((skin) => option(skin.id, skin.name, skin.description, skin.id))}
             </div>
           </fieldset>

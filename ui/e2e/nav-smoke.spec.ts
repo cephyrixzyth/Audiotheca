@@ -83,7 +83,7 @@ test("ui-kit gallery route renders the primitives", async ({ page }) => {
 
 test("command palette opens (Ctrl+K / button), filters, and navigates", async ({ page }) => {
   await page.goto("/#/dashboard");
-  await expect(page.getByRole("heading", { name: "Library workspace", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
 
   // Keyboard shortcut opens it.
   await page.keyboard.press("Control+k");

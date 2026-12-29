@@ -237,7 +237,7 @@ export function ClipToolsPanel({ api }: { api: EditApi }) {
 
       {t && (
         <details>
-          <summary>Track: freeze, tempo and colour</summary>
+          <summary>Track: freeze, tempo and color</summary>
           <div className="daw-tool-row">
             {freeze === "none" ? (
               <button type="button" className="daw-mini" disabled={api.busy || !t.clips.length || t.kind === "bus"} onClick={() => api.freeze(t.id)} title="Renders the track with its instrument and effects so it plays as audio">Freeze</button>
@@ -259,11 +259,11 @@ export function ClipToolsPanel({ api }: { api: EditApi }) {
             <span className="daw-tool-note" title="Synced effects on this track follow its own tempo">{t.tempo ? `Its effects follow ${t.tempo} BPM; fit speed ${(fitSpeed(t.tempo, s.tempo) * 100).toFixed(1)}%.` : "Follows the project tempo."}</span>
           </div>
           <div className="daw-tool-row">
-            <input type="color" aria-label="Track colour" value={custom} onChange={(e) => setCustom(e.currentTarget.value)} />
-            <button type="button" className="daw-mini" onClick={() => api.change(editTrack(s, t.id, { color: custom }), "Track color")}>Use colour</button>
+            <input type="color" aria-label="Track color" value={custom} onChange={(e) => setCustom(e.currentTarget.value)} />
+            <button type="button" className="daw-mini" onClick={() => api.change(editTrack(s, t.id, { color: custom }), "Track color")}>Use color</button>
             <button type="button" className="daw-mini" onClick={() => setColors(saveColorPreset(colors, custom))}>Save as preset</button>
             {colors.map((c) => (
-              <button key={c} type="button" className="daw-swatch" style={{ background: c }} title={c + " · Alt-click to remove"} aria-label={"Colour preset " + c}
+              <button key={c} type="button" className="daw-swatch" style={{ background: c }} title={c + " · Alt-click to remove"} aria-label={"Color preset " + c}
                 onClick={(e) => (e.altKey ? setColors(removeColorPreset(colors, c)) : api.change(editTrack(s, t.id, { color: c }), "Track color"))} />
             ))}
           </div>

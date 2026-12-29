@@ -420,7 +420,7 @@ describe("closed formats", () => {
     expect(p.support).toBe("media");
     expect(p.tracks.map((t) => t.name)).toEqual(["Bass#01"]);
     expect(p.report.some((l) => /AAF/.test(l.text))).toBe(true);
-    await expect(parseProject("x.unknown", enc("hello"))).rejects.toThrow(/does not recognise/);
+    await expect(parseProject("x.unknown", enc("hello"))).rejects.toThrow(/does not recognize/);
     expect(formatFor("a.RPP")?.id).toBe("reaper");
   });
 });

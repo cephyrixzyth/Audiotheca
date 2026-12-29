@@ -72,14 +72,15 @@ export function AutomationPanel({ stamp }: Props) {
       <Tabs
         value={view}
         onValueChange={setView}
+        rootClassName="automation-tabs"
         aria-label="Automation views"
         items={[
-          { value: "schedules", label: "Scheduled scans" },
+          { value: "schedules", label: "Schedules", title: "Scheduled scans" },
           ...(admin ? [{ value: "backups", label: "Backups" }] : []),
           { value: "notifications", label: "Notifications" },
-          ...(admin ? [{ value: "events", label: "Events and webhooks" }] : []),
+          ...(admin ? [{ value: "events", label: "Events", title: "Events and webhooks" }] : []),
           { value: "import", label: "Import" },
-          { value: "naming", label: "Naming template" },
+          { value: "naming", label: "Naming", title: "Naming template" },
           { value: "releases", label: "Wanted list" },
           { value: "ucs", label: "UCS rename" },
           { value: "samples", label: "Sample finder" },

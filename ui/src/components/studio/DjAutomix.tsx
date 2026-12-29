@@ -74,7 +74,7 @@ export function DjAutomix({ queue, setQueue, options, setOptions, status, runnin
             <input type="checkbox" checked={options.skipSilence} onChange={(event) => setOptions({ ...options, skipSilence: event.target.checked })} />
             <span>Skip silence</span>
           </label>
-          <label className="dj-field dj-check" title="When the queue runs out, pick the best match from the analysed collection">
+          <label className="dj-field dj-check" title="When the queue runs out, pick the best match from the analyzed collection">
             <input type="checkbox" checked={options.smartFill} onChange={(event) => setOptions({ ...options, smartFill: event.target.checked })} />
             <span>Keep going with suggestions</span>
           </label>

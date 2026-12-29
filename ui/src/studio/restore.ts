@@ -130,7 +130,7 @@ export const REPAIRS: Record<RepairKind, { label: string; group: RepairGroup; ab
   dc: {
     label: "DC offset and rumble",
     group: "Tone and room",
-    about: "Centres the waveform and filters out sub-sonic rumble, turntable and handling noise.",
+    about: "Centers the waveform and filters out sub-sonic rumble, turntable and handling noise.",
     params: [p("rumble", "Rumble filter", 0, 200, 30, 1, "Hz"), onOff("dc", "Remove DC offset", 1)],
   },
   dehum: {
@@ -281,7 +281,7 @@ export const REPAIRS: Record<RepairKind, { label: string; group: RepairGroup; ab
   wow: {
     label: "Wow and flutter",
     group: "Speed and pitch",
-    about: "Takes out the wobbling pitch of worn tape, off-centre records and stretched belts, by following a steady tone (a pilot or bias tone, hum, a held note) or the music.",
+    about: "Takes out the wobbling pitch of worn tape, off-center records and stretched belts, by following a steady tone (a pilot or bias tone, hum, a held note) or the music.",
     params: [
       p("method", "Follow", 0, 1, 1, 1, "", { choices: ["A steady tone", "The music"] }),
       p("tone", "Tone (0 finds it)", 0, 20000, 0, 0.1, "Hz"),
@@ -1529,7 +1529,7 @@ export function analyzeAudio(ch: Float32Array[], rate: number): HealthReport {
   const hum = detectHum(ch, rate);
   if (hum.strength > 10) findings.push({ id: "hum", level: hum.strength > 20 ? "bad" : "warn", title: "Hum", detail: `Mains hum at ${hum.frequency.toFixed(1)} Hz, ${hum.strength.toFixed(0)} dB above its surroundings.`, fix: [{ kind: "dehum", params: { base: Math.abs(hum.frequency - 60) < 2 ? 2 : 1 } }] });
 
-  if (dcMax > 0.005) findings.push({ id: "dc", level: "warn", title: "DC offset", detail: `The waveform sits ${(dcMax * 100).toFixed(1)}% off centre.`, fix: [{ kind: "dc", params: { rumble: 20 } }] });
+  if (dcMax > 0.005) findings.push({ id: "dc", level: "warn", title: "DC offset", detail: `The waveform sits ${(dcMax * 100).toFixed(1)}% off center.`, fix: [{ kind: "dc", params: { rumble: 20 } }] });
 
   // Rumble and hiss: the share of energy below 40 Hz, and above 6 kHz in the quietest frames.
   const size = stftSize(rate), hop = size / 4;

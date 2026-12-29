@@ -142,9 +142,9 @@ export function AnalyserPanel({ api }: { api: AnalyserApi }) {
     };
   }, [tap, audioContext, thirds]);
   const f = (v: number, u: string) => (Number.isFinite(v) && v > -70 ? v.toFixed(1) + " " + u : "–");
-  if (!tap || !audioContext) return <p className="daw-empty">Start the audio engine to see the analyser.</p>;
+  if (!tap || !audioContext) return <p className="daw-empty">Start the audio engine to see the analyzer.</p>;
   return (
-    <section className="daw-analyser" aria-label="Master analyser">
+    <section className="daw-analyser" aria-label="Master analyzer">
       <span className="daw-fx-row" role="group" aria-label="Listen">
         {(Object.keys(MODES) as ListenMode[]).map((m) => (
           <button key={m} type="button" className={"daw-mini" + (mode === m ? " is-on" : "")} aria-pressed={mode === m} onClick={() => {

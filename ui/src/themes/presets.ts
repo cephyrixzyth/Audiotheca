@@ -725,7 +725,7 @@ const rigs: { id: string; name: string; description: string; light?: boolean; bg
     gear: { console: "hamamatsu-digital", deck: "club-jog", mixer: "club-booth", keys: "hamamatsu-fm", pads: "club-rubber", rack: "binghamton-blue", meter: "plasma-bar", browser: "vacuum-display" },
   },
   {
-    id: "rig-osaka-rhythm", name: "Osaka Rhythm", description: "Drum machine colours: red, orange, yellow and cream step keys.",
+    id: "rig-osaka-rhythm", name: "Osaka Rhythm", description: "Drum machine colors: red, orange, yellow and cream step keys.",
     bg: "#1a1a1c", panel: "#26262a", text: "#f4f1ea", muted: "#c3c0b8", accent: "#f08a2a",
     gear: { console: "oxford-g", deck: "kadoma-black", mixer: "battle-cut", keys: "osaka-poly", pads: "osaka-rhythm", rack: "fullerton-silverpanel", meter: "led-ladder", browser: "osaka-module" },
   },

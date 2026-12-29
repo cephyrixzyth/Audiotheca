@@ -120,7 +120,7 @@ export function SampleFinderView() {
           <span className="count-muted">
             {status.count.toLocaleString()} sounds indexed
             {status.skipped > 0 && ` · ${status.skipped.toLocaleString()} skipped`}
-            {status.remaining ? ` · ${status.remaining.toLocaleString()} still to analyse` : ""}
+            {status.remaining ? ` · ${status.remaining.toLocaleString()} still to analyze` : ""}
             {" · "}
             {status.method}
             {status.indexed_at && ` · ${new Date(status.indexed_at).toLocaleString()}`}

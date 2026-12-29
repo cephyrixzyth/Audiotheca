@@ -9,13 +9,8 @@ import { primaryNavId, tabDef } from "../utils/navTabs";
 import { NAV_MODE_EVENT, readLastVisible, readNavMode, storeNavMode, type NavMode } from "../utils/navMode";
 import type { TabId } from "../types";
 
-export const pageTitles: Partial<Record<TabId, string>> = {
-  dashboard: "Library workspace", library: "Sound library", listen: "Listening room", scan: "Scan library", studio: "Studio",
-  investigation: "Investigation inbox", duplicates: "Duplicate review", restructure: "Restructure plan",
-  archives: "Archive review", "scene-renames": "Scene renames", "deep-identify": "Deep identification",
-  "scan-audit": "Scan audit", skipped: "Skipped files", "space-recovery": "Space recovery", "library-health": "Library health", "library-tools": "Library tools", plugins: "Plugin ledger", automation: "Automation", security: "Security",
-  environment: "Environment", vendors: "Vendor research", help: "Field guide",
-};
+/** A page is titled with its name in the navigation, so the two always match. */
+export const pageTitle = (tab: TabId) => tabDef(tab).label;
 // The breadcrumb names the navigation item you are on; Review and System add the page inside them.
 const familyNames: Partial<Record<string, string>> = { review: "Review", system: "System" };
 

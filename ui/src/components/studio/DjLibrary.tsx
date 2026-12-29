@@ -95,7 +95,7 @@ export function DjLibrary({ load, share, decks = ["A", "B"], collection, version
     const controller = new AbortController();
     setAnalysing(controller);
     try {
-      const failed = await analyse(files, (done, total) => setNote(total ? `Analysing ${done} of ${total} tracks…` : "Every listed track is analysed."), controller.signal);
+      const failed = await analyse(files, (done, total) => setNote(total ? `Analyzing ${done} of ${total} tracks…` : "Every listed track is analyzed."), controller.signal);
       setNote(controller.signal.aborted ? "Analysis stopped." : failed ? `Analysis finished; ${failed} tracks could not be read.` : "Analysis finished.");
     } finally {
       setAnalysing(null);
@@ -199,7 +199,7 @@ export function DjLibrary({ load, share, decks = ["A", "B"], collection, version
           {analyse && (analysing
             ? <Button size="sm" onClick={() => analysing.abort()}>Stop analysis</Button>
             : <Button size="sm" disabled={!files.length} title="Find tempo, key, energy and phrases for the tracks listed, for suggestions and automix"
-              onClick={() => void runAnalysis()}>Analyse listed tracks</Button>)}
+              onClick={() => void runAnalysis()}>Analyze listed tracks</Button>)}
           <label className="dj-btn dj-file" title="rekordbox XML, Traktor NML, Serato crate or database V2, M3U, M3U8 or PLS">
             <span>{importing ? "Importing…" : "Import from DJ software"}</span>
             <input type="file" accept=".xml,.nml,.crate,.m3u,.m3u8,.pls,*" disabled={importing} aria-label="Import a DJ library or playlist"

@@ -59,3 +59,16 @@
     padding-inline-start: .6rem;
   }
 }
+
+/* Automation has thirteen views: keep them on one line (tighter tabs, and a scroll on narrow
+   windows) instead of wrapping three onto a second row. */
+.automation-tabs [role="tablist"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.automation-tabs [role="tab"] {
+  flex: none;
+  padding-inline: var(--ui-space-2);
+  white-space: nowrap;
+}

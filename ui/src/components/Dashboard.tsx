@@ -94,11 +94,11 @@ function QuickLink({ label, tab, onNavigate }: { label: string; tab: TabId; onNa
 }
 
 const REVIEW_TAB_LINKS: Array<{ tab: TabId; label: string; feedbackKey: string; moduleKey: string }> = [
-  { tab: "duplicates", label: "Duplicate review", feedbackKey: "duplicate", moduleKey: "duplicate" },
-  { tab: "restructure", label: "Restructure plan", feedbackKey: "restructure", moduleKey: "restructure" },
+  { tab: "duplicates", label: "Duplicates", feedbackKey: "duplicate", moduleKey: "duplicate" },
+  { tab: "restructure", label: "Restructure", feedbackKey: "restructure", moduleKey: "restructure" },
   { tab: "scene-renames", label: "Scene renames", feedbackKey: "scene", moduleKey: "scene" },
   { tab: "archives", label: "Archive peek", feedbackKey: "archive", moduleKey: "archive" },
-  { tab: "investigation", label: "Investigation inbox", feedbackKey: "investigation", moduleKey: "investigation" },
+  { tab: "investigation", label: "Investigation", feedbackKey: "investigation", moduleKey: "investigation" },
 ];
 
 function basename(path: string): string {
@@ -243,13 +243,13 @@ function DashboardRun({
               label="Coverage gaps"
               value={formatCompact(summary.coverage_gaps ?? 0)}
               tone={(summary.coverage_gaps ?? 0) > 0 ? "warning" : undefined}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
               label="Nested issues"
               value={formatCompact(summary.nested_issues)}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
@@ -382,7 +382,7 @@ function DashboardRun({
               value={formatCompact(summary.ready_count ?? 0)}
               sub={routeReadyPct != null ? `${routeReadyPct}% route-ready` : undefined}
               tone="accent"
-              title="Open Restructure plan"
+              title="Open Restructure"
               onClick={() => onNavigate?.("restructure")}
             />
             <StatTile
@@ -390,39 +390,39 @@ function DashboardRun({
               value={formatCompact(summary.investigation)}
               sub={invPct != null ? `${invPct}% needs review` : undefined}
               tone={invPct != null && invPct > 15 ? "warning" : undefined}
-              title="Open Investigation inbox"
+              title="Open Investigation"
               onClick={() => onNavigate?.("investigation")}
             />
             <StatTile
               label="Routes planned"
               value={formatCompact(summary.routes_planned)}
-              title="Open Restructure plan"
+              title="Open Restructure"
               onClick={() => onNavigate?.("restructure")}
             />
             <StatTile
               label="Cache hits"
               value={formatCompact(summary.cache_hits)}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
               label="Scan failures"
               value={formatCompact(summary.scan_failures ?? 0)}
               tone={(summary.scan_failures ?? 0) > 0 ? "danger" : undefined}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
               label="Coverage gaps"
               value={formatCompact(summary.coverage_gaps ?? 0)}
               tone={(summary.coverage_gaps ?? 0) > 0 ? "warning" : undefined}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
             <StatTile
               label="Nested issues"
               value={formatCompact(summary.nested_issues)}
-              title="Open Skipped files hub"
+              title="Open Skipped"
               onClick={() => onNavigate?.("skipped")}
             />
           </div>
@@ -724,10 +724,10 @@ function DashboardRun({
           <div className="quick-links">
             <QuickLink label="Scan audit" tab="scan-audit" onNavigate={onNavigate} />
             <QuickLink label="Deep identify" tab="deep-identify" onNavigate={onNavigate} />
-            <QuickLink label="Skipped files" tab="skipped" onNavigate={onNavigate} />
-            <QuickLink label="Investigation inbox" tab="investigation" onNavigate={onNavigate} />
-            <QuickLink label="Duplicate review" tab="duplicates" onNavigate={onNavigate} />
-            <QuickLink label="Restructure plan" tab="restructure" onNavigate={onNavigate} />
+            <QuickLink label="Skipped" tab="skipped" onNavigate={onNavigate} />
+            <QuickLink label="Investigation" tab="investigation" onNavigate={onNavigate} />
+            <QuickLink label="Duplicates" tab="duplicates" onNavigate={onNavigate} />
+            <QuickLink label="Restructure" tab="restructure" onNavigate={onNavigate} />
             <QuickLink label="Archive peek" tab="archives" onNavigate={onNavigate} />
             <QuickLink label="Scene renames" tab="scene-renames" onNavigate={onNavigate} />
             <QuickLink label="Vendor tools" tab="vendors" onNavigate={onNavigate} />

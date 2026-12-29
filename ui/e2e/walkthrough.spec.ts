@@ -19,7 +19,7 @@ test("the tour is offered on first load and skipping it is remembered", async ({
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("audiotheca.walkthrough") ?? "{}"));
   expect(saved.outcome).toBe("skipped");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Library workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page.locator(".walkthrough-card")).toHaveCount(0);
 });
 
@@ -70,7 +70,7 @@ test("the admin tour walks every section and can be replayed from Help", async (
 test("the tour opens from the command palette and Escape closes it", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("audiotheca.firstRunComplete", "1"));
   await page.goto("/#/dashboard");
-  await expect(page.getByRole("heading", { name: "Library workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.keyboard.type("app tour");
   await page.keyboard.press("Enter");
