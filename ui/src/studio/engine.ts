@@ -22,12 +22,15 @@ import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWork
 import { EFFECTS } from "./effects";
 import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, clamp, clipEnd, isMidi, newClip, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
+import { RATES, liveArpStep, liveNotes, runMidiFx } from "./midiFx";
 import { clickEvents, clickOf, countInEvents, playClick } from "./metronome";
 import { playableSession } from "./freeze";
 import { regionSession } from "./editTools";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
-import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
+import type { AutomationLane, AutomationMode, Clip, NoteExpression, Session, Track } from "./model";
+import { NoteExpressionNodes, type ExprKind } from "./expression";
+import { LaunchRuntime } from "./launchRuntime";
 import { StudioOutputRouter, type StudioBusOutput, type StudioOutputPatch } from "./studioOutput";
 
 export type AudioBank = Map<string, AudioBuffer>;
@@ -50,7 +53,19 @@ type Strip = {
   sends: Map<string, GainNode>;
   meters: [AnalyserNode, AnalyserNode];
   splitter: ChannelSplitterNode;
+  /** MIDI tracks: the instrument's shared pitch (cents) and tone stages, the track's own and the session's shared lane. */
+  inst?: InstStage;
 };
+
+type InstStage = { pitch: ConstantSourceNode; shared: ConstantSourceNode; tone: [BiquadFilterNode, BiquadFilterNode]; sharedTone: [BiquadFilterNode, BiquadFilterNode] };
+
+/** Tone -1..1: below 0 a low-pass closes down to about 150 Hz; above 0 a high shelf lifts up to 12 dB. */
+function toneTargets([lp, hs]: [BiquadFilterNode, BiquadFilterNode], value: number): Target[] {
+  return [
+    { param: lp.frequency, value: value < 0 ? 20000 * 2 ** (value * 7) : 20000 },
+    { param: hs.gain, value: value > 0 ? value * 12 : 0 },
+  ];
+}
 
 /** A point in the live Studio mix that can be sent outside it. */
 export type ListenMode = "stereo" | "mono" | "side" | "left" | "right" | "swap";
@@ -104,7 +119,17 @@ export function structureKey(session: Session) {
 }
 /** Parts that need clips rescheduled. */
 export function clipKey(s: Session) {
-  return JSON.stringify([s.tracks.map((t) => clipListKey(t.clips)), s.sources.map((x) => x.id)]);
+  return JSON.stringify([
+    s.tracks.map((t) => clipListKey(t.clips)),
+    s.sources.map((x) => x.id),
+    // MIDI effects, the chord track, grooves and the tempo map change which notes play.
+    s.tracks.map((t) => t.midiFx ?? null),
+    s.chords ?? null,
+    s.grooves ?? null,
+    s.tempo,
+    s.meter,
+    s.tempoMap ?? null,
+  ]);
 }
 /**
  * Edits replace a track's clip list instead of changing it in place, so the text of
@@ -138,7 +163,11 @@ export function automationKey(session: Session) {
 type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
   Partial<Pick<Track, "pan" | "mute" | "tempo">>;
 
-type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number };
+type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number; expr?: NoteExpression; pan?: number };
+/** Something the clip launcher started, with the time it starts and a way to stop it (or cancel it before it starts). */
+export type LaunchHandle = { at: number; stop: (at: number) => void };
+/** A live note that follows per-note expression (MPE) from the controller. */
+export type ExpressiveVoice = Voice & { express?: (kind: ExprKind, value: number) => void };
 
 /** How far ahead realtime playback queues MIDI notes, in seconds. */
 export const NOTE_LOOKAHEAD = 1.2;
@@ -181,8 +210,11 @@ export class MixGraph {
     this.clipIn = ctx.createGain();
     this.clipper = new WaveShaperNode(ctx);
     this.master.out.connect(this.clipIn).connect(this.clipper).connect(destination);
-    for (const t of session.tracks)
-      this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, t.tempo ?? session.tempo));
+    for (const t of session.tracks) {
+      const strip = this.strip(t.id, t.inserts, t.panMode, t.tempo ?? session.tempo);
+      if (t.kind === "midi") strip.inst = this.instStage(strip);
+      this.strips.set(t.id, strip);
+    }
     for (const t of session.tracks) {
       const s = this.strips.get(t.id)!;
       const target = this.strips.get(t.output) ?? this.master;
@@ -267,6 +299,26 @@ export class MixGraph {
       });
     }
     return { id, input, baked, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
+  }
+
+  private instStage(s: Strip): InstStage {
+    const ctx = this.ctx;
+    const filters = () => [new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.5 }), new BiquadFilterNode(ctx, { type: "highshelf", frequency: 3000, gain: 0 })] as [BiquadFilterNode, BiquadFilterNode];
+    const tone = filters(), sharedTone = filters();
+    s.input.disconnect();
+    s.input.connect(tone[0]).connect(tone[1]).connect(sharedTone[0]).connect(sharedTone[1]).connect(s.phase);
+    const pitch = new ConstantSourceNode(ctx, { offset: 0 });
+    const shared = new ConstantSourceNode(ctx, { offset: 0 });
+    pitch.start();
+    shared.start();
+    return { pitch, shared, tone, sharedTone };
+  }
+
+  /** Pitch modulation a note on this strip follows. */
+  private modFor(s: Strip, extra?: AudioNode) {
+    const detune: AudioNode[] = s.inst ? [s.inst.pitch, s.inst.shared] : [];
+    if (extra) detune.push(extra);
+    return detune.length ? { detune } : undefined;
   }
 
   /** Whether audio from `to` can already reach `from` (so a plain connection would close a loop). */
@@ -421,6 +473,14 @@ export class MixGraph {
         s.pan.positionZ.value = t.position[2];
       }
       this.applyStatic(s, t, set);
+      if (s.inst) {
+        const p = t.instrument?.params ?? {};
+        if (!this.follows(t, "inst:pitch", t.id)) set(s.inst.pitch.offset, (p.pitch ?? 0) * 100);
+        if (!this.follows(t, "inst:tone", t.id)) for (const x of toneTargets(s.inst.tone, p.tone ?? 0)) set(x.param, x.value);
+        const sharedOn = !t.ignoreShared;
+        if (!sharedOn || !this.follows(session.master, "shared:pitch", MASTER)) set(s.inst.shared.offset, 0);
+        if (!sharedOn || !this.follows(session.master, "shared:tone", MASTER)) for (const x of toneTargets(s.inst.sharedTone, 0)) set(x.param, x.value);
+      }
       for (const send of t.sends) {
         const g = s.sends.get(send.id);
         if (!g) continue;
@@ -461,6 +521,18 @@ export class MixGraph {
   /** AudioParams an automation lane drives on a strip. */
   private laneTargets(s: Strip, t: Strippable, param: string, value: number): Target[] {
     if (param === "volume") return [{ param: s.fader.gain, value }];
+    if (param === "inst:pitch") return s.inst ? [{ param: s.inst.pitch.offset, value: value * 100 }] : [];
+    if (param === "inst:tone") return s.inst ? toneTargets(s.inst.tone, value) : [];
+    if (param === "shared:pitch" || param === "shared:tone") {
+      const out: Target[] = [];
+      for (const t of this.session.tracks) {
+        const strip = this.strips.get(t.id);
+        if (!strip?.inst || t.ignoreShared) continue;
+        if (param === "shared:pitch") out.push({ param: strip.inst.shared.offset, value: value * 100 });
+        else out.push(...toneTargets(strip.inst.sharedTone, value));
+      }
+      return out;
+    }
     if (param === "mute") return [{ param: s.autoMute.gain, value: value >= 0.5 ? 0 : 1 }];
     if (param === "pan") return s.pan instanceof StereoPannerNode ? [{ param: s.pan.pan, value }] : [];
     if (param.startsWith("send:")) {
@@ -492,7 +564,9 @@ export class MixGraph {
     for (const [s, t] of strips) {
       for (const l of t.automation) {
         if (!this.follows(t, l.param, s.id)) continue;
-        this.rampLane((value) => this.laneTargets(s, t, l.param, value), l, from, to, when, l.param === "mute");
+        // A lane with its own range plays inside it.
+        const r = l.range;
+        this.rampLane((value) => this.laneTargets(s, t, l.param, r ? clamp(value, r.min, r.max) : value), l, from, to, when, l.param === "mute");
       }
     }
     // A group's lanes play on every member's group stage.
@@ -596,19 +670,26 @@ export class MixGraph {
       if (!s || t.kind === "bus") continue;
       const choked = t.choke !== undefined && t.kind === "audio" ? chokeClips(t.clips, t.choke) : t.clips;
       const notes: PendingNote[] = [];
+      const timeline: ReturnType<typeof clipNotes> = [];
+      const fx = t.kind === "midi" && t.midiFx?.some((x) => x.on);
       for (const c of choked) {
-        if (c.mute || clipEnd(c) <= from || c.start >= to) continue;
+        if (c.mute) continue;
         if (isMidi(c)) {
           if (t.kind !== "midi") continue;
-          for (const n of clipNotes(c)) {
-            if (n.start < from - 1e-9 || n.start >= to) continue;
-            notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start) });
-          }
+          // MIDI effects see every note of the track (an arpeggio can start inside a note held from earlier); others only the window.
+          if (!fx && (clipEnd(c) <= from || c.start >= to)) continue;
+          timeline.push(...clipNotes(c, this.session));
           continue;
         }
+        if (clipEnd(c) <= from || c.start >= to) continue;
         if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
         if (buffer) this.voice(c, buffer, s.input, from, to, when);
+      }
+      const played = fx ? runMidiFx(timeline, t.midiFx, this.session) : timeline;
+      for (const n of played) {
+        if (n.start < from - 1e-9 || n.start >= to) continue;
+        notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, at: when + (n.start - from), length: Math.min(n.length, to - n.start), ...(n.expr ? { expr: n.expr } : {}), ...(n.pan ? { pan: n.pan } : {}) });
       }
       if (notes.length) {
         // A choke MIDI track is monophonic: each note ends where a later one starts.
@@ -642,41 +723,217 @@ export class MixGraph {
     const s = this.strips.get(n.track);
     if (!t || !s) return;
     const inst = t.instrument ?? defaultInstrument();
-    this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, s.input, this.sampleFor(inst)));
+    // A clip pan offset puts the clip's notes through their own panner.
+    let dest: AudioNode = s.input;
+    if (n.pan) {
+      dest = new StereoPannerNode(this.ctx, { pan: clamp(n.pan, -1, 1) });
+      dest.connect(s.input);
+    }
+    if (!n.expr) {
+      this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, dest, this.sampleFor(inst), this.modFor(s)));
+      return;
+    }
+    // An expressive note gets its own bend source, level and filter, with its curves laid out up front.
+    const ex = new NoteExpressionNodes(this.ctx, dest, n.at);
+    ex.schedule(n.expr, n.at);
+    const v = playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, ex.input, this.sampleFor(inst), this.modFor(s, ex.bend));
+    ex.release(n.at + n.length + releaseTime(inst) + 0.1);
+    this.notes.push(v);
+  }
+
+  /**
+   * Plays an audio clip's window from a keyboard key, pitched from middle C,
+   * through the clip's track. Any track kind works: the clip is the sound.
+   */
+  clipNote(trackId: string, clipId: string, pitch: number, velocity: number): Voice | null {
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const s = this.strips.get(trackId);
+    const c = t?.clips.find((x) => x.id === clipId);
+    if (!t || !s || !c || isMidi(c)) return null;
+    const source = this.bank.get(c.sourceId);
+    if (!source) return null;
+    const buffer = c.reverse ? reversedBuffer(source) : source;
+    const from = c.reverse ? Math.max(0, buffer.duration - c.offset - c.length) : c.offset;
+    const inst: Instrument = {
+      type: "sampler",
+      preset: "Clip",
+      params: {
+        root: 60,
+        start: from / buffer.duration,
+        end: Math.min(1, (from + c.length) / buffer.duration),
+        loop: 0,
+        attack: Math.max(0.002, Math.min(0.5, c.fadeIn)),
+        release: Math.max(0.02, Math.min(2, c.fadeOut || 0.08)),
+        gain: Math.min(1, c.gain * 0.9),
+      },
+    };
+    let dest: AudioNode = s.input;
+    if (c.pan) {
+      dest = new StereoPannerNode(this.ctx, { pan: clamp(c.pan, -1, 1) });
+      dest.connect(s.input);
+    }
+    const v = startVoice(this.ctx, inst, pitch, velocity, this.ctx.currentTime + 0.005, dest, buffer);
+    this.notes.push(v);
+    return v;
+  }
+
+  /**
+   * Plays a launcher clip's content from `from` to `to` seconds (from the clip's
+   * window start) at context time `when`, on its track. Returns stoppers; the
+   * sound is kept out of the arrangement's voices so the arrangement stopping
+   * does not cut it.
+   */
+  launchSpan(trackId: string, c: Clip, from: number, to: number, when: number): LaunchHandle[] {
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const s = this.strips.get(trackId);
+    if (!t || !s) return [];
+    const clip = { ...c, start: 0 };
+    if (!isMidi(clip)) {
+      const buffer = this.bank.get(clip.sourceId);
+      if (!buffer || t.kind !== "audio") return [];
+      const src = this.voice(clip, buffer, s.input, from, to, when);
+      if (!src) return [];
+      this.voices = this.voices.filter((v) => v !== src);
+      return [{ at: when, stop: (at) => { try { src.stop(Math.max(at, this.ctx.currentTime)); } catch { /* already stopped */ } } }];
+    }
+    if (t.kind !== "midi") return [];
+    const inst = t.instrument ?? defaultInstrument();
+    const out: LaunchHandle[] = [];
+    for (const n of clipNotes(clip, this.session)) {
+      if (n.start < from - 1e-9 || n.start >= to) continue;
+      const at = when + (n.start - from);
+      const v = playNote(this.ctx, inst, n.pitch, n.velocity, at, Math.min(n.length, to - n.start), s.input, this.sampleFor(inst), this.modFor(s));
+      out.push({ at, stop: (when2) => (when2 <= at ? v.dispose() : v.stop(when2)) });
+    }
+    return out;
   }
 
   private sampleFor(inst: Instrument) {
     return inst.sample ? this.bank.get(inst.sample) : undefined;
   }
 
-  /** Starts a live note (MIDI keyboard or the piano roll) on a MIDI track. */
-  liveNote(trackId: string, pitch: number, velocity: number): Voice | null {
+  /**
+   * Starts a live note (MIDI keyboard or the piano roll) on a MIDI track,
+   * through the track's MIDI effects. `timeline` is where the playhead is, for
+   * the chord track. With an arpeggiator on, held keys feed the live
+   * arpeggiator instead of sounding straight away.
+   */
+  liveNote(trackId: string, pitch: number, velocity: number, timeline = 0, expressive = false): ExpressiveVoice | null {
     const t = this.session.tracks.find((x) => x.id === trackId);
     const s = this.strips.get(trackId);
     if (!t || !s || t.kind !== "midi") return null;
     const inst = t.instrument ?? defaultInstrument();
-    const v = startVoice(this.ctx, inst, pitch, velocity, this.ctx.currentTime + 0.005, s.input, this.sampleFor(inst));
-    this.notes.push(v);
-    return v;
+    const arp = t.midiFx?.find((fx) => fx.on && fx.type === "arp");
+    const before = arp ? t.midiFx!.slice(0, t.midiFx!.indexOf(arp)) : t.midiFx;
+    const shaped = liveNotes(pitch, velocity, timeline, before, this.session);
+    if (arp) return this.arpHold(t.id, arp.id, shaped);
+    const at = this.ctx.currentTime + 0.005;
+    if (expressive && shaped.length === 1) {
+      // One note from an expressive controller: its own bend, level and filter, moved live by the controller.
+      const ex = new NoteExpressionNodes(this.ctx, s.input, at);
+      const v = startVoice(this.ctx, inst, shaped[0].pitch, shaped[0].velocity, at + Math.max(0, shaped[0].start - timeline), ex.input, this.sampleFor(inst), this.modFor(s, ex.bend));
+      this.notes.push(v);
+      const voice: ExpressiveVoice = {
+        stop: (when) => {
+          v.stop(when);
+          ex.release(when + releaseTime(inst) + 0.1);
+        },
+        end: () => v.end(),
+        dispose: () => v.dispose(),
+        express: (kind, value) => ex.set(kind, value),
+      };
+      return voice;
+    }
+    const voices = shaped.map((n) => startVoice(this.ctx, inst, n.pitch, n.velocity, at + Math.max(0, n.start - timeline), s.input, this.sampleFor(inst), this.modFor(s)));
+    this.notes.push(...voices);
+    if (!voices.length) return null;
+    return voices.length === 1 ? voices[0] : {
+      stop: (when) => voices.forEach((v) => v.stop(when)),
+      end: () => Math.max(...voices.map((v) => v.end())),
+      dispose: () => voices.forEach((v) => v.dispose()),
+    };
   }
 
-  private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number) {
+  /** Live arpeggiators, one per track, running while keys are held. */
+  private arps = new Map<string, { fx: string; held: Map<number, { velocity: number; order: number }>; step: number; next: number; walk: { pos: number }; timer: ReturnType<typeof setInterval> | null; order: number }>();
+
+  private arpHold(trackId: string, fxId: string, notes: { pitch: number; velocity: number }[]): Voice {
+    let a = this.arps.get(trackId);
+    if (!a || a.fx !== fxId) {
+      if (a?.timer) clearInterval(a.timer);
+      a = { fx: fxId, held: new Map(), step: 0, next: 0, walk: { pos: 0 }, timer: null, order: 0 };
+      this.arps.set(trackId, a);
+    }
+    const arp = a;
+    if (!arp.held.size) {
+      arp.step = 0;
+      arp.walk.pos = 0;
+      arp.next = this.ctx.currentTime + 0.01;
+    }
+    for (const n of notes) arp.held.set(n.pitch, { velocity: n.velocity, order: arp.order++ });
+    if (!arp.timer) arp.timer = setInterval(() => this.arpTick(trackId), 15);
+    this.arpTick(trackId);
+    let released = false;
+    return {
+      stop: () => {
+        if (released) return;
+        released = true;
+        for (const n of notes) arp.held.delete(n.pitch);
+      },
+      end: () => this.ctx.currentTime,
+      dispose: () => {
+        for (const n of notes) arp.held.delete(n.pitch);
+      },
+    };
+  }
+
+  private arpTick(trackId: string) {
+    const a = this.arps.get(trackId);
+    const t = this.session.tracks.find((x) => x.id === trackId);
+    const fx = t?.midiFx?.find((x) => x.id === a?.fx && x.on);
+    const s = this.strips.get(trackId);
+    if (!a || !t || !fx || !s || !a.held.size) {
+      if (a?.timer) clearInterval(a.timer);
+      if (a) a.timer = null;
+      return;
+    }
+    const inst = t.instrument ?? defaultInstrument();
+    const rateQ = RATES[Math.round(fx.params.rate)]?.quarters ?? 0.25;
+    const step = (rateQ * 60) / this.session.tempo;
+    const horizon = this.ctx.currentTime + 0.08;
+    while (a.next < horizon) {
+      const swing = a.step % 2 === 1 ? (fx.params.swing ?? 0) * step : 0;
+      const at = Math.max(this.ctx.currentTime + 0.002, a.next + swing);
+      const held = [...a.held].map(([pitch, h]) => ({ pitch, ...h }));
+      const after = t.midiFx!.slice(t.midiFx!.indexOf(fx) + 1);
+      for (const n of liveArpStep(held, fx, a.step, a.walk))
+        for (const m of liveNotes(n.pitch, n.velocity, 0, after, this.session))
+          this.notes.push(playNote(this.ctx, inst, m.pitch, m.velocity, at, step * (fx.params.gate ?? 0.6), s.input, this.sampleFor(inst), this.modFor(s)));
+      a.step++;
+      a.next += step;
+    }
+  }
+
+  private voice(c: Clip, source: AudioBuffer, dest: AudioNode, from: number, to: number, when: number): AudioBufferSourceNode | null {
     const begin = Math.max(c.start, from);
     const end = Math.min(clipEnd(c), to);
-    if (end - begin <= 0.0005) return;
+    if (end - begin <= 0.0005) return null;
     const buffer = c.reverse ? reversedBuffer(source) : source;
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const g = this.ctx.createGain();
     let env: GainNode | null = null;
+    const pan = c.pan ? new StereoPannerNode(this.ctx, { pan: clamp(c.pan, -1, 1) }) : null;
+    if (pan) pan.connect(dest);
+    const out = pan ?? dest;
     if (c.envelope?.length) {
       env = this.ctx.createGain();
-      src.connect(env).connect(g).connect(dest);
-    } else src.connect(g).connect(dest);
+      src.connect(env).connect(g).connect(out);
+    } else src.connect(g).connect(out);
     const at = when + (begin - from);
     const inClip = begin - c.start;
     // A reversed clip reads its window from the far end of the backwards buffer.
     const offset = c.reverse ? Math.max(0, buffer.duration - c.offset - c.length) + inClip : c.offset + inClip;
-    if (offset >= buffer.duration) return;
+    if (offset >= buffer.duration) return null;
     // Clip gain and fades.
     const fadeInEnd = c.fadeIn,
       fadeOutStart = c.length - c.fadeOut;
@@ -713,8 +970,10 @@ export class MixGraph {
       src.disconnect();
       g.disconnect();
       env?.disconnect();
+      pan?.disconnect();
     };
     this.voices.push(src);
+    return src;
   }
 
   /** Metronome clicks on beats inside [from, to). Not part of bounces. */
@@ -730,6 +989,8 @@ export class MixGraph {
 
   stopSources() {
     this.pending = [];
+    for (const a of this.arps.values()) if (a.timer) clearInterval(a.timer);
+    this.arps.clear();
     for (const v of this.notes) v.dispose();
     this.notes = [];
     for (const v of [...this.voices, ...this.extra]) {
@@ -772,6 +1033,13 @@ export class MixGraph {
         n.disconnect();
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());
+      if (s.inst) {
+        for (const c of [s.inst.pitch, s.inst.shared]) {
+          c.stop();
+          c.disconnect();
+        }
+        for (const f of [...s.inst.tone, ...s.inst.sharedTone]) f.disconnect();
+      }
     }
     for (const m of this.mods) for (const n of m.sources) {
       try {
@@ -878,6 +1146,15 @@ export class Transport {
       return g;
     }));
     merge.connect(this.outputRouter.master);
+    this.launcher = new LaunchRuntime(this);
+    this.launcher.update(session);
+  }
+  /** The clip launcher, playing on top of the arrangement. */
+  readonly launcher: LaunchRuntime;
+
+  /** The mix graph the clip launcher plays through. */
+  launchGraph(session: Session) {
+    return this.ensureGraph(this.playing ? this.session : session);
   }
 
   private readonly matrix: GainNode[][];
@@ -1051,6 +1328,7 @@ export class Transport {
     const prev = this.session;
     const session = regionSession(playableSession(full));
     this.session = session;
+    this.launcher.update(session);
     if (!this.playing) {
       if (this.graph && this.graph.key !== graphKey(this.context, session)) this.disposeGraph();
       else this.graph?.update(session);
@@ -1093,9 +1371,14 @@ export class Transport {
   }
 
   /** Plays a note on a MIDI track now (for a keyboard or auditioning). */
-  liveNote(session: Session, trackId: string, pitch: number, velocity: number) {
+  clipNote(session: Session, trackId: string, clipId: string, pitch: number, velocity: number) {
     if (!this.playing) this.session = session;
-    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity);
+    return this.ensureGraph(this.playing ? this.session : session).clipNote(trackId, clipId, pitch, velocity);
+  }
+
+  liveNote(session: Session, trackId: string, pitch: number, velocity: number, expressive = false) {
+    if (!this.playing) this.session = session;
+    return this.ensureGraph(this.playing ? this.session : session).liveNote(trackId, pitch, velocity, this.cursor, expressive);
   }
 
   /** Holds a parameter at its control value during a live automation pass. */
@@ -1142,6 +1425,7 @@ export class Transport {
   }
 
   dispose() {
+    this.launcher.dispose();
     this.pause();
     this.outputRouter.dispose();
   }

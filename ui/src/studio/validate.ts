@@ -1,5 +1,7 @@
 import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
+import { cleanLauncher } from "./launcher";
+import { cleanExpression } from "./expression";
 import { EFFECTS, IR_TYPES, SIDECHAIN_TYPES, clampParam, graphEffectId } from "./effects";
 import { cleanGraph } from "./effectGraph";
 import { MAX_BLOCKS, blockParamRange, emptyBlocks } from "./blocks";
@@ -28,6 +30,9 @@ import { AUTOMATION_MODES, FADE_SHAPES, MASTER, MAX_TIME, MAX_VOLUME, TRACK_ROW_
 import type { Note, Take, VideoTrack } from "./model";
 import { DEMO_DURATION } from "./session";
 import { clampInstrument } from "./instrument";
+import { cleanPattern } from "./sequencer";
+import { cleanChord, cleanGroove, cleanMidiFx, sortChords } from "./midiFx";
+import type { ChordEvent, Groove, MidiFx } from "./midiFx";
 import { MAX_SCRIPT } from "./clipScript";
 import { MAX_RENDER_NOTES, cleanChain } from "./plugins";
 import type { PluginRender } from "./plugins";
@@ -274,6 +279,11 @@ function lanes(v: unknown): AutomationLane[] {
           return { time: num(q.time, 0, MAX_TIME), value: num(q.value, -1e6, 1e6) };
         })
         .sort((a, b) => a.time - b.time),
+      ...(() => {
+        const r = l.range && typeof l.range === "object" ? obj(l.range) : null;
+        if (!r || typeof r.min !== "number" || typeof r.max !== "number" || !(r.max > r.min)) return {};
+        return { range: { min: num(r.min, -1e6, 1e6), max: num(r.max, -1e6, 1e6) } };
+      })(),
     };
   });
 }
@@ -581,6 +591,7 @@ export function parseSession(raw: unknown, nested = false): Session {
         fadeOutShape: fade(c.fadeOutShape),
         ...(c.mute === true ? { mute: true } : {}),
         ...(c.reverse === true ? { reverse: true } : {}),
+        ...(typeof c.pan === "number" && c.pan ? { pan: num(c.pan, -1, 1) } : {}),
         ...link(c.link),
         ...envelope(c.envelope),
         ...groupRef(c.group),
@@ -597,6 +608,7 @@ export function parseSession(raw: unknown, nested = false): Session {
         velocity: num(n.velocity, 0, 1),
         time: num(n.time, 0, MAX_TIME),
         length: num(n.length, 0.001, MAX_TIME),
+        ...(n.expr && cleanExpression(n.expr) ? { expr: cleanExpression(n.expr) } : {}),
       };
     });
     notes.sort((a, b) => a.time - b.time || a.pitch - b.pitch);
@@ -614,8 +626,11 @@ export function parseSession(raw: unknown, nested = false): Session {
       fadeOutShape: "equalPower",
       notes,
       ...(c.mute === true ? { mute: true } : {}),
+      ...(typeof c.pan === "number" && c.pan ? { pan: num(c.pan, -1, 1) } : {}),
+      ...(typeof c.pitch === "number" && Math.round(c.pitch) ? { pitch: Math.round(num(c.pitch, -48, 48)) } : {}),
       ...link(c.link),
       ...envelope(c.envelope),
+      ...(c.pattern ? (() => { const pattern = cleanPattern(c.pattern); return pattern ? { pattern } : {}; })() : {}),
       ...groupRef(c.group),
     });
   };
@@ -675,6 +690,10 @@ export function parseSession(raw: unknown, nested = false): Session {
       automation: lanes(t.automation),
       automationMode: mode(t.automationMode),
       ...(instrument ? { instrument } : {}),
+      ...(kind === "midi" && Array.isArray(t.midiFx) && t.midiFx.length
+        ? { midiFx: t.midiFx.slice(0, 16).map((x, i) => cleanMidiFx(x, id + "-fx" + i)).filter((x): x is MidiFx => !!x) }
+        : {}),
+      ...(kind === "midi" && t.ignoreShared === true ? { ignoreShared: true } : {}),
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
       ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),
@@ -730,6 +749,7 @@ export function parseSession(raw: unknown, nested = false): Session {
       bar: Math.round(num(c.bar, 1, 100000)),
       tempo: num(c.tempo, 20, 300),
       meter: [Math.round(num(m[0] ?? 4, 1, 32)), [2, 4, 8, 16].includes(m[1] as number) ? (m[1] as number) : 4] as [number, number],
+      ...(c.ramp === true ? { ramp: true } : {}),
     };
   });
   tempoMap.sort((a, b) => a.bar - b.bar);
@@ -818,7 +838,27 @@ export function parseSession(raw: unknown, nested = false): Session {
     loop: { start, end: Math.max(start + 0.05, num(loop.end ?? base.loop.end, 0, MAX_TIME)), enabled: bool(loop.enabled) },
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
+    ...(Array.isArray(d.chords) && d.chords.length
+      ? { chords: sortChords(d.chords.slice(0, 4000).map((x, i) => cleanChord(x, "chord" + i)).filter((x): x is ChordEvent => !!x)) }
+      : {}),
+    ...(Array.isArray(d.grooves) && d.grooves.length
+      ? { grooves: d.grooves.slice(0, 200).map(cleanGroove).filter((x): x is Groove => !!x) }
+      : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
+    ...(() => {
+      // Launcher slots keep clips of their track's kind, on tracks the session has.
+      const kinds = new Map(tracks.map((t) => [t.id, t.kind]));
+      const launcher = cleanLauncher(d.launcher, new Set(tracks.filter((t) => t.kind !== "bus").map((t) => t.id)), (c) => {
+        try {
+          const raw = obj(c);
+          return Array.isArray(raw.notes) ? midiClip(c) : audioClip(c);
+        } catch {
+          return null;
+        }
+      });
+      if (!launcher) return {};
+      return { launcher: { ...launcher, slots: launcher.slots.filter((x) => Array.isArray(x.clip.notes) === (kinds.get(x.track) === "midi")) } };
+    })(),
     ...meta(d.meta),
     ...timelineBlocks(d.blocks, tracks),
     ...modulators(d.modulators, tracks),
@@ -863,6 +903,7 @@ export function remapSources(s: Session, fresh: () => string, shared?: Map<strin
     master: { ...s.master, inserts: s.master.inserts.map(fxIr) },
     ...(s.references ? { references: s.references.map((r) => map.get(r) ?? r) } : {}),
     ...(s.blocks ? { blocks: { ...s.blocks, fx: s.blocks.fx.map((x) => ({ ...x, effect: fxIr(x.effect), ...(x.bake ? { bake: { ...x.bake, tracks: Object.fromEntries(Object.entries(x.bake.tracks).map(([id, b]) => [id, { ...b, sourceId: map.get(b.sourceId) ?? b.sourceId }])) } } : {}) })) } } : {}),
+    ...(s.launcher ? { launcher: { ...s.launcher, slots: s.launcher.slots.map((x) => ({ ...x, clip: clip(x.clip) })) } } : {}),
     ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
     ...(s.versions ? { versions: s.versions.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
     ...(s.scenes ? { scenes: s.scenes.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),

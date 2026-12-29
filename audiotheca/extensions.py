@@ -19,6 +19,10 @@ An extension module may define any of:
                                                  # sound types for suggested Library tags
     def separate_stems(path: str, out_dir: str, stems: list[str]) -> list[str]
                                                  # stem separation for the Library (ahead of Demucs)
+    def generate_audio(prompt: str, kind: str, seconds: float, out_path: str) -> str
+                                                 # music or sound effects from a description, for the Studio
+    def convert_voice(path: str, voice: str, out_path: str) -> str
+                                                 # re-voice a recording, for the Studio
     def on_event(name: str, data: dict) -> None  # every event (see audiotheca.events)
 
 The catalog (Automation > Extensions) installs extensions that ship with
@@ -115,6 +119,8 @@ def describe() -> dict[str, Any]:
             "notifier": callable(getattr(module, "notify", None)),
             "exporter": callable(getattr(module, "export_run", None)),
             "embedder": callable(getattr(module, "embed_audio", None)),
+            "generator": callable(getattr(module, "generate_audio", None)),
+            "voice": callable(getattr(module, "convert_voice", None)),
             "events": callable(getattr(module, "on_event", None)),
             "hooks": [h for h in HOOKS if callable(getattr(module, h, None))] + (["VENDOR_RULES"] if isinstance(rules, dict) else []),
             "disabled": False,
@@ -180,7 +186,7 @@ def run_export(name: str, stamp: str) -> tuple[str, str]:
 
 # --------------------------------------------------------------------------- catalog
 
-HOOKS = ("notify", "export_run", "embed_audio", "embed_text", "classify_audio", "separate_stems", "on_event")
+HOOKS = ("notify", "export_run", "embed_audio", "embed_text", "classify_audio", "separate_stems", "generate_audio", "convert_voice", "on_event")
 BUILTIN_DIR = Path(__file__).with_name("extension_catalog")
 _ID_RE = re.compile(r"^[a-z0-9_][a-z0-9_\-]{0,62}$")
 
