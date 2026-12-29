@@ -24,6 +24,8 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `detect_instruments(path)` | function returning a dict of name to score (0 to 1) | Optional. What plays in a song (for example `drums`, `bass`, `vocals`, `guitar`, `piano`). Used in **Tempo and key** and the Library inspector in place of the built-in spectral guess and of levels read from separated stems |
 | `classify_genre(path)` | function returning a list of `(label, score)` pairs | Optional. Genres for a song, shown with its analysis |
 | `separate_stems(path, out_dir, stems)` | function returning a list of file paths | Optional. Splits the song at `path` into the stems named in `stems` (`vocals`, `no_vocals`, or `drums`, `bass`, `vocals`, `other`), writes them as WAV files into `out_dir` and returns their paths. Used by "Separate stems" in the Library ahead of Demucs. Without it, and without the `demucs` package installed, the Library shows how to install Demucs |
+| `generate_audio(prompt, kind, seconds, out_path)` | function returning the written path | Optional. Makes a sound from a plain description: `kind` is `music` or `sfx`, `seconds` is the length asked for (0.5 to 300). Write a WAV file to `out_path` and return that path. Used by the Studio's "Generate sounds" panel; the result is saved under `<first library root>/Generated/` and placed on a new track |
+| `convert_voice(path, voice, out_path)` | function returning the written path | Optional. Re-sings or re-speaks the WAV recording at `path` in the voice named by `voice` (any name your model understands). Write a WAV file to `out_path` and return that path. Used by "Voice conversion" in the same panel, on the selected audio clip |
 | `transcribe(path, language)` | function returning a list of words | Optional. Transcribes the audio file at `path` (`language` is a code such as `en`, or empty to detect it) and returns `[{"start": seconds, "end": seconds, "text": "word", "speaker": "optional"}, ...]`. Used by Studio's Speech panel and the library speech search ahead of the `faster-whisper`, `openai-whisper` and `whisper.cpp` engines |
 
 | `on_event(name, data)` | function | Called for every event (a song starts or is scrobbled, a scan or backup finishes, a share link is made; see `LISTENING.md`). `data` is a plain dict |
@@ -70,6 +72,23 @@ def export_run(stamp: str, items: list[dict]) -> tuple[str, str]:
     lines += [f'{i["vendor"]},{i["item_name"]},{i["size_mb"]}' for i in items]
     return f"vendor_sizes_{stamp}.csv", "\n".join(lines)
 ```
+
+### A sound generator
+
+```python
+# extensions/generator.py
+import subprocess
+
+NAME = "Local sound generator"
+
+def generate_audio(prompt: str, kind: str, seconds: float, out_path: str) -> str:
+    # Call whatever model you run locally; this example shells out to a script of your own.
+    subprocess.run(["python", "my_generator.py", "--kind", kind, "--seconds", str(seconds),
+                    "--out", out_path, prompt], check=True, timeout=600)
+    return out_path
+```
+
+Only the first extension that defines each hook is used. One job runs at a time.
 
 `docs/extensions/clap_search.py` is a working example of `embed_audio`, `embed_text`, `classify_genre` and `detect_instruments` built on an open CLAP model. Copy it into your extensions folder and install `torch` and `transformers`; the model (about 600 MB) downloads on first use, or set `AUDIOTHECA_CLAP_MODEL` to another checkpoint or a local folder.
 

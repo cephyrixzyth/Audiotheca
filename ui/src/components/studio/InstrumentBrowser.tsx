@@ -14,6 +14,11 @@ const presetFamilies: Record<Instrument["type"], string> = {
   sampler: "Samplers",
   granular: "Granular instruments",
   modeled: "Modeled instruments",
+  wavetable: "Wavetable synths",
+  fm: "FM synths (four operators)",
+  duofm: "Duo FM (two operators)",
+  noise: "Noise instruments",
+  vocal: "Vocal tract",
 };
 
 function presetFamily(preset: Preset) {

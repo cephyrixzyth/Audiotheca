@@ -30,7 +30,8 @@ import { duplicateLinked, propagateLinks, unlinkClips } from "../studio/link";
 import { importMidi, newMidiClip, parseMidiFile, writeMidiFile } from "../studio/midi";
 import { runScriptInWorker } from "../studio/clipScript";
 import { INSTRUMENT_PRESETS, instrumentFromPreset, usesSample } from "../studio/instrument";
-import type { Voice } from "../studio/instrument";
+import type { ExpressiveVoice } from "../studio/engine";
+import type { ExpressionEvent } from "../studio/expression";
 import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
 import type { ControlEvent, NoteEvent } from "../studio/midiInput";
 import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
@@ -40,6 +41,14 @@ import { KeyBindings } from "./studio/KeyBindings";
 import { TempoMap } from "./studio/TempoMap";
 import { RestorePanel } from "./studio/RestorePanel";
 import { SoundDesigner } from "./studio/SoundDesigner";
+import { StepSequencer } from "./studio/StepSequencer";
+import { ScoreView } from "./studio/ScoreView";
+import { TextureField } from "./studio/TextureField";
+import { GeneratePanel } from "./studio/GeneratePanel";
+import { KitMaker } from "./studio/KitMaker";
+import { Launcher } from "./studio/Launcher";
+import { SetlistPanel } from "./studio/SetlistPanel";
+import { ChordTrack } from "./studio/ChordTrack";
 import { ArrangeToolsPanel, ClipToolsPanel } from "./studio/EditPanels";
 import type { EditApi } from "./studio/EditPanels";
 import { PitchPanel, SpeechPanel } from "./studio/VoicePanels";
@@ -65,7 +74,7 @@ import { AnalyserPanel } from "./studio/AnalyserPanel";
 import { SnapshotsPanel } from "./studio/SnapshotsPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
-import { chainLabel, notesForRender, renderChain } from "../studio/plugins";
+import { MAX_RENDER_NOTES, chainLabel, renderChain } from "../studio/plugins";
 import type { PluginSlot } from "../studio/plugins";
 import { History } from "../studio/history";
 import { releaseUnusedMedia } from "../studio/mediaRetention";
@@ -154,8 +163,8 @@ import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
 import { OscOutPanel } from "./studio/OscOutPanel";
-import { studioQuarters } from "../studio/syncOut";
-import { faderGroups, groupStripId, sectionAt as tempoSectionAt, stripOf, tempoSections } from "../studio/model";
+import { playedClipNotes } from "../studio/midiFx";
+import { faderGroups, groupStripId, quartersAt, sectionAt as tempoSectionAt, stripOf } from "../studio/model";
 import { studioTapOptions, studioTapSource } from "../studio/eidolariumTaps";
 import { RoomGearControls } from "./studio/RoomGearControls";
 import { STUDIO_PRESETS, type StudioView as View } from "../studio/layout";
@@ -285,7 +294,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
   const auditionNode = useRef<AudioBufferSourceNode | null>(null);
-  const held = useRef(new Map<string, { voice: Voice | null; trackId: string }>());
+  /** What the setlist does when a song plays to its end. */
+  const songEnd = useRef<(() => void) | null>(null);
+  const keyClipRef = useRef<{ trackId: string; clipId: string } | null>(null);
+  const [keyClip, setKeyClip] = useState<{ trackId: string; clipId: string } | null>(null);
+  const held = useRef(new Map<string, { voice: ExpressiveVoice | null; trackId: string; channel: number; pitch: number }>());
   const startingTake = useRef(false);
   const revision = useRef(0),
     sequence = useRef(0),
@@ -313,6 +326,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     palette: (_action: string) => {},
     note: (_e: NoteEvent) => {},
     control: (_e: ControlEvent) => {},
+    expression: (_e: ExpressionEvent) => {},
   });
   const [keyOverrides, setKeyOverrides] = useState(readOverrides);
   const [learning, setLearning] = useState<{ strip: string; param: string } | null>(null);
@@ -990,11 +1004,19 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       rec.capture.event({ ...e, on: false }, player.cursor, source);
     }
     if (!e.on || !activeRef.current) return;
+    // A keyboard locked onto an audio clip plays that clip, pitched, instead of the MIDI track.
+    const locked = source === "midi" && !trackId ? keyClipRef.current : null;
+    if (locked && findClip(current.current, locked.clipId)) {
+      void player.context.resume();
+      const v = player.clipNote(current.current, locked.trackId, locked.clipId, e.pitch, e.velocity);
+      held.current.set(key, { voice: v, trackId: locked.trackId, channel: e.channel ?? 0, pitch: e.pitch });
+      return;
+    }
     const targetId = trackId || liveTrack()?.id;
     if (!targetId) return;
     void player.context.resume();
-    const voice = player.liveNote(current.current, targetId, e.pitch, e.velocity);
-    held.current.set(key, { voice, trackId: targetId });
+    const voice = player.liveNote(current.current, targetId, e.pitch, e.velocity, source === "midi");
+    held.current.set(key, { voice, trackId: targetId, channel: e.channel ?? 0, pitch: e.pitch });
     if (rec?.capture && rec.midiTrackId === targetId && player.playing) rec.capture.event(e, player.cursor, source);
   }
 
@@ -1045,6 +1067,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       roomMidi.current = target === "room";
       midiIn.current.listener = (e) => handlers.current.note(e);
       midiIn.current.control = (e) => { if (activeRef.current) handlers.current.control(e); };
+      midiIn.current.expression = (e) => handlers.current.expression(e);
       setMidiNote(names.length ? "Connected: " + names.join(", ") : "MIDI is on. Plug in a keyboard; it connects automatically.");
     } catch (e) {
       setMidiNote("");
@@ -1060,6 +1083,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
 
   /** A controller knob moved: learn it, or drive the controls it is mapped to. */
+  /** Per-note expression from a controller: moves the held notes on that channel and records it while recording. */
+  function expressionEvent(e: ExpressionEvent) {
+    if (!activeRef.current) return;
+    for (const [key, h] of held.current) {
+      if (!key.startsWith("midi:") || h.channel !== e.channel || (e.pitch !== undefined && e.pitch !== h.pitch)) continue;
+      h.voice?.express?.(e.kind, e.value);
+    }
+    const player = transport.current;
+    if (take.current?.capture && player?.playing) take.current.capture.expression(e, player.cursor);
+  }
+
   function controlEvent(e: ControlEvent) {
     const s = current.current;
     const target = learnRef.current;
@@ -1509,7 +1543,25 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     auditionNode.current = node;
   }
 
-  /** Puts sound-designer renders at the playhead (on a new track), or swaps the selected generated clip's sound. */
+  /** Puts rendered audio on a new track at the playhead. */
+  function placeAudio(channels: Float32Array[], name: string) {
+    const player = transport.current;
+    if (!player || !channels[0]?.length) return;
+    const rate = player.context.sampleRate;
+    const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+    const source: Source = { id: newId(), name, duration: buffer.duration };
+    bank.current.set(source.id, buffer);
+    assets.current.set(source.id, encodeWav(channels, rate, 24));
+    const s = current.current;
+    const t = newTrack(newId(), name, s.tracks.length);
+    const c = newClip(newId(), source, player.cursor);
+    c.name = name;
+    t.clips = [c];
+    change({ ...s, sources: [...s.sources, source], tracks: [...s.tracks, t] }, "Add " + name.toLowerCase());
+    select(t.id, [c.id]);
+  }
+
   function placeSfx(sounds: { spec: SfxSpec; channels: Float32Array[] }[], replace: boolean) {
     const player = transport.current;
     if (!player || !sounds.length) return;
@@ -1622,7 +1674,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const owner = s0.tracks.find((t) => t.id === sel.current.track);
     const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
     if (!owner || !c) return "Select a MIDI clip first.";
-    const notes = notesForRender(c.notes ?? [], c.offset, c.length);
+    const notes = playedClipNotes(s0, owner, c).slice(0, MAX_RENDER_NOTES);
     if (!notes.length) return "This clip has no notes to play.";
     let failure = "";
     await task("Rendering instrument…", async (player) => {
@@ -2114,9 +2166,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const t = s.tracks.find((x) => x.id === sel.current.track);
     const c = t?.clips.find((x) => sel.current.clips.includes(x.id) && isMidi(x));
     if (!t || !c) return;
-    const notes = (c.notes ?? [])
-      .filter((n) => n.time >= c.offset && n.time < c.offset + c.length)
-      .map((n) => ({ ...n, time: n.time - c.offset, length: Math.min(n.length, c.offset + c.length - n.time) }));
+    // Exports what the clip plays: its notes, its step pattern and the track's MIDI effects.
+    const notes = playedClipNotes(s, t, c);
     const bytes = writeMidiFile(notes, s.tempo, s.meter, c.name, t.instrument?.type === "drums" ? 9 : 0);
     download(new Blob([bytes], { type: "audio/midi" }), (c.name.replace(/[^\p{L}\p{N} ._-]/gu, "_") || "clip") + ".mid");
   }
@@ -2170,7 +2221,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     }
     return decoded;
   }
-  function openFile(file: Blob, target?: ProjectTarget) {
+  function openFile(file: Blob, target?: ProjectTarget, after?: () => void) {
     void task("Opening project…", async (player) => {
       const { session: opened, assets: blobs } = await unpackProject(file);
       encodeManifest(opened, opened.sources.map((s) => blobs.get(s.id)?.size ?? 0));
@@ -2187,6 +2238,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       select(first?.id ?? "", first?.clips[0] ? [first.clips[0].id] : []);
       if (target) void rememberRecent(target);
       setSaveNote(target ? "Opened " + target.name : "Opened project");
+      after?.();
     });
   }
   /** Adds another project's tracks, sources and markers to this session at `at` (the playhead by default). */
@@ -2522,7 +2574,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       editCommand(action);
     }
   }
-  handlers.current = { keyUp: () => stopScrub(), blur: () => stopScrub(), command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
+  handlers.current = { keyUp: () => stopScrub(), blur: () => stopScrub(), command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e), expression: (e) => expressionEvent(e) };
   gearActions.current = {
     edit: editRoomGear,
     select: setRoomStripId,
@@ -2815,6 +2867,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       finishPasses(at);
       if (recording) stopRecording();
       setPlaying(false);
+      if (!recording) songEnd.current?.();
     }
   });
   useEffect(() => {
@@ -2908,8 +2961,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const seconds = t?.cursor ?? 0;
     const sec = tempoSectionAt(session, seconds);
     return {
-      playing: !!t?.playing, seconds, bpm: sec.tempo,
-      quarter: studioQuarters(tempoSections(session), seconds),
+      playing: !!t?.playing, seconds, bpm: tempoAt(session, seconds),
+      quarter: quartersAt(session, seconds),
       barQuarters: (sec.meter[0] * 4) / sec.meter[1],
     };
   };
@@ -3404,6 +3457,72 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
           />
         ) : null,
         tempo: ready ? <TempoMap session={session} cursor={cursor} change={change} /> : null,
+        steps: ready ? (
+          <StepSequencer api={{
+            session, cursor, change, select,
+            track: track?.kind === "midi" ? track : undefined,
+            clip: midiClip,
+            audition: (pitch, velocity, on) => track && noteEvent({ on, pitch, velocity }, track.id, "steps"),
+          }} />
+        ) : null,
+        setlist: ready ? (
+          <SetlistPanel api={{
+            current: projectFile,
+            load: (song, play) => {
+              void readTarget(song.target)
+                .then((f) => openFile(f.file, f.target ?? song.target, play ? () => window.setTimeout(() => handlers.current.command("play"), 80) : undefined))
+                .catch((e) => setError(song.name + " · " + message(e)));
+            },
+            onSongEnd: (handler) => { songEnd.current = handler; },
+          }} />
+        ) : null,
+        launcher: ready ? (
+          <Launcher api={{
+            session, clip, track, change,
+            launch: (id) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launch(current.current, id); },
+            launchScene: (row) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launchScene(current.current, row); },
+            stopTrack: (id) => transport.current?.launcher.stopTrack(current.current, id),
+            stopAll: () => transport.current?.launcher.stopAll(),
+            state: () => transport.current?.launcher.state() ?? null,
+          }} />
+        ) : null,
+        kits: ready ? (
+          <KitMaker api={{ session, track, clip, buffer: (id) => bank.current.get(id), change, select, audition }} />
+        ) : null,
+        field: ready ? (
+          <TextureField api={{
+            session,
+            rate: transport.current?.context.sampleRate ?? 48000,
+            busy: !!busy,
+            sample: (id) => bank.current.get(id),
+            audition,
+            place: placeAudio,
+          }} />
+        ) : null,
+        generate: ready ? (
+          <GeneratePanel api={{
+            session,
+            clip: clip && clip.sourceId ? clip : null,
+            buffer: (id) => bank.current.get(id),
+            decode: (data) => (transport.current?.context ?? new OfflineAudioContext(1, 1, 48000)).decodeAudioData(data),
+            audition,
+            place: placeAudio,
+          }} />
+        ) : null,
+        score: ready ? <ScoreView api={{ session, track, clip: midiClip, cursor, seek }} /> : null,
+        chords: ready ? (
+          <ChordTrack api={{
+            session, cursor, change, select, seek,
+            track,
+            clip: midiClip,
+            audition: (pitches) => {
+              const target = track?.kind === "midi" ? track.id : session.tracks.find((t) => t.kind === "midi")?.id;
+              if (!target) return;
+              for (const pitch of pitches) noteEvent({ on: true, pitch, velocity: 0.7 }, target, "chord-track");
+              window.setTimeout(() => { for (const pitch of pitches) noteEvent({ on: false, pitch, velocity: 0 }, target, "chord-track"); }, 700);
+            },
+          }} />
+        ) : null,
         video: ready && session.video && videoUrl
           ? <VideoPanel session={session} url={videoUrl} cursor={cursor} playing={playing} remove={removeVideo} />
           : null,
@@ -3432,6 +3551,13 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                   instrument: renderInstrument,
                   bounceThrough: (chain) => bounceTrack(chain),
                   busy: !!busy,
+                  keyClip: keyClip?.clipId,
+                  setKeyClip: (clipId) => {
+                    const owner = clipId ? findClip(current.current, clipId) : null;
+                    const next = owner && clipId ? { trackId: owner.track.id, clipId } : null;
+                    keyClipRef.current = next;
+                    setKeyClip(next);
+                  },
                 }}
               />
           </section>

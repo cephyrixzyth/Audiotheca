@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
@@ -250,4 +251,104 @@ def stems_job(job_id: str) -> dict[str, object]:
     job = stems.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="That separation is no longer known.")
+    return job
+
+
+# --------------------------------------------------------------------------- generated sounds
+
+MAX_VOICE_BYTES = 512 * 1024 * 1024
+
+
+def _generated_target(kind: str, label: str) -> Path:
+    from audiotheca import generate
+
+    try:
+        target = generate.output_path(security.library_roots(), kind, label)
+    except generate.GenerateError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    folder = security.assert_library_path(str(target.parent), label="folder")
+    existing = folder
+    while not existing.exists() and existing.parent != existing:
+        existing = existing.parent
+    if security.path_is_read_only(existing):
+        raise HTTPException(
+            status_code=409,
+            detail=f"The library folder {existing} is read-only, so generated sounds cannot be saved there. "
+            + security.READ_ONLY_LIBRARY_HINT,
+        )
+    return folder / target.name
+
+
+def _generate_error(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=409 if "already running" in str(exc) else 400, detail=str(exc))
+
+
+@router.get("/api/generate/status")
+def generate_status() -> dict[str, object]:
+    from audiotheca import generate
+
+    return generate.status()
+
+
+@router.post("/api/generate/start")
+def generate_start(body: dict = Body(default_factory=dict)) -> dict[str, object]:
+    """Generate music or a sound effect from a description, through an extension."""
+    from audiotheca import generate
+
+    kind = str(body.get("kind") or "sfx")
+    if kind not in {"music", "sfx"}:
+        raise HTTPException(status_code=400, detail="kind must be music or sfx")
+    prompt = str(body.get("prompt") or "")
+    try:
+        seconds = float(body.get("seconds") or 8)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="seconds must be a number") from exc
+    target = _generated_target(kind, prompt)
+    try:
+        job = generate.start(kind, target, prompt=prompt, seconds=seconds)
+    except generate.GenerateError as exc:
+        raise _generate_error(exc) from exc
+    security.audit("studio_generate", kind=kind, path=str(target))
+    return job
+
+
+@router.post("/api/generate/voice")
+async def generate_voice(request: Request, voice: str = Query(..., max_length=80),
+                         name: str = Query("voice", max_length=120)) -> dict[str, object]:
+    """Convert a posted WAV recording to another voice, through an extension."""
+    from audiotheca import generate
+
+    if not generate.status()["voice"]:
+        raise HTTPException(status_code=400, detail="No extension provides voice conversion. See docs/EXTENSIONS.md.")
+    target = _generated_target("voice", f"{name} {voice}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source = target.parent / f".voice-in-{uuid4().hex}.wav"
+    size = 0
+    with source.open("xb") as handle:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_VOICE_BYTES:
+                handle.close()
+                source.unlink(missing_ok=True)
+                raise HTTPException(status_code=413, detail="The recording is larger than 512 MB")
+            await asyncio.to_thread(handle.write, chunk)
+    if size == 0:
+        source.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The recording is empty")
+    try:
+        job = generate.start("voice", target, source=source, voice=voice)
+    except generate.GenerateError as exc:
+        source.unlink(missing_ok=True)
+        raise _generate_error(exc) from exc
+    security.audit("studio_voice_convert", voice=voice, path=str(target))
+    return job
+
+
+@router.get("/api/generate/jobs/{job_id}")
+def generate_job(job_id: str) -> dict[str, object]:
+    from audiotheca import generate
+
+    job = generate.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="That job is no longer known.")
     return job

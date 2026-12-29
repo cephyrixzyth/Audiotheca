@@ -31,6 +31,17 @@ export function automatableParams(
     list.push({ param: "mute", label: "Mute", min: 0, max: 1, step: true, format: (v) => (v >= 0.5 ? "Muted" : "On") });
     return list;
   }
+  const midi = (strip as { kind?: string }).kind === "midi";
+  const st = (v: number) => (v > 0 ? "+" : "") + v.toFixed(2) + " st";
+  const tone = (v: number) => (Math.abs(v) < 0.005 ? "Neutral" : v < 0 ? "Darker " + pct(-v) : "Brighter " + pct(v));
+  if (midi) {
+    list.push({ param: "inst:pitch", label: "Instrument pitch", min: -24, max: 24, format: st });
+    list.push({ param: "inst:tone", label: "Instrument tone", min: -1, max: 1, format: tone });
+  }
+  if (master) {
+    list.push({ param: "shared:pitch", label: "Shared pitch (every MIDI track)", min: -24, max: 24, format: st });
+    list.push({ param: "shared:tone", label: "Shared tone (every MIDI track)", min: -1, max: 1, format: tone });
+  }
   if (!master) {
     list.push({ param: "pan", label: "Pan", min: -1, max: 1, format: panText });
     list.push({ param: "mute", label: "Mute", min: 0, max: 1, step: true, format: (v) => (v >= 0.5 ? "Muted" : "On") });
@@ -66,6 +77,8 @@ export function paramInfo(
 /** The value a strip parameter holds when no automation plays. */
 export function staticValue(strip: Pick<Track, "sends" | "inserts"> & Partial<Pick<Track, "pan" | "mute">> & { volume: number }, param: string): number {
   if (param === "volume") return strip.volume;
+  if (param === "inst:pitch" || param === "inst:tone") return (strip as { instrument?: { params: Record<string, number> } }).instrument?.params[param.slice(5)] ?? 0;
+  if (param.startsWith("shared:")) return 0;
   if (param === "pan") return strip.pan ?? 0;
   if (param === "mute") return strip.mute ? 1 : 0;
   if (param.startsWith("send:")) return strip.sends.find((s) => "send:" + s.id === param)?.level ?? 0;
@@ -119,6 +132,40 @@ export function muteShown(
 ): boolean {
   const l = lane(strip, "mute");
   return !writing && l && laneActive(strip.automationMode, l) ? valueAt(l.points, cursor, true) >= 0.5 : !!strip.mute;
+}
+
+/** The span a lane is drawn across and plays inside: its own range when set (kept inside the parameter's), else the parameter's. */
+export function laneRange(info: Pick<ParamInfo, "min" | "max">, l?: Pick<AutomationLane, "range">): { min: number; max: number } {
+  if (!l?.range) return { min: info.min, max: info.max };
+  const min = clamp(l.range.min, info.min, info.max);
+  const max = clamp(l.range.max, info.min, info.max);
+  return max > min ? { min, max } : { min: info.min, max: info.max };
+}
+
+/** Sets or clears a lane's range. With `rescale`, the points keep their shape, moved from the old span into the new one. */
+export function setLaneRange(
+  automation: AutomationLane[],
+  param: string,
+  info: Pick<ParamInfo, "min" | "max">,
+  range: { min: number; max: number } | undefined,
+  rescale = false,
+): AutomationLane[] {
+  return automation.map((l) => {
+    if (l.param !== param) return l;
+    const before = laneRange(info, l);
+    const full = !range || (range.min <= info.min && range.max >= info.max);
+    const next = { ...l };
+    if (full) delete next.range;
+    else next.range = { min: range!.min, max: range!.max };
+    const after = laneRange(info, next);
+    next.points = l.points.map((p) => ({
+      time: p.time,
+      value: rescale
+        ? after.min + ((p.value - before.min) / (before.max - before.min)) * (after.max - after.min)
+        : clamp(p.value, after.min, after.max),
+    }));
+    return next;
+  });
 }
 
 export function setPoints(
