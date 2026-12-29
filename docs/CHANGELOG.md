@@ -66,6 +66,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: sample kits**. Slice by hits, equal parts or the grid, split clips, make a slice sampler track, and export kits as SFZ, Decent Sampler, WAV folders, sample chains and hardware-ready formats.
 - **Studio: clip launcher**. Slots and scenes with launch quantize, trigger, toggle and gate modes, and follow actions.
 - **Studio: setlists**. Ordered lists of projects with stage notes, autoplay and advance at the end of a song.
+- **Studio: clip launcher recording**. Record what the launcher plays into the arrangement; a track's timeline clips go quiet while one of its slots plays.
+- **Studio: network tempo sync**. Share tempo, bar grid and start/stop with other apps on the local network that support Link, through the server.
 - **Studio: generate sounds**. Music and sound effects from a description, and voice conversion, through new `generate_audio` and `convert_voice` extension hooks.
 
 ## v1.12.0

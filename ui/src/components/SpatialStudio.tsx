@@ -163,6 +163,7 @@ import { LayoutOptions, StudioDocks, useStudioLayout } from "./studio/StudioLayo
 import { StudioAudioSetup } from "./studio/StudioAudioSetup";
 import { EidolariumSends } from "./studio/EidolariumSends";
 import { SyncOutPanel } from "./studio/SyncOutPanel";
+import { NetworkTempoPanel } from "./studio/NetworkTempoPanel";
 import { OscOutPanel } from "./studio/OscOutPanel";
 import { playedClipNotes } from "../studio/midiFx";
 import { faderGroups, groupStripId, quartersAt, sectionAt as tempoSectionAt, stripOf } from "../studio/model";
@@ -3271,6 +3272,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         )}
         {ready && transport.current && (
           <OscOutPanel storageKey="audiotheca.studio.osc-out.v1" markers={() => session.markers} read={readStudioClock} />
+        )}
+        {ready && transport.current && (
+          <NetworkTempoPanel read={readStudioClock}
+            setTempo={(bpm) => { const next = Math.min(300, Math.max(20, bpm)); if (Math.abs(current.current.tempo - next) > 0.001) change({ ...current.current, tempo: next }, "Follow network tempo"); }}
+            start={(delay) => {
+              // Transport.play starts 50 ms after it is called.
+              window.setTimeout(() => { if (!transport.current?.playing) void playback(); }, Math.max(0, delay * 1000 - 50));
+            }}
+            stop={() => { if (transport.current?.playing) stop(); }} />
         )}
       </div>
 
