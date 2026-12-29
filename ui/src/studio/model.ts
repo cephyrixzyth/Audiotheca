@@ -14,6 +14,7 @@ import { defaultEffect } from "./effects";
 import { updateGroup } from "./surfaceLayout";
 import type { LayoutGroup, SurfaceLayout } from "./surfaceLayout";
 import type { Effect } from "./effects";
+import type { AmpModel } from "./nam";
 import { defaultInstrument } from "./instrument";
 import type { Instrument } from "./instrument";
 import type { EnvPoint, Warp } from "./shape";
@@ -323,6 +324,8 @@ export type Session = {
   references?: string[];
   /** Saved mix scenes: faders, pans, mutes, insert settings and send levels. */
   snapshots?: MixSnapshot[];
+  /** Neural amp models (.nam captures) that amp model inserts load. */
+  ampModels?: AmpModel[];
   punch?: PunchRange;
   click?: ClickSettings;
   comments?: Comment[];
@@ -530,7 +533,11 @@ export function usedSources(s: Session): Set<string> {
   }
   // Impulse responses loaded by convolver and cabinet inserts.
   for (const t of [s.master, ...s.tracks]) for (const e of t.inserts) if (e.ir) used.add(e.ir);
-  for (const b of s.blocks?.fx ?? []) if (b.effect.ir) used.add(b.effect.ir);
+  for (const b of s.blocks?.fx ?? []) {
+    if (b.effect.ir) used.add(b.effect.ir);
+    // Audio a block was baked into.
+    for (const x of Object.values(b.bake?.tracks ?? {})) used.add(x.sourceId);
+  }
   for (const r of s.references ?? []) used.add(r);
   if (s.video) used.add(s.video.sourceId);
   // Named versions keep the audio they play, so restoring one never finds it missing.
