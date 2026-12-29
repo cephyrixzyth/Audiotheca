@@ -587,7 +587,7 @@ export function DuplicateReview({ stamp }: Props) {
           title="Simulate moving non-keeper copies to _delete-canidates"
           onClick={() => void handlePreviewDeletes().catch((err: Error) => setActionMsg(err.message))}
         >
-          Preview deletes
+          Dry run
         </Button>
         <Button
           variant="danger"
@@ -616,9 +616,9 @@ export function DuplicateReview({ stamp }: Props) {
           onChange={(e) => updateQueue({ confidence: e.target.value, offset: 0 })}
         >
           <option value="">All</option>
-          <option value="HIGH">HIGH</option>
-          <option value="MEDIUM">MEDIUM</option>
-          <option value="LOW">LOW</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
         </LabeledSelect>
         <label className="checkbox-label" title="Hide groups you marked as bad matches">
           <input

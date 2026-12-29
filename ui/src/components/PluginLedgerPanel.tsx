@@ -134,8 +134,8 @@ function LedgerView({ stamp }: Props) {
         <Button variant="primary" onClick={() => void rescan()} disabled={busy}>
           {busy ? "Scanning…" : "Scan installed plugins"}
         </Button>
-        <Button onClick={() => void downloadReinstallChecklist("markdown")}>Reinstall checklist</Button>
-        <Button variant="ghost" onClick={() => void downloadReinstallChecklist("csv")}>CSV</Button>
+        <Button onClick={() => void downloadReinstallChecklist("markdown")}>Export reinstall checklist</Button>
+        <Button variant="ghost" title="The same checklist as a spreadsheet" onClick={() => void downloadReinstallChecklist("csv")}>Export CSV</Button>
       </WorkScope>
       {error && <WorkIssue message={error} retry={reload} />}
       {msg && <div className="banner dry">{msg}</div>}

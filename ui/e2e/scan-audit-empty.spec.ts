@@ -13,7 +13,7 @@ test("restores unfiltered audit rows after a search and quick filter find no mat
   await page.goto("/#/review/scan-audit?run=20260704_1300");
   await expect(page.getByText("Piano library", { exact: true })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search", exact: true });
-  const quickFilter = page.getByRole("button", { name: "UNKNOWN vendor", exact: true });
+  const quickFilter = page.getByRole("button", { name: "Unknown vendor", exact: true });
   await quickFilter.click();
   await search.fill("missing");
 

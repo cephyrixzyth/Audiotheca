@@ -22,6 +22,7 @@ import {
 import { PathLink } from "./PathLink";
 import { useContextSidebar } from "./ContextSidebar";
 import { count } from "../utils/format";
+import { engineLabel } from "../utils/labels";
 
 const VERDICT_LABELS: Record<string, string> = {
   MATCHES_EXTRACTED_FOLDER: "Matches extracted folder",
@@ -40,7 +41,7 @@ function archiveKey(path: string) {
 }
 
 function verdictLabel(code: string): string {
-  return VERDICT_LABELS[code] ?? code.replaceAll("_", " ").toLowerCase();
+  return VERDICT_LABELS[code] ?? engineLabel(code);
 }
 
 interface Props {
@@ -236,20 +237,20 @@ export function ArchivePeek({ stamp }: Props) {
       <WorkScope title="Stage approved archives" detail="Compare an archive with its extracted folder before approving it. Staging moves approved archives into the configured staging folder. Multipart archives include their companion files.">
         <Button
           variant="secondary"
-          title="Simulate staging confirmed archives to _delete-canidates without moving files"
+          title="Simulate staging approved archives to _delete-canidates without moving files"
           onClick={() => void handleExecute(true)}
         >
-          Dry-run confirmed
+          Dry run
         </Button>
         <Button
-          variant="primary"
-          title="Move confirmed redundant archives to _delete-canidates on the library share"
+          variant="danger"
+          title="Move approved redundant archives to _delete-canidates on the library share"
           onClick={() => ask({title: "Stage approved archives?", detail: `Move all ${confirmedCount} approved archive selections for run ${stamp}, including matches outside the current view.`,
             scope: <><strong>Library</strong><p>{libraryRoot || "Configured library root"}</p><ul>{Object.keys(confirmed).map(path => <li key={path}>{path}</li>)}</ul></>,
             writesFiles: true, action: "Stage approved archives", accept: () => handleExecute(false, true)})}
           disabled={confirmedCount === 0}
         >
-          Stage confirmed ({confirmedCount})
+          Stage approved ({confirmedCount})
         </Button>
       </WorkScope>
       {msg && <p role="status" className="banner dry">{msg}</p>}
@@ -341,7 +342,7 @@ export function ArchivePeek({ stamp }: Props) {
                     {verdictLabel(row.verdict)}
                   </Badge>
                   {isRejected && <Badge tone="accent">rejected</Badge>}
-                  {isConfirmed && <Badge tone="ready">confirmed</Badge>}
+                  {isConfirmed && <Badge tone="ready">approved</Badge>}
                   {keeper && <Badge tone="accent">keep {keeper}</Badge>}
                 </td>
                 <td>

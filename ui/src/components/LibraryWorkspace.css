@@ -266,6 +266,8 @@
 }
 .file-explorer-shell .file-explorer-table td {
   padding: 0.4rem;
+  /* The name cell has an icon, so line the other cells up with its middle. */
+  vertical-align: middle;
   font-size: var(--ui-fs-caption);
   border-color: var(--border);
 }

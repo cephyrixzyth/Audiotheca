@@ -58,7 +58,7 @@ test("archive review pages through 201 rows and ignores stale responses", async 
   const range = page.getByRole("navigation", { name: "Archive row pages" });
   await expect(range.getByText("1–200 of 201 rows")).toBeVisible();
   await expect(page.getByText("Pack 001", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stage confirmed (2)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stage approved (2)" })).toBeVisible();
 
   await range.getByRole("button", { name: "Next" }).click();
   await expect(range.getByText("201–201 of 201 rows")).toBeVisible();
@@ -89,9 +89,9 @@ test("archive review pages through 201 rows and ignores stale responses", async 
   await range.getByRole("button", { name: "Previous" }).click();
   await page.getByRole("combobox", { name: "Run", exact: true }).selectOption(SMALL);
   await expect(page.getByText("3 archive rows")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stage confirmed (0)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stage approved (0)" })).toBeVisible();
   await page.waitForTimeout(1700);
   await expect(page.getByText("3 archive rows")).toBeVisible();
   await expect(page.getByText("Pack 004", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Stage confirmed (0)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stage approved (0)" })).toBeVisible();
 });

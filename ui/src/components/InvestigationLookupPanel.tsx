@@ -108,7 +108,7 @@ export function InvestigationLookupPanel({ defaultPath = "" }: Props) {
       )}
       <div className="log-toolbar">
         <input
-          className="log-search-input"
+          className="field-input log-search-input"
           placeholder="Vendor or product query"
           aria-label="Vendor or product query"
           value={query}
@@ -138,7 +138,7 @@ export function InvestigationLookupPanel({ defaultPath = "" }: Props) {
       )}
       <div className="log-toolbar u-mt-3" >
         <input
-          className="log-search-input"
+          className="field-input log-search-input"
           placeholder="NFO path or paste release text"
           aria-label="NFO path"
           value={path}

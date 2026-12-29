@@ -202,7 +202,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
               <option value="">All reasons</option>
               {Object.entries(counts).map(([key, n]) => (
                 <option key={key} value={key}>
-                  {REASON_LABELS[key] ?? key} ({n})
+                  {REASON_LABELS[key] ?? engineLabel(key)} ({n})
                 </option>
               ))}
             </select>
@@ -252,7 +252,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
           Phase skip impact:{" "}
           {skipImpact.map((p) => (
             <span key={p.phase} style={{ marginRight: "1rem" }}>
-              <strong>{p.phase}</strong>: {p.count} — {p.detail}
+              <strong title={p.phase}>{engineLabel(p.phase)}</strong>: {p.count} — {p.detail}
             </span>
           ))}
         </div>
@@ -288,7 +288,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
                   )}
                 </td>
                 <td>
-                  <code>{REASON_LABELS[row.reason] ?? row.reason}</code>
+                  <code title={row.reason}>{REASON_LABELS[row.reason] ?? engineLabel(row.reason)}</code>
                 </td>
                 <td>{row.section}</td>
                 <td>{row.item_name}</td>
@@ -359,7 +359,7 @@ export function SkippedFiles({ stamp, runs }: Props) {
                 />
               </td>
               <td>
-                <code>{row.reason}</code>
+                <code title={row.reason}>{REASON_LABELS[row.reason] ?? engineLabel(row.reason)}</code>
               </td>
               <td>{row.section}</td>
               <td>{row.name}</td>

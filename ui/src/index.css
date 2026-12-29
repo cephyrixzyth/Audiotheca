@@ -56,9 +56,13 @@ textarea {
 
 select,
 textarea,
+input:not([type]),
 input[type="text"],
 input[type="search"],
-input[type="number"] {
+input[type="number"],
+input[type="email"],
+input[type="password"],
+input[type="url"] {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   color: var(--text);

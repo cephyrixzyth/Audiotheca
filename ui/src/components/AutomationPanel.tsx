@@ -569,9 +569,11 @@ function NotificationsView() {
         </table>
       )}
       <h3>Add a target</h3>
-      <div className="toolbar">
-        <input className="field-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="field-input" placeholder="URL" value={url} onChange={(e) => setUrl(e.target.value)} style={{ minWidth: "22rem" }} />
+      <div className="form-grid">
+        <label className="form-field"><span>Name</span>
+          <input className="field-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="form-field"><span>Address</span>
+          <input className="field-input" placeholder="URL" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
         <Button
           variant="primary"
           disabled={!url.trim()}
@@ -763,17 +765,20 @@ function ImportView() {
       />
       {error && <WorkIssue message={error} retry={reload} />}
       {msg && <div className="banner dry">{msg}</div>}
-      <div className="toolbar">
-        <input className="field-input" placeholder="Incoming folder (inside a library root)" value={incoming} onChange={(e) => setIncoming(e.target.value)} />
-        <input className="field-input" placeholder="Library root (default: first root)" value={libraryRoot} onChange={(e) => setLibraryRoot(e.target.value)} />
-        <input className="field-input" placeholder="Default bin, e.g. a" value={defaultBin} onChange={(e) => setDefaultBin(e.target.value)} style={{ width: "9rem" }} />
-        <input
-          className="field-input"
-          placeholder="Auto-apply ≥ (0.5–1.0, blank = off)"
-          value={threshold}
-          onChange={(e) => setThreshold(e.target.value)}
-          style={{ width: "15rem" }}
-        />
+      <div className="form-grid">
+        <label className="form-field"><span>Incoming folder</span>
+          <input className="field-input" placeholder="Incoming folder (inside a library root)" value={incoming} onChange={(e) => setIncoming(e.target.value)} /></label>
+        <label className="form-field"><span>Library root</span>
+          <input className="field-input" placeholder="Library root (default: first root)" value={libraryRoot} onChange={(e) => setLibraryRoot(e.target.value)} /></label>
+        <label className="form-field"><span>Default bin</span>
+          <input className="field-input" placeholder="Default bin, e.g. a" value={defaultBin} onChange={(e) => setDefaultBin(e.target.value)} /></label>
+        <label className="form-field"><span>Apply on its own at confidence</span>
+          <input
+            className="field-input"
+            placeholder="Auto-apply ≥ (0.5–1.0, blank = off)"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value)}
+          /></label>
         <Button onClick={() => void saveSettings()}>Save</Button>
       </div>
       {data && <AutoApplyStatus settings={data.settings} busy={busy} onRun={() => void runAutoNow()} />}
@@ -1081,9 +1086,11 @@ function ReleasesView() {
           <Button size="sm" variant="ghost" onClick={() => void act(() => deleteReleaseFeed(f.id))}>Remove</Button>
         </div>
       ))}
-      <div className="toolbar">
-        <input className="field-input" placeholder="Vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
-        <input className="field-input" placeholder="https://… feed URL" value={url} onChange={(e) => setUrl(e.target.value)} style={{ minWidth: "22rem" }} />
+      <div className="form-grid">
+        <label className="form-field"><span>Vendor</span>
+          <input className="field-input" placeholder="Vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} /></label>
+        <label className="form-field"><span>Feed address</span>
+          <input className="field-input" placeholder="https://… feed URL" value={url} onChange={(e) => setUrl(e.target.value)} /></label>
         <Button
           variant="primary"
           disabled={!vendor.trim() || !url.trim()}
@@ -1182,14 +1189,19 @@ function UcsView() {
       />
       {error && <WorkIssue message={error} />}
       {msg && <div className="banner dry">{msg}</div>}
-      <label className="field-stack">
-        <span className="context-label">Files (one path per line)</span>
+      <label className="form-field">
+        <span>Files (one path per line)</span>
         <textarea className="field-input" rows={4} value={paths} onChange={(e) => setPaths(e.target.value)} />
       </label>
+      <div className="form-grid u-mt-3">
+        <label className="form-field"><span>CatID</span>
+          <input className="field-input" placeholder="e.g. DOORWood" value={catId} onChange={(e) => setCatId(e.target.value)} /></label>
+        <label className="form-field"><span>Creator ID</span>
+          <input className="field-input" value={creator} onChange={(e) => setCreator(e.target.value)} /></label>
+        <label className="form-field"><span>Source ID</span>
+          <input className="field-input" placeholder="library" value={source} onChange={(e) => setSource(e.target.value)} /></label>
+      </div>
       <div className="toolbar">
-        <input className="field-input" placeholder="CatID, e.g. DOORWood" value={catId} onChange={(e) => setCatId(e.target.value)} />
-        <input className="field-input" placeholder="Creator ID" value={creator} onChange={(e) => setCreator(e.target.value)} />
-        <input className="field-input" placeholder="Source ID (library)" value={source} onChange={(e) => setSource(e.target.value)} />
         <label className="checkbox-label">
           <input type="checkbox" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} /> Write iXML tags
         </label>

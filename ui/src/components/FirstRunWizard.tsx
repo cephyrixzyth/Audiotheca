@@ -141,7 +141,7 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
                 spellCheck={false}
               />
               <Button variant="secondary" aria-label="Choose library folder" onClick={() => void browseRoot()}>
-                Browse…
+                Choose…
               </Button>
             </div>
             <FolderPicker
