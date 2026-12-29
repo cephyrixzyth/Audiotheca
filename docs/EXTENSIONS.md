@@ -24,6 +24,7 @@ System → Automation → Extensions lists every loaded extension, what it provi
 | `detect_instruments(path)` | function returning a dict of name to score (0 to 1) | Optional. What plays in a song (for example `drums`, `bass`, `vocals`, `guitar`, `piano`). Used in **Tempo and key** and the Library inspector in place of the built-in spectral guess and of levels read from separated stems |
 | `classify_genre(path)` | function returning a list of `(label, score)` pairs | Optional. Genres for a song, shown with its analysis |
 | `separate_stems(path, out_dir, stems)` | function returning a list of file paths | Optional. Splits the song at `path` into the stems named in `stems` (`vocals`, `no_vocals`, or `drums`, `bass`, `vocals`, `other`), writes them as WAV files into `out_dir` and returns their paths. Used by "Separate stems" in the Library ahead of Demucs. Without it, and without the `demucs` package installed, the Library shows how to install Demucs |
+| `transcribe(path, language)` | function returning a list of words | Optional. Transcribes the audio file at `path` (`language` is a code such as `en`, or empty to detect it) and returns `[{"start": seconds, "end": seconds, "text": "word", "speaker": "optional"}, ...]`. Used by Studio's Speech panel and the library speech search ahead of the `faster-whisper`, `openai-whisper` and `whisper.cpp` engines |
 
 An exception in one extension is caught and reported. It does not stop the scan or other extensions.
 
