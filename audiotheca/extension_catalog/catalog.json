@@ -1,0 +1,27 @@
+{
+  "name": "Built in",
+  "extensions": [
+    {
+      "id": "csv_run_export",
+      "name": "CSV run export",
+      "version": "1.0.0",
+      "description": "Adds a CSV spreadsheet export for scan runs.",
+      "hooks": [
+        "export_run"
+      ],
+      "file": "csv_run_export.py",
+      "network": []
+    },
+    {
+      "id": "event_log",
+      "name": "Event log file",
+      "version": "1.0.0",
+      "description": "Writes every event to a JSON-lines file that scripts can follow.",
+      "hooks": [
+        "on_event"
+      ],
+      "file": "event_log.py",
+      "network": []
+    }
+  ]
+}

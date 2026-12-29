@@ -5,6 +5,7 @@ const paths = {
   library: "M3 6v13 M7 4v15 M11 5v14 M16 6l4 12 M2 21h19",
   scan: "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M6 12h12 M9 9v6 M15 10v4",
   review: "M4 4h12v14H4z M8 21h12V8 M7 9l2 2 4-4 M7 14h5",
+  listen: "M4 16v-4a8 8 0 0 1 16 0v4 M4 15h3v6H4z M17 15h3v6h-3z",
   studio: "M3 7h4m5 0h9 M3 17h11m5 0h2 M7 4h4v6H7z M14 14h4v6h-4z",
   system: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1 M13 7h5 M13 17h5",
   help: "M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z M12 6v14",

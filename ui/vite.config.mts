@@ -36,6 +36,11 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
       },
+      // Players, share links and speakers reach these paths directly.
+      "^/(rest|share|cast|dlna)/": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
     },
   },
   build: {

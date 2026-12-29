@@ -100,7 +100,10 @@ PUBLIC_HTTP_PATHS = frozenset(
 )
 
 # Paths under these prefixes authenticate themselves (for example with a secret in the path).
-PUBLIC_HTTP_PREFIXES = ("/api/integrations/noctiflux/callback/",)
+# /rest/ is the Subsonic API (players sign in with app passwords, see api.listen_auth)
+# /share/ serves public share links (each checks its own token), /cast/ serves songs to
+# speakers with a per-queue token, and /dlna/ is the LAN-only DLNA server (see api.routers.cast).
+PUBLIC_HTTP_PREFIXES = ("/api/integrations/noctiflux/callback/", "/rest/", "/share/", "/cast/", "/dlna/")
 
 
 def is_public_path(path: str) -> bool:
