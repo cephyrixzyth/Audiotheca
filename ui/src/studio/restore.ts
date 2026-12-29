@@ -7,6 +7,8 @@
  * changed and rendered again from the original at any time.
  */
 import type { ParamSpec } from "./effects";
+import { renderShifts } from "./pitchEdit";
+import type { PitchShift } from "./pitchEdit";
 import { integratedLoudness, samplePeak } from "./loudness";
 import {
   biquad,
@@ -79,7 +81,8 @@ export type RepairKind =
   | "align"
   | "dialogue"
   | "enhance"
-  | "redraw";
+  | "redraw"
+  | "pitch";
 
 /** A time and frequency rectangle in the original audio, in seconds and Hz. */
 export type SpectralRegion = { start: number; end: number; low: number; high: number };
@@ -103,6 +106,8 @@ export type RepairStep = {
   noise?: number[];
   /** Waveform pencil: the drawn samples from region.start, at the clip's rate. */
   points?: number[];
+  /** Pitch correction: the notes moved, in the original's seconds. */
+  shifts?: PitchShift[];
 };
 
 /** Longest stretch the waveform pencil can redraw, in samples. */
@@ -356,6 +361,12 @@ export const REPAIRS: Record<RepairKind, { label: string; group: RepairGroup; ab
       onOff("music", "Keep music under the voice", 0),
     ],
   },
+  pitch: {
+    label: "Pitch correction",
+    group: "Speed and pitch",
+    about: "Moves sung or played notes up or down, or pulls them to a key, without changing timing. Made in the pitch editor.",
+    params: [],
+  },
   redraw: {
     label: "Waveform pencil",
     group: "Spectral",
@@ -454,7 +465,7 @@ export const REPAIR_PRESETS: { name: string; about: string; steps: { kind: Repai
 export const CHAIN_ORDER: RepairKind[] = [
   "speed", "wow", "declip", "dc", "declick", "decrackle", "mouth", "dethump", "deplosive", "dehum", "stereo", "align",
   "dewind", "derustle", "denoise", "dehiss", "dialogue", "dereverb", "bandwidth", "breath", "deess", "match",
-  "spectral", "redraw", "ambience", "enhance", "gate", "leveler", "normalize",
+  "spectral", "redraw", "pitch", "ambience", "enhance", "gate", "leveler", "normalize",
 ];
 
 /** What the clip is, for the one-click fix. */
@@ -498,7 +509,7 @@ export function planFixes(findings: Finding[], have: RepairStep[], intent: numbe
  */
 export function batchSteps(steps: RepairStep[]): RepairStep[] {
   return steps
-    .filter((s) => s.on && s.kind !== "spectral" && s.kind !== "redraw")
+    .filter((s) => s.on && s.kind !== "spectral" && s.kind !== "redraw" && s.kind !== "pitch")
     .map((s) => {
       if (s.kind === "denoise" && Math.round(s.params.profile) === 1) return { ...s, learn: undefined, params: { ...s.params, profile: 0 } };
       if (s.kind === "ambience" && Math.round(s.params.from) === 1) return { ...s, learn: undefined, params: { ...s.params, from: 0 } };
@@ -713,6 +724,10 @@ function runStep(ch: Float32Array[], rate: number, step: RepairStep, models: Rep
     }
     case "enhance":
       return enhanceVoice(ch, rate, v("amount") / 100, ENHANCE_TARGETS[Math.round(v("target"))] ?? -16, v("music") > 0.5, models);
+    case "pitch":
+      return step.shifts?.length
+        ? { channels: renderShifts(ch, rate, step.shifts), text: `Moved ${step.shifts.length} ${step.shifts.length === 1 ? "note" : "notes"}.` }
+        : { channels: ch, text: "Move notes in the pitch editor first." };
     case "redraw": {
       const pts = step.points;
       if (!step.region || !pts?.length) return { channels: ch, text: "Draw a line first." };
