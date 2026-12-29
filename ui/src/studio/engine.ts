@@ -12,13 +12,15 @@ import type { FxEnv, FxNode, Target } from "./dsp";
 import { fadeCurve } from "./edit";
 import type { Effect } from "./effects";
 import { expandBlocks } from "./blocks";
+import { bakedPlays } from "./bake";
+import type { BakedPlay } from "./bake";
 import { bipolar, liveTargets, modRate, randomSteps, targetSpan } from "./modulators";
 import type { Modulator } from "./modulators";
 import { staticValue } from "./automation";
 import { REVERSE_PROCESSOR } from "./dspMore";
 import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWorklets";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
+import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, clamp, clipEnd, isMidi, newClip, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
 import { clickEvents, clickOf, countInEvents, playClick } from "./metronome";
 import { playableSession } from "./freeze";
@@ -33,6 +35,8 @@ export type AudioBank = Map<string, AudioBuffer>;
 type Strip = {
   id: string;
   input: GainNode;
+  /** Baked block audio, joining after the inserts. */
+  baked: GainNode;
   phase: GainNode;
   fx: FxNode[];
   fader: GainNode;
@@ -84,7 +88,7 @@ export function meterWindow(sampleRate: number) {
 /** Parts of a session that need a rebuilt graph when they change. */
 export function structureKey(session: Session) {
   const s = expandBlocks(session);
-  const fx = (list: Effect[]) => list.map((f) => [f.id, f.type, f.sidechain ?? "", f.ir ?? "", f.regions?.length ? "r" : "", f.graph ? JSON.stringify(f.graph) : ""].join(":")).join(",");
+  const fx = (list: Effect[]) => list.map((f) => [f.id, f.type, f.sidechain ?? "", f.ir ?? "", f.regions?.length ? "r" : "", f.graph ? JSON.stringify(f.graph) : "", f.model ?? ""].join(":")).join(",");
   return JSON.stringify([
     s.tracks.map((t) => [
       t.id,
@@ -155,6 +159,8 @@ export class MixGraph {
   /** Send gates that open only inside the send's timeline regions. */
   private readonly sendGates = new Map<string, { gate: GainNode; regions: { start: number; end: number }[] }>();
   private readonly extraNodes: AudioNode[] = [];
+  /** Baked blocks that play in place of their effects. */
+  private plays: BakedPlay[] = [];
   private mods: { mod: Modulator; level: GainNode; rate: (m: Modulator, tempo: number) => void; depths: { strip: string; param: string; depth: number; gains: GainNode[] }[]; sources: AudioScheduledSourceNode[] }[] = [];
   session: Session;
 
@@ -165,10 +171,11 @@ export class MixGraph {
     readonly options: GraphOptions = {},
     destination: AudioNode = ctx.destination,
   ) {
+    this.plays = bakedPlays(session);
     session = expandBlocks(session);
     this.session = session;
     this.key = graphKey(ctx, session);
-    this.env = { buffer: (id) => bank.get(id), worklets: studioWorkletsReady(ctx) };
+    this.env = { buffer: (id) => bank.get(id), worklets: studioWorkletsReady(ctx), model: (id) => this.session.ampModels?.find((m) => m.id === id) };
     this.buf = new Float32Array(meterWindow(ctx.sampleRate));
     this.master = this.strip(MASTER, session.master.inserts, "none", session.tempo);
     this.clipIn = ctx.createGain();
@@ -227,7 +234,8 @@ export class MixGraph {
       group = ctx.createGain(),
       groupMute = ctx.createGain(),
       autoMute = ctx.createGain(),
-      out = ctx.createGain();
+      out = ctx.createGain(),
+      baked = ctx.createGain();
     input.connect(phase);
     let tail: AudioNode = phase;
     const fx = inserts.map((e) => {
@@ -238,6 +246,7 @@ export class MixGraph {
     });
     // A group fader and its automated mute scale the strip after its own fader.
     tail.connect(fader).connect(open).connect(group).connect(groupMute).connect(autoMute);
+    baked.connect(fader);
     let pan: Strip["pan"] = null;
     if (panMode === "stereo") pan = new StereoPannerNode(ctx);
     else if (panMode === "3d")
@@ -257,7 +266,7 @@ export class MixGraph {
         splitter.connect(m, i);
       });
     }
-    return { id, input, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
+    return { id, input, baked, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
   }
 
   /** Whether audio from `to` can already reach `from` (so a plain connection would close a loop). */
@@ -383,6 +392,7 @@ export class MixGraph {
 
   /** Applies static (non-automated) control values. Cheap; call on every edit. */
   update(session: Session) {
+    this.plays = bakedPlays(session);
     session = expandBlocks(session);
     this.session = session;
     const audible = audibleTracks(session);
@@ -573,6 +583,14 @@ export class MixGraph {
    */
   scheduleClips(from: number, to: number, when: number) {
     const queued: PendingNote[] = [];
+    for (const p of this.plays) {
+      const s = this.strips.get(p.track);
+      const buffer = this.bank.get(p.sourceId);
+      const src = this.session.sources.find((x) => x.id === p.sourceId);
+      if (!s || !buffer || !src) continue;
+      const clip = newClip(`bake:${p.block}:${p.track}`, src, p.at);
+      if (clipEnd(clip) > from && clip.start < to) this.voice(clip, buffer, s.baked, from, to, when);
+    }
     for (const t of this.session.tracks) {
       const s = this.strips.get(t.id);
       if (!s || t.kind === "bus") continue;
