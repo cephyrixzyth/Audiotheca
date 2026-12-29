@@ -16,14 +16,23 @@ test("texture field renders the same sound from its seed, and coupling changes i
     const spec = f.randomField(1234, 6, { kinds: ["tone", "voice", "noise"] });
     const a = await f.renderField(spec, 2, 22050);
     const b = await f.renderField(spec, 2, 22050);
-    const frozen = await f.renderField({ ...spec, frozen: true, coupling: 0 }, 2, 22050);
+    const still = { ...spec, frozen: true, coupling: 0 };
+    const frozen = await f.renderField(still, 2, 22050);
+    const frozenAgain = await f.renderField(still, 2, 22050);
     const rms = (d: Float32Array) => Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
     const minus = (x: Float32Array, y: Float32Array) => x.map((v, i) => v - y[i]);
-    // Nodes bending each other in a loop leave rounding-level differences between renders, far below the sound itself.
-    return { rms: rms(a[0]), diff: rms(minus(a[0], b[0])) / rms(a[0]), apart: rms(minus(a[0], frozen[0])) / rms(a[0]) };
+    return {
+      rms: rms(a[0]),
+      // Without coupling there is no feedback loop, so the seed renders the same samples.
+      same: rms(minus(frozen[0], frozenAgain[0])) / rms(frozen[0]),
+      // Nodes bending each other in a loop amplify rounding differences, so coupled renders are compared by level.
+      level: Math.abs(rms(a[0]) - rms(b[0])) / rms(a[0]),
+      apart: rms(minus(a[0], frozen[0])) / rms(a[0]),
+    };
   });
   expect(result.rms).toBeGreaterThan(0.005);
-  expect(result.diff).toBeLessThan(0.05);
+  expect(result.same).toBeLessThan(1e-3);
+  expect(result.level).toBeLessThan(0.05);
   expect(result.apart).toBeGreaterThan(0.2);
 });
 

@@ -38,6 +38,7 @@ from api.routers import (
     runs,
     security_routes,
     studio,
+    transcripts,
     system,
     tools,
     vendors,
@@ -197,6 +198,7 @@ app.include_router(library_ops.router)
 app.include_router(library_marks.router)
 app.include_router(discovery.router)
 app.include_router(studio.router)
+app.include_router(transcripts.router)
 app.include_router(dj.router)
 app.include_router(integrations.router)
 

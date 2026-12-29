@@ -15,7 +15,7 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 export const supportedFiles = "audio/*,.aif,.aiff,.flac,.ogg,.wav,.mp3,.m4a,.opus,.mid,.midi";
 export const PREFS = "audiotheca.studio.prefs";
 
-export type EditMode = "slip" | "grid" | "shuffle";
+export type EditMode = "slip" | "grid" | "shuffle" | "magnet";
 export type TrackHeight = keyof typeof TRACK_HEIGHTS;
 export type Prefs = { view: View; editMode: EditMode; grid: GridSize; rulerMode: "bars" | "clock"; bounce: BounceSettings; inputId: string; roomConsole: RoomConsoleId; trackHeight: TrackHeight; showWaveforms: boolean };
 

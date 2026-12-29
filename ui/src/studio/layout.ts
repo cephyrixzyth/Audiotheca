@@ -25,6 +25,13 @@ export const STUDIO_PANELS = {
   launcher: "Clip launcher",
   setlist: "Setlist",
   generate: "Generate sounds",
+  cliptools: "Clip tools",
+  arrangetools: "Sections and scenes",
+  speech: "Speech",
+  pitch: "Pitch editor",
+  capture: "Click and capture",
+  post: "Post-production",
+  collab: "Comments and versions",
 };
 
 export const STUDIO_DOCKS = { left: "Left", center: "Center", right: "Right", bottom: "Bottom" };
@@ -62,20 +69,21 @@ function layout(docks: Partial<Record<Dock, readonly PanelId[]>>, folded: readon
 
 const bottom = ["export", "keys"] as const;
 export const DEFAULT_LAYOUTS: Record<StudioView, StudioLayout> = {
-  arrange: layout({ center: ["arrangement", "library", "piano", "steps", "chords", "score", "field", "kits", "launcher", "tempo", "restore", "sounds", "generate"], right: ["video", "inspector", "recording", "setlist"], bottom }, ["steps", "chords", "score", "field", "kits", "launcher", "restore", "sounds", "setlist", "generate"]),
+  arrange: layout({ center: ["arrangement", "library", "piano", "steps", "chords", "score", "field", "kits", "launcher", "tempo", "restore", "sounds", "generate", "cliptools"], right: ["video", "inspector", "recording", "setlist"], bottom }, ["steps", "chords", "score", "field", "kits", "launcher", "restore", "sounds", "setlist", "generate", "cliptools"]),
   mix: layout({ center: ["mixer"], bottom }),
   room: layout({ center: ["room"], bottom }),
 };
 
 export const STUDIO_PRESETS: { id: string; label: string; view: StudioView; panels: StudioLayout }[] = [
   { id: "default", label: "Default", view: "arrange", panels: DEFAULT_LAYOUTS.arrange },
-  { id: "tracking", label: "Tracking", view: "arrange", panels: layout({ center: ["arrangement", "piano"], right: ["recording", "meters", "inspector"], bottom: ["mixer"] }) },
-  { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "piano", "tempo", "restore"], left: ["history"], right: ["video", "inspector", "markers"], bottom }, ["restore"]) },
+  { id: "tracking", label: "Tracking", view: "arrange", panels: layout({ center: ["arrangement", "piano"], right: ["recording", "capture", "meters", "inspector"], bottom: ["mixer"] }, ["capture"]) },
+  { id: "editing", label: "Editing", view: "arrange", panels: layout({ center: ["arrangement", "cliptools", "arrangetools", "piano", "tempo", "restore", "pitch"], left: ["history"], right: ["video", "inspector", "markers"], bottom }, ["restore", "arrangetools", "pitch"]) },
   { id: "restoration", label: "Restoration", view: "arrange", panels: layout({ center: ["arrangement", "restore"], left: ["history"], right: ["inspector", "meters", "markers"], bottom: ["export"] }) },
   { id: "mixing", label: "Mixing", view: "mix", panels: layout({ center: ["mixer", "arrangement"], right: ["meters", "inspector"], bottom }) },
   { id: "mastering", label: "Mastering", view: "mix", panels: layout({ center: ["mixer", "export"], right: ["meters", "history"] }) },
   { id: "sound-design", label: "Sound design", view: "arrange", panels: layout({ center: ["arrangement", "sounds", "generate", "field", "kits", "piano", "mixer"], left: ["library"], right: ["inspector", "history"], bottom: ["export"] }) },
-  { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "restore"], right: ["markers", "recording", "inspector"], bottom: ["export", "history"] }, ["restore"]) },
+  { id: "podcast", label: "Podcast", view: "arrange", panels: layout({ center: ["arrangement", "speech", "restore"], right: ["markers", "recording", "inspector", "collab"], bottom: ["export", "history"] }, ["restore", "collab"]) },
+  { id: "post", label: "Post-production", view: "arrange", panels: layout({ center: ["arrangement", "post", "speech", "restore"], left: ["markers"], right: ["video", "inspector", "collab"], bottom: ["mixer", "export"] }, ["speech", "restore"]) },
   { id: "beats", label: "Beats and sequencing", view: "arrange", panels: layout({ center: ["arrangement", "steps", "piano", "chords", "score"], left: ["library"], right: ["inspector", "recording"], bottom: ["mixer"] }) },
   { id: "live", label: "Live", view: "mix", panels: layout({ center: ["launcher", "mixer"], left: ["setlist", "markers"], right: ["meters", "recording"] }) },
 ];
