@@ -8,6 +8,8 @@
  */
 import type { AutomationLane, Clip, Session, Track } from "./model";
 import { newClip, sourceOf } from "./model";
+import { blockTracks } from "./blocks";
+import type { BlockScope } from "./blocks";
 
 /** FNV-1a over a string, as hex (two 32-bit lanes, enough to tell edits apart). */
 function hash(text: string) {
@@ -21,9 +23,20 @@ function hash(text: string) {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
+/** Whether a timeline block acts on the track. */
+const covers = (s: Pick<Session, "tracks">, b: BlockScope, t: Track) => blockTracks(s, b).some((x) => x.id === t.id);
+
 /** What a freeze was rendered from. */
-export function freezeKey(s: Pick<Session, "tempo" | "meter" | "tempoMap">, t: Track): string {
+export function freezeKey(s: Pick<Session, "tempo" | "meter" | "tempoMap" | "tracks" | "blocks" | "modulators">, t: Track): string {
+  // Effect blocks and effect-control automation blocks over the track are part of its frozen sound,
+  // and so are modulators that move its inserts.
+  const fxBlocks = (s.blocks?.fx ?? []).filter((b) => covers(s, b, t)).map(({ name: _n, ...b }) => b);
+  const fxAuto = (s.blocks?.automation ?? []).filter((b) => b.param.startsWith("fx:") && covers(s, b, t)).map(({ name: _n, ...b }) => b);
+  const mods = (s.modulators ?? []).filter((m) => m.targets.some((x) => x.strip === t.id && x.param.startsWith("fx:")));
   return hash(JSON.stringify([
+    fxBlocks,
+    fxAuto,
+    mods,
     t.kind,
     t.clips,
     t.inserts,
@@ -76,6 +89,7 @@ export function freezeStart(t: Track) {
 export function playableSession(s: Session): Session {
   if (!s.tracks.some((t) => t.freeze)) return s;
   let changed = false;
+  const frozenIds = new Set<string>();
   const tracks = s.tracks.map((t) => {
     if (freezeState(s, t) !== "frozen") return t;
     const source = sourceOf(s, t.freeze!.sourceId)!;
@@ -83,11 +97,28 @@ export function playableSession(s: Session): Session {
     const clip: Clip = { ...newClip(t.id + ":frozen", source, t.freeze!.start), name: t.name + " (frozen)" };
     const keep: AutomationLane[] = t.automation.filter((l) => !l.param.startsWith("fx:"));
     const frozen: Track = { ...t, kind: "audio", clips: [clip], inserts: [], automation: keep, takes: undefined };
+    frozenIds.add(t.id);
     delete frozen.instrument;
     delete frozen.choke;
     return frozen;
   });
-  return changed ? { ...s, tracks } : s;
+  if (!changed) return s;
+  const out: Session = { ...s, tracks };
+  if (s.blocks) {
+    // The frozen audio already has the effect blocks over it (and their effect-control automation)
+    // rendered in, so those blocks leave the frozen tracks out. Fader, pan, mute and send blocks still apply.
+    const without = <B extends BlockScope>(b: B): B => {
+      const ids = blockTracks(s, b).map((x) => x.id);
+      if (!ids.some((id) => frozenIds.has(id))) return b;
+      return { ...b, scope: "tracks", under: undefined, tracks: ids.filter((id) => !frozenIds.has(id)) };
+    };
+    out.blocks = {
+      ...s.blocks,
+      fx: s.blocks.fx.map(without),
+      automation: s.blocks.automation.map((b) => (b.param.startsWith("fx:") ? without(b) : b)),
+    };
+  }
+  return out;
 }
 
 /** Drops a track's freeze (unfreeze). */

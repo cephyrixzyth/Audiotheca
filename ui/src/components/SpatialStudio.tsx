@@ -64,7 +64,13 @@ import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
 import type { Warp } from "../studio/shape";
-import type { AudioBank } from "../studio/engine";
+import type { AudioBank, ListenMode, StudioTapSource } from "../studio/engine";
+import type { Effect } from "../studio/effects";
+import { BlocksPanel } from "./studio/BlocksPanel";
+import { ModulatorsPanel } from "./studio/ModulatorsPanel";
+import { MasteringPanel } from "./studio/MasteringPanel";
+import { AnalyserPanel } from "./studio/AnalyserPanel";
+import { SnapshotsPanel } from "./studio/SnapshotsPanel";
 import { encodeWav } from "../studio/encode";
 import { CLIP_RANGE_MIME, readLibraryDrop } from "../utils/libraryDrag";
 import { MAX_RENDER_NOTES, chainLabel, renderChain } from "../studio/plugins";
@@ -125,6 +131,7 @@ import { findGearSkin, resolveGear } from "../themes/gear";
 import { randomId } from "../utils/randomId";
 import { ExportPanel, bounce, bounceStems, zipFiles } from "./studio/ExportPanel";
 import type { BounceResult, BounceSettings } from "./studio/ExportPanel";
+import type { ExportTags } from "../studio/tags";
 import { Inspector } from "./studio/Inspector";
 import { Mixer } from "./studio/Mixer";
 import type { ControlPhase } from "./studio/Mixer";
@@ -247,6 +254,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const [swapping, setSwapping] = useState<string | null>(null);
   const [showWaveforms, setShowWaveforms] = useState(initialPrefs.showWaveforms);
   const [bounceSettings, setBounceSettings] = useState<BounceSettings>(initialPrefs.bounce);
+  const [cover, setCover] = useState<ExportTags["cover"]>();
   const [pps, setPps] = useState(60);
   const [metronome, setMetronome] = useState(false);
   const [countIn, setCountIn] = useState(true);
@@ -2129,7 +2137,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     const snapshot = current.current,
       o = bounceSettings;
     void task(o.stems ? "Bouncing stems…" : "Bouncing mix…", async () => {
-      const results = o.stems ? await bounceStems(snapshot, bank.current, o) : [await bounce(snapshot, bank.current, o)];
+      const results = o.stems ? await bounceStems(snapshot, bank.current, o, cover) : [await bounce(snapshot, bank.current, o, undefined, "", cover)];
       if (!mounted.current) return;
       const blob = o.stems ? await zipFiles(results.map((r) => ({ name: r.name, blob: r.blob }))) : results[0].blob;
       const name = o.stems ? sessionFilename(snapshot) + " stems.zip" : results[0].name;
@@ -2864,6 +2872,38 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }, [playing]);
 
   const level = useCallback((id: string): [number, number] => transport.current?.level(id) ?? [0, 0], []);
+  const tapMix = useCallback((source: StudioTapSource, target: AudioNode) => transport.current?.tap(source, target) ?? (() => undefined), []);
+  const audioContext = ready ? transport.current?.context : undefined;
+  const analyserApi = useMemo(() => ({ tap: tapMix, audioContext, listen: (m: ListenMode) => transport.current?.setListenMode(m) }), [tapMix, audioContext]);
+  /** Adds a reference track for A/B listening; it is kept with the project but never mixed. */
+  const addReference = (file: File) =>
+    void task("Loading reference…", async (player) => {
+      const buffer = await player.context.decodeAudioData(await file.arrayBuffer());
+      const source: Source = { id: newId(), name: file.name, duration: buffer.duration };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, file);
+      const s = current.current;
+      change({ ...s, sources: [...s.sources, source], references: [...(s.references ?? []), source.id] }, "Add reference track");
+    });
+  /** Adds rendered audio (a printed mix, bus or track) on a new track. */
+  const printAudio = (buffer: AudioBuffer, name: string, at: number) => {
+    const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const source: Source = { id: newId(), name, duration: buffer.duration };
+    placeSource(source, buffer, new Blob([encodeWav(chans, buffer.sampleRate, 24)], { type: "audio/wav" }), at);
+  };
+  /** Decodes a file as an impulse response, adds it as a source and sets it on the insert. */
+  const loadIr = (stripId: string, effectId: string, file: File) =>
+    void task("Loading impulse response…", async (player) => {
+      const buffer = await player.context.decodeAudioData(await file.arrayBuffer());
+      if (buffer.duration > 30) throw new Error("An impulse response can be at most 30 seconds long.");
+      const source: Source = { id: newId(), name: file.name, duration: buffer.duration };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, file);
+      const s = current.current;
+      const inserts = (list: Effect[]) => list.map((e) => (e.id === effectId ? { ...e, ir: source.id } : e));
+      const withIr = stripId === MASTER ? { ...s, master: { ...s.master, inserts: inserts(s.master.inserts) } } : mapTrack(s, stripId, (t) => ({ ...t, inserts: inserts(t.inserts) }));
+      change({ ...withIr, sources: [...withIr.sources, source] }, "Load impulse response");
+    });
   const recordingBlocked = recordingSupport();
   const loopOn = session.loop.enabled;
 
@@ -3550,6 +3590,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             writing,
             level,
             menu: mixerContextMenu,
+            tap: tapMix,
+            audioContext: transport.current?.context,
+            loadIr,
           }}
         />
         ) : null,
@@ -3595,7 +3638,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         export: (
           <ExportPanel settings={bounceSettings} set={setBounceSettings} run={runBounce}
             busy={!!busy || !ready || !duration} last={lastBounce}
-            hasLoop={session.loop.end > session.loop.start} save={saveBounce} saved={savedBounce} />
+            hasLoop={session.loop.end > session.loop.start} save={saveBounce} saved={savedBounce}
+            session={session} change={change} cover={cover} setCover={setCover} />
         ),
         keys: <KeyBindings overrides={keyOverrides} set={(next) => {
           setKeyOverrides(next);
@@ -3634,6 +3678,34 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             }} />
           );
         })() : null,
+        mastering: ready ? (
+          <MasteringPanel api={{
+            session,
+            change,
+            newId,
+            render: (snap, o) => renderSession(snap, bank.current, { tail: releaseTail(snap), sampleRate: transport.current?.context.sampleRate, ...o }),
+            audio: (id) => bank.current.get(id),
+            addReference,
+            reference: (buffer, gainDb, active) => transport.current?.setReference(buffer, gainDb, active),
+            print: printAudio,
+          }} />
+        ) : null,
+        analyser: <AnalyserPanel api={analyserApi} />,
+        snapshots: (
+          <SnapshotsPanel api={{
+            session,
+            track: selection.track,
+            change,
+            preview,
+            commit,
+            newId,
+            select: (id) => select(id, []),
+          }} />
+        ),
+        modulators: <ModulatorsPanel api={{ session, change, preview, commit, newId }} />,
+        blocks: ready ? (
+          <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />
+        ) : null,
         sounds: ready ? (
           <SoundDesigner api={{
             selected: (clip && !isMidi(clip) && session.sources.find((x) => x.id === clip.sourceId)?.sfx) || null,
