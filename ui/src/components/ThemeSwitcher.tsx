@@ -4,6 +4,7 @@ import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { DropdownMenu } from "../ui";
 import { GearPreview } from "./GearPanel";
 
+import { t } from "../i18n";
 export function ThemeSwitcher() {
   const { activeId, activeTheme, themes, setActiveTheme } = useTheme();
 
@@ -11,13 +12,13 @@ export function ThemeSwitcher() {
     <div className="theme-switcher">
       <DropdownMenu
         align="end"
-        ariaLabel="Theme presets"
+        ariaLabel={t("Theme presets")}
         trigger={
           <button
             type="button"
             className="theme-switcher-trigger"
-            title="Workspace appearance"
-            aria-label="Select UI theme"
+            title={t("Workspace appearance")}
+            aria-label={t("Select UI theme")}
           >
             <WorkspaceIcon name="palette" size={15} />
             <span className="theme-switcher-label">{activeTheme.name}</span>

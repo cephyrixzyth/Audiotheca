@@ -8,6 +8,7 @@ import { formatPhaseLabel, isProgressStalled, latestProgressTimestamp } from "..
 import { Badge } from "../ui";
 import { PhaseProgressBar, latestPhaseProgress, phasesFromEvents } from "./PhaseProgressBar";
 
+import { t } from "../i18n";
 export function ProcessBanner() {
   const job = useActiveJob();
   const jobId = job?.job_id ?? null;
@@ -40,28 +41,28 @@ export function ProcessBanner() {
 
   const phaseState = phasesFromEvents(events);
   const progress = latestPhaseProgress(events);
-  const dry = job.dry_run ? "dry-run" : "LIVE";
+  const dry = job.dry_run ? t("dry run") : t("LIVE");
   const lastTs = latestProgressTimestamp(events);
   const showStalled = stalled || isProgressStalled(lastTs);
 
   return (
     <div className="process-banner" role="status">
       <div className="process-banner-text">
-        <strong>Scan {dry}</strong>
+        <strong>{t("Scan")}{" "}{dry}</strong>
         <span className="count-muted">
-          {job.current_phase ? ` · ${formatPhaseLabel(job.current_phase)}` : ""} · job {job.job_id}
+          {job.current_phase ? ` · ${formatPhaseLabel(job.current_phase)}` : ""}{" · "}{t("job {id}", { id: job.job_id })}
         </span>
         {progress?.detail && (
           <span className="count-muted process-banner-step"> · {progress.detail}</span>
         )}
         {showStalled && (
-          <Badge tone="review" className="process-banner-stalled" title="No progress events for 10+ minutes">
-            Stalled?
+          <Badge tone="review" className="process-banner-stalled" title={t("No progress events for 10+ minutes")}>
+            {t("Stalled?")}
           </Badge>
         )}
         {netPaused && (
-          <Badge tone="accent" className="process-banner-stalled" title="NET-SAFE: scan paused — NAS unreachable">
-            NET-SAFE pause
+          <Badge tone="accent" className="process-banner-stalled" title={t("NET-SAFE: scan paused — NAS unreachable")}>
+            {t("NET-SAFE pause")}
           </Badge>
         )}
       </div>

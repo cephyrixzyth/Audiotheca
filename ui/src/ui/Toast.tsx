@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Button } from "./Button";
 import styles from "./Toast.module.css";
 
+import { t } from "../i18n";
 export interface ToastOptions {
   message: string;
   tone?: "info" | "success" | "error";
@@ -26,7 +27,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
   return <ToastContext.Provider value={show}>
     {children}
-    <div className={styles.region} role="status" aria-live="polite" aria-label="Notifications">
+    <div className={styles.region} role="status" aria-live="polite" aria-label={t("Notifications")}>
       {toasts.map(t => <ToastItem key={t.id} toast={t} dismiss={dismiss} />)}
     </div>
   </ToastContext.Provider>;
@@ -44,8 +45,8 @@ function ToastItem({ toast, dismiss }: { toast: ToastEntry; dismiss: (id: number
     onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
     onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
     <span className={styles.message}>{toast.message}</span>
-    {toast.undo && <Button size="sm" variant="secondary" onClick={() => { void Promise.resolve(toast.undo?.()).finally(() => dismiss(toast.id)); }}>Undo</Button>}
-    <Button size="sm" variant="ghost" aria-label="Dismiss notification" onClick={() => dismiss(toast.id)}>×</Button>
+    {toast.undo && <Button size="sm" variant="secondary" onClick={() => { void Promise.resolve(toast.undo?.()).finally(() => dismiss(toast.id)); }}>{t("Undo")}</Button>}
+    <Button size="sm" variant="ghost" aria-label={t("Dismiss notification")} onClick={() => dismiss(toast.id)}>×</Button>
   </div>;
 }
 

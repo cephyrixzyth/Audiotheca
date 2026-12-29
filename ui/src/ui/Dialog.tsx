@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import styles from "./Dialog.module.css";
 
+import { t } from "../i18n";
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,7 +41,7 @@ export function Dialog({
                 </RadixDialog.Description>
               ) : null}
             </div>
-            <RadixDialog.Close className={styles.close} aria-label="Close">
+            <RadixDialog.Close className={styles.close} aria-label={t("Close")}>
               ×
             </RadixDialog.Close>
           </div>

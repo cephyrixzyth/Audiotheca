@@ -12,6 +12,7 @@ import { Button } from "../ui";
 import { FolderPicker } from "./FolderPicker";
 import { count } from "../utils/format";
 
+import { t } from "../i18n";
 const STORAGE_KEY = "audiotheca.firstRunComplete";
 
 interface Props {
@@ -116,20 +117,20 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
       <Dialog.Content className="setup-window" onInteractOutside={event => event.preventDefault()}>
         <div className="setup-photo"><img alt="" src={import.meta.env.BASE_URL + "rooms/library.webp"} /></div>
         <div className="setup-content">
-        <ol className="setup-steps" aria-label="Setup progress">
+        <ol className="setup-steps" aria-label={t("Setup progress")}>
           {["Library", "Tools", "Ready"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}>{label}</li>)}
         </ol>
         <header>
-          <Dialog.Title>Welcome to Audiotheca</Dialog.Title>
-          <Dialog.Description>Choose a library to scan, or open the studio to mix local audio.</Dialog.Description>
+          <Dialog.Title>{t("Welcome to Audiotheca")}</Dialog.Title>
+          <Dialog.Description>{t("Choose a library to scan, or open the studio to mix local audio.")}</Dialog.Description>
         </header>
 
         {error && <div className="error" role="alert">{error}</div>}
 
         {step === 0 && (
           <section>
-            <h3>Library folder</h3>
-            <p className="count-muted">Where is your audio/plugin library? Scans and live moves stay under this path.</p>
+            <h3>{t("Library folder")}</h3>
+            <p className="count-muted">{t("Where is your audio/plugin library? Scans and live moves stay under this path.")}</p>
             <div className="path-field-row">
               <input
                 className="field-input"
@@ -137,62 +138,62 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
                 value={libraryRoot}
                 onChange={(e) => setLibraryRoot(e.target.value)}
                 placeholder="/Volumes/Audio Library"
-                aria-label="Library root"
+                aria-label={t("Library root")}
                 spellCheck={false}
               />
-              <Button variant="secondary" aria-label="Choose library folder" onClick={() => void browseRoot()}>
-                Choose…
+              <Button variant="secondary" aria-label={t("Choose library folder")} onClick={() => void browseRoot()}>
+                {t("Choose…")}
               </Button>
             </div>
             <FolderPicker
               open={pickerOpen}
               onOpenChange={setPickerOpen}
-              title="Choose library folder"
+              title={t("Choose library folder")}
               initialPath={libraryRoot}
               onSelect={setLibraryRoot}
             />
             <div className="env-actions u-mt-3" >
               <Button variant="primary" disabled={busy} onClick={() => void saveRoot()}>
-                Save & continue
+                {t("Save & continue")}
               </Button>
               <Button variant="ghost" onClick={() => setStep(1)}>
-                Skip for now
+                {t("Skip for now")}
               </Button>
-              <Button variant="secondary" onClick={() => { onNavigate("studio"); finish(); }}>Open studio</Button>
+              <Button variant="secondary" onClick={() => { onNavigate("studio"); finish(); }}>{t("Open studio")}</Button>
             </div>
           </section>
         )}
 
         {step === 1 && (
           <section>
-            <h3>Installed tools</h3>
+            <h3>{t("Installed tools")}</h3>
             <p className="count-muted">
               {depsHealthy === true
-                ? "Toolchain looks healthy."
+                ? t("Toolchain looks healthy.")
                 : depsHealthy === false
-                  ? "Some tools are missing — install pip packages from the app, or install 7-Zip manually."
-                  : "Checking toolchain…"}
+                  ? t("Some tools are missing — install pip packages from the app, or install 7-Zip manually.")
+                  : t("Checking toolchain…")}
             </p>
             <div className="env-actions">
               <Button variant="ghost" disabled={busy} onClick={() => void runInstall(false)}>
-                Preview install
+                {t("Preview install")}
               </Button>
               <Button variant="primary" disabled={busy} onClick={() => void runInstall(true)}>
-                Install missing dependencies
+                {t("Install missing dependencies")}
               </Button>
             </div>
             {installLog.length > 0 && (
               <pre className="first-run-log">{installLog.join("\n")}</pre>
             )}
             <p className="count-muted u-mt-3" >
-              Or install manually: <code>pip install -r requirements.txt</code> · 7-Zip from{" "}
+              {t("Or install manually:")}{" "}<code>pip install -r requirements.txt</code>{" "}{t("· 7-Zip from")}{" "}
               <a href="https://www.7-zip.org/" target="_blank" rel="noreferrer">
                 7-zip.org
               </a>
             </p>
             <div className="env-actions u-mt-3" >
               <Button variant="primary" onClick={() => setStep(2)}>
-                Continue
+                {t("Continue")}
               </Button>
             </div>
           </section>
@@ -200,9 +201,9 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
 
         {step === 2 && (
           <section>
-            <h3>Choose where to start</h3>
+            <h3>{t("Choose where to start")}</h3>
             <p className="count-muted">
-              Open the Scan tab for a dry-run, or Help for install paths, Docker, and staged live rollout.
+              {t("Open the Scan tab for a dry-run, or Help for install paths, Docker, and staged live rollout.")}
             </p>
             <div className="env-actions">
               <Button
@@ -212,7 +213,7 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
                   finish();
                 }}
               >
-                Open Help
+                {t("Open Help")}
               </Button>
               <Button
                 variant="primary"
@@ -221,10 +222,10 @@ export function FirstRunWizard({ onNavigate, onComplete }: Props) {
                   finish();
                 }}
               >
-                Start scanning
+                {t("Start scanning")}
               </Button>
               <Button variant="ghost" onClick={finish}>
-                Close
+                {t("Close")}
               </Button>
             </div>
           </section>

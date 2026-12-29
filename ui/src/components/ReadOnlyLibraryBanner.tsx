@@ -3,6 +3,7 @@ import { usePolling } from "../hooks/usePolling";
 import { fetchLibraryRoots } from "../api/client";
 import { Button } from "../ui";
 
+import { t } from "../i18n";
 const DISMISS_KEY = "audiotheca.readOnlyBanner.dismissed";
 
 function readDismissed(): string {
@@ -43,13 +44,13 @@ export function ReadOnlyLibraryBanner() {
   return (
     <div className="process-banner read-only-banner" role="status" data-testid="read-only-library">
       <div className="process-banner-text">
-        <strong>Library is read-only</strong>
+        <strong>{t("Library is read-only")}</strong>
         <span className="count-muted">
-          {readOnly.join(", ")} can be scanned but not changed. {hint}
+          {t("{roots} can be scanned but not changed.", { roots: readOnly.join(", ") })}{" "}{hint}
         </span>
       </div>
       <Button variant="ghost" size="sm" onClick={dismiss}>
-        Dismiss
+        {t("Dismiss")}
       </Button>
     </div>
   );

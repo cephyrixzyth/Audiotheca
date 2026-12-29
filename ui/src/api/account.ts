@@ -17,6 +17,8 @@ export type AuthState = {
   setup_code_required?: boolean;
   signed_in: boolean;
   user: AccountUser | null;
+  /** The language an admin set for everyone; people can pick their own. */
+  default_language?: string;
 };
 
 export type ManagedUser = {
@@ -130,3 +132,7 @@ export const listShareTargets = () => getJson<{ accounts: { username: string; di
 export const listProjectShares = (id: string) => getJson<{ shares: ProjectShare[] }>(`/me/projects/${pid(id)}/shares`).then((r) => r.shares);
 export const setProjectShares = (id: string, shares: { username: string; access: ProjectShare["access"] }[]) =>
   sendJson<{ shares: ProjectShare[] }>(`/me/projects/${pid(id)}/shares`, "PUT", { shares }).then((r) => r.shares);
+
+export type LanguageSettings = { default_language: string; languages: string[] };
+export const fetchLanguageSettings = () => getJson<LanguageSettings>("/settings/language");
+export const saveDefaultLanguage = (code: string) => sendJson<LanguageSettings>("/settings/language", "PUT", { default_language: code });

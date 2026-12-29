@@ -10,6 +10,7 @@ import { EnvironmentSummaryWidget } from "./EnvironmentPanel";
 import { TelemetryDualPanel } from "./TelemetryDualPanel";
 import { TabEmptyState } from "./TabEmptyState";
 
+import { t } from "../i18n";
 interface Props {
   runs: RunListItem[];
   onNavigate?: (tab: TabId) => void;
@@ -36,19 +37,19 @@ export function DashboardHome({ runs, onNavigate }: Props) {
         content: (
           <div className="quick-links">
             <button type="button" className="quick-link" onClick={() => onNavigate?.("scan")}>
-              Start scan <span aria-hidden>→</span>
+              {t("Start scan")}{" "}<span aria-hidden>→</span>
             </button>
             <button type="button" className="quick-link" onClick={() => onNavigate?.("environment")}>
-              Environment <span aria-hidden>→</span>
+              {t("Environment")}{" "}<span aria-hidden>→</span>
             </button>
             <button type="button" className="quick-link" onClick={() => onNavigate?.("security")}>
-              Security <span aria-hidden>→</span>
+              {t("Security")}{" "}<span aria-hidden>→</span>
             </button>
             <button type="button" className="quick-link" onClick={() => onNavigate?.("vendors")}>
-              Vendors {harvestPending > 0 ? `(${harvestPending} pending)` : ""} <span aria-hidden>→</span>
+              {t("Vendors")}{harvestPending > 0 ? " " + t("({count} pending)", { count: harvestPending }) : ""} <span aria-hidden>→</span>
             </button>
             <button type="button" className="quick-link" onClick={() => onNavigate?.("help")}>
-              Help <span aria-hidden>→</span>
+              {t("Help")}{" "}<span aria-hidden>→</span>
             </button>
           </div>
         ),
@@ -74,21 +75,21 @@ export function DashboardHome({ runs, onNavigate }: Props) {
         content: activeJob ? (
           <div className="job-card">
             <div className="job-row">
-              <span className="count-muted">Job</span>
+              <span className="count-muted">{t("Job")}</span>
               <code>{activeJob.job_id}</code>
             </div>
             <div className="job-row">
-              <span className="count-muted">Status</span>
+              <span className="count-muted">{t("Status")}</span>
               <Badge tone={activeJob.status === "running" ? "ready" : "review"}>
                 {activeJob.status}
               </Badge>
             </div>
             <Button variant="primary" onClick={() => onNavigate?.("scan")}>
-              Open scan controls
+              {t("Open scan controls")}
             </Button>
           </div>
         ) : (
-          <p className="count-muted">No active scan</p>
+          <p className="count-muted">{t("No active scan")}</p>
         ),
       },
       {

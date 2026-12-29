@@ -86,6 +86,11 @@
   gap: 0.45rem;
 }
 
+/* Short labels in Japanese, Chinese and Korean would otherwise wrap one character per line. */
+.labeled-select > label {
+  white-space: nowrap;
+}
+
 .field-input,
 .field-textarea {
   width: 100%;

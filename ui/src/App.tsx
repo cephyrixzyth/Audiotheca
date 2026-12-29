@@ -34,6 +34,7 @@ import { formatEngineLabel, formatEngineVersion } from "./utils/scanDisplay";
 import { webUiHeaderLabel } from "./utils/uiVersion";
 import { isTauri } from "./platform";
 
+import { t } from "./i18n";
 const WorkspaceHome = lazy(() => import("./components/WorkspaceHome").then(module => ({ default: module.WorkspaceHome })));
 const LibraryWorkspace = lazy(() => import("./components/FileExplorer").then(module => ({ default: module.LibraryWorkspace })));
 const ScanPanel = lazy(() => import("./components/ScanPanel").then(module => ({ default: module.ScanPanel })));
@@ -237,9 +238,9 @@ export default function App() {
                 <section className="workspace-masthead overview-cover" aria-labelledby="workspace-title">
                   <img src={`${import.meta.env.BASE_URL}rooms/${room}.webp`} alt="" />
                   <div className="cover-copy">
-                    <h2 id="workspace-title">Dashboard</h2>
-                    <p>{runs.length ? `${runs.length.toLocaleString()} saved scan${runs.length === 1 ? "" : "s"}${summary ? " · " + summary.scanned.toLocaleString() + " items in selected scan" : ""}` : "Scan your first audio library or open a mix session."}</p>
-                    <div className="workspace-actions"><Button variant="primary" onClick={() => setTab("scan")}><WorkspaceIcon name="scan" size={17} />Scan library</Button></div>
+                    <h2 id="workspace-title">{t("Dashboard")}</h2>
+                    <p>{runs.length ? t("Saved scans: {count}", { count: runs.length.toLocaleString() }) + (summary ? " · " + t("{count} items in selected scan", { count: summary.scanned.toLocaleString() }) : "") : t("Scan your first audio library or open a mix session.")}</p>
+                    <div className="workspace-actions"><Button variant="primary" onClick={() => setTab("scan")}><WorkspaceIcon name="scan" size={17} />{t("Scan library")}</Button></div>
                   </div>
                 </section>
               ) : (
@@ -255,7 +256,7 @@ export default function App() {
                   <LabeledSelect
                     className="field-input"
                     wrapperClassName="field-label-inline"
-                    label="Run"
+                    label={t("Run")}
                     value={stamp}
                     onChange={(e) => setStamp(e.target.value)}
                   >
@@ -263,13 +264,13 @@ export default function App() {
                       <option key={run.stamp} value={run.stamp} title={run.stamp}>
                         {scanLabel(run.stamp)}
                         {run.engine_version ? ` · ${formatEngineVersion(run.engine_version)}` : ""}
-                        {run.dry_run === false ? " · LIVE" : ""}
+                        {run.dry_run === false ? t(" · LIVE") : ""}
                       </option>
                     ))}
                   </LabeledSelect>
                   {summary && (
                     <span className="count-muted" title={summary.stamp}>
-                      {summary.dry_run ? "Dry run" : "Live run"}
+                      {summary.dry_run ? t("Dry run") : t("Live run")}
                     </span>
                   )}
                 </div>
@@ -278,7 +279,7 @@ export default function App() {
               {!showUiKit && <ContextSidebar />}
               {error && <div className="error">{error}</div>}
 
-              <WorkspaceBoundary route={tab + stamp}><Suspense fallback={<LoadingStatus>Opening workspace…</LoadingStatus>}>
+              <WorkspaceBoundary route={tab + stamp}><Suspense fallback={<LoadingStatus>{t("Opening workspace…")}</LoadingStatus>}>
               {(tab === "scan" || scanActive) && (
                 <div
                   className={tab !== "scan" ? "scan-panel-hidden" : undefined}
@@ -292,7 +293,7 @@ export default function App() {
               {tab === "library" && <LibraryWorkspace stamp={stamp || null} />}
               {(tab === "studio" || studioOpened) && (
                 <div hidden={tab !== "studio"}>
-                  <Suspense fallback={<LoadingStatus>Opening studio…</LoadingStatus>}>
+                  <Suspense fallback={<LoadingStatus>{t("Opening studio…")}</LoadingStatus>}>
                     <StudioWorkspace active={tab === "studio"} />
                   </Suspense>
                 </div>

@@ -1,8 +1,9 @@
+import { msg } from "../i18n";
 /** How much label text the workspace shows: always, only on hover or focus, or never. */
 export const LABEL_MODES = [
-  { id: "shown", name: "Shown", hint: "Panel descriptions and button text are always visible." },
-  { id: "hover", name: "On hover or focus", hint: "They appear when you point at or tab to a panel or button." },
-  { id: "hidden", name: "Hidden", hint: "Icons and titles only. Screen readers and tooltips still give every name." },
+  { id: "shown", name: msg("Shown"), hint: msg("Panel descriptions and button text are always visible.") },
+  { id: "hover", name: msg("On hover or focus"), hint: msg("They appear when you point at or tab to a panel or button.") },
+  { id: "hidden", name: msg("Hidden"), hint: msg("Icons and titles only. Screen readers and tooltips still give every name.") },
 ] as const;
 export type LabelMode = (typeof LABEL_MODES)[number]["id"];
 

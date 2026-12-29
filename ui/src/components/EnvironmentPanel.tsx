@@ -23,6 +23,8 @@ import type { EnvironmentDependency, EnvironmentPayload } from "../types";
 import { Button, StatTile, Tabs } from "../ui";
 import { ReorderableSections } from "./ReorderableSections";
 import { LookAndDensityPanel } from "./LookAndDensityPanel";
+import { LanguagePanel } from "./LanguagePanel";
+import { t } from "../i18n";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 import { InstallLifecyclePanel } from "./InstallLifecyclePanel";
 import { AuditLogPanel } from "./AuditLogPanel";
@@ -44,10 +46,10 @@ function StatusBadge({ status }: { status: EnvironmentDependency["status"] }) {
 export function EnvironmentPanel() {
   const [params, setParams] = useSearchParams();
   const groups = [
-    { value: "health", label: "Health & repairs", ids: ["summary", "dependencies", "log"] },
-    { value: "workspace", label: "Workspace setup", ids: ["look", "appearance", "desktop-close", "virtual-paths", "preview-session", "orchestration-tools", "daw-sidecar", "spec-catalog", "install-lifecycle"] },
-    { value: "policy", label: "Storage & policies", ids: ["security-orchestration", "cloud-storage", "mount-events", "manifest"] },
-    { value: "recovery", label: "History & recovery", ids: ["audit-log"] },
+    { value: "health", label: t("Health & repairs"), ids: ["summary", "dependencies", "log"] },
+    { value: "workspace", label: t("Workspace setup"), ids: ["look", "language", "appearance", "desktop-close", "virtual-paths", "preview-session", "orchestration-tools", "daw-sidecar", "spec-catalog", "install-lifecycle"] },
+    { value: "policy", label: t("Storage & policies"), ids: ["security-orchestration", "cloud-storage", "mount-events", "manifest"] },
+    { value: "recovery", label: t("History & recovery"), ids: ["audit-log"] },
   ];
   const group = groups.find(item => item.value === params.get("workspace")) ?? groups[0];
   const { ask, dialog } = useReviewDecision();
@@ -355,10 +357,17 @@ export function EnvironmentPanel() {
     },
     {
       id: "look",
-      title: "Look and density",
-      subtitle: "Theme, accent, text size, spacing, motion, menu and labels in one place",
+      title: t("Look and density"),
+      subtitle: t("Theme, accent, text size, spacing, motion, menu and labels in one place"),
       fullWidth: true,
       content: <LookAndDensityPanel />,
+    },
+    {
+      id: "language",
+      title: t("Language"),
+      subtitle: t("Your own language, and the default an admin sets for everyone"),
+      fullWidth: true,
+      content: <LanguagePanel />,
     },
     {
       id: "appearance",

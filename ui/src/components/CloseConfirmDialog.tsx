@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { DesktopCloseAction } from "../hooks/useDesktopCloseBehavior";
 import { Button } from "../ui";
 
+import { t } from "../i18n";
 interface Props {
   open: boolean;
   initialAction: DesktopCloseAction;
@@ -25,9 +26,9 @@ export function CloseConfirmDialog({ open, initialAction, onConfirm, onCancel }:
 
   return (
     <Dialog open={open} onOpenChange={value => { if (!value) onCancel(); }}
-      title="Close Audiotheca?" description="Choose whether to hide the window or quit the app.">
+      title={t("Close Audiotheca?")} description={t("Choose whether to hide the window or quit the app.")}>
         <fieldset className="desktop-close-fieldset">
-          <legend className="context-label">When I click the close button</legend>
+          <legend className="context-label">{t("When I click the close button")}</legend>
           <label className="desktop-close-option">
             <input
               type="radio"
@@ -35,7 +36,7 @@ export function CloseConfirmDialog({ open, initialAction, onConfirm, onCancel }:
               checked={action === "tray"}
               onChange={() => setAction("tray")}
             />
-            <span>Minimize to system tray</span>
+            <span>{t("Minimize to system tray")}</span>
           </label>
           <label className="desktop-close-option">
             <input
@@ -44,7 +45,7 @@ export function CloseConfirmDialog({ open, initialAction, onConfirm, onCancel }:
               checked={action === "quit"}
               onChange={() => setAction("quit")}
             />
-            <span>Quit completely</span>
+            <span>{t("Quit completely")}</span>
           </label>
         </fieldset>
 
@@ -54,15 +55,15 @@ export function CloseConfirmDialog({ open, initialAction, onConfirm, onCancel }:
             checked={rememberChoice}
             onChange={(e) => setRememberChoice(e.target.checked)}
           />
-          <span>Remember this choice (don&apos;t ask again)</span>
+          <span>{t("Remember this choice (don't ask again)")}</span>
         </label>
 
         <div className="env-actions u-mt-4" >
           <Button variant="primary" onClick={() => onConfirm(action, rememberChoice)}>
-            {action === "tray" ? "Hide to tray" : "Quit"}
+            {action === "tray" ? t("Hide to tray") : t("Quit")}
           </Button>
           <Button variant="ghost" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </Button>
         </div>
     </Dialog>

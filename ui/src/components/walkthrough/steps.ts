@@ -1,3 +1,4 @@
+import { msg } from "../../i18n";
 import type { TabId } from "../../types";
 
 export type WalkthroughRole = "admin" | "member";
@@ -68,64 +69,64 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
   const steps: WalkthroughStep[] = [
     {
       id: "welcome",
-      title: "Welcome to Audiotheca",
+      title: msg("Welcome to Audiotheca"),
       body: admin
-        ? "This short tour shows where everything is and the parts only an admin looks after: library folders, live changes, tools and people. It takes about two minutes."
-        : "This short tour shows where everything is: finding sounds, scanning, reviewing results and the Studio. It takes about two minutes.",
+        ? msg("This short tour shows where everything is and the parts only an admin looks after: library folders, live changes, tools and people. It takes about two minutes.")
+        : msg("This short tour shows where everything is: finding sounds, scanning, reviewing results and the Studio. It takes about two minutes."),
     },
     {
       id: "navigation",
-      title: "The main sections",
-      body: "Everything lives in these sections. Hide the labels with Ctrl+\\ for icons only, or Ctrl+Shift+\\ to hide the bar for more room.",
+      title: msg("The main sections"),
+      body: msg("Everything lives in these sections. Hide the labels with Ctrl+\\ for icons only, or Ctrl+Shift+\\ to hide the bar for more room."),
       target: ".workspace-rail .directory-list",
     },
     {
       id: "dashboard",
-      title: "Dashboard",
-      body: "Your library at a glance. Pick a saved scan in the Run list and its counts, trends and pinned views show up here.",
+      title: msg("Dashboard"),
+      body: msg("Your library at a glance. Pick a saved scan in the Run list and its counts, trends and pinned views show up here."),
       tab: "dashboard",
       target: ".workspace-masthead",
     },
     {
       id: "library",
-      title: "Library",
-      body: "Search, filter and audition your sounds. Tag them, find similar ones and send them straight to the Studio.",
+      title: msg("Library"),
+      body: msg("Search, filter and audition your sounds. Tag them, find similar ones and send them straight to the Studio."),
       tab: "library",
       target: "#workspace-content",
     },
     {
       id: "scan",
-      title: "Scan",
+      title: msg("Scan"),
       body: admin
-        ? "Choose a processing flow and start a scan. Scans are dry runs by default, so nothing on disk moves until you approve a live run."
-        : "Choose a processing flow and start a scan. Scans are dry runs: they report what they find without moving anything on disk.",
+        ? msg("Choose a processing flow and start a scan. Scans are dry runs by default, so nothing on disk moves until you approve a live run.")
+        : msg("Choose a processing flow and start a scan. Scans are dry runs: they report what they find without moving anything on disk."),
       tab: "scan",
       target: "#workspace-content",
     },
     {
       id: "review",
-      title: "Review queues",
-      body: "Each queue covers one kind of decision: items the scan could not place, duplicates, planned moves, archives, renames and more. Work through them one at a time.",
+      title: msg("Review queues"),
+      body: msg("Each queue covers one kind of decision: items the scan could not place, duplicates, planned moves, archives, renames and more. Work through them one at a time."),
       tab: "investigation",
       target: ".workspace-sections",
     },
     {
       id: "studio",
-      title: "Studio",
-      body: "Mix and edit in a full workstation, play sets in DJ mode, or step into a 3D room. Studio projects are saved for you alone.",
+      title: msg("Studio"),
+      body: msg("Mix and edit in a full workstation, play sets in DJ mode, or step into a 3D room. Studio projects are saved for you alone."),
       tab: "studio",
       target: ".studio-mode-nav",
     },
     {
       id: "search",
-      title: "Search commands",
-      body: "Press Ctrl+K (Cmd+K on a Mac) to jump to any page or run any action by name.",
+      title: msg("Search commands"),
+      body: msg("Press Ctrl+K (Cmd+K on a Mac) to jump to any page or run any action by name."),
       target: ".workspace-search",
     },
     {
       id: "theme",
-      title: "Make it yours",
-      body: "Switch the theme and room artwork here. Your choice is remembered for your account.",
+      title: msg("Make it yours"),
+      body: msg("Switch the theme and room artwork here. Your choice is remembered for your account."),
       target: ".theme-switcher",
     },
   ];
@@ -133,10 +134,10 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
   if (ctx.accounts) {
     steps.push({
       id: "account",
-      title: "Your account",
+      title: msg("Your account"),
       body: admin
-        ? "Change your name and password here, sign out other devices, and open People and access to add people and set their roles."
-        : "Change your name and password here or sign out. Your settings and Studio projects belong to your account.",
+        ? msg("Change your name and password here, sign out other devices, and open People and access to add people and set their roles.")
+        : msg("Change your name and password here or sign out. Your settings and Studio projects belong to your account."),
       target: ".account-trigger",
     });
   }
@@ -144,8 +145,8 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
   if (!admin) {
     steps.push({
       id: "member-limits",
-      title: "What you can do",
-      body: "As a member you can browse, scan, preview and use the Studio. Live changes to the library and managing people are done by an admin, so ask one when a review is ready to apply.",
+      title: msg("What you can do"),
+      body: msg("As a member you can browse, scan, preview and use the Studio. Live changes to the library and managing people are done by an admin, so ask one when a review is ready to apply."),
     });
   }
 
@@ -153,21 +154,21 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
     steps.push(
       {
         id: "library-roots",
-        title: "Library folders",
-        body: "These are the folders Audiotheca may scan. Scans and live moves never reach outside them, so add each library folder here first.",
+        title: msg("Library folders"),
+        body: msg("These are the folders Audiotheca may scan. Scans and live moves never reach outside them, so add each library folder here first."),
         target: ".mounted-library",
       },
       {
         id: "live-changes",
-        title: "Live changes",
-        body: "When the review queues look right, come back to Scan, turn on Staging day mode and start a live run to apply the moves, renames and duplicate staging. Only admins can make live changes.",
+        title: msg("Live changes"),
+        body: msg("When the review queues look right, come back to Scan, turn on Staging day mode and start a live run to apply the moves, renames and duplicate staging. Only admins can make live changes."),
         tab: "scan",
         target: "#workspace-content",
       },
       {
         id: "system",
-        title: "System",
-        body: "Look after the install here: Environment checks the tools, Automation holds schedules and notifications shared by everyone, and Security checks installers for malware.",
+        title: msg("System"),
+        body: msg("Look after the install here: Environment checks the tools, Automation holds schedules and notifications shared by everyone, and Security checks installers for malware."),
         tab: "environment",
         target: ".workspace-sections",
       },
@@ -175,8 +176,8 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
     if (!ctx.accounts && ctx.canSetUpSignIn && !ctx.desktop) {
       steps.push({
         id: "set-up-sign-in",
-        title: "Share it safely",
-        body: "Before others use this Audiotheca, set up sign-in. Everyone then signs in, keeps their own settings and projects, and only admins can change the library.",
+        title: msg("Share it safely"),
+        body: msg("Before others use this Audiotheca, set up sign-in. Everyone then signs in, keeps their own settings and projects, and only admins can change the library."),
         target: ".account-trigger.setup",
       });
     }
@@ -184,8 +185,8 @@ export function walkthroughSteps(ctx: WalkthroughContext): WalkthroughStep[] {
 
   steps.push({
     id: "done",
-    title: "You're all set",
-    body: "The Help section has step-by-step guides for every part of the app. You can take this tour again any time from Help or with Ctrl+K.",
+    title: msg("You're all set"),
+    body: msg("The Help section has step-by-step guides for every part of the app. You can take this tour again any time from Help or with Ctrl+K."),
     tab: "help",
     target: ".manual-index",
   });

@@ -21,9 +21,11 @@ import "./index.css";
 import "./themes/workspaceThemes.css";
 import "./themes/gearSkins.css";
 
+import { applyLanguage, t } from "./i18n";
 bootstrapTheme();
 applyLabelMode();
 applyLookPrefs();
+void applyLanguage();
 registerServiceWorker();
 
 function DesktopStartup() {
@@ -55,8 +57,8 @@ function DesktopStartup() {
   return <main className="desktop-startup">
     <img src={import.meta.env.BASE_URL + "logo.png"} alt="" width={48} height={48} />
     <h1>Audiotheca</h1>
-    {error ? <><p role="alert">{error}</p><button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button></> :
-      <LoadingStatus>Opening your local workspace…</LoadingStatus>}
+    {error ? <><p role="alert">{error}</p><button onClick={() => { setError(""); setAttempt(n => n + 1); }}>{t("Retry")}</button></> :
+      <LoadingStatus>{t("Opening your local workspace…")}</LoadingStatus>}
   </main>;
 }
 

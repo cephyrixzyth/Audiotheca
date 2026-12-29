@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Body, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-from api import accounts, login_limits, security, setup_code
+from api import accounts, login_limits, security, server_settings, setup_code
 
 router = APIRouter()
 
@@ -92,6 +92,8 @@ def state_payload(request: Request) -> dict[str, object]:
         "setup_code_required": _setup_code_required(request),
         "signed_in": identity is not None and identity.kind == "user",
         "user": accounts.identity_payload(identity) if identity is not None else None,
+        # The sign-in page needs it too, before anyone has signed in.
+        "default_language": server_settings.default_language(),
     }
 
 
@@ -399,6 +401,25 @@ def _admin(request: Request) -> accounts.Identity:
     if not identity.is_admin:
         raise HTTPException(status_code=403, detail="Only an admin can manage accounts.")
     return identity
+
+
+@router.get("/api/settings/language")
+def language_settings(request: Request) -> dict[str, object]:
+    _identity(request)
+    return {"default_language": server_settings.default_language(), "languages": list(server_settings.LANGUAGES)}
+
+
+@router.put("/api/settings/language")
+def set_language_settings(request: Request, body: dict = Body(...)) -> dict[str, object]:
+    identity = _identity(request)
+    if not identity.is_admin:
+        raise HTTPException(status_code=403, detail="Only an admin can set the default language.")
+    try:
+        code = server_settings.set_default_language(body.get("default_language"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    security.audit("default_language_set", language=code, by=identity.username or "local")
+    return {"default_language": code, "languages": list(server_settings.LANGUAGES)}
 
 
 @router.get("/api/users")

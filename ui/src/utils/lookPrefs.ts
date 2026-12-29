@@ -1,22 +1,23 @@
+import { msg } from "../i18n";
 /** Text size, density, motion and a custom accent: the look choices that sit on top of a theme. */
 
 export const TEXT_SIZES = [
-  { id: "small", name: "Small", scale: 0.9 },
-  { id: "default", name: "Default", scale: 1 },
-  { id: "large", name: "Large", scale: 1.125 },
-  { id: "larger", name: "Larger", scale: 1.25 },
+  { id: "small", name: msg("Small"), scale: 0.9 },
+  { id: "default", name: msg("Default"), scale: 1 },
+  { id: "large", name: msg("Large"), scale: 1.125 },
+  { id: "larger", name: msg("Larger"), scale: 1.25 },
 ] as const;
 export type TextSize = (typeof TEXT_SIZES)[number]["id"];
 
 export const DENSITIES = [
-  { id: "comfortable", name: "Comfortable", hint: "The usual spacing." },
-  { id: "compact", name: "Compact", hint: "Tighter spacing, so more fits on screen." },
+  { id: "comfortable", name: msg("Comfortable"), hint: msg("The usual spacing.") },
+  { id: "compact", name: msg("Compact"), hint: msg("Tighter spacing, so more fits on screen.") },
 ] as const;
 export type Density = (typeof DENSITIES)[number]["id"];
 
 export const MOTIONS = [
-  { id: "system", name: "Follow the system", hint: "Animations run unless your system asks for less motion." },
-  { id: "reduced", name: "Reduce motion", hint: "Panels, menus and notices appear without sliding or fading." },
+  { id: "system", name: msg("Follow the system"), hint: msg("Animations run unless your system asks for less motion.") },
+  { id: "reduced", name: msg("Reduce motion"), hint: msg("Panels, menus and notices appear without sliding or fading.") },
 ] as const;
 export type Motion = (typeof MOTIONS)[number]["id"];
 

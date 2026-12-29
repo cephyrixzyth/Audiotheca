@@ -4,6 +4,7 @@ import { isTauri } from "../platform";
 import { LoadingStatus } from "../ui/LoadingStatus";
 import { Button } from "../ui";
 
+import { t } from "../i18n";
 interface Props {
   onOpen: (row: DropResult) => void;
   receiveDesktopDrops: boolean;
@@ -87,7 +88,7 @@ export function DropZoneOverlay({ onOpen, receiveDesktopDrops }: Props) {
   return (
     <div
       className={`drop-zone-overlay ${active ? "active" : ""}`}
-      aria-label="Inspect library paths"
+      aria-label={t("Inspect library paths")}
       onDragOver={(event) => {
         event.preventDefault();
         setActive(true);
@@ -107,7 +108,7 @@ export function DropZoneOverlay({ onOpen, receiveDesktopDrops }: Props) {
     >
       <div className="library-drop-target" aria-hidden="true">
         <span>↓</span>
-        <strong>{active ? "Release to inspect" : "Drop a library path"}</strong>
+        <strong>{active ? t("Release to inspect") : t("Drop a library path")}</strong>
       </div>
       <form
         onSubmit={(event) => {
@@ -116,11 +117,11 @@ export function DropZoneOverlay({ onOpen, receiveDesktopDrops }: Props) {
         }}
       >
         <input
-          aria-label="Library path to inspect"
+          aria-label={t("Library path to inspect")}
           placeholder={
             isTauri()
-              ? "Drop a file or paste a library path"
-              : "Paste a server library path"
+              ? t("Drop a file or paste a library path")
+              : t("Paste a server library path")
           }
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -131,13 +132,13 @@ export function DropZoneOverlay({ onOpen, receiveDesktopDrops }: Props) {
           size="sm"
           disabled={busy || !input.trim()}
         >
-          Inspect path
+          {t("Inspect path")}
         </Button>
       </form>
-      {busy && <LoadingStatus>Inspecting library paths…</LoadingStatus>}
+      {busy && <LoadingStatus>{t("Inspecting library paths…")}</LoadingStatus>}
       {message && <p role="status">{message}</p>}
       {rows.length > 0 && (
-        <ul aria-label="Drop results">
+        <ul aria-label={t("Drop results")}>
           {rows.map((row) => (
             <li key={row.path}>
               {row.action === "error" ? (
@@ -152,16 +153,16 @@ export function DropZoneOverlay({ onOpen, receiveDesktopDrops }: Props) {
                   title={row.path}
                 >
                   {row.action === "browse"
-                    ? "Browse"
+                    ? t("Browse")
                     : row.action === "audition"
-                      ? "Audition"
-                      : "Open"}{" "}
+                      ? t("Audition")
+                      : t("Open")}{" "}
                   {row.path.split(/[/\\]/).pop()}
                 </Button>
               )}
               {row.result && (
                 <details>
-                  <summary>Inspection details</summary>
+                  <summary>{t("Inspection details")}</summary>
                   <pre>{JSON.stringify(row.result, null, 2)}</pre>
                 </details>
               )}

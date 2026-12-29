@@ -1,4 +1,5 @@
 import type { TabId } from "../types";
+import { msg } from "../i18n";
 
 export interface TabDef {
   id: TabId;
@@ -7,32 +8,32 @@ export interface TabDef {
 }
 
 export const ALL_TABS: TabDef[] = [
-  { id: "dashboard", label: "Dashboard", title: "Run KPIs, trends, and quick links to other tabs" },
-  { id: "library", label: "Library", title: "Find, audition and open sounds from your library" },
-  { id: "listen", label: "Listen", title: "Play albums, playlists and podcasts, stream to phones and speakers" },
-  { id: "studio", label: "Studio", title: "Edit clips and mix in a spatial room" },
-  { id: "scan", label: "Scan", title: "Start scans, configure pipeline phases, and watch live progress" },
-  { id: "investigation", label: "Investigation", title: "Items the engine could not confidently route — set vendor or bucket" },
-  { id: "duplicates", label: "Duplicates", title: "Review suspected duplicate products and pick keepers" },
-  { id: "restructure", label: "Restructure", title: "Planned vendor folder moves — edit destinations before live run" },
-  { id: "archives", label: "Archives", title: "Archive vs extracted-folder pairs — confirm redundant archives" },
-  { id: "scene-renames", label: "Scene renames", title: "Approve renaming scene-hash folders to product names" },
+  { id: "dashboard", label: msg("Dashboard"), title: msg("Run KPIs, trends, and quick links to other tabs") },
+  { id: "library", label: msg("Library"), title: msg("Find, audition and open sounds from your library") },
+  { id: "listen", label: msg("Listen"), title: msg("Play albums, playlists and podcasts, stream to phones and speakers") },
+  { id: "studio", label: msg("Studio"), title: msg("Edit clips and mix in a spatial room") },
+  { id: "scan", label: msg("Scan"), title: msg("Start scans, configure pipeline phases, and watch live progress") },
+  { id: "investigation", label: msg("Investigation"), title: msg("Items the engine could not confidently route — set vendor or bucket") },
+  { id: "duplicates", label: msg("Duplicates"), title: msg("Review suspected duplicate products and pick keepers") },
+  { id: "restructure", label: msg("Restructure"), title: msg("Planned vendor folder moves — edit destinations before live run") },
+  { id: "archives", label: msg("Archives"), title: msg("Archive vs extracted-folder pairs — confirm redundant archives") },
+  { id: "scene-renames", label: msg("Scene renames"), title: msg("Approve renaming scene-hash folders to product names") },
   {
     id: "deep-identify",
-    label: "Deep identify",
-    title: "Fuzzy / sibling vendor recoveries from the deep-identify phase",
+    label: msg("Deep identify"),
+    title: msg("Fuzzy / sibling vendor recoveries from the deep-identify phase"),
   },
-  { id: "scan-audit", label: "Scan audit", title: "Per-item scan status, ID method, and quick corrections" },
-  { id: "skipped", label: "Skipped", title: "Failures, loose archives, cache hits, and rescan targets" },
-  { id: "space-recovery", label: "Space recovery", title: "Clone dedup, bloat detection and the space map" },
-  { id: "library-health", label: "Library health", title: "Damaged, clipped and fake-lossless files, loudness reports, volume tags and checksum checks" },
-  { id: "library-tools", label: "Library tools", title: "Album lookup, tempo and key, rename from tags, CUE splitting, UCS editing, sample packs, MIDI and presets, listening and offsite copies" },
-  { id: "plugins", label: "Plugin ledger", title: "Installed plugins, their installers in the library, and licenses" },
-  { id: "automation", label: "Automation", title: "Scheduled scans, backups, notifications, import, naming, the wanted list, sample finder and shared catalog" },
-  { id: "security", label: "Security", title: "Malware heuristics, quarantine, hash lookup" },
-  { id: "environment", label: "Environment", title: "Toolchain health, repairs, manifest backup" },
-  { id: "vendors", label: "Vendors", title: "Add vendor keywords, harvest gaps, and export feedback" },
-  { id: "help", label: "Help", title: "Install, deploy, workflow, and layout guides" },
+  { id: "scan-audit", label: msg("Scan audit"), title: msg("Per-item scan status, ID method, and quick corrections") },
+  { id: "skipped", label: msg("Skipped"), title: msg("Failures, loose archives, cache hits, and rescan targets") },
+  { id: "space-recovery", label: msg("Space recovery"), title: msg("Clone dedup, bloat detection and the space map") },
+  { id: "library-health", label: msg("Library health"), title: msg("Damaged, clipped and fake-lossless files, loudness reports, volume tags and checksum checks") },
+  { id: "library-tools", label: msg("Library tools"), title: msg("Album lookup, tempo and key, rename from tags, CUE splitting, UCS editing, sample packs, MIDI and presets, listening and offsite copies") },
+  { id: "plugins", label: msg("Plugin ledger"), title: msg("Installed plugins, their installers in the library, and licenses") },
+  { id: "automation", label: msg("Automation"), title: msg("Scheduled scans, backups, notifications, import, naming, the wanted list, sample finder and shared catalog") },
+  { id: "security", label: msg("Security"), title: msg("Malware heuristics, quarantine, hash lookup") },
+  { id: "environment", label: msg("Environment"), title: msg("Toolchain health, repairs, manifest backup") },
+  { id: "vendors", label: msg("Vendors"), title: msg("Add vendor keywords, harvest gaps, and export feedback") },
+  { id: "help", label: msg("Help"), title: msg("Install, deploy, workflow, and layout guides") },
 ];
 
 export const REVIEW_TAB_IDS: TabId[] = [

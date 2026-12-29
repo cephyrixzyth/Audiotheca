@@ -5,6 +5,7 @@ import { LoadingStatus } from "../ui/LoadingStatus";
 import "./account.css";
 import { useConfirm } from "../components/ReviewWorkbench";
 
+import { t } from "../i18n";
 const sizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
 
@@ -40,30 +41,30 @@ export function AccountProjectsDialog({ open, label, onClose, onOpen }: {
   };
   const { confirm, dialog: confirmDialog } = useConfirm();
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={"Open from " + label} description="Projects saved here are kept on the Audiotheca server and only you can open them.">
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={t("Open from {place}", { place: label })} description={t("Projects saved here are kept on the Audiotheca server and only you can open them.")}>
       <div className="account-dialog-body">
         {confirmDialog}
-        {limit && <p className="account-note">Server limit of {limit / 1048576} MiB per project. An upstream proxy may allow less.</p>}
+        {limit && <p className="account-note">{t("Server limit of {size} MiB per project. An upstream proxy may allow less.", { size: limit / 1048576 })}</p>}
         {!projects ? (
-          <p className="account-note">{error ? "" : <LoadingStatus>Loading projects…</LoadingStatus>}</p>
+          <p className="account-note">{error ? "" : <LoadingStatus>{t("Loading projects…")}</LoadingStatus>}</p>
         ) : projects.length === 0 ? (
-          <p className="account-note">Nothing saved yet. Use File → Save to {label} in the Studio.</p>
+          <p className="account-note">{t("Nothing saved yet. Use File → Save to {place} in the Studio.", { place: label })}</p>
         ) : (
           <ul className="account-projects">
             {projects.map((p) => (
               <li key={p.id}>
                 {renaming?.id === p.id ? (
                   <form className="account-form form-row" style={{ flex: 1 }} onSubmit={(e) => { e.preventDefault(); void act(() => renameAccountProject(p.id, renaming.name)).then(() => setRenaming(null)); }}>
-                    <label>Name<input autoFocus value={renaming.name} onChange={(e) => setRenaming({ id: p.id, name: e.target.value })} maxLength={120} /></label>
-                    <Button type="submit" size="sm" variant="primary">Save</Button>
-                    <Button size="sm" onClick={() => setRenaming(null)}>Cancel</Button>
+                    <label>{t("Name")}<input autoFocus value={renaming.name} onChange={(e) => setRenaming({ id: p.id, name: e.target.value })} maxLength={120} /></label>
+                    <Button type="submit" size="sm" variant="primary">{t("Save")}</Button>
+                    <Button size="sm" onClick={() => setRenaming(null)}>{t("Cancel")}</Button>
                   </form>
                 ) : (
                   <>
                     <span className="name" title={p.name}>{p.name}<br /><small>{new Date(p.updated_at * 1000).toLocaleString()} · {sizeLabel(p.size)}</small></span>
-                    <Button size="sm" variant="primary" onClick={() => onOpen(p)}>Open</Button>
-                    <Button size="sm" onClick={() => setRenaming({ id: p.id, name: p.name })}>Rename</Button>
-                    <Button size="sm" variant="danger" onClick={() => confirm({ title: `Delete “${p.name}” from ${label}?`, detail: "The project file is removed from the server.", action: "Delete project", danger: true, run: () => act(() => deleteAccountProject(p.id)) })}>Delete</Button>
+                    <Button size="sm" variant="primary" onClick={() => onOpen(p)}>{t("Open")}</Button>
+                    <Button size="sm" onClick={() => setRenaming({ id: p.id, name: p.name })}>{t("Rename")}</Button>
+                    <Button size="sm" variant="danger" onClick={() => confirm({ title: t("Delete “{name}” from {place}?", { name: p.name, place: label }), detail: t("The project file is removed from the server."), action: t("Delete project"), danger: true, run: () => act(() => deleteAccountProject(p.id)) })}>{t("Delete")}</Button>
                   </>
                 )}
               </li>

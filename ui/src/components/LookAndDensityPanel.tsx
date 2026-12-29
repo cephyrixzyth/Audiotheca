@@ -9,10 +9,11 @@ import { NAV_MODE_EVENT, readNavMode, requestNavMode, type NavMode } from "../ut
 import { LabelModePanel } from "./LabelModePanel";
 import { Button } from "../ui";
 
+import { msg, t } from "../i18n";
 const MENU_SIZES: { id: NavMode; name: string; hint: string }[] = [
-  { id: "expanded", name: "Full", hint: "Icons with their names." },
-  { id: "icons", name: "Icons only", hint: "A narrow menu; names show as tooltips." },
-  { id: "hidden", name: "Hidden", hint: "No menu until Ctrl+Shift+\\ brings it back." },
+  { id: "expanded", name: msg("Full"), hint: msg("Icons with their names.") },
+  { id: "icons", name: msg("Icons only"), hint: msg("A narrow menu; names show as tooltips.") },
+  { id: "hidden", name: msg("Hidden"), hint: msg("No menu until Ctrl+Shift+\\ brings it back.") },
 ];
 
 function useLookState() {
@@ -47,8 +48,8 @@ function Choice<T extends string>({ name, legend, options, value, onChange }: {
           <label key={option.id} className="label-mode-option">
             <input type="radio" name={name} value={option.id} checked={value === option.id} onChange={() => onChange(option.id)} />
             <span>
-              <strong>{option.name}</strong>
-              {option.hint && <small>{option.hint}</small>}
+              <strong>{t(option.name)}</strong>
+              {option.hint && <small>{t(option.hint)}</small>}
             </span>
           </label>
         ))}
@@ -58,13 +59,13 @@ function Choice<T extends string>({ name, legend, options, value, onChange }: {
 }
 
 function fitMessage(fit: AccentFit | null): string {
-  if (!fit) return "The theme's own accent is in use.";
+  if (!fit) return t("The theme's own accent is in use.");
   if (fit.adjusted) {
     return fit.ratio >= ACCENT_MIN_CONTRAST
-      ? `That color was hard to read on this theme, so it was lightened or darkened to ${fit.color}.`
-      : `That color stays hard to read on this theme (contrast ${fit.ratio.toFixed(1)}:1). Try another, or Reset.`;
+      ? t("That color was hard to read on this theme, so it was lightened or darkened to {color}.", { color: fit.color })
+      : t("That color stays hard to read on this theme (contrast {ratio}:1). Try another, or Reset.", { ratio: fit.ratio.toFixed(1) });
   }
-  return `Reads clearly on this theme (contrast ${fit.ratio.toFixed(1)}:1).`;
+  return t("Reads clearly on this theme (contrast {ratio}:1).", { ratio: fit.ratio.toFixed(1) });
 }
 
 export function LookAndDensityPanel() {
@@ -87,29 +88,29 @@ export function LookAndDensityPanel() {
     <div className="look-panel">
       <div className="look-row">
         <label className="look-field">
-          <span>Theme</span>
+          <span>{t("Theme")}</span>
           <select className="field-input" value={activeTheme.id} onChange={(event) => setActiveTheme(event.target.value)}>
             {themes.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
           </select>
         </label>
         <div className="look-field">
-          <label htmlFor="look-accent">Accent color</label>
+          <label htmlFor="look-accent">{t("Accent color")}</label>
           <div className="look-accent">
             <input id="look-accent" type="color" value={fit?.color ?? resolvedAccent()}
               onChange={(event) => chooseAccent(event.target.value)} />
             <Button variant="ghost" size="sm" disabled={!look.accent} onClick={() => chooseAccent(null)}>
-              Reset accent
+              {t("Reset accent")}
             </Button>
           </div>
           <small role="status" className="look-hint">{fitMessage(look.accent ? fit : null)}</small>
         </div>
       </div>
-      <Choice name="look-text-size" legend="Text size" options={TEXT_SIZES} value={look.textSize} onChange={setTextSize} />
-      <Choice name="look-density" legend="Density" options={DENSITIES} value={look.density} onChange={setDensity} />
-      <Choice name="look-motion" legend="Motion" options={MOTIONS} value={look.motion} onChange={setMotion} />
-      <Choice name="look-menu" legend="Menu size" options={MENU_SIZES} value={look.nav} onChange={(mode) => requestNavMode(mode)} />
+      <Choice name="look-text-size" legend={t("Text size")} options={TEXT_SIZES} value={look.textSize} onChange={setTextSize} />
+      <Choice name="look-density" legend={t("Density")} options={DENSITIES} value={look.density} onChange={setDensity} />
+      <Choice name="look-motion" legend={t("Motion")} options={MOTIONS} value={look.motion} onChange={setMotion} />
+      <Choice name="look-menu" legend={t("Menu size")} options={MENU_SIZES} value={look.nav} onChange={(mode) => requestNavMode(mode)} />
       <div className="look-choice">
-        <p className="look-legend">Labels</p>
+        <p className="look-legend">{t("Labels")}</p>
         <LabelModePanel />
       </div>
     </div>

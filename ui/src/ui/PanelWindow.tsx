@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { t } from "../i18n";
 /**
  * Opens a panel in its own browser window. The panel stays the same React tree, so it stays live;
  * the window copies the page's styles and theme attributes and follows later changes. Closing
@@ -86,8 +87,8 @@ export function PanelWindowSlot({ window: panelWindow, title, children }: { wind
     return (
       <>
         <p className="panel-window-note" role="status">
-          {title} is open in its own window.{" "}
-          <button type="button" className="panel-window-return" onClick={panelWindow.close}>Bring it back</button>
+          {t("{title} is open in its own window.", { title })}{" "}
+          <button type="button" className="panel-window-return" onClick={panelWindow.close}>{t("Bring it back")}</button>
         </p>
         {createPortal(<div className="panel-window-body"><h1 className="panel-window-title">{title}</h1>{children}</div>, panelWindow.target)}
       </>
@@ -97,8 +98,8 @@ export function PanelWindowSlot({ window: panelWindow, title, children }: { wind
     <>
       {panelWindow.blocked && (
         <p className="panel-window-note" role="alert">
-          The browser blocked a new window, so {title} stays here. Allow pop-ups for Audiotheca to open panels in their own window.{" "}
-          <button type="button" className="panel-window-return" onClick={panelWindow.dismissBlocked}>Dismiss</button>
+          {t("The browser blocked a new window, so {title} stays here. Allow pop-ups for Audiotheca to open panels in their own window.", { title })}{" "}
+          <button type="button" className="panel-window-return" onClick={panelWindow.dismissBlocked}>{t("Dismiss")}</button>
         </p>
       )}
       {children}

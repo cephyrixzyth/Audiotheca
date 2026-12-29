@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { DropdownMenu, type DropdownItem } from "./DropdownMenu";
 import styles from "./PanelControls.module.css";
 
+import { t } from "../i18n";
 /**
  * The controls at the right of a panel title, shared by Studio and the dashboard so every
  * movable panel works the same way. Actions always appear in one order: move, width, fold,
@@ -58,7 +59,7 @@ export function PanelControls({ title, actions, lead, collapse = "auto", classNa
       {collapse === "auto" && (
         <span className={styles.menu}>
           <DropdownMenu align="end" ariaLabel={`${title} panel actions`} items={items}
-            trigger={<button type="button" className={styles.button} aria-label={`Panel actions for ${title}`} title="Panel actions">⋮</button>} />
+            trigger={<button type="button" className={styles.button} aria-label={t("Panel actions for {title}", { title })} title={t("Panel actions")}>⋮</button>} />
         </span>
       )}
     </div>

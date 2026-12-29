@@ -18,6 +18,7 @@ import { useToast } from "../ui";
 import { openWalkthrough } from "./walkthrough/steps";
 import styles from "./CommandPalette.module.css";
 
+import { msg, t } from "../i18n";
 /** Event other components (e.g. a topbar button) dispatch to open the palette. */
 export const OPEN_COMMAND_PALETTE_EVENT = "audiotheca:command-palette";
 
@@ -93,12 +94,12 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     // Saved Studio layouts can change while the palette is closed.
     if (!open) return [];
-    const list: Command[] = ALL_TABS.map((t) => ({
-      id: `tab-${t.id}`,
-      label: t.label,
-      hint: "Tab",
-      keywords: `${t.label} ${t.title}`,
-      run: () => goTab(t.id),
+    const list: Command[] = ALL_TABS.map((tab) => ({
+      id: `tab-${tab.id}`,
+      label: tab.label,
+      hint: msg("Tab"),
+      keywords: `${tab.label} ${tab.title} ${t(tab.title)}`,
+      run: () => goTab(tab.id),
     }));
     const duplicatesTab = list.find((c) => c.id === "tab-duplicates");
     if (duplicatesTab) {
@@ -116,123 +117,123 @@ export function CommandPalette() {
     }
     list.push({
       id: "act-walkthrough",
-      label: "Take the app tour",
-      hint: "Help",
+      label: msg("Take the app tour"),
+      hint: msg("Help"),
       keywords: "tour walkthrough tutorial onboarding introduction guide first run getting started",
       run: () => window.setTimeout(openWalkthrough, 0),
     });
     list.push({
       id: "act-library",
-      label: "Library explorer",
-      hint: "Open",
+      label: msg("Library explorer"),
+      hint: msg("Open"),
       keywords: "library explorer browse files roots search facets spot preview bpm key",
       run: () => openAtRoots(opener.current),
     });
     list.push({
       id: "act-near-dupes",
-      label: "Acoustic near-dupes",
-      hint: "Duplicates",
+      label: msg("Acoustic near-dupes"),
+      hint: msg("Duplicates"),
       keywords: "chromaprint sononym acoustic near dupe fingerprint fpcalc",
       run: () => goTab("duplicates"),
     });
     list.push({
       id: "act-fuzzy-pack",
-      label: "Fuzzy pack dupes",
-      hint: "Duplicates",
+      label: msg("Fuzzy pack dupes"),
+      hint: msg("Duplicates"),
       keywords: "ssdeep tlsh fuzzy installer pack similarity",
       run: () => goTab("duplicates"),
     });
     list.push({
       id: "act-license-reconcile",
-      label: "License reconcile",
-      hint: "Environment",
+      label: msg("License reconcile"),
+      hint: msg("Environment"),
       keywords: "native access ilok plugin alliance licensed orphaned install",
       run: () => goTab("environment"),
     });
     list.push({
       id: "act-orchestration",
-      label: "Orchestration tools",
-      hint: "Environment",
+      label: msg("Orchestration tools"),
+      hint: msg("Environment"),
       keywords: "net-safe cln-sweep sig-cap drv-cooldwn tag-prop strg-tier cue-log dist-scan path-rloc",
       run: () => goTab("environment"),
     });
     list.push({
       id: "act-pe-caps",
-      label: "PE capability hints",
-      hint: "Security · Explorer",
+      label: msg("PE capability hints"),
+      hint: msg("Security · Explorer"),
       keywords: "pefile capa pe capabilities malware security explorer",
       run: () => goTab("security"),
     });
     list.push({
       id: "act-acoustid",
-      label: "AcoustID lookup",
-      hint: "Library",
+      label: msg("AcoustID lookup"),
+      hint: msg("Library"),
       keywords: "acoustid musicbrainz fingerprint chromaprint lookup",
       run: () => openAtRoots(opener.current),
     });
     list.push({
       id: "act-library-health",
-      label: "Check library health",
-      hint: "Library health",
+      label: msg("Check library health"),
+      hint: msg("Library health"),
       keywords: "corrupt damaged clipping loudness lufs replaygain r128 fake lossless transcode upsampled checksum bit rot md5 dr",
       run: () => goTab("library-health"),
     });
     list.push({
       id: "act-library-tools",
-      label: "Tag, analyze and organize the library",
-      hint: "Library tools",
+      label: msg("Tag, analyze and organize the library"),
+      hint: msg("Library tools"),
       keywords: "musicbrainz discogs cover art tag lookup bpm tempo key camelot chords sections rename cue split ucs sample pack license midi preset scrobble listenbrainz last.fm rclone offsite plugin update",
       run: () => goTab("library-tools"),
     });
     list.push({
       id: "act-vendor-research",
-      label: "Vendor research plan",
-      hint: "Vendors",
+      label: msg("Vendor research plan"),
+      hint: msg("Vendors"),
       keywords: "kvr vi-control research harvest searx vendor",
       run: () => goTab("vendors"),
     });
     const studio: [string, string, string][] = [
-      ["split", "Split clips at the playhead", "cut razor separate"],
-      ["duplicate", "Duplicate clips", "copy repeat"],
-      ["duplicateLinked", "Make a linked copy of the clips", "instance alias ghost shared pattern"],
-      ["unlink", "Unlink clips from their copies", "instance independent"],
-      ["reverse", "Reverse clips", "backwards flip"],
-      ["bounceTrack", "Bounce track in place", "freeze bake render print audio"],
-      ["sampleClip", "Play the selected clip on a sampler", "instrument keys chop pitch granular midi"],
-      ["insertBar", "Insert a bar at the playhead on every track", "gap time space shift"],
-      ["removeRange", "Remove the loop range (or the bar at the playhead) and close the gap", "delete time cut gap ripple"],
-      ["crossfade", "Crossfade touching clips", "fade join"],
-      ["marker", "Add marker at the playhead", "locator memory location"],
-      ["loop", "Toggle loop playback", "cycle repeat"],
-      ["record", "Record onto the armed track", "microphone take input"],
-      ["addTrack", "Add audio track", "new track"],
-      ["addBus", "Add bus", "aux return group"],
-      ["addMidi", "Add MIDI track", "instrument synth piano roll keyboard"],
-      ["importVideo", "Import video to score", "film picture sync movie"],
-      ["takes", "Show or hide takes for comping", "comp playlist lanes"],
-      ["view:arrange", "Show the arrangement", "timeline edit window"],
-      ["view:mix", "Show the mixer", "mix window faders inserts sends effects"],
-      ["view:room", "Show the 3D listening room", "spatial vr webxr speakers"],
-      ["bounce", "Bounce mix or stems", "export render wav flac stems lufs"],
-      ["newProject", "New studio project", "empty blank session start"],
-      ["openProject", "Open a studio project", "load file audiotheca session"],
-      ["importProject", "Import a studio project into this session", "merge combine add tracks audiotheca"],
-      ["importDaw", "Import a project from another DAW", "dawproject aaf omf reaper ableton als pro tools ptx logic cubase fl studio ardour lmms otio edl audition open"],
-      ["saveProject", "Save the studio project", "write file audiotheca"],
-      ["saveAs", "Save the studio project as", "copy file audiotheca rename"],
-      ["undo", "Undo the last studio edit", "history"],
-      ["redo", "Redo the studio edit", "history"],
-      ["layoutUndo", "Studio layout: Undo the last layout change", "panels arrangement workspace revert back"],
+      ["split", msg("Split clips at the playhead"), "cut razor separate"],
+      ["duplicate", msg("Duplicate clips"), "copy repeat"],
+      ["duplicateLinked", msg("Make a linked copy of the clips"), "instance alias ghost shared pattern"],
+      ["unlink", msg("Unlink clips from their copies"), "instance independent"],
+      ["reverse", msg("Reverse clips"), "backwards flip"],
+      ["bounceTrack", msg("Bounce track in place"), "freeze bake render print audio"],
+      ["sampleClip", msg("Play the selected clip on a sampler"), "instrument keys chop pitch granular midi"],
+      ["insertBar", msg("Insert a bar at the playhead on every track"), "gap time space shift"],
+      ["removeRange", msg("Remove the loop range (or the bar at the playhead) and close the gap"), "delete time cut gap ripple"],
+      ["crossfade", msg("Crossfade touching clips"), "fade join"],
+      ["marker", msg("Add marker at the playhead"), "locator memory location"],
+      ["loop", msg("Toggle loop playback"), "cycle repeat"],
+      ["record", msg("Record onto the armed track"), "microphone take input"],
+      ["addTrack", msg("Add audio track"), "new track"],
+      ["addBus", msg("Add bus"), "aux return group"],
+      ["addMidi", msg("Add MIDI track"), "instrument synth piano roll keyboard"],
+      ["importVideo", msg("Import video to score"), "film picture sync movie"],
+      ["takes", msg("Show or hide takes for comping"), "comp playlist lanes"],
+      ["view:arrange", msg("Show the arrangement"), "timeline edit window"],
+      ["view:mix", msg("Show the mixer"), "mix window faders inserts sends effects"],
+      ["view:room", msg("Show the 3D listening room"), "spatial vr webxr speakers"],
+      ["bounce", msg("Bounce mix or stems"), "export render wav flac stems lufs"],
+      ["newProject", msg("New studio project"), "empty blank session start"],
+      ["openProject", msg("Open a studio project"), "load file audiotheca session"],
+      ["importProject", msg("Import a studio project into this session"), "merge combine add tracks audiotheca"],
+      ["importDaw", msg("Import a project from another DAW"), "dawproject aaf omf reaper ableton als pro tools ptx logic cubase fl studio ardour lmms otio edl audition open"],
+      ["saveProject", msg("Save the studio project"), "write file audiotheca"],
+      ["saveAs", msg("Save the studio project as"), "copy file audiotheca rename"],
+      ["undo", msg("Undo the last studio edit"), "history"],
+      ["redo", msg("Redo the studio edit"), "history"],
+      ["layoutUndo", msg("Studio layout: Undo the last layout change"), "panels arrangement workspace revert back"],
     ];
     for (const preset of STUDIO_PRESETS)
-      studio.push([`layout:${preset.id}`, `Studio layout: ${preset.label}`, "layout preset panels arrangement workspace"]);
+      studio.push([`layout:${preset.id}`, t("Studio layout: {name}", { name: t(preset.label) }), `studio layout ${preset.label} layout preset panels arrangement workspace`]);
     for (const saved of readStudioLayouts().saved)
-      studio.push([`layout:saved:${saved.name}`, `Studio layout: ${saved.name} (saved)`, "layout saved panels arrangement workspace"]);
+      studio.push([`layout:saved:${saved.name}`, t("Studio layout: {name} (saved)", { name: saved.name }), "layout saved panels arrangement workspace"]);
     for (const [action, label, keywords] of studio)
       list.push({
         id: "studio-" + action,
         label,
-        hint: "Studio",
+        hint: msg("Studio"),
         keywords: "studio daw " + keywords,
         run: () => {
           goTab("studio");
@@ -240,37 +241,37 @@ export function CommandPalette() {
         },
       });
     const navModes: [string, string, string, Parameters<typeof requestNavMode>[0]][] = [
-      ["nav-expanded", "Show the full navigation", "sidebar expand labels menu left", "expanded"],
-      ["nav-icons", "Shrink the navigation to icons", "sidebar collapse narrow rail menu left", "icons"],
-      ["nav-hidden", "Hide or show the navigation", "sidebar hide focus full screen more room space menu left", "toggle-hidden"],
+      ["nav-expanded", msg("Show the full navigation"), "sidebar expand labels menu left", "expanded"],
+      ["nav-icons", msg("Shrink the navigation to icons"), "sidebar collapse narrow rail menu left", "icons"],
+      ["nav-hidden", msg("Hide or show the navigation"), "sidebar hide focus full screen more room space menu left", "toggle-hidden"],
     ];
     for (const mode of LABEL_MODES)
-      list.push({ id: `labels-${mode.id}`, label: `Labels: ${mode.name}`, hint: "View", keywords: "labels text names descriptions subtitles clean minimal icons hover", run: () => setLabelMode(mode.id) });
+      list.push({ id: `labels-${mode.id}`, label: t("Labels: {name}", { name: t(mode.name) }), hint: msg("View"), keywords: `labels ${mode.name} text names descriptions subtitles clean minimal icons hover`, run: () => setLabelMode(mode.id) });
     for (const [id, label, keywords, mode] of navModes)
-      list.push({ id, label, hint: "View", keywords, run: () => requestNavMode(mode) });
+      list.push({ id, label, hint: msg("View"), keywords, run: () => requestNavMode(mode) });
     list.push({
-      id: "look-settings", label: "Open Look and density settings", hint: "View",
+      id: "look-settings", label: msg("Open Look and density settings"), hint: msg("View"),
       keywords: "appearance theme accent color text size font density spacing motion animation menu labels preferences",
       run: () => navigate(workspaceLocation("/system/environment", "workspace=workspace")),
     });
     for (const size of TEXT_SIZES)
-      list.push({ id: `text-size-${size.id}`, label: `Text size: ${size.name}`, hint: "View", keywords: "font zoom bigger smaller larger readable", run: () => setTextSize(size.id) });
+      list.push({ id: `text-size-${size.id}`, label: t("Text size: {name}", { name: t(size.name) }), hint: msg("View"), keywords: `text size ${size.name} font zoom bigger smaller larger readable`, run: () => setTextSize(size.id) });
     for (const density of DENSITIES)
-      list.push({ id: `density-${density.id}`, label: `Density: ${density.name}`, hint: "View", keywords: "spacing compact comfortable tight padding", run: () => setDensity(density.id) });
+      list.push({ id: `density-${density.id}`, label: t("Density: {name}", { name: t(density.name) }), hint: msg("View"), keywords: `density ${density.name} spacing compact comfortable tight padding`, run: () => setDensity(density.id) });
     for (const motion of MOTIONS)
-      list.push({ id: `motion-${motion.id}`, label: `Motion: ${motion.name}`, hint: "View", keywords: "animation reduce reduced transitions", run: () => setMotion(motion.id) });
+      list.push({ id: `motion-${motion.id}`, label: t("Motion: {name}", { name: t(motion.name) }), hint: msg("View"), keywords: `motion ${motion.name} animation reduce reduced transitions`, run: () => setMotion(motion.id) });
     for (const theme of themes)
       list.push({
         id: `theme-${theme.id}`,
-        label: theme.id === activeTheme.id ? `Theme: ${theme.name} (current)` : `Theme: ${theme.name}`,
-        hint: "Theme",
+        label: theme.id === activeTheme.id ? t("Theme: {name} (current)", { name: theme.name }) : t("Theme: {name}", { name: theme.name }),
+        hint: msg("Theme"),
         keywords: `theme appearance colors palette look ${theme.name} ${theme.description ?? ""}`,
         run: () => setActiveTheme(theme.id),
       });
     list.push({
       id: "act-pin-view",
-      label: "Pin this view to the dashboard",
-      hint: "View",
+      label: msg("Pin this view to the dashboard"),
+      hint: msg("View"),
       keywords: "pin dashboard save view favorite bookmark shortcut filter",
       run: () => {
         const name = viewName(location.pathname, location.search);
@@ -278,7 +279,7 @@ export function CommandPalette() {
           .then((pin) =>
             toast({
               tone: "success",
-              message: `Pinned “${pin.name}” to the dashboard.`,
+              message: t("Pinned “{name}” to the dashboard.", { name: pin.name }),
               undo: async () => {
                 await unpinView(pin.id);
               },
@@ -289,8 +290,8 @@ export function CommandPalette() {
     });
     list.push({
       id: "act-uikit",
-      label: "UI kit gallery",
-      hint: "Open",
+      label: msg("UI kit gallery"),
+      hint: msg("Open"),
       keywords: "ui kit gallery primitives components design system",
       run: () => navigate(workspaceLocation("/ui-kit", location.search)),
     });
@@ -303,7 +304,13 @@ export function CommandPalette() {
         run: () => goTab("environment"),
       });
     }
-    return list;
+    // Shown in the chosen language; the English words stay searchable.
+    return list.map((command) => ({
+      ...command,
+      label: t(command.label),
+      hint: command.hint && t(command.hint),
+      keywords: `${command.keywords} ${command.label}`,
+    }));
   }, [goTab, navigate, location.pathname, location.search, openAtRoots, specs, toast, themes, activeTheme.id, setActiveTheme, open]);
 
   const filtered = useMemo(() => {
@@ -353,7 +360,7 @@ export function CommandPalette() {
         <RadixDialog.Overlay className={styles.overlay} />
         <RadixDialog.Content
           className={styles.panel}
-          aria-label="Command palette"
+          aria-label={t("Command palette")}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -366,26 +373,26 @@ export function CommandPalette() {
           }}
         >
           <RadixDialog.Title style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
-            Command palette
+            {t("Command palette")}
           </RadixDialog.Title>
           <div className={styles.queryRow}><WorkspaceIcon name="search" size={20} />
           <input
             ref={inputRef}
             className={styles.input}
-            placeholder="Search tabs, actions, and spec codes…"
+            placeholder={t("Search tabs, actions, and spec codes…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            aria-label="Command search"
+            aria-label={t("Command search")}
             role="combobox"
             aria-controls="workspace-commands"
             aria-expanded={open}
             aria-autocomplete="list"
             aria-activedescendant={filtered[active] ? "command-" + filtered[active].id : undefined}
           /></div>
-          <ul id="workspace-commands" ref={listRef} className={styles.list} role="listbox" aria-label="Commands">
+          <ul id="workspace-commands" ref={listRef} className={styles.list} role="listbox" aria-label={t("Commands")}>
             {filtered.length === 0 ? (
-              <li className={styles.empty}>No matches</li>
+              <li className={styles.empty}>{t("No matches")}</li>
             ) : (
               filtered.map((cmd, index) => (
                 <li
@@ -404,7 +411,7 @@ export function CommandPalette() {
               ))
             )}
           </ul>
-          <div className={styles.footer}>↑↓ navigate · ↵ select · esc close</div>
+          <div className={styles.footer}>{t("↑↓ navigate · ↵ select · esc close")}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

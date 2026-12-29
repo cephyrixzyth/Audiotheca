@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorText, fetchRecovery, resolveRecovery, type RecoveryItem } from "../api/features";
 import { Button, Dialog } from "../ui";
 
+import { t } from "../i18n";
 const ACTION_LABEL: Record<string, string> = {
   finish: "Keep at destination",
   restore: "Put back",
@@ -63,7 +64,7 @@ export function RecoveryDialog() {
       open={open}
       onOpenChange={setOpen}
       title={`Recover ${items.length} interrupted move${items.length === 1 ? "" : "s"}`}
-      description="Audiotheca stopped while these moves were in progress. Each item was checked on disk; choose what to do with it."
+      description={t("Audiotheca stopped while these moves were in progress. Each item was checked on disk; choose what to do with it.")}
     >
       {error && <p className="error">{error}</p>}
       {/* Sized to fit inside the dialog with its title and footer, so the list is
@@ -98,7 +99,7 @@ export function RecoveryDialog() {
         ))}
       </div>
       <div className="toolbar">
-        <Button variant="ghost" onClick={() => setOpen(false)}>Decide later</Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>{t("Decide later")}</Button>
       </div>
     </Dialog>
   );

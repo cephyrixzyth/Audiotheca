@@ -4,6 +4,7 @@ import { Button } from "../../ui";
 import { storeWalkthroughOutcome, type WalkthroughOutcome, type WalkthroughStep } from "./steps";
 import "./walkthrough.css";
 
+import { t } from "../../i18n";
 interface Props {
   steps: WalkthroughStep[];
   onNavigate: (tab: TabId) => void;
@@ -157,12 +158,12 @@ export function Walkthrough({ steps, onNavigate, onClose }: Props) {
         onKeyDown={keepFocus}
       >
         <div className="walkthrough-head">
-          <span className="walkthrough-count">{first ? "Tour" : `${index} of ${steps.length - 1}`}</span>
-          <button type="button" className="walkthrough-close" aria-label="Close the tour" title="Close the tour (Esc)"
+          <span className="walkthrough-count">{first ? t("Tour") : t("{index} of {total}", { index, total: steps.length - 1 })}</span>
+          <button type="button" className="walkthrough-close" aria-label={t("Close the tour")} title={t("Close the tour (Esc)")}
             onClick={() => close(last ? "finished" : "skipped")}>×</button>
         </div>
-        <h2 id="walkthrough-title" ref={title} tabIndex={-1}>{step.title}</h2>
-        <p id="walkthrough-body">{step.body}</p>
+        <h2 id="walkthrough-title" ref={title} tabIndex={-1}>{t(step.title)}</h2>
+        <p id="walkthrough-body">{t(step.body)}</p>
         {!first && (
           <div className="walkthrough-dots" aria-hidden="true">
             {steps.slice(1).map((s, i) => <i key={s.id} data-on={i + 1 === index ? "" : undefined} />)}
@@ -171,20 +172,20 @@ export function Walkthrough({ steps, onNavigate, onClose }: Props) {
         <div className="walkthrough-actions">
           {first ? (
             <>
-              <Button variant="ghost" onClick={() => close("skipped")}>Skip the tour</Button>
-              <Button variant="primary" onClick={() => setIndex(1)}>Show me around</Button>
+              <Button variant="ghost" onClick={() => close("skipped")}>{t("Skip the tour")}</Button>
+              <Button variant="primary" onClick={() => setIndex(1)}>{t("Show me around")}</Button>
             </>
           ) : (
             <>
-              {!last && <Button variant="ghost" className="walkthrough-skip" onClick={() => close("skipped")}>Skip</Button>}
-              <Button variant="secondary" onClick={() => setIndex(i => i - 1)}>Back</Button>
+              {!last && <Button variant="ghost" className="walkthrough-skip" onClick={() => close("skipped")}>{t("Skip")}</Button>}
+              <Button variant="secondary" onClick={() => setIndex(i => i - 1)}>{t("Back")}</Button>
               {last
-                ? <Button variant="primary" onClick={() => close("finished")}>Finish</Button>
-                : <Button variant="primary" onClick={() => setIndex(i => i + 1)}>Next</Button>}
+                ? <Button variant="primary" onClick={() => close("finished")}>{t("Finish")}</Button>
+                : <Button variant="primary" onClick={() => setIndex(i => i + 1)}>{t("Next")}</Button>}
             </>
           )}
         </div>
-        {first && <p className="walkthrough-note">You can take the tour later from Help or with Ctrl+K.</p>}
+        {first && <p className="walkthrough-note">{t("You can take the tour later from Help or with Ctrl+K.")}</p>}
       </div>
     </div>
   );

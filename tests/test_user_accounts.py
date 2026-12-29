@@ -436,3 +436,29 @@ def test_project_versions_and_sharing():
     assert sam.put(f"/api/me/projects/{pid}/shares", json={"shares": [{"username": "nobody"}]}).status_code == 404
     assert sam.delete(f"/api/me/projects/{pid}").status_code == 200
     assert ola.get("/api/me/projects").json()["projects"] == []
+
+
+def test_default_language_is_public_and_only_admins_change_it(monkeypatch):
+    monkeypatch.delenv("AUDIOTHECA_DEFAULT_LANGUAGE", raising=False)
+    anyone = web()
+    assert anyone.get("/api/auth/state").json()["default_language"] == "en-US"
+
+    admin = web()
+    setup_admin(admin)
+    res = admin.put("/api/settings/language", json={"default_language": "es_mx"})
+    assert res.status_code == 200, res.text
+    assert res.json()["default_language"] == "es-MX"
+    assert admin.put("/api/settings/language", json={"default_language": "xx-YY"}).status_code == 400
+    # The sign-in page sees the new default before anyone signs in.
+    assert web().get("/api/auth/state").json()["default_language"] == "es-MX"
+
+    assert admin.post("/api/users", json={"username": "sam", "password": "member pass 1"}).status_code == 200
+    member = web()
+    assert member.post("/api/auth/login", json={"username": "sam", "password": "member pass 1"}).status_code == 200
+    assert member.get("/api/settings/language").json()["default_language"] == "es-MX"
+    assert member.put("/api/settings/language", json={"default_language": "de-DE"}).status_code == 403
+
+
+def test_default_language_from_env(monkeypatch):
+    monkeypatch.setenv("AUDIOTHECA_DEFAULT_LANGUAGE", "ja-jp")
+    assert web().get("/api/auth/state").json()["default_language"] == "ja-JP"

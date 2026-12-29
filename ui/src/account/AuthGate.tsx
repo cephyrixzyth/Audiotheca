@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { fetchAuthState, setUpFirstAdmin, signIn, signOut as apiSignOut, type AuthState } from "../api/account";
 import { LOGIN_REQUIRED_EVENT } from "../api/http";
 import { isTauri } from "../platform";
@@ -6,6 +6,7 @@ import { bootstrapTheme } from "../themes/themeEngine";
 import { applyLabelMode } from "../utils/labelMode";
 import { applyLookPrefs } from "../utils/lookPrefs";
 import { LoadingStatus } from "../ui/LoadingStatus";
+import { applyLanguage, setServerDefaultLanguage, useLanguage, useT } from "../i18n";
 import { Button } from "../ui";
 import { AccountContext } from "./AccountContext";
 import { forgetAccountOnSignOut, hydrateAccount } from "./prefsSync";
@@ -39,17 +40,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(DESKTOP_STATE);
   const [phase, setPhase] = useState<Phase>(web ? "loading" : "ready");
   const [error, setError] = useState("");
+  const t = useT();
+  const language = useLanguage();
 
   const load = useCallback(async () => {
-    if (!web) return;
+    if (!web) {
+      await applyLanguage();
+      return;
+    }
     try {
       const next = await fetchAuthState();
       setState(next);
       if (next.login_required && !next.signed_in) {
+        await setServerDefaultLanguage(next.default_language);
         setPhase("signin");
         return;
       }
       if (next.user) await hydrateAccount(next.user);
+      // After hydrating, so the person's own saved language is the one shown.
+      await setServerDefaultLanguage(next.default_language);
       bootstrapTheme();
       applyLabelMode();
       applyLookPrefs();
@@ -61,6 +70,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       // a sign-in brings the sign-in screen back through LOGIN_REQUIRED_EVENT.
       if (e instanceof TypeError) {
         setState(OFFLINE_STATE);
+        void applyLanguage();
         bootstrapTheme();
         setPhase("ready");
         return;
@@ -91,7 +101,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (phase === "loading") {
     return (
       <main className="signin-page">
-        <LoadingStatus>Opening Audiotheca…</LoadingStatus>
+        <LoadingStatus>{t("Opening Audiotheca…")}</LoadingStatus>
       </main>
     );
   }
@@ -100,8 +110,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <main className="signin-page">
         <div className="signin-card">
           <Brand />
-          <p role="alert">Could not reach the Audiotheca service. {error}</p>
-          <Button onClick={() => { setPhase("loading"); void load(); }}>Try again</Button>
+          <p role="alert">{t("Could not reach the Audiotheca service.")} {error}</p>
+          <Button onClick={() => { setPhase("loading"); void load(); }}>{t("Try again")}</Button>
         </div>
       </main>
     );
@@ -109,7 +119,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (phase === "signin") return <SignInScreen state={state} onSignedIn={() => { setPhase("loading"); void load(); }} />;
   return (
     <AccountContext.Provider value={{ state, web, refresh: load, signOut }}>
-      {children}
+      {/* A new language redraws the whole app, so every page picks up the new words. */}
+      <Fragment key={language}>{children}</Fragment>
     </AccountContext.Provider>
   );
 }
@@ -125,20 +136,21 @@ function Brand() {
 
 function SignInScreen({ state, onSignedIn }: { state: AuthState; onSignedIn: () => void }) {
   const setup = state.setup_allowed && !state.accounts_enabled;
+  const t = useT();
   return (
     <main className="signin-page">
       <div className="signin-card">
         <Brand />
         {setup ? (
           <>
-            <h2>Create the admin account</h2>
-            <p>This Audiotheca asks everyone to sign in. Make the first account now; it can add other people and change the library.</p>
+            <h2>{t("Create the admin account")}</h2>
+            <p>{t("This Audiotheca asks everyone to sign in. Make the first account now; it can add other people and change the library.")}</p>
             <SetupForm onDone={onSignedIn} codeRequired={Boolean(state.setup_code_required)} />
           </>
         ) : (
           <>
-            <h2>Sign in</h2>
-            <p>Sign in to open your library, settings and Studio projects.</p>
+            <h2>{t("Sign in")}</h2>
+            <p>{t("Sign in to open your library, settings and Studio projects.")}</p>
             <SignInForm onDone={onSignedIn} />
           </>
         )}
@@ -152,6 +164,7 @@ function SignInForm({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const t = useT();
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -167,23 +180,23 @@ function SignInForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="account-form" onSubmit={submit}>
       <label>
-        Username
+        {t("Username")}
         <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
       </label>
       <label>
-        Password
+        {t("Password")}
         <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </label>
       {error && <p className="account-error" role="alert">{error}</p>}
-      <Button type="submit" variant="primary" block disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
-      <p className="account-note">Forgot your password? Ask an admin of this Audiotheca to set a new one.</p>
+      <Button type="submit" variant="primary" block disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</Button>
+      <p className="account-note">{t("Forgot your password? Ask an admin of this Audiotheca to set a new one.")}</p>
     </form>
   );
 }
 
 export function SetupForm({
   onDone,
-  submitLabel = "Create account and sign in",
+  submitLabel,
   codeRequired = false,
 }: {
   onDone: () => void;
@@ -197,10 +210,11 @@ export function SetupForm({
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const t = useT();
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (password !== confirm) {
-      setError("The two passwords don't match.");
+      setError(t("The two passwords don't match."));
       return;
     }
     setBusy(true);
@@ -217,7 +231,7 @@ export function SetupForm({
     <form className="account-form" onSubmit={submit}>
       {codeRequired && (
         <label>
-          Setup code
+          {t("Setup code")}
           <input
             autoFocus
             autoComplete="one-time-code"
@@ -228,29 +242,29 @@ export function SetupForm({
             required
           />
           <small className="account-hint">
-            Only someone who can read the server log can make the first admin. Find the code with{" "}
-            <code>docker logs audiotheca 2&gt;&amp;1 | grep -i "setup code"</code> (or the container's Logs view in Unraid).
+            {t("Only someone who can read the server log can make the first admin. Find the code with")}{" "}
+            <code>docker logs audiotheca 2&gt;&amp;1 | grep -i "setup code"</code> {t("(or the container's Logs view in Unraid).")}
           </small>
         </label>
       )}
       <label>
-        Your name
-        <input autoFocus={!codeRequired} autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Shown in the app" />
+        {t("Your name")}
+        <input autoFocus={!codeRequired} autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t("Shown in the app")} />
       </label>
       <label>
-        Username
+        {t("Username")}
         <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} maxLength={32} />
       </label>
       <label>
-        Password
+        {t("Password")}
         <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
       </label>
       <label>
-        Password again
+        {t("Password again")}
         <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} />
       </label>
       {error && <p className="account-error" role="alert">{error}</p>}
-      <Button type="submit" variant="primary" block disabled={busy}>{busy ? "Creating…" : submitLabel}</Button>
+      <Button type="submit" variant="primary" block disabled={busy}>{busy ? t("Creating…") : submitLabel ?? t("Create account and sign in")}</Button>
     </form>
   );
 }

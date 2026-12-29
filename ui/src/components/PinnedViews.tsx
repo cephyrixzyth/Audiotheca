@@ -5,6 +5,7 @@ import { useToast } from "../ui";
 import { WorkspaceIcon } from "../ui/WorkspaceIcon";
 import { OPEN_COMMAND_PALETTE_EVENT } from "./CommandPalette";
 
+import { t } from "../i18n";
 /** Views pinned from the command palette or the Library's saved searches, one click away. */
 export function PinnedViews() {
   const [pins, setPins] = useState<PinnedView[] | null>(null);
@@ -49,15 +50,15 @@ export function PinnedViews() {
 
   let body;
   if (error) body = <p className="error" role="alert">{error}</p>;
-  else if (!pins) body = <p>Loading pinned views…</p>;
+  else if (!pins) body = <p>{t("Loading pinned views…")}</p>;
   else if (!pins.length) {
     body = (
       <p className="pinned-empty">
-        Pin any page with its filters from the{" "}
+        {t("Pin any page with its filters from the")}{" "}
         <button type="button" className="linkish-btn" onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}>
-          command palette
+          {t("command palette")}
         </button>{" "}
-        (“Pin this view to the dashboard”), or pin a saved search in the Library.
+        {t("(“Pin this view to the dashboard”), or pin a saved search in the Library.")}
       </p>
     );
   } else {
@@ -88,7 +89,7 @@ export function PinnedViews() {
   return (
     <section className="home-ledger home-pins">
       <div className="home-section-head">
-        <h3>Pinned views</h3>
+        <h3>{t("Pinned views")}</h3>
       </div>
       {body}
     </section>
