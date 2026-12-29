@@ -6,6 +6,8 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+## v1.13.0
+
 - **Listen**: a music player over the library, with albums, artists, genres, folders, playlists, loved songs, audiobooks, podcasts and internet radio. Gapless playback or crossfade, ReplayGain, a 10-band equalizer with presets, synced lyrics with an editor, chapters, sleep timer, speed and output device. See [Listening](LISTENING.md).
 - **Player apps**: a Subsonic / OpenSubsonic API at `/rest/` with revocable app passwords and API keys, per-account roles and sign-in pauses, streaming with transcoding, playlists, play queue, bookmarks and lyrics.
 - **Share links** for songs, albums and playlists, with expiry, optional password, download switch and play limit.
@@ -53,7 +55,6 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 - **Studio: recording**. Click sounds, levels, accents, subdivisions, count-in bars and a click only while recording; a tuner with instrument tunings; punch in and out with pre- and post-roll. Input buffers keep everything played above a threshold even when not recording (add as many as you like) and drop a piece in with a click, trimmed of silence. The Studio's own output can be captured continuously and grabbed as a clip for resampling.
 - **Studio: post-production**. Project timecode (including drop frame), an ADR cue list with a CSV cue sheet and markers, markers as an EDL, field recorder import that places Broadcast WAV files by timecode and splits polyphonic files into one track per microphone, and conforming to a new picture cut with a change list.
 - **Studio: comments and versions**. Timeline comments with replies and resolve, named versions kept in the project with a comparison, restore and branch, and, for projects saved to an account, every save kept as a version plus sharing with other people on the server to listen, comment or edit.
-
 - **Studio: step sequencer**. Drum grids and melodic step lanes on MIDI clips with per-step probability, trig conditions, ratchets, nudge, gate, pitch offset, swing, polymeter rows, Euclidean and random fills, starter beats, and conversion to and from notes.
 - **Studio: MIDI effects**. Arpeggiator (13 modes, live from a keyboard too), chord, scale lock, follow chord track, groove, humanize, velocity, transpose, note echo, random and note length, in a chain per MIDI track. Bounces and MIDI export include them.
 - **Studio: grooves and chord track**. Swing and feel templates, grooves extracted from MIDI or audio clips, a chord track with progressions and chord detection, and parts generated from it.
