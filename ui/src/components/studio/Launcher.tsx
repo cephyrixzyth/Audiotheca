@@ -18,6 +18,8 @@ export type LauncherApi = {
   launchScene: (scene: number) => void;
   stopTrack: (trackId: string) => void;
   stopAll: () => void;
+  /** Starts (playing the arrangement if needed) or stops writing what the launcher plays into the arrangement. */
+  record: (on: boolean) => void;
   state: () => LaunchState | null;
 };
 
@@ -65,6 +67,11 @@ export function Launcher({ api }: { api: LauncherApi }) {
         </button>
         <button type="button" className="daw-button" onClick={api.stopAll}>
           Stop all clips
+        </button>
+        <button type="button" className={"daw-button" + (state?.recording ? " is-recording" : "")} aria-pressed={!!state?.recording}
+          title="Write what the launcher plays into the arrangement at the playhead; the clips it covers are replaced"
+          onClick={() => api.record(!state?.recording)}>
+          {state?.recording ? "■ Stop recording" : "● Record to arrangement"}
         </button>
       </header>
       <div className="launch-scroll">

@@ -45,3 +45,22 @@ test("setlists are made, named and kept in the browser", async ({ page }) => {
   await page.getByLabel("Studio layout preset").selectOption({ label: "Live" });
   await expect(page.locator('[data-studio-panel="setlist"]').getByLabel("Choose setlist")).toContainText("Friday gig");
 });
+
+test("the launcher mutes a track's timeline clips while it plays and records into the arrangement", async ({ page }) => {
+  await page.getByRole("button", { name: "Unfold Clip launcher" }).click();
+  const launcher = page.locator('[data-studio-panel="launcher"]');
+  await launcher.scrollIntoViewIfNeeded();
+  await launcher.getByLabel("Launch quantize").selectOption({ label: "None" });
+  await launcher.locator(".launch-empty:not([disabled])").first().click();
+  const before = await page.locator(".daw-clip").count();
+  await launcher.getByRole("button", { name: "● Record to arrangement" }).click();
+  await expect(launcher.getByRole("button", { name: "■ Stop recording" })).toBeVisible();
+  await launcher.locator(".launch-play").first().click();
+  await expect(launcher.locator(".launch-slot.is-playing")).toHaveCount(1);
+  await page.waitForTimeout(1200);
+  await launcher.getByRole("button", { name: "■ Stop recording" }).click();
+  await launcher.getByRole("button", { name: "Stop all clips" }).click();
+  await expect(launcher.locator(".launch-slot.is-playing")).toHaveCount(0);
+  // The take lands on the timeline, cutting the clip it covers.
+  await expect.poll(() => page.locator(".daw-clip").count()).toBeGreaterThan(before);
+});

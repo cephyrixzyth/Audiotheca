@@ -40,6 +40,8 @@ type Strip = {
   input: GainNode;
   /** Baked block audio, joining after the inserts. */
   baked: GainNode;
+  /** The arrangement's clips enter here; the clip launcher mutes it while one of the track's slots plays. */
+  arrange: GainNode;
   phase: GainNode;
   fx: FxNode[];
   fader: GainNode;
@@ -267,7 +269,9 @@ export class MixGraph {
       groupMute = ctx.createGain(),
       autoMute = ctx.createGain(),
       out = ctx.createGain(),
-      baked = ctx.createGain();
+      baked = ctx.createGain(),
+      arrange = ctx.createGain();
+    arrange.connect(input);
     input.connect(phase);
     let tail: AudioNode = phase;
     const fx = inserts.map((e) => {
@@ -298,7 +302,7 @@ export class MixGraph {
         splitter.connect(m, i);
       });
     }
-    return { id, input, baked, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
+    return { id, input, arrange, baked, phase, fx, fader, open, group, groupMute, autoMute, pan, out, sends: new Map(), meters, splitter };
   }
 
   private instStage(s: Strip): InstStage {
@@ -684,7 +688,7 @@ export class MixGraph {
         if (clipEnd(c) <= from || c.start >= to) continue;
         if (t.kind !== "audio") continue;
         const buffer = this.bank.get(c.sourceId);
-        if (buffer) this.voice(c, buffer, s.input, from, to, when);
+        if (buffer) this.voice(c, buffer, s.arrange, from, to, when);
       }
       const played = fx ? runMidiFx(timeline, t.midiFx, this.session) : timeline;
       for (const n of played) {
@@ -724,10 +728,10 @@ export class MixGraph {
     if (!t || !s) return;
     const inst = t.instrument ?? defaultInstrument();
     // A clip pan offset puts the clip's notes through their own panner.
-    let dest: AudioNode = s.input;
+    let dest: AudioNode = s.arrange;
     if (n.pan) {
       dest = new StereoPannerNode(this.ctx, { pan: clamp(n.pan, -1, 1) });
-      dest.connect(s.input);
+      dest.connect(s.arrange);
     }
     if (!n.expr) {
       this.notes.push(playNote(this.ctx, inst, n.pitch, n.velocity, n.at, n.length, dest, this.sampleFor(inst), this.modFor(s)));
@@ -806,6 +810,21 @@ export class MixGraph {
       out.push({ at, stop: (when2) => (when2 <= at ? v.dispose() : v.stop(when2)) });
     }
     return out;
+  }
+
+  /** Silences (or brings back) the track's arrangement clips from context time `at`, while a launcher slot plays. */
+  muteArrangement(trackId: string, at: number, muted: boolean) {
+    const s = this.strips.get(trackId);
+    if (!s) return;
+    const g = s.arrange.gain;
+    const when = Math.max(at, this.ctx.currentTime);
+    g.cancelScheduledValues(when);
+    g.setTargetAtTime(muted ? 0 : 1, when, 0.004);
+  }
+
+  /** Whether a track's arrangement clips are muted for the launcher (for tests and the panel). */
+  arrangementMuted(trackId: string) {
+    return (this.strips.get(trackId)?.arrange.gain.value ?? 1) < 0.5;
   }
 
   private sampleFor(inst: Instrument) {
@@ -1029,7 +1048,7 @@ export class MixGraph {
   dispose() {
     this.stopSources();
     for (const s of [this.master, ...this.strips.values()]) {
-      for (const n of [s.input, s.phase, s.fader, s.open, s.group, s.groupMute, s.autoMute, s.out, s.splitter, ...s.meters, ...s.sends.values()])
+      for (const n of [s.input, s.arrange, s.phase, s.fader, s.open, s.group, s.groupMute, s.autoMute, s.out, s.splitter, ...s.meters, ...s.sends.values()])
         n.disconnect();
       s.pan?.disconnect();
       s.fx.forEach((f) => f.dispose());

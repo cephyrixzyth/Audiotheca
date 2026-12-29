@@ -200,3 +200,4 @@
 .gen-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .gen-results li { display: flex; gap: 6px; align-items: center; }
 .gen-results span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launch-panel .is-recording { border-color: var(--danger, #e5484d); color: var(--danger, #e5484d); }

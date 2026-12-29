@@ -45,6 +45,7 @@ import { StepSequencer } from "./studio/StepSequencer";
 import { ScoreView } from "./studio/ScoreView";
 import { TextureField } from "./studio/TextureField";
 import { GeneratePanel } from "./studio/GeneratePanel";
+import { recordTakes } from "../studio/launcher";
 import { KitMaker } from "./studio/KitMaker";
 import { Launcher } from "./studio/Launcher";
 import { SetlistPanel } from "./studio/SetlistPanel";
@@ -3481,6 +3482,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             session, clip, track, change,
             launch: (id) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launch(current.current, id); },
             launchScene: (row) => { const p = transport.current; if (!p) return; void p.context.resume(); p.launcher.launchScene(current.current, row); },
+            record: async (on) => {
+              const p = transport.current;
+              if (!p) return;
+              if (!on) { p.launcher.stopRecording(); return; }
+              if (!p.playing) await playback();
+              p.launcher.startRecording((takes) => {
+                if (!mounted.current) return;
+                const next = recordTakes(current.current, takes, newId);
+                if (next !== current.current) change(next, "Record clip launcher");
+              });
+            },
             stopTrack: (id) => transport.current?.launcher.stopTrack(current.current, id),
             stopAll: () => transport.current?.launcher.stopAll(),
             state: () => transport.current?.launcher.state() ?? null,
