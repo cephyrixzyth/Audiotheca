@@ -7,7 +7,7 @@ export function libraryPathOf(s: Session, clip: Clip): string | undefined {
   let source = s.sources.find((x) => x.id === clip.sourceId);
   while (source && !source.library && !seen.has(source.id)) {
     seen.add(source.id);
-    const from = source.origin?.from ?? source.script?.from ?? source.plugins?.from;
+    const from = source.origin?.from ?? source.script?.from ?? source.plugins?.from ?? source.repair?.from;
     source = from ? s.sources.find((x) => x.id === from) : undefined;
   }
   return source?.library;
