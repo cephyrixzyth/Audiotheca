@@ -1,6 +1,6 @@
 # Audiotheca — Remaining Roadmap (phases E–N)
 
-As of **2026-12-28** · Engine **11.0.0** · Web UI **1.12.0**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.12.0. What is still open is listed under [Open backlog](#open-backlog).
+As of **2026-12-29** · Engine **11.0.0** · Web UI **1.13.0**. Phases E–M below shipped by v1.0.12 (2026-07-23); Phase N (Studio, DJ and hardening) shipped in v1.1.0–v1.13.0. What is still open is listed under [Open backlog](#open-backlog).
 
 Phases **0–5** and spec waves **A–R** are complete ([PHASED_ROADMAP.md](PHASED_ROADMAP.md), [SPEC_CATALOG.md](SPEC_CATALOG.md)). Phases **E–L** below are complete as of v1.0.12. The **1.0.12 review upgrade** and follow-on **auth/path hardening** are on `main`. **Phase M** (external sources build-out) is complete — see [SOURCES.md](SOURCES.md).
 
@@ -170,6 +170,22 @@ M3 (analysis foundation) → M1 (near-dupe) → M2 (Explorer UX) → M5 (standar
 | O6 | Incremental scan cold/warm parity on SMB shares | A real SMB share | ☐ |
 | O7 | DJ mode on real music (beat grid, key, auto-level accuracy) | A real track set | ☐ |
 | O8 | Custom mixer and DJ layouts: any number of DJ decks, crossfader sides per deck, stacked fader rows, movable groups of controls, saved layouts. Plan in [CUSTOM_LAYOUTS.md](CUSTOM_LAYOUTS.md) | Built: group faders with mute and solo, group colours and widths, a crossfader per pair of decks, a booth output, every deck and crossfader in the 3D booth, and automation and MIDI learn for group faders | ✓ |
+| O9 | Plugins playing live during Studio playback | A separate native audio engine in the desktop app; a browser can't run VST3/AU/CLAP. Today plugins render into clips | ☐ |
+| O10 | Dialogue-gated loudness for speech deliveries | Our own speech detector; its numbers may differ from official broadcaster checks | ☐ |
+| O11 | AES67 network audio | Precise network clock timing; possible on a Linux server through PipeWire, not from a browser or a standard Docker setup | ☐ |
+| O12 | DJ timecode: absolute mode and reverse playback | Built: relative mode. Needs a test on a real timecode record | ◐ |
+| O13 | Write Serato markers back to file tags | Markers are read from tags today, never written | ☐ |
+| O14 | Room and headphone correction for Studio monitoring | Correction applies to the Listen player only | ☐ |
+| O15 | Clip launcher also mutes baked timeline blocks | Timeline clips go quiet while a slot plays; baked blocks don't yet | ☐ |
+| O16 | Newer neural amp model layouts | WaveNet and LSTM `.nam` files play; newer layouts are refused | ☐ |
+| O17 | Duplicate review: save and reject results after switching runs; near-duplicate groups across every page | Minor | ☐ |
+| O18 | Run the desktop app's Rust tests in CI | Placeholder sidecar binaries and WebKitGTK dev libraries on the runner | ☐ |
+| O19 | Code cleanup left for later: engine mixins, the two sign-in session stores | Best done when those parts are reworked | ☐ |
+| O20 | Optional services that need your own setup: Discogs token, Last.fm API key, a local Whisper engine for Studio transcripts | Your own accounts or server install | ☐ |
+
+### Not planned
+
+These need a licence or partner status that an open, self-hosted app can't get: Dolby Atmos masters (plain surround and ambisonic export work), Dante, NDI, and DJ streaming from Beatport, Beatsource, TIDAL or SoundCloud.
 
 ---
 
