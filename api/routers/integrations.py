@@ -331,3 +331,36 @@ def osc_loopback() -> dict[str, int]:
         return osc_out.loopback_test()
     except (OSError, osc_out.OscError) as exc:
         raise HTTPException(status_code=503, detail="Server UDP self-test failed.") from exc
+
+
+# ── OSC in (controller apps on a tablet or phone) ───────────────────────────
+OSC_IN_PREFIX = "/api/integrations/osc-in"
+
+
+@router.get(OSC_IN_PREFIX)
+def get_osc_in() -> dict[str, object]:
+    from audiotheca import osc_in
+
+    return {**osc_in.load_config(), **osc_in.status}
+
+
+@router.put(f"{OSC_IN_PREFIX}/settings")
+def put_osc_in_settings(body: dict = Body(...)) -> dict[str, object]:
+    from audiotheca import osc_in
+
+    security.require_admin_role("change OSC in settings")
+    try:
+        result = osc_in.save_config(body)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    security.audit("osc_in_settings", fields=sorted(body))
+    return result
+
+
+@router.get(f"{OSC_IN_PREFIX}/messages")
+async def get_osc_in_messages(after: int = 0, wait: float = 20.0) -> dict[str, object]:
+    import asyncio
+
+    from audiotheca import osc_in
+
+    return await asyncio.to_thread(osc_in.messages_after, after, wait)

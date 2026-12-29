@@ -56,6 +56,7 @@ const SpaceRecovery = lazy(() => import("./components/SpaceRecovery").then(modul
 const MalwarePanel = lazy(() => import("./components/MalwarePanel").then(module => ({ default: module.MalwarePanel })));
 const ArchivePeek = lazy(() => import("./components/ArchivePeek").then(module => ({ default: module.ArchivePeek })));
 const SkippedFiles = lazy(() => import("./components/SkippedFiles").then(module => ({ default: module.SkippedFiles })));
+const ListenWorkspace = lazy(() => import("./components/listen/ListenWorkspace"));
 const StudioWorkspace = lazy(() => import("./components/studio/StudioWorkspace"));
 
 const SUBTREE_TABS: TabId[] = [
@@ -241,7 +242,7 @@ export default function App() {
               ) : (
                 <div className={["review", "system"].includes(primaryNavId(tab)) ? "page-heading compact" : "page-heading"}>
                   <h2>{pageTitles[tab]}</h2>
-                  <img alt="" src={`${import.meta.env.BASE_URL}rooms/${({review: "review", system: "system", dashboard: "library"} as Record<string, string>)[primaryNavId(tab)] ?? primaryNavId(tab)}.webp`} />
+                  <img alt="" src={`${import.meta.env.BASE_URL}rooms/${({review: "review", system: "system", dashboard: "library", listen: "vinyl-lounge"} as Record<string, string>)[primaryNavId(tab)] ?? primaryNavId(tab)}.webp`} />
                 </div>
               ))}
               {!showUiKit && <SectionTabs tab={tab} />}
@@ -355,6 +356,7 @@ export default function App() {
                 ) : (
                   <TabEmptyState tab="space-recovery" onStartScan={() => setTab("scan")} />
                 ))}
+              {tab === "listen" && <ListenWorkspace />}
               {tab === "library-health" && <LibraryHealthPanel />}
               {tab === "library-tools" && <LibraryToolsPanel />}
               {tab === "plugins" && <PluginLedgerPanel stamp={stamp || undefined} />}

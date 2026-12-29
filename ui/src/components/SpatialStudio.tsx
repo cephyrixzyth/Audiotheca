@@ -36,6 +36,7 @@ import { MidiInput, NoteCapture, midiSupport } from "../studio/midiInput";
 import type { ControlEvent, NoteEvent } from "../studio/midiInput";
 import { ccToValue, learnMapping, mappingsFor } from "../studio/midiMap";
 import { MidiLearn } from "./studio/MidiLearn";
+import { ControlSurfacePanel } from "./studio/ControlSurfacePanel";
 import { KeyBindings } from "./studio/KeyBindings";
 import { TempoMap } from "./studio/TempoMap";
 import { RestorePanel } from "./studio/RestorePanel";
@@ -3528,6 +3529,22 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 </small>
               </div>
               {ready && <MidiLearn session={session} learning={learning} learn={learnControl} change={change} />}
+              {ready && (
+                <ControlSurfacePanel session={session} selected={selection.track} playing={playing} recording={recording} cursor={cursor}
+                  host={{
+                    control,
+                    select: (id) => select(id, []),
+                    toggle: (id, flag) => {
+                      const t = current.current.tracks.find((x) => x.id === id);
+                      if (t) change(editTrack(current.current, id, { [flag]: !t[flag] }), flag === "solo" ? "Solo" : "Arm track");
+                    },
+                    playPause: () => void playback(),
+                    stop,
+                    record: () => void (recording ? stopRecording() : startRecording()),
+                    seekBy: (d) => seek((transport.current?.cursor ?? 0) + d),
+                    undo: () => undo(),
+                  }} />
+              )}
               {recordingBlocked ? (
                 <p className="daw-hint">{recordingBlocked}</p>
               ) : (

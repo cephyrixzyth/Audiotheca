@@ -6,6 +6,16 @@ Git tag **v1.0.7** was published with a broken Windows NSIS pre-install hook (si
 
 ## Unreleased
 
+- **Listen**: a music player over the library, with albums, artists, genres, folders, playlists, loved songs, audiobooks, podcasts and internet radio. Gapless playback or crossfade, ReplayGain, a 10-band equalizer with presets, synced lyrics with an editor, chapters, sleep timer, speed and output device. See [Listening](LISTENING.md).
+- **Player apps**: a Subsonic / OpenSubsonic API at `/rest/` with revocable app passwords and API keys, per-account roles and sign-in pauses, streaming with transcoding, playlists, play queue, bookmarks and lyrics.
+- **Share links** for songs, albums and playlists, with expiry, optional password, download switch and play limit.
+- **Speakers and rooms**: Chromecast and AirPlay from the browser, UPnP / DLNA speakers with transport and volume, a LAN-only DLNA media server, and Snapcast multi-room playback with per-room volume, delay and groups.
+- **Room and headphone correction**: measure with a microphone sweep, fit a correction EQ to a target curve, load or save Equalizer APO, AutoEq and REW filter files, speaker delay and level, and crossfeed.
+- **Events**: signed webhooks, MQTT and Home Assistant discovery for plays, scans, backups, podcasts and share links; extensions can receive events too.
+- **Extensions catalog**: install built-in or online-catalog extensions (checked by SHA-256), switch each on or off, remove catalog installs.
+- **Installable web app** with an offline start screen.
+- **Control surfaces** in Studio: Mackie Control and HUI over MIDI (motor faders, encoders, buttons, scribble strips, banks) and OSC from tablet controller apps.
+- **AI models** page: installed packages, GPU check, model downloads and sizes, default separation and speech models; six-stem separation.
 - **Library health** (System → Library health). Checks every audio file for damage (decode errors, cut-short files, FLAC checksum mismatches), clipping, overs, DC offset, silence, mono saved as stereo, a silent channel and phase problems, and finds lossless files made from MP3s, upsampled audio and padded bit depth. Measures integrated loudness, loudness range, true peak, PLR and DR for each file and folder, with CSV, JSON and DR log exports.
 - **Volume tags**. Writes ReplayGain 2 track and album tags (R128 gains for Opus) from the measured loudness, with presets for -18, -23, -14 and -16 LUFS, clip prevention and undo.
 - **Checksum watch**. Remembers a checksum for every library file and re-checks them on a schedule, reporting files that changed without being edited, edits, moves and missing files. Exports and verifies sha256sum, md5sum and SFV files.

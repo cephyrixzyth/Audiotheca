@@ -41,7 +41,7 @@ def test_status_explains_how_to_install_when_nothing_is_available(client, monkey
     body = client.get("/api/stems/status").json()
     assert body["available"] is False
     assert "pip install demucs" in body["install"]["command"]
-    assert {m["id"] for m in body["modes"]} == {"two", "four"}
+    assert {m["id"] for m in body["modes"]} == {"two", "four", "six"}
 
 
 def test_separation_writes_stems_under_the_library(client, monkeypatch, library):

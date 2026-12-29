@@ -1635,7 +1635,7 @@
 }
 
 /* MIDI learn */
-.daw-midi-learn {
+.daw-midi-learn, .daw-surface {
   margin: 8px 0;
 }
 .daw-midi-learn-pick {
