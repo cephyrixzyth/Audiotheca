@@ -38,6 +38,20 @@ import { MidiLearn } from "./studio/MidiLearn";
 import { ControlSurfacePanel } from "./studio/ControlSurfacePanel";
 import { KeyBindings } from "./studio/KeyBindings";
 import { TempoMap } from "./studio/TempoMap";
+import { RestorePanel } from "./studio/RestorePanel";
+import { SoundDesigner } from "./studio/SoundDesigner";
+import { ArrangeToolsPanel, ClipToolsPanel } from "./studio/EditPanels";
+import type { EditApi } from "./studio/EditPanels";
+import { PitchPanel, SpeechPanel } from "./studio/VoicePanels";
+import { CapturePanel, CollabPanel, PostPanel } from "./studio/RecordPanels";
+import { declick, magnetSnap, restartPoint, shiftFrom, stretchSpeed } from "../studio/editTools";
+import { bakedClip, expandToGroups, groupClips, retrigger, scrubMix, scrubPeriod, stampClips, topGroup, ungroup } from "../studio/capture";
+import { freezeKey, freezeRenderTrack, freezeStart } from "../studio/freeze";
+import { addComment } from "../studio/versions";
+import { repairInWorker } from "../studio/restoreClient";
+import type { RepairReport, RepairStep } from "../studio/restore";
+import { SFX_RECIPES } from "../studio/sfx";
+import type { SfxSpec } from "../studio/sfx";
 import { actionFor, comboOf, readOverrides, resolveKeys, writeOverrides } from "../studio/keymap";
 import { stretchAudio, warpAudio } from "../studio/stretch";
 import { toRoot, warpAnchors, warpLength } from "../studio/shape";
@@ -159,7 +173,7 @@ type Selection = { track: string; clips: string[] };
 const CONTROL_REST_MS = 500;
 type Pass = { stripId: string; param: string; from: number; points: AutomationPoint[]; before: Session; latched: boolean };
 
-export type StudioMixImport = { file: File; settled: () => void };
+export type StudioMixImport = { file: File; settled: () => void; /** A marker per track, seconds into the mix. */ markers?: { time: number; name: string }[] };
 
 export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   active?: boolean;
@@ -203,6 +217,9 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   );
   const [canEnter, setCanEnter] = useState(false),
     [inVR, setInVR] = useState(false);
+  const [tool, setTool] = useState<"slice" | "stamp" | null>(null);
+  const hoverAt = useRef<{ time: number; depth: number } | null>(null);
+  const scrubbing = useRef<{ timer: number; node: AudioBufferSourceNode | null } | null>(null);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [saveNote, setSaveNote] = useState("Opening session…");
@@ -254,6 +271,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     room = useRef<StudioRoom | null>(null),
     recorder = useRef<InputRecorder | null>(null),
     midiIn = useRef<MidiInput | null>(null);
+  const auditionNode = useRef<AudioBufferSourceNode | null>(null);
   const held = useRef(new Map<string, { voice: Voice | null; trackId: string }>());
   const startingTake = useRef(false);
   const revision = useRef(0),
@@ -270,11 +288,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const passes = useRef(new Map<string, Pass>());
   const take = useRef<{ trackId?: string; midiTrackId?: string; capture?: NoteCapture; startCursor: number; when: number; captureAt: number } | null>(null);
   const mounted = useRef(false);
+  const punchStop = useRef<number | undefined>(undefined);
+  const stopRef = useRef<() => void>(() => {});
   const run = new URLSearchParams(search).get("run");
   const handlers = useRef({
     command: (_action: Command) => {},
     roomDrag: (_id: string, _patch: object, _done: boolean) => {},
     key: (_e: KeyboardEvent) => {},
+    keyUp: (_e: KeyboardEvent) => {},
+    blur: () => {},
     palette: (_action: string) => {},
     note: (_e: NoteEvent) => {},
     control: (_e: ControlEvent) => {},
@@ -296,8 +318,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   const clip = track?.clips.find((c) => selection.clips.includes(c.id)) ?? undefined;
   const midiClip = track?.kind === "midi" && clip && isMidi(clip) ? clip : undefined;
   const duration = sessionLength(session);
-  const snapStep = editMode === "grid" ? gridSeconds(session, grid) : 0;
-  const snapTime = (t: number) => (editMode === "grid" ? snapToGrid(current.current, t, grid) : t);
+  // In free time (no tempo yet) the grid is in tenths of a second.
+  const liveGrid: GridSize = session.freeTime ? "tenth" : grid;
+  const snapStep = editMode === "grid" || editMode === "magnet" ? gridSeconds(session, liveGrid) : 0;
+  const snapTime = (t: number) =>
+    editMode === "grid" ? snapToGrid(current.current, t, liveGrid) : editMode === "magnet" ? magnetSnap(current.current, t, liveGrid, 0.6, sel.current.clips) : t;
 
   useEffect(() => {
     try {
@@ -1066,10 +1091,10 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
 
   /* ---------------- Time and pitch ---------------- */
 
-  function stretchClip(speed: number, semitones: number) {
+  function stretchClip(speed: number, semitones: number, clipId?: string) {
     const s0 = current.current;
-    const owner = s0.tracks.find((t) => t.id === sel.current.track);
-    const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x));
+    const owner = clipId ? s0.tracks.find((t) => t.clips.some((x) => x.id === clipId)) : s0.tracks.find((t) => t.id === sel.current.track);
+    const c = owner?.clips.find((x) => (clipId ? x.id === clipId : sel.current.clips.includes(x.id)) && !isMidi(x));
     const src = c && s0.sources.find((x) => x.id === c.sourceId);
     if (!c || !src) return;
     const root = (src.origin && s0.sources.find((x) => x.id === src.origin!.from)) || src;
@@ -1233,6 +1258,283 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       change(next, code === null ? "Remove script" : "Run script");
     });
     return failure;
+  }
+
+  /* ---------------- Restoration ---------------- */
+
+  /**
+   * Renders the repair chain over every selected audio clip, each from the
+   * audio under its own restoration, and points the clips at the results; with
+   * `steps` null the clips go back to that audio. Resolves to an error message
+   * ("" when it worked) and what the chain did.
+   */
+  /* ---------------- Editing tools: slice and stamp, scrub, groups, stretch, freeze ---------------- */
+
+  const channelsOf = (sourceId: string) => {
+    const b = bank.current.get(sourceId);
+    return b ? { channels: Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), rate: b.sampleRate } : undefined;
+  };
+  function applyTool(trackId: string, clipId: string | null, time: number) {
+    const s = current.current;
+    if (tool === "slice") {
+      const ids = clipId ? [clipId] : clipsAt(s, [trackId], time);
+      const { session: next, created } = splitClips(s, ids, time, newId);
+      if (!created.length) return;
+      // Fresh cut edges get a few milliseconds of fade so slices don't click.
+      change(declick(next, [...ids, ...created]), "Slice");
+      select(trackId, created);
+    } else if (tool === "stamp") {
+      const ids = sel.current.clips.length ? sel.current.clips : clipId ? [clipId] : [];
+      const { session: next, created } = stampClips(s, ids, time, newId);
+      if (!created.length) return;
+      change(next, "Stamp copies");
+    }
+  }
+  function startScrub() {
+    const player = transport.current;
+    if (!player || scrubbing.current) return;
+    void player.context.resume();
+    const state: { timer: number; node: AudioBufferSourceNode | null } = { timer: 0, node: null };
+    scrubbing.current = state;
+    const beat = () => {
+      if (scrubbing.current !== state) return;
+      const h = hoverAt.current;
+      const ctx = player.context;
+      if (h) {
+        // Retriggers playback from the pointer; lower in the row repeats faster (1 s to 0.1 ms).
+        const period = scrubPeriod(h.depth);
+        const total = Math.max(0.06, Math.min(1, period));
+        const mix = scrubMix(current.current, channelsOf, h.time, Math.max(period, 0.06), ctx.sampleRate);
+        const out = retrigger(mix, ctx.sampleRate, period, total);
+        const buffer = ctx.createBuffer(2, out[0].length, ctx.sampleRate);
+        out.forEach((d, i) => buffer.getChannelData(i).set(d));
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(player.monitor);
+        node.start();
+        state.node = node;
+        state.timer = window.setTimeout(beat, total * 1000 - 5);
+      } else state.timer = window.setTimeout(beat, 50);
+    };
+    beat();
+  }
+  function stopScrub() {
+    const state = scrubbing.current;
+    if (!state) return;
+    scrubbing.current = null;
+    window.clearTimeout(state.timer);
+    try {
+      state.node?.stop();
+    } catch {
+      /* already ended */
+    }
+  }
+  function stretchTo(clipId: string, length: number) {
+    const s = current.current;
+    const found = s.tracks.flatMap((t) => t.clips).find((x) => x.id === clipId);
+    const src = found && s.sources.find((x) => x.id === found.sourceId);
+    if (!found || !src) return;
+    const now = src.origin && !src.origin.warp ? src.origin : { speed: 1, semitones: 0 };
+    stretchClip(stretchSpeed(now.speed, found.length, length), now.semitones, clipId);
+  }
+  /** The unprocessed audio under a clip whose source is a same-length render, for the faint overlay. */
+  function originalOf(c: Clip) {
+    const src = current.current.sources.find((x) => x.id === c.sourceId);
+    const from = src?.repair?.from ?? src?.plugins?.from ?? src?.script?.from;
+    const buf = from ? bank.current.get(from) : undefined;
+    return buf && src && Math.abs(buf.duration - src.duration) < 0.05 ? buf : undefined;
+  }
+  function makeSource(channels: Float32Array[], rate: number, name: string, extra: Partial<Source> = {}): { source: Source; buffer: AudioBuffer } | null {
+    const player = transport.current;
+    if (!player || !channels[0]?.length) return null;
+    const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+    const source: Source = { id: newId(), name, duration: buffer.duration, ...extra };
+    bank.current.set(source.id, buffer);
+    assets.current.set(source.id, encodeWav(channels, rate, 24));
+    return { source, buffer };
+  }
+  function addAudio(channels: Float32Array[], rate: number, name: string, at: number, trackId?: string, extra?: Partial<Source>) {
+    const made = makeSource(channels, rate, name, extra);
+    if (made) placeSource(made.source, made.buffer, null, at, trackId);
+  }
+  function replaceAudio(items: { clipId: string; channels: Float32Array[]; rate: number; name: string }[], label: string) {
+    let s = current.current;
+    const fresh: Source[] = [];
+    const swap = new Map<string, string>();
+    for (const it of items) {
+      const made = makeSource(it.channels, it.rate, it.name);
+      if (!made) continue;
+      fresh.push(made.source);
+      swap.set(it.clipId, made.source.id);
+    }
+    if (!fresh.length) return;
+    s = {
+      ...s,
+      sources: [...s.sources, ...fresh],
+      tracks: s.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (swap.has(c.id) ? bakedClip(c, swap.get(c.id)!) : c)) })),
+    };
+    change(s, label);
+  }
+  function addField(tracks: { name: string; channels: Float32Array[]; rate: number; at: number; info: Source["field"] }[], timecodeStart?: number) {
+    let s = current.current;
+    for (const item of tracks) {
+      const made = makeSource(item.channels, item.rate, item.name, item.info ? { field: item.info } : {});
+      if (!made) continue;
+      const t = newTrack(newId(), item.name, s.tracks.length);
+      t.clips = [newClip(newId(), made.source, item.at)];
+      s = { ...s, sources: [...s.sources, made.source], tracks: [...s.tracks, t] };
+    }
+    if (timecodeStart !== undefined && !s.timecode) s = { ...s, timecode: { fps: tracks.find((x) => x.info?.fps)?.info?.fps ?? 25, drop: false, start: timecodeStart } };
+    if (s !== current.current) change(s, "Import field recordings");
+  }
+  async function freezeTrack(trackId: string) {
+    const s0 = current.current;
+    const t = s0.tracks.find((x) => x.id === trackId);
+    if (!t || !t.clips.length) return;
+    await task("Freezing " + t.name + "…", async (player) => {
+      const rate = player.context.sampleRate;
+      const plain = freezeRenderTrack(t);
+      const from = freezeStart(plain);
+      const to = Math.max(...plain.clips.map((c) => c.start + c.length));
+      const rendered = await renderSession({ ...s0, tracks: s0.tracks.map((x) => (x.id === t.id ? plain : { ...x, solo: false })) }, bank.current, {
+        from,
+        to,
+        tail: Math.max(0.5, releaseTail(s0)),
+        sampleRate: rate,
+        only: new Set([t.id]),
+        bypassMaster: true,
+      });
+      if (!mounted.current) return;
+      const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
+      const source: Source = { id: newId(), name: t.name + " (frozen)", duration: rendered.duration };
+      bank.current.set(source.id, rendered);
+      assets.current.set(source.id, encodeWav(channels, rate, 24));
+      const s = current.current;
+      const now = s.tracks.find((x) => x.id === trackId);
+      if (!now) return;
+      const next = { ...s, sources: [...s.sources, source] };
+      change(editTrack(next, trackId, { freeze: { sourceId: source.id, key: freezeKey(s, now), start: from } }), "Freeze track");
+    });
+  }
+
+  async function repairClips(steps: RepairStep[] | null, progress: (done: number, label: string) => void): Promise<{ error: string; report: RepairReport }> {
+    const s0 = current.current;
+    const owner = s0.tracks.find((t) => t.id === sel.current.track);
+    const clips = owner?.clips.filter((x) => sel.current.clips.includes(x.id) && !isMidi(x)) ?? [];
+    if (!owner || !clips.length) return { error: "Select an audio clip first.", report: [] };
+    let failure = "";
+    let report: RepairReport = [];
+    await task(steps ? "Restoring…" : "Removing restoration…", async (player) => {
+      // One render per original audio, shared by clips that play the same audio.
+      const made = new Map<string, Source>();
+      for (const [n, c] of clips.entries()) {
+        const src = s0.sources.find((x) => x.id === c.sourceId);
+        if (!src) continue;
+        const root = (src.repair && s0.sources.find((x) => x.id === src.repair!.from)) || src;
+        if (!steps) {
+          if (src.repair) made.set(c.id, root);
+          continue;
+        }
+        const reuse = [...made.values()].find((x) => x.repair?.from === root.id);
+        if (reuse) {
+          made.set(c.id, reuse);
+          continue;
+        }
+        const audio = bank.current.get(root.id);
+        if (!audio) throw new Error("The audio for " + root.name + " is not loaded.");
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        let out: { channels: Float32Array[]; report: RepairReport };
+        try {
+          out = await repairInWorker({ channels, rate: audio.sampleRate }, steps, (done, label) =>
+            progress((n + done) / clips.length, clips.length > 1 ? `Clip ${n + 1} of ${clips.length}: ${label}` : label));
+        } catch (e) {
+          failure = message(e);
+          return;
+        }
+        report = out.report;
+        const buffer = player.context.createBuffer(out.channels.length, out.channels[0].length, audio.sampleRate);
+        out.channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+        const target: Source = { id: newId(), name: root.name + " (restored)", duration: buffer.duration, repair: { from: root.id, steps } };
+        bank.current.set(target.id, buffer);
+        assets.current.set(target.id, encodeWav(out.channels, audio.sampleRate, 24));
+        made.set(c.id, target);
+      }
+      if (!mounted.current || !made.size) return;
+      const s = current.current;
+      const fresh = [...new Set(made.values())].filter((x) => !s.sources.some((y) => y.id === x.id));
+      const next = mapTrack({ ...s, sources: [...s.sources, ...fresh] }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => (made.has(x.id) ? { ...x, sourceId: made.get(x.id)!.id } : x)),
+      }));
+      change(next, steps ? "Restore audio" : "Remove restoration");
+    });
+    return { error: failure, report };
+  }
+
+  /** Plays audio straight to the monitor output, outside the mix (null stops it). */
+  function audition(channels: Float32Array[] | null, rate: number) {
+    try {
+      auditionNode.current?.stop();
+    } catch {
+      /* already stopped */
+    }
+    auditionNode.current = null;
+    const player = transport.current;
+    if (!channels || !player || !channels[0]?.length) return;
+    const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+    channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+    const node = player.context.createBufferSource();
+    node.buffer = buffer;
+    node.connect(player.monitor);
+    node.onended = () => {
+      node.disconnect();
+      if (auditionNode.current === node) auditionNode.current = null;
+    };
+    void player.context.resume();
+    node.start();
+    auditionNode.current = node;
+  }
+
+  /** Puts sound-designer renders at the playhead (on a new track), or swaps the selected generated clip's sound. */
+  function placeSfx(sounds: { spec: SfxSpec; channels: Float32Array[] }[], replace: boolean) {
+    const player = transport.current;
+    if (!player || !sounds.length) return;
+    const rate = player.context.sampleRate;
+    const make = ({ spec, channels }: (typeof sounds)[number]) => {
+      const buffer = player.context.createBuffer(channels.length, channels[0].length, rate);
+      channels.forEach((d, i) => buffer.getChannelData(i).set(d));
+      const source: Source = { id: newId(), name: SFX_RECIPES[spec.recipe].label + " " + spec.seed, duration: buffer.duration, sfx: spec };
+      bank.current.set(source.id, buffer);
+      assets.current.set(source.id, encodeWav(channels, rate, 24));
+      return source;
+    };
+    const s = current.current;
+    if (replace) {
+      const owner = s.tracks.find((t) => t.id === sel.current.track);
+      const c = owner?.clips.find((x) => sel.current.clips.includes(x.id) && !isMidi(x) && s.sources.find((y) => y.id === x.sourceId)?.sfx);
+      if (!owner || !c) return;
+      const source = make(sounds[0]);
+      const next = mapTrack({ ...s, sources: [...s.sources, source] }, owner.id, (t) => ({
+        ...t,
+        clips: t.clips.map((x) => (x.id === c.id ? { ...x, sourceId: source.id, offset: 0, length: source.duration, name: source.name, fadeIn: Math.min(x.fadeIn, source.duration / 2), fadeOut: Math.min(x.fadeOut, source.duration / 2) } : x)),
+      }));
+      change(next, "Update sound");
+      return;
+    }
+    const at = player.cursor;
+    const sources = sounds.map(make);
+    const t = newTrack(newId(), sounds.length > 1 ? SFX_RECIPES[sounds[0].spec.recipe].label + " takes" : sources[0].name, s.tracks.length);
+    let place = at;
+    t.clips = sources.map((src) => {
+      const c = newClip(newId(), src, place);
+      c.name = src.name;
+      // Takes sit a beat apart so each can be heard on its own.
+      place += src.duration + beatSeconds(s);
+      return c;
+    });
+    change({ ...s, sources: [...s.sources, ...sources], tracks: [...s.tracks, t] }, sounds.length > 1 ? "Add sound variations" : "Add sound");
+    select(t.id, t.clips.map((c) => c.id));
   }
 
   /* ---------------- Plugins (desktop app) ---------------- */
@@ -1547,10 +1849,16 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   }
   // Import once per request using the current editor and layout callbacks.
   const importLibraryRequest = useEffectEvent(addLibrary);
-  const importMixRequest = useEffectEvent(({ file, settled }: StudioMixImport) => {
+  const importMixRequest = useEffectEvent(({ file, settled, markers }: StudioMixImport) => {
     showView("arrange");
+    const at = transport.current?.cursor ?? 0;
     // A DJ recording can use the WebM container even though it contains audio only.
-    void importSources([{ name: file.name, knownAudio: true, read: async () => file }]).finally(settled);
+    void importSources([{ name: file.name, knownAudio: true, read: async () => file }], at).then(() => {
+      if (!markers?.length || !mounted.current) return;
+      const s = current.current;
+      const added = markers.map((marker) => ({ id: newId(), time: at + marker.time, name: marker.name.slice(0, 120) }));
+      change({ ...s, markers: [...s.markers, ...added].sort((a, b) => a.time - b.time) }, "Add tracklist markers");
+    }).finally(settled);
   });
   useEffect(() => {
     const request = state?.studioImport;
@@ -1664,10 +1972,15 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       if (midiTrack && !targetMidiId && !midiIn.current?.ready && !midiSupport()) await connectMidi();
       if (transport.current !== player || !activeRef.current) return;
       player.metronome = metronome;
+      const punch = current.current.punch?.enabled && audioTrack ? current.current.punch : null;
+      // Punch recording starts the pre-roll before the punch range and stops after the post-roll.
+      if (punch) seek(Math.max(0, punch.start - punch.preRoll));
       const startCursor = player.cursor;
       rec?.start();
       const captureAt = player.context.currentTime;
       const when = player.play(current.current, countIn, true);
+      window.clearTimeout(punchStop.current);
+      if (punch) punchStop.current = window.setTimeout(() => stopRef.current(), Math.max(0, (punch.end + punch.postRoll - startCursor + (when - player.context.currentTime)) * 1000));
       take.current = { trackId: audioTrack?.id, midiTrackId: midiTrack?.id, capture: midiTrack ? new NoteCapture() : undefined, startCursor, when, captureAt };
       setRecording(true);
       setPlaying(true);
@@ -1682,6 +1995,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       rec = recorder.current,
       info = take.current;
     if (!player || !info) return;
+    window.clearTimeout(punchStop.current);
     const buffer = info.trackId && rec ? rec.stop() : null;
     const stopAt = player.cursor;
     player.pause();
@@ -1727,7 +2041,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         const looped = loopOn && info.startCursor < loopOn.end;
         const length = Math.min(usable, looped ? ran : Math.max(0.05, stopAt - info.startCursor));
         const c = { ...newClip(newId(), source, info.startCursor), offset: Math.max(0, lead), length };
-        const landed = landRecording({ ...s, sources: [...s.sources, source] }, info.trackId, c, looped ? loopOn : null, newId, (k) => "Take " + k);
+        const punch = s.punch?.enabled ? s.punch : null;
+        const landed = landRecording({ ...s, sources: [...s.sources, source] }, info.trackId, c, looped ? loopOn : null, newId, (k) => "Take " + k, punch);
         s = landed.session;
         selectTrack = info.trackId;
         selectClips = landed.comp;
@@ -1738,6 +2053,8 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       if (selectTrack) select(selectTrack, selectClips);
     }
   }
+
+  stopRef.current = stopRecording;
 
   /* ---------------- Export ---------------- */
 
@@ -2050,6 +2367,11 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       if (!(el instanceof HTMLInputElement && el.type === "range" && e.key === " ")) return;
     }
     if (el?.closest("[role=dialog], [role=menu]")) return;
+    if (e.key === "Escape" && tool) {
+      setTool(null);
+      e.preventDefault();
+      return;
+    }
     const action = actionFor(resolveKeys(keyOverrides), comboOf(e));
     let handled = true;
     switch (action) {
@@ -2078,8 +2400,49 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         setMetronome((m) => !m);
         break;
       case "start":
-        seek(0);
+        // Restart points send the playhead back to the nearest one before it.
+        seek(restartPoint(current.current, Math.max(0, (transport.current?.cursor ?? 0) - 0.05)));
         break;
+      case "sliceMode":
+      case "stampMode": {
+        const next = action === "sliceMode" ? "slice" : "stamp";
+        setTool((x) => (x === next ? null : next));
+        break;
+      }
+      case "scrub":
+        // Tab only scrubs while the pointer is over the lanes; elsewhere it moves focus as usual.
+        if (!hoverAt.current && !scrubbing.current) handled = false;
+        else if (!e.repeat) startScrub();
+        break;
+      case "shiftLeft":
+      case "shiftRight":
+      case "shiftTrackLeft":
+      case "shiftTrackRight": {
+        const s = current.current;
+        const step = (snapStep || gridSeconds(s, "beat")) * (action.endsWith("Left") ? -1 : 1);
+        const at = transport.current?.cursor ?? 0;
+        const next = shiftFrom(s, at, step, action.includes("Track") ? [sel.current.track] : undefined);
+        if (next !== s) change(next, "Shift after playhead");
+        break;
+      }
+      case "group": {
+        const s = current.current;
+        const r = groupClips(s, expandToGroups(s, sel.current.clips), newId);
+        if (r.group) change(r.session, "Group clips");
+        break;
+      }
+      case "ungroup": {
+        const s = current.current;
+        const c = s.tracks.flatMap((t) => t.clips).find((x) => sel.current.clips.includes(x.id));
+        const g = c && topGroup(s, c);
+        if (g) change(ungroup(s, g), "Ungroup");
+        break;
+      }
+      case "comment": {
+        const text = window.prompt("Comment at the playhead");
+        if (text?.trim()) change(addComment(current.current, { id: newId(), time: transport.current?.cursor ?? 0, author: account.state.user?.display_name || account.state.user?.username || "", text: text.trim().slice(0, 2000), at: Date.now() }), "Add comment");
+        break;
+      }
       case "end":
         seek(sessionLength(current.current));
         break;
@@ -2146,7 +2509,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       editCommand(action);
     }
   }
-  handlers.current = { command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
+  handlers.current = { keyUp: () => stopScrub(), blur: () => stopScrub(), command, roomDrag, key: onKey, palette, note: (e) => noteEvent(e), control: (e) => controlEvent(e) };
   gearActions.current = {
     edit: editRoomGear,
     select: setRoomStripId,
@@ -2160,6 +2523,47 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
     record: recordRoomInstrument,
   };
   openRef.current = openFile;
+  const editApi: EditApi = {
+    session,
+    track,
+    clips: track?.clips.filter((c) => selection.clips.includes(c.id)) ?? [],
+    cursor,
+    busy: !!busy,
+    rate: transport.current?.context.sampleRate ?? 48000,
+    change,
+    select,
+    seek,
+    newId,
+    audio: channelsOf,
+    addAudio,
+    replaceAudio,
+    freeze: (id) => void freezeTrack(id),
+    pack: (s) => packProject(s, assets.current),
+  };
+  const voiceApi = {
+    ...editApi,
+    repair: async (steps: Parameters<typeof repairClips>[0], progress: Parameters<typeof repairClips>[1]) => ({ error: (await repairClips(steps, progress)).error }),
+    openLibrary: (path: string, at?: number) => addLibrary(path, undefined, at),
+  };
+  const recordApi = {
+    ...editApi,
+    recorder: async () => {
+      if (!transport.current) return null;
+      try {
+        return await ensureRecorder();
+      } catch (e) {
+        setError(message(e));
+        return null;
+      }
+    },
+    context: () => transport.current?.context ?? null,
+    tapOutput: (node: AudioNode) => transport.current?.tap("master", node) ?? (() => {}),
+    audition,
+    author: account.state.user?.display_name || account.state.user?.username || "",
+    accountProject: projectFile?.kind === "account" ? { id: projectFile.id, name: projectFile.name } : null,
+    openBlob: (blob: Blob) => openFile(blob),
+    addField,
+  };
   useEffect(() => {
     if (!ready) return;
     // Projects the desktop app was asked to open (double-click, "Open with", command line).
@@ -2214,8 +2618,17 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
   useEffect(() => {
     if (!active) return;
     const key = (e: KeyboardEvent) => handlers.current.key(e);
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "Tab") handlers.current.keyUp(e);
+    };
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", handlers.current.blur);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", handlers.current.blur);
+    };
   }, [active]);
   useEffect(() => {
     if (transport.current) transport.current.metronome = metronome;
@@ -2636,6 +3049,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                 <option value="grid">Grid (snap)</option>
                 <option value="slip">Slip (free)</option>
                 <option value="shuffle">Shuffle (close gaps)</option>
+                <option value="magnet">Magnetic (pull to grid and clips when close)</option>
               </select>
             </label>
             <label className="daw-field">
@@ -2829,6 +3243,14 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
                     menu: timelineContextMenu,
                     control,
                     writing,
+                    tool,
+                    applyTool,
+                    hover: (time, depth) => {
+                      hoverAt.current = time === null ? null : { time, depth };
+                    },
+                    expand: (ids) => expandToGroups(current.current, ids),
+                    stretch: stretchTo,
+                    original: originalOf,
                   }}
                 />
               )}
@@ -3083,6 +3505,42 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         ) : null,
         meters: ready ? <MetersPanel session={session} level={level} /> : null,
         history: <HistoryPanel history={history} undo={undo} />,
+        restore: ready ? (() => {
+          const audioClips = track?.clips.filter((c) => selection.clips.includes(c.id) && !isMidi(c)) ?? [];
+          const restoreClip = audioClips[0] ?? null;
+          const restoreSource = restoreClip ? session.sources.find((x) => x.id === restoreClip.sourceId) ?? null : null;
+          const restoreRoot = restoreSource?.repair ? session.sources.find((x) => x.id === restoreSource.repair!.from) ?? restoreSource : restoreSource;
+          return (
+            <RestorePanel api={{
+              session,
+              clip: restoreRoot?.kind === "video" ? null : restoreClip,
+              selected: audioClips.length,
+              source: restoreSource,
+              root: restoreRoot,
+              audio: (id) => bank.current.get(id),
+              busy: !!busy,
+              apply: repairClips,
+              audition,
+              loop: session.loop.end > session.loop.start ? session.loop : null,
+            }} />
+          );
+        })() : null,
+        sounds: ready ? (
+          <SoundDesigner api={{
+            selected: (clip && !isMidi(clip) && session.sources.find((x) => x.id === clip.sourceId)?.sfx) || null,
+            busy: !!busy,
+            rate: transport.current?.context.sampleRate ?? 48000,
+            place: placeSfx,
+            audition,
+          }} />
+        ) : null,
+        cliptools: ready ? <ClipToolsPanel api={editApi} /> : null,
+        arrangetools: ready ? <ArrangeToolsPanel api={editApi} /> : null,
+        speech: ready ? <SpeechPanel api={voiceApi} /> : null,
+        pitch: ready ? <PitchPanel api={voiceApi} /> : null,
+        capture: ready ? <CapturePanel api={recordApi} /> : null,
+        post: ready ? <PostPanel api={recordApi} /> : null,
+        collab: ready ? <CollabPanel api={recordApi} /> : null,
       }} />
       <ContextMenu menu={menu} close={() => setMenu(null)} />
       {namingTrack && (

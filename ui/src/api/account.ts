@@ -30,7 +30,10 @@ export type ManagedUser = {
   last_login_at: number | null;
 };
 
-export type AccountProject = { id: string; name: string; size: number; created_at: number; updated_at: number };
+export type ProjectAccess = "owner" | "view" | "comment" | "edit";
+export type AccountProject = { id: string; name: string; size: number; created_at: number; updated_at: number; access?: ProjectAccess; shared?: boolean; owner?: string };
+export type ProjectVersion = { id: string; label: string; size: number; saved_by: string; saved_at: number };
+export type ProjectShare = { username: string; display_name: string; access: Exclude<ProjectAccess, "owner"> };
 
 async function publicPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(await apiUrl(path), {
@@ -113,3 +116,17 @@ export async function readAccountProject(id: string): Promise<Blob> {
 
 export const renameAccountProject = (id: string, name: string) => sendJson<AccountProject>(`/me/projects/${encodeURIComponent(id)}`, "PATCH", { name });
 export const deleteAccountProject = (id: string) => sendJson<{ ok: true }>(`/me/projects/${encodeURIComponent(id)}`, "DELETE");
+
+const pid = (id: string) => encodeURIComponent(id);
+export const listProjectVersions = (id: string) => getJson<{ versions: ProjectVersion[] }>(`/me/projects/${pid(id)}/versions`).then((r) => r.versions);
+export async function readProjectVersion(id: string, version: string): Promise<Blob> {
+  const res = await fetchWithAuth(`/me/projects/${pid(id)}/versions/${pid(version)}/file`);
+  if (!res.ok) throw await responseError(res);
+  return res.blob();
+}
+export const labelProjectVersion = (id: string, version: string, label: string) => sendJson<{ ok: true }>(`/me/projects/${pid(id)}/versions/${pid(version)}`, "PATCH", { label });
+export const restoreProjectVersion = (id: string, version: string) => sendJson<AccountProject>(`/me/projects/${pid(id)}/versions/${pid(version)}/restore`, "POST", {});
+export const listShareTargets = () => getJson<{ accounts: { username: string; display_name: string }[] }>("/me/share-targets").then((r) => r.accounts);
+export const listProjectShares = (id: string) => getJson<{ shares: ProjectShare[] }>(`/me/projects/${pid(id)}/shares`).then((r) => r.shares);
+export const setProjectShares = (id: string, shares: { username: string; access: ProjectShare["access"] }[]) =>
+  sendJson<{ shares: ProjectShare[] }>(`/me/projects/${pid(id)}/shares`, "PUT", { shares }).then((r) => r.shares);
