@@ -97,6 +97,11 @@ import {
   sessionName,
 } from "../studio/model";
 import type { Clip, GridSize, Session, Source, Track } from "../studio/model";
+import { MAX_AMP_MODELS, parseNamFile } from "../studio/nam";
+import { bakeBlocked, bakeKey, renderBake } from "../studio/bake";
+import { blockTracks } from "../studio/blocks";
+import { EFFECTS } from "../studio/effects";
+import type { BlockBake } from "../studio/bake";
 import { PROJECT_EXTENSION, packProject, unpackProject } from "../studio/projectFile";
 import { mergeSession } from "../studio/merge";
 import { STUDIO_OPEN_EVENT, STUDIO_PROJECT, forgetRecent, hasNativeOpen, pickFile, readTarget, rememberRecent, saveToAccount, takeQueuedOpens, writeProject } from "../studio/projectIo";
@@ -2851,6 +2856,46 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
       const withIr = stripId === MASTER ? { ...s, master: { ...s.master, inserts: inserts(s.master.inserts) } } : mapTrack(s, stripId, (t) => ({ ...t, inserts: inserts(t.inserts) }));
       change({ ...withIr, sources: [...withIr.sources, source] }, "Load impulse response");
     });
+  const bakeBlock = (blockId: string) =>
+    void task("Baking block…", async (player) => {
+      const s0 = current.current;
+      const block = s0.blocks?.fx.find((b) => b.id === blockId);
+      if (!block) return;
+      const why = bakeBlocked(s0, block);
+      if (why) throw new Error(why);
+      const rate = player.context.sampleRate;
+      const tracks: BlockBake["tracks"] = {};
+      const sources: Source[] = [];
+      for (const t of blockTracks(s0, block)) {
+        const rendered = await renderBake(s0, block, t.id, (x, o) => renderSession(x, bank.current, { ...o, sampleRate: rate }), Math.max(2, releaseTail(s0)));
+        if (!mounted.current) return;
+        const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
+        const source: Source = { id: newId(), name: `${block.name || EFFECTS[block.effect.type].label} on ${t.name} (baked)`, duration: rendered.duration };
+        bank.current.set(source.id, rendered);
+        assets.current.set(source.id, encodeWav(channels, rate, 24));
+        sources.push(source);
+        tracks[t.id] = { sourceId: source.id, start: block.start };
+      }
+      const s = current.current;
+      const now = s.blocks?.fx.find((b) => b.id === blockId);
+      if (!now || !s.blocks) return;
+      const next: Session = { ...s, sources: [...s.sources, ...sources], blocks: { ...s.blocks, fx: s.blocks.fx.map((b) => (b.id === blockId ? { ...b, bake: { key: "", tracks } } : b)) } };
+      // The key is taken from the session the bake lands in, so it is current there.
+      const placed = next.blocks!.fx.find((b) => b.id === blockId)!;
+      placed.bake!.key = bakeKey(next, placed);
+      change(next, "Bake block");
+    });
+  const loadAmpModel = (stripId: string, effectId: string, file: File) =>
+    void task("Loading amp model…", async () => {
+      if (file.size > 64 * 1024 * 1024) throw new Error("That file is too large to be an amp model.");
+      const s = current.current;
+      if ((s.ampModels?.length ?? 0) >= MAX_AMP_MODELS) throw new Error(`A project can hold up to ${MAX_AMP_MODELS} amp models.`);
+      const model = parseNamFile(await file.text(), newId(), file.name.replace(/\.nam$/i, ""));
+      const now = current.current;
+      const inserts = (list: Effect[]) => list.map((e) => (e.id === effectId ? { ...e, model: model.id } : e));
+      const withModel = stripId === MASTER ? { ...now, master: { ...now.master, inserts: inserts(now.master.inserts) } } : mapTrack(now, stripId, (t) => ({ ...t, inserts: inserts(t.inserts) }));
+      change({ ...withModel, ampModels: [...(now.ampModels ?? []), model] }, "Load amp model");
+    });
   const recordingBlocked = recordingSupport();
   const loopOn = session.loop.enabled;
 
@@ -3467,6 +3512,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
             tap: tapMix,
             audioContext: transport.current?.context,
             loadIr,
+            loadAmpModel,
           }}
         />
         ) : null,
@@ -3578,7 +3624,7 @@ export function SpatialStudio({ active = true, libraryPath, mixImport }: {
         ),
         modulators: <ModulatorsPanel api={{ session, change, preview, commit, newId }} />,
         blocks: ready ? (
-          <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context }} />
+          <BlocksPanel api={{ session, cursor, change, newId, tap: tapMix, audioContext: transport.current?.context, bake: bakeBlock }} />
         ) : null,
         sounds: ready ? (
           <SoundDesigner api={{

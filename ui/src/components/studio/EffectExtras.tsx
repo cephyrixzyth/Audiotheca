@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { IR_TYPES, PRESETS, SIDECHAIN_TYPES, clampParam } from "../../studio/effects";
 import type { Effect } from "../../studio/effects";
 import { MASTER } from "../../studio/model";
+import { ampModelWeight, ampModelWeights, createNamRunner } from "../../studio/nam";
+import type { AmpModel } from "../../studio/nam";
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
 import type { Session } from "../../studio/model";
@@ -21,6 +23,8 @@ export type ExtrasApi = {
   audioContext?: BaseAudioContext;
   /** Decodes a file as an impulse response and sets it on the insert. */
   loadIr?: (stripId: string, effectId: string, file: File) => void;
+  /** Reads a .nam file into the session and sets it on the insert. */
+  loadAmpModel?: (stripId: string, effectId: string, file: File) => void;
 };
 
 type Props = {
@@ -59,6 +63,7 @@ export function EffectExtras({ api, stripId, effect, update, userPresets }: Prop
         </label>
       )}
       {IR_TYPES.has(effect.type) && <IrPicker api={api} stripId={stripId} effect={effect} update={update} />}
+      {effect.type === "ampmodel" && <AmpModelPicker api={api} stripId={stripId} effect={effect} update={update} />}
       <Regions api={api} effect={effect} update={update} />
       <Compare effect={effect} update={update} userPresets={userPresets} />
       {SPECTRUM_TYPES.has(effect.type) && api.tap && api.audioContext && (
@@ -103,6 +108,68 @@ function IrPicker({ api, stripId, effect, update }: Pick<Props, "api" | "stripId
         )}
       </span>
     </label>
+  );
+}
+
+const modelCosts = new WeakMap<AmpModel, number | null>();
+function modelCost(m: AmpModel) {
+  if (!modelCosts.has(m)) {
+    try {
+      modelCosts.set(m, createNamRunner(m.architecture, m.config, ampModelWeights(m)).cost);
+    } catch {
+      modelCosts.set(m, null);
+    }
+  }
+  return modelCosts.get(m)!;
+}
+
+function AmpModelPicker({ api, stripId, effect, update }: Pick<Props, "api" | "stripId" | "effect" | "update">) {
+  const file = useRef<HTMLInputElement>(null);
+  const models = api.session.ampModels ?? [];
+  const model = models.find((m) => m.id === effect.model);
+  const cost = model ? modelCost(model) : null;
+  const weight = cost === null ? null : ampModelWeight(cost);
+  const rate = api.audioContext?.sampleRate;
+  return (
+    <div className="daw-param daw-ampmodel">
+      <span>Amp model</span>
+      <span className="daw-fx-row">
+        <select aria-label="Amp model" value={effect.model ?? ""} onChange={(e) => update({ model: e.target.value || undefined }, "Set amp model")}>
+          <option value="">None (tone controls only)</option>
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        {api.loadAmpModel && (
+          <>
+            <button type="button" className="daw-mini" onClick={() => file.current?.click()}>
+              Load .nam…
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept=".nam,application/json"
+              hidden
+              aria-label="Amp model file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) api.loadAmpModel!(stripId, effect.id, f);
+              }}
+            />
+          </>
+        )}
+      </span>
+      {model && (
+        <small className="daw-ampmodel-info">
+          {[model.gear, model.architecture, weight && `${weight} to play live`].filter(Boolean).join(" · ")}
+          {weight === "heavy" && ". If playback crackles, print the track or bake it."}
+          {rate && Math.abs(rate - model.sampleRate) > 1 && ` Trained at ${model.sampleRate / 1000} kHz; Studio runs at ${rate / 1000} kHz, so the tone shifts slightly.`}
+        </small>
+      )}
+    </div>
   );
 }
 

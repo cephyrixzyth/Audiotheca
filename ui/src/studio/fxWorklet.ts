@@ -1,10 +1,13 @@
 /**
  * Audio worklet processors for Studio inserts that cannot be built from
  * native nodes: pitch shifting (pitch, harmonizer, widener), formant shifting
- * (a spectral-envelope warp) and a reverse echo.
+ * (a spectral-envelope warp), a reverse echo, grain freeze, wavecycles and
+ * neural amp models.
  */
 import { PitchShifter } from "./dj/pitchShift";
 import { formantFrame } from "./formant";
+import { NAM_MAX_BLOCK, createNamRunner, prewarm } from "./nam";
+import type { NamRunner } from "./nam";
 
 declare class AudioWorkletProcessor {
   readonly port: MessagePort;
@@ -275,6 +278,51 @@ class CycleProcessor extends AudioWorkletProcessor {
   }
 }
 
+/**
+ * Plays a neural amp model on the mono sum of its input and sends the result
+ * to both channels. A model that can't be built passes silence.
+ */
+class NamProcessor extends AudioWorkletProcessor {
+  private runner: NamRunner | null = null;
+  private readonly x = new Float32Array(NAM_MAX_BLOCK);
+  private readonly y = new Float32Array(NAM_MAX_BLOCK);
+  constructor(options?: { processorOptions?: { architecture?: string; config?: unknown; weights?: Float32Array } }) {
+    super();
+    const o = options?.processorOptions;
+    try {
+      if (o?.architecture && o.weights) {
+        this.runner = createNamRunner(o.architecture, o.config, o.weights);
+        // Settles the model's history on silence, as for the first note.
+        prewarm(this.runner, Math.min(sampleRate, 8192));
+      }
+    } catch {
+      this.runner = null;
+    }
+  }
+  process(inputs: Float32Array[][], outputs: Float32Array[][]) {
+    const src = inputs[0] ?? [];
+    const dst = outputs[0];
+    const frames = dst[0]?.length ?? 128;
+    if (!this.runner) {
+      for (const c of dst) c.fill(0);
+      return true;
+    }
+    const { x, y } = this;
+    for (let done = 0; done < frames; done += NAM_MAX_BLOCK) {
+      const n = Math.min(NAM_MAX_BLOCK, frames - done);
+      for (let i = 0; i < n; i++) {
+        const l = src[0]?.[done + i] ?? 0;
+        const r = src[1]?.[done + i] ?? l;
+        x[i] = (l + r) / 2;
+      }
+      this.runner.process(x, y, n);
+      for (const c of dst) for (let i = 0; i < n; i++) c[done + i] = Number.isFinite(y[i]) ? y[i] : 0;
+    }
+    return true;
+  }
+}
+
+registerProcessor("audiotheca-studio-nam", NamProcessor);
 registerProcessor("audiotheca-studio-freeze", FreezeProcessor);
 registerProcessor("audiotheca-studio-cycles", CycleProcessor);
 registerProcessor("audiotheca-studio-pitch", PitchProcessor);
