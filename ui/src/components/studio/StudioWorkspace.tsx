@@ -29,8 +29,8 @@ export default function StudioWorkspace({ active }: { active: boolean }) {
     return { pathname: location.pathname, search: next.toString() };
   }
 
-  function addMix(file: File) {
-    setMixImport((current) => current ?? { file, settled: () => setMixImport(undefined) });
+  function addMix(file: File, markers?: { time: number; name: string }[]) {
+    setMixImport((current) => current ?? { file, markers, settled: () => setMixImport(undefined) });
     navigate(target(false));
   }
 

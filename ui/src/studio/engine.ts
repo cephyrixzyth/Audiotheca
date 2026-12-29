@@ -18,8 +18,11 @@ import { staticValue } from "./automation";
 import { REVERSE_PROCESSOR } from "./dspMore";
 import { loadStudioWorklets, needsWorklets, studioWorkletsReady } from "./fxWorklets";
 import { EFFECTS } from "./effects";
-import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, beatGrid, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
+import { MASTER, audibleTracks, faderGroups, groupControls, groupStripId, stripOf, clamp, clipEnd, isMidi, sectionAt, sessionLength } from "./model";
 import { clipNotes } from "./midi";
+import { clickEvents, clickOf, countInEvents, playClick } from "./metronome";
+import { playableSession } from "./freeze";
+import { regionSession } from "./editTools";
 import { defaultInstrument, playNote, releaseTime, startVoice } from "./instrument";
 import type { Instrument, Voice } from "./instrument";
 import type { AutomationLane, AutomationMode, Clip, Session, Track } from "./model";
@@ -129,7 +132,7 @@ export function automationKey(session: Session) {
 }
 
 type Strippable = Pick<Track, "inserts" | "sends" | "automation" | "automationMode" | "volume"> &
-  Partial<Pick<Track, "pan" | "mute">>;
+  Partial<Pick<Track, "pan" | "mute" | "tempo">>;
 
 type PendingNote = { track: string; pitch: number; velocity: number; at: number; length: number };
 
@@ -172,7 +175,7 @@ export class MixGraph {
     this.clipper = new WaveShaperNode(ctx);
     this.master.out.connect(this.clipIn).connect(this.clipper).connect(destination);
     for (const t of session.tracks)
-      this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, session.tempo));
+      this.strips.set(t.id, this.strip(t.id, t.inserts, t.panMode, t.tempo ?? session.tempo));
     for (const t of session.tracks) {
       const s = this.strips.get(t.id)!;
       const target = this.strips.get(t.output) ?? this.master;
@@ -441,7 +444,7 @@ export class MixGraph {
     t.inserts.forEach((e, i) => {
       const node = s.fx[i];
       if (!node || node.id !== e.id) return;
-      node.apply(e, this.session.tempo, (key) => this.follows(t, `fx:${e.id}:${key}`, id));
+      node.apply(e, t.tempo ?? this.session.tempo, (key) => this.follows(t, `fx:${e.id}:${key}`, id));
     });
   }
 
@@ -698,23 +701,13 @@ export class MixGraph {
 
   /** Metronome clicks on beats inside [from, to). Not part of bounces. */
   scheduleClicks(from: number, to: number, when: number, dest: AudioNode = this.ctx.destination) {
-    for (const g of beatGrid(this.session, from, to)) this.click(when + (g.time - from), g.beat === 0, dest);
+    for (const e of clickEvents(this.session, from, to)) this.click(when + (e.time - from), e.weight, dest);
   }
 
-  click(at: number, accent: boolean, dest: AudioNode = this.ctx.destination) {
-    const osc = new OscillatorNode(this.ctx, { frequency: accent ? 1760 : 1180, type: "triangle" });
-    const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0, at);
-    env.gain.linearRampToValueAtTime(accent ? 0.5 : 0.32, at + 0.002);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
-    osc.connect(env).connect(dest);
-    osc.start(at);
-    osc.stop(at + 0.07);
-    osc.onended = () => {
-      osc.disconnect();
-      env.disconnect();
-    };
-    this.extra.push(osc);
+  /** One metronome click in the session's click sound. */
+  click(at: number, weight: 0 | 1 | 2, dest: AudioNode = this.ctx.destination) {
+    const c = clickOf(this.session);
+    for (const node of playClick(this.ctx, at, weight, c.sound, c.level, dest)) this.extra.push(node);
   }
 
   stopSources() {
@@ -833,6 +826,8 @@ export class Transport {
   private readonly outputRouter: StudioOutputRouter;
   playing = false;
   metronome = false;
+  /** True while the current playback is a recording pass (for a click set to record only). */
+  private recordingNow = false;
   readonly touched = new Set<string>();
   /** Outside listeners (such as Eidolarium sends), by the node they feed and the source they hear. */
   private readonly taps = new Map<AudioNode, StudioTapSource>();
@@ -968,8 +963,9 @@ export class Transport {
   }
 
   /** Starts playback. With countIn, plays one bar of clicks first (for recording). */
-  play(session: Session, countIn = false, recording = countIn): number {
+  play(full: Session, countIn = false, recording = countIn): number {
     if (this.playing) return this.context.currentTime;
+    const session = regionSession(playableSession(full));
     this.session = session;
     const length = sessionLength(session);
     const loop = session.loop.enabled && session.loop.end > session.loop.start;
@@ -977,14 +973,14 @@ export class Transport {
     if (loop && this.parked >= session.loop.end) this.parked = session.loop.start;
     const graph = this.ensureGraph(session);
     graph.update(session);
-    // The count-in is one bar at the tempo and meter where recording starts.
+    // The count-in is one or more bars at the tempo and meter where recording starts.
     const here = sectionAt(session, this.parked);
-    const pre = countIn ? here.barLen : 0;
+    const bars = countIn ? clickOf(session).countIn : 0;
+    const pre = bars * here.barLen;
     const when = this.context.currentTime + 0.05 + pre;
-    if (countIn)
-      for (let i = 0; i < here.meter[0]; i++)
-        graph.click(when - pre + i * here.beat, i === 0, this.monitor);
+    for (const e of countInEvents(session, here.beat, here.meter[0], bars)) graph.click(when - pre + e.time, e.weight, this.monitor);
     this.playing = true;
+    this.recordingNow = recording;
     this.segments = [];
     this.keys = { clips: clipKey(session), automation: automationKey(session) };
     const stop = Math.max(this.end(session), this.parked + (recording ? 3600 : 0));
@@ -997,7 +993,7 @@ export class Transport {
     g.scheduleClips(from, to, when);
     g.scheduleAutomation(from, to, when);
     this.startReference(from, when);
-    if (this.metronome) g.scheduleClicks(from, to, when, this.monitor);
+    if (this.metronome && (this.recordingNow || !clickOf(this.session).recordOnly)) g.scheduleClicks(from, to, when, this.monitor);
     this.segments.push({ when, from, to });
     if (this.segments.length > 4) this.segments.shift();
   }
@@ -1024,7 +1020,8 @@ export class Transport {
     return false;
   }
 
-  seek(time: number, session: Session) {
+  seek(time: number, full: Session) {
+    const session = regionSession(playableSession(full));
     const running = this.playing;
     this.pause();
     this.parked = clamp(time, 0, Math.max(sessionLength(session), time));
@@ -1032,8 +1029,9 @@ export class Transport {
   }
 
   /** Reconciles a changed session with what is playing. */
-  update(session: Session) {
+  update(full: Session) {
     const prev = this.session;
+    const session = regionSession(playableSession(full));
     this.session = session;
     if (!this.playing) {
       if (this.graph && this.graph.key !== graphKey(this.context, session)) this.disposeGraph();
@@ -1150,7 +1148,8 @@ export type RenderOptions = {
   panningModel?: PanningModelType;
 };
 
-export async function renderSession(session: Session, bank: AudioBank, o: RenderOptions = {}) {
+export async function renderSession(full: Session, bank: AudioBank, o: RenderOptions = {}) {
+  const session = regionSession(playableSession(full));
   const rate = o.sampleRate ?? 44100;
   const from = o.from ?? 0;
   const to = (o.to ?? sessionLength(session)) + (o.tail ?? 0);

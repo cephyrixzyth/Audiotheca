@@ -393,3 +393,46 @@ def test_live_scan_needs_the_admin_gate(monkeypatch):
     assert admin.post("/api/jobs", json=body).status_code == 403
     assert started == []
     assert admin.post("/api/jobs", json=body, headers={"X-Audiotheca-Admin": "gate-token"}).status_code == 200
+
+
+def test_project_versions_and_sharing():
+    admin = web()
+    setup_admin(admin)
+    admin.post("/api/users", json={"username": "sam", "password": "sam-password"})
+    admin.post("/api/users", json={"username": "ola", "password": "ola-password"})
+    sam = web()
+    sam.post("/api/auth/login", json={"username": "sam", "password": "sam-password"})
+    ola = web()
+    ola.post("/api/auth/login", json={"username": "ola", "password": "ola-password"})
+
+    pid = sam.post("/api/me/projects?name=Song", content=b"v1").json()["id"]
+    sam.put(f"/api/me/projects/{pid}", content=b"v2")
+    sam.put(f"/api/me/projects/{pid}", content=b"v3")
+    versions = sam.get(f"/api/me/projects/{pid}/versions").json()["versions"]
+    assert [v["size"] for v in versions] == [2, 2]
+    oldest = versions[-1]["id"]
+    assert sam.get(f"/api/me/projects/{pid}/versions/{oldest}/file").content == b"v1"
+    assert sam.patch(f"/api/me/projects/{pid}/versions/{oldest}", json={"label": "First mix"}).json()["ok"]
+    sam.post(f"/api/me/projects/{pid}/versions/{oldest}/restore")
+    assert sam.get(f"/api/me/projects/{pid}/file").content == b"v1"
+    assert len(sam.get(f"/api/me/projects/{pid}/versions").json()["versions"]) == 3
+
+    # Not shared yet: others can't see it.
+    assert ola.get(f"/api/me/projects/{pid}/versions").status_code == 404
+    names = [a["username"] for a in sam.get("/api/me/share-targets").json()["accounts"]]
+    assert "ola" in names and "sam" not in names
+    shares = sam.put(f"/api/me/projects/{pid}/shares", json={"shares": [{"username": "ola", "access": "view"}]}).json()["shares"]
+    assert shares == [{"username": "ola", "display_name": "ola", "access": "view"}]
+    listed = ola.get("/api/me/projects").json()["projects"]
+    assert listed[0]["id"] == pid and listed[0]["shared"] is True and listed[0]["access"] == "view"
+    assert ola.get(f"/api/me/projects/{pid}/file").content == b"v1"
+    assert ola.put(f"/api/me/projects/{pid}", content=b"ola").status_code == 403
+    assert ola.delete(f"/api/me/projects/{pid}").status_code == 403
+    assert ola.put(f"/api/me/projects/{pid}/shares", json={"shares": []}).status_code == 403
+
+    sam.put(f"/api/me/projects/{pid}/shares", json={"shares": [{"username": "ola", "access": "edit"}]})
+    assert ola.put(f"/api/me/projects/{pid}", content=b"from ola").status_code == 200
+    assert sam.get(f"/api/me/projects/{pid}/file").content == b"from ola"
+    assert sam.put(f"/api/me/projects/{pid}/shares", json={"shares": [{"username": "nobody"}]}).status_code == 404
+    assert sam.delete(f"/api/me/projects/{pid}").status_code == 200
+    assert ola.get("/api/me/projects").json()["projects"] == []

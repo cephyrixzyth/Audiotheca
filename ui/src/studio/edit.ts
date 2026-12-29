@@ -321,6 +321,8 @@ export function insertTime(s: Session, at: number, length: number, newId: IdFact
     })),
     master: { ...cut.master, automation: shiftAutomation(cut.master.automation, at, length) },
     markers: cut.markers.map((m) => (m.time >= at ? { ...m, time: m.time + length } : m)),
+    ...(cut.comments ? { comments: cut.comments.map((c) => (c.time >= at ? { ...c, time: c.time + length, ...(c.end !== undefined ? { end: c.end + length } : {}) } : c)) } : {}),
+    ...(cut.adr ? { adr: cut.adr.map((c) => (c.start >= at ? { ...c, start: c.start + length, end: c.end + length } : c)) } : {}),
     ...(cut.video && cut.video.start >= at ? { video: { ...cut.video, start: cut.video.start + length } } : {}),
   };
 }
@@ -347,6 +349,8 @@ export function removeTime(s: Session, at: number, length: number, newId: IdFact
     })),
     master: { ...cut.master, automation: shiftAutomation(cut.master.automation, end, -length) },
     markers: cut.markers.filter((m) => m.time < at || m.time >= end).map((m) => (m.time >= end ? { ...m, time: m.time - length } : m)),
+    ...(cut.comments ? { comments: cut.comments.map((c) => (c.time >= end ? { ...c, time: c.time - length, ...(c.end !== undefined ? { end: c.end - length } : {}) } : c.time >= at ? { ...c, time: at } : c)) } : {}),
+    ...(cut.adr ? { adr: cut.adr.map((c) => (c.start >= end ? { ...c, start: c.start - length, end: c.end - length } : c)) } : {}),
     ...(cut.video && cut.video.start >= end ? { video: { ...cut.video, start: cut.video.start - length } } : {}),
   };
 }

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 test("docks, resizes, folds and restores a saved Studio layout", async ({ page }) => {
   await page.getByText("Layouts", { exact: true }).click();
   const preset = page.getByLabel("Studio layout preset");
-  await expect(preset.locator("option:not([value=''])")).toHaveCount(9);
+  await expect(preset.locator("option:not([value=''])")).toHaveCount(10);
   await preset.selectOption("editing");
 
   const markers = page.locator('[data-studio-panel="markers"]');
