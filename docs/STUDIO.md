@@ -337,6 +337,67 @@ Open **Sound designer** (folded under the timeline in the default layout, or the
 
 Each sound is the same every time for the same settings and take, so projects open the same everywhere. Sounds are peak-normalised to -3 dBFS.
 
+## Clip tools
+
+The **Clip tools** panel works on the clips selected on the timeline.
+
+- **Strip silence and split**: split at silence (threshold, shortest silence and sound, how much to keep before and after, remove the silent parts or only split around them) or at transients (sensitivity, shortest gap). New edges get a short fade.
+- **Change every selected clip**: add or set gain, normalize to a peak or loudness, set fades, rename with a pattern (`#` is the number, `##` pads it, `{name}` is the old name), line clips up end to end with a gap, quantize starts to beats, trim silent ends, reverse and mute.
+- **Groups**: Ctrl+G groups the selected clips and Ctrl+Shift+G ungroups. Clicking any clip of a group selects the whole group (Alt-click picks one clip). Groups can hold groups.
+- **Apply in place** writes clip gain, fades, envelope and reverse into new audio; the old audio stays in the project until you remove unused audio.
+- **Export**: selected clips as WAV files (a ZIP for several), selected clips or the selected track as a project file to import into another project.
+- **Track**: freeze renders the track with its instrument and effects and plays that audio until something on the track changes (then it says the freeze is out of date). A track can have its own tempo, which its synced effects follow. Track colours can be picked freely and saved as presets.
+
+## Faster timeline editing
+
+- **Slice tool** (C): every click cuts the clip under it (or the clips at that time on the lane) until Escape. **Stamp tool** (P): every click places a copy of the selection. Alt turns snapping off for one click.
+- **Scrub**: hold Tab with the pointer over the lanes. Playback retriggers from the pointer; near the top of a row it repeats every second, near the bottom every tenth of a millisecond.
+- **Magnetic** edit mode pulls clips to grid lines, clip edges, markers, tempo guides and regions, but only when they come close.
+- **Stretch**: Ctrl-drag a clip's end handle to stretch it to a new length; it renders from the original audio like Time and pitch.
+- **Shift**: G and H pull or push everything after the playhead by one grid step; Shift+G and Shift+H do the selected track only.
+- Waveforms of restored, plugin-rendered or scripted clips show the original faintly underneath the new audio.
+- On touch screens, pinch with two fingers to zoom, long-press for menus, and controls are larger.
+
+## Sections, scenes and regions
+
+The **Sections and scenes** panel lists the song's sections from its markers (anything before the first marker is "Start"). Move a section earlier or later, duplicate or delete it, and everything in it moves: clips, automation and markers.
+
+**Scenes** are other arrangements kept in the same project. They share its audio, so a sound recorded in one scene is there for all. Start an empty scene or a copy, switch with **Show**, and copy selected clips into another scene.
+
+**Regions** sit in the ruler. A loop region repeats the start of what is under it (for the length you set) up to its end. A choke region cuts each clip off where the next clip on its track starts. A restart point is where Return to start goes (the nearest one before the playhead).
+
+**Free time**: start without a tempo (the grid is in tenths of a second), place bar guides at the playhead or let **Guides from selected clip** find the beat in free playing, even when it speeds up and slows down, then **Make tempo map**. Tap tempo is there too.
+
+## Speech
+
+The **Speech** panel transcribes the selected clip on the server. It needs a transcription engine: `pip install faster-whisper` (recommended), `openai-whisper`, or `whisper.cpp` (`whisper-cli` on the path with `AUDIOTHECA_WHISPER_MODEL` pointing at a model file), or an extension with a `transcribe` hook. Library files are transcribed once and kept; other clips are uploaded and not kept. SRT and VTT subtitles can be imported instead.
+
+Click a word to go there; Shift-click words and **Cut picked words** removes them from the audio (and, with **Cut every track**, from every track so they stay in sync). **Remove fillers** cuts um, uh and the like, and **Shorten pauses** trims long gaps. Find words across the project, export SRT, VTT or text, and search speech across every transcribed library file (`GET /api/transcripts/search`).
+
+## Pitch editor
+
+Select a sung or played clip (one voice or instrument) and press **Find notes**. Drag a note up or down (Shift for cents), or pick a key and scale and **Correct to scale** with an amount and drift flattening. **Apply pitch edits** renders from the original as a step in the clip's restore chain, so it can be changed or removed later. The waveform pencil is in the Restore panel's spectral editor.
+
+## Click, tuner and capture
+
+- **Click**: sound (beep, woodblock, sticks, cowbell, hat, low), level, subdivisions, accent pattern (click a beat to cycle accent, normal, silent), count-in bars, and only while recording.
+- **Punch in and out**: record only between two points, starting a pre-roll before and stopping a post-roll after.
+- **Tuner**: chromatic or for guitar, bass, ukulele, violin and cello tunings.
+- **Input buffers**: each buffer keeps whatever the input plays above its threshold, even when Studio is not recording, up to the length you set. Click a piece to drop it in at the playhead (trimmed of silence), Alt-click to listen. Add as many buffers as you need.
+- **Capture the Studio's output**: keeps the last stretch of everything Studio plays; **Grab as clip** turns it into a clip for resampling.
+
+## Post-production
+
+- **Timecode**: frame rate (23.976 to 60, drop frame at 29.97 and 59.94) and the timecode of timeline zero.
+- **ADR cues**: cues from the loop range with character, line and status, a CSV cue sheet and markers from the cues.
+- **Markers as EDL** for picture editors.
+- **Field recorder import**: Broadcast WAV and RF64 files are placed by their timecode, named from scene, take and iXML channel names, and polyphonic files can be split into one track per channel, skipping channels the recorder marked unused.
+- **Conform**: load the EDL the sound was cut to and the EDL of the new picture edit; the change list shows what moved, and **Conform** rebuilds the timeline to the new cut, marking new picture.
+
+## Comments and versions
+
+Leave comments at the playhead (or over the loop range), reply, resolve and reopen them; they show as pins in the ruler. **Versions in this project** keeps named copies inside the project file: compare one with now, restore it, branch it into a separate project file, or delete it. For a project saved to your account, every save keeps the one before as a version on the server, and the project can be shared with other people on the server to listen, comment or edit.
+
 ## Automation
 
 Press **A** on a track header to show its automation lane and pick the parameter: volume, pan, mute, each send, or any effect parameter (except the few that rebuild a buffer, such as reverb decay).
@@ -352,7 +413,7 @@ Open **Recording → MIDI controller mappings** to control the mixer from a hard
 
 ## Recording
 
-Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, a one-bar count-in and input monitoring in the **Recording** panel. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
+Arm a track with **R** in its header (or select an audio or MIDI track) and press **● Record** (or **R**). Choose the input, count-in and input monitoring in the **Recording** panel; click sounds, punch in and out and rolling input buffers are in **Click and capture**. Audio lands at the playhead on the first armed audio track, shifted back by the output latency the browser reports; MIDI lands on the first armed MIDI track. You can record both at once. Use headphones when monitoring. With the loop on, each pass becomes a take (see Comping).
 
 Browsers only allow microphones on HTTPS or `localhost`. When Studio is opened over plain HTTP on a LAN address (for example a NAS), recording is unavailable; everything else works.
 
@@ -395,6 +456,10 @@ Every shortcut can be changed: open **Keyboard shortcuts** below the studio, pre
 | Ctrl+Z, Shift+Ctrl+Z | Undo, redo |
 | ← → / ↑ ↓ | Nudge / previous or next track |
 | + − , Ctrl+wheel | Zoom |
+| C / P | Slice tool / stamp tool (Escape ends) |
+| Hold Tab | Scrub at the pointer |
+| G H, Shift+G H | Shift everything (or the track) after the playhead |
+| Ctrl+G, Ctrl+Shift+G | Group, ungroup |
 | 1 2 3 | Arrange, Mix, Room |
 
 ## Project files
@@ -464,11 +529,41 @@ The mixer holds a channel strip per deck: **Trim**, **Hi**, **Mid** and **Low** 
 - Studio detects the BPM and the first beat when it finds a steady beat, and shows **Beat grid aligned** when the grid is set. Edit **Track BPM** or use **Set beat at playhead** if you need a different grid. Cues and loops then snap to beats, and **Sync** also lines up the beats with the other deck.
 - Studio also estimates each track's key and shows it as a Camelot code and a key name, such as **8A · Am**. The key is outlined when it mixes harmonically with the other deck (the same code, a neighbouring number, or its relative major or minor) and dashed when it clashes.
 - **Speed** changes tempo and, by default, pitch. Turn on **Key lock** to keep the original key at any speed. Key lock adds a few milliseconds of delay, which the playhead accounts for. It needs a secure origin (the desktop app, localhost or HTTPS); on a plain HTTP LAN address the button stays unavailable. Choose a **Speed range** of ±8%, ±16% or ±50% for finer control, or ½× to 2×, and **Reset** to return to 0%.
-- Set up to four hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
+- Set up to eight hot cues per deck. Select a set cue to jump to it or use the adjacent × to clear it. Choose a loop length from 1/4 beat to 16 beats and activate **Loop** to repeat from the playhead. **½** and **2×** halve or double the length, resizing an active loop from its start.
 - **Kill** cuts the low, mid or high band completely, and **Echo** follows the deck's tempo. Choose its time (¼, ½, ¾ or 1 beat) under the knob.
 - **Auto-level tracks** (above the decks, on by default) sets each deck's trim from the track's loudness when it loads, without boosting its peaks past full scale. Turn it off to load every track at 0 dB. EQ, kills, filter, echo, volume, key lock and speed range stay as they are when a new track loads.
 - A deck holds about 45 to 50 minutes of audio, depending on the output sample rate. Longer files are refused before decoding so the browser does not run out of memory. Add long recordings to the Workstation instead.
 - Use **Record mix** and **Stop mix recording** to capture the master output. **Download mix** saves the browser's supported audio format. **Add mix to Workstation timeline** places an editable audio clip on a new track at the playhead and saves it with the session. Leaving DJ mode pauses the decks and finishes the recording. The decks and latest mix stay available while Audiotheca is open.
+
+### Pads, sampler and beat FX
+
+The pad row on each deck has five modes. **Hot cues** sets and recalls the eight cues. **Loop roll** repeats 1/16 to 2 beats while a pad is held, then carries on from where the track would have been. **Beat jump** moves the playhead back or forward by 1, 2, 4 or 8 beats. **Beat FX** holds the deck's effect on while the pad is down. **Sampler** plays the shared sampler slots. The chosen mode is remembered per deck.
+
+Each deck and the master have a beat FX unit: transform, flanger, phaser, filter sweep, ping-pong delay, spiral, reverb and bit crush. Pick the beat division (1/8 to 4 beats) and the wet amount; timed effects follow the deck's tempo, and the master unit follows the leading deck. **Sampler and beat FX** below the decks holds the master unit and eight sampler slots. Load a file or a library track into a slot, or capture a few beats from a deck at the playhead, set each slot to one shot, gate or loop, and turn on **Start on the beat** to start samples on the next beat of the leading deck.
+
+### Track collection and history
+
+DJ mode keeps a collection in this browser for each account: the beat grid, key, energy, phrases, cues, cue names, rating, comment and play count of every track you load or analyse. Loading a track again recalls its cues and grid. **Analyse listed tracks** in the library fills in a whole search result at once.
+
+A track counts as played once it has been audible on the master for 10 seconds. **Set history** lists each set with the time, deck, tempo and key of every track, and the library marks played tracks. Save a set as a text tracklist, a CSV, a CUE sheet or an M3U8 playlist, start a new set, or clear the history. When you record a mix, **Download tracklist** and **Download CUE sheet** give the times of each track within the recording, and **Add mix to Workstation timeline** also adds a marker for each track.
+
+### Next track and automix
+
+**Next track** ranks the collection against the playing deck by key (Camelot neighbours, energy boosts, relative and mood changes), tempo (including half and double time) and energy. Choose a mode: best match, harmonic only, tempo only, raise or lower the energy, or mashup partners. Load a suggestion straight to the free deck.
+
+**Energy** (1 to 10) and **phrases** are worked out from the track's bands and beat grid. The phrase strip under the overview waveform marks intro, verse, build, drop, breakdown and outro sections of eight bars.
+
+**Automix** plays a queue without you. Add tracks with **Queue** in the library or queue a whole playlist, choose a transition (crossfade, bass swap, filter fade, echo out, cut on the downbeat or brake), its length in bars, whether to start at the outro, match tempo, skip silence at the start and end, and refill the queue from suggestions when it runs out. **Mix now** starts the next transition at once, and a track you cue on the free deck yourself is used next.
+
+### Importing from DJ software
+
+**Import from DJ software** in the library reads a rekordbox XML collection, a Traktor NML collection, a Serato crate or database V2 file, or an M3U, M3U8 or PLS playlist. It brings in tempo, beat grids, keys, hot cues and their names, ratings, comments, play counts and playlists, then finds each file in your library roots even when the drive letter or the top folders differ. Serato cue points and grids stored in a file's tags are read when a library track loads without cues. Imported cues and grids win over Studio's own analysis. **Export rekordbox XML** writes the collection, playlists and history sets back out; **Save playlist (M3U8)** saves one playlist. Nothing is written back into the audio files.
+
+### Visuals and timecode
+
+**Visuals** draws a spectrum, scope, tunnel, particles or kaleidoscope scene from the master output, pulsing on the leading deck's beats. Each deck can carry a video layer that follows its speed and position, mixed with the crossfader. **Open visuals in a window** puts them in their own window for a second screen or projector. The strobe is off by default; leave it off if anyone present is sensitive to flashing light.
+
+**Timecode vinyl (DVS)** lets a turntable or CDJ playing timecode vinyl or CD drive a deck through an audio input. Choose the timecode type and turntable speed, pick the input, and select the deck to follow. It works in relative mode: the record sets the deck's speed and stops and starts it, while needle drops do not move the playhead and backspins are not played backwards, because browsers cannot play audio in reverse. Use a low-latency interface input.
 
 ### Decks and layout
 
@@ -480,9 +575,9 @@ Choose **Decks** above the decks to run from one to eight (A to H). Each deck ge
 
 Choose **DJ surface** above the decks. **Dual decks** places the mixer under two matching decks. **Club mixer** puts a vertical mixer between the decks when there is room. **Performance pads** places the mixer first, then stacks full-width decks with larger cue pads. Switching surfaces applies the matching layout and keeps the decks, the current mix and MIDI mappings live. Audiotheca remembers your preferred surface in the current browser profile.
 
-**Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. The desk grows with the deck count: decks sit left and right of the mixer and step outwards, and a fifth deck starts a second tier above. Use the booth to load any deck, play or pause, trigger cues and loops, set crossfade positions on every crossfader, or capture the mix. Each crossfader has its own slot and row of position keys in the middle of the desk, labelled with the decks on its sides. Files loaded from the desktop and controls operated via MIDI share the same decks.
+**Open 3D DJ booth** puts the selected surface in a walkable venue. Search or browse the library before entering the headset to make those tracks available on the booth's library display. The desk grows with the deck count: decks sit left and right of the mixer and step outwards, and a fifth deck starts a second tier above. Use the booth to load any deck, play or pause, trigger all eight hot cues and loops, set crossfade positions on every crossfader, or capture the mix. Each crossfader has its own slot and row of position keys in the middle of the desk, labelled with the decks on its sides. Files loaded from the desktop and controls operated via MIDI share the same decks.
 
-The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's. With more than two decks, the same keys play one pair of decks at a time: **Z** points them at decks A and B, **X** at C and D, **C** at E and F and **V** at G and H. They start on A and B. **Keyboard** above the decks lists the keys and names the pair they play.
+The keyboard plays both decks when no text field has focus: **Q**, **W** and **E** play or pause, cue and loop deck A, and **P**, **O** and **I** do the same for deck B. **1** to **4** trigger deck A's hot cues and **7** to **0** deck B's; hold **Shift** with the same keys for cues 5 to 8. With more than two decks, the same keys play one pair of decks at a time: **Z** points them at decks A and B, **X** at C and D, **C** at E and F and **V** at G and H. They start on A and B. **Keyboard** above the decks lists the keys and names the pair they play.
 
 In **DJ audio devices**, apply a named master output, choose a different headphone output, and enable **Headphone cue**. **Cue Deck A** and **Cue Deck B**, or the **Cue** buttons at the top of each mixer channel, audition playing decks before the crossfader. This audio stays out of the master and mix recording. The browser must expose both endpoints separately.
 
@@ -516,7 +611,7 @@ Each send is its own connection with its own level, so you can run up to eight a
 
 Open the **Markers** panel and choose **Save for Eidolarium**. Audiotheca saves the markers as a CSV file (time in seconds, name). In Eidolarium, open the cue list and choose **Import markers**: each marker becomes a cue that lasts until the next one, so the show follows the song's sections when it plays from the top or chases time code. **Audacity labels** saves the same markers as an Audacity label track, which Eidolarium also reads, and **Copy as CSV** puts the list on the clipboard.
 
-In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue pads saves them in the same format, named Cue 1 to Cue 4.
+In DJ mode, once a deck has hot cues, **Save cues for Eidolarium** under the cue pads saves them in the same format, named Cue 1 to Cue 8.
 
 ### Sync out: MIDI clock, time code and marker notes
 

@@ -74,7 +74,12 @@ export type Clip = {
   envelope?: EnvPoint[];
   /** Present on MIDI clips: the notes the clip window shows. */
   notes?: Note[];
+  /** The clip group (block of clips that select and move together) the clip is in. */
+  group?: string;
 };
+
+/** A named group of clips; `parent` nests it inside another group. */
+export type ClipGroup = { id: string; name: string; parent?: string };
 
 export const isMidi = (c: Clip) => Array.isArray(c.notes);
 
@@ -97,6 +102,28 @@ export type Source = {
   repair?: RepairChain;
   /** A sound effect made in the sound designer (no source underneath). */
   sfx?: SfxSpec;
+  /** Words spoken in this audio, with times in the source's own seconds. */
+  transcript?: Transcript;
+  /** Field recorder details read from the file (BWF and iXML). */
+  field?: FieldInfo;
+};
+
+/** A spoken word (or a pause marker) in a source, in the source's own seconds. */
+export type Word = { start: number; end: number; text: string; speaker?: string };
+export type Transcript = { words: Word[]; language?: string; engine?: string; at?: number };
+
+/** What a field recorder wrote into a file. */
+export type FieldInfo = {
+  /** Samples since midnight at the start of the file (BWF time reference), as seconds. */
+  timecode?: number;
+  /** The recorder's frame rate, when the file says. */
+  fps?: number;
+  scene?: string;
+  take?: string;
+  tape?: string;
+  note?: string;
+  /** The recorder's name for this channel. */
+  channel?: string;
 };
 
 /** A recorded pass kept for comping. Its clips point at sources like comp clips do. */
@@ -177,7 +204,14 @@ export type Track = {
   height?: number;
   /** Surround and ambisonic exports: part of the bed, or an object placed by its 3D position. Unset follows the pan mode. */
   spatial?: SpatialRole;
+  /** Frozen audio standing in for the clips, instrument and inserts while they stay as they were. */
+  freeze?: Freeze;
+  /** The track's own tempo, when it differs from the session's: its tempo-synced effects follow it. */
+  tempo?: number;
 };
+
+/** A track rendered to audio. `key` records what it was rendered from (see freeze.ts). */
+export type Freeze = { sourceId: string; key: string; start: number };
 
 /** Bounds for a track row someone sized by hand. */
 export const TRACK_ROW_MIN = 30;
@@ -196,6 +230,59 @@ export type MasterStrip = {
 };
 
 export type Marker = { id: string; time: number; name: string };
+
+/** Recording only lands inside [start, end); playback starts preRoll seconds earlier. */
+export type PunchRange = { start: number; end: number; enabled: boolean; preRoll: number; postRoll: number };
+
+export type ClickSound = "beep" | "wood" | "stick" | "cowbell" | "hat" | "low";
+export const CLICK_SOUNDS: { id: ClickSound; label: string }[] = [
+  { id: "beep", label: "Beep" },
+  { id: "wood", label: "Woodblock" },
+  { id: "stick", label: "Sticks" },
+  { id: "cowbell", label: "Cowbell" },
+  { id: "hat", label: "Hi-hat" },
+  { id: "low", label: "Low thump" },
+];
+/** Metronome: sound, level, which beats are accented, subdivisions and count-in. */
+export type ClickSettings = {
+  sound: ClickSound;
+  /** 0..1 */
+  level: number;
+  /** Per beat of the bar: 0 silent, 1 normal, 2 accent. Shorter than the bar repeats; empty accents beat 1. */
+  pattern: number[];
+  /** Clicks per beat: 1, 2, 3 or 4. */
+  subdivision: number;
+  /** Bars of count-in before recording. */
+  countIn: number;
+  /** Only click while recording. */
+  recordOnly?: boolean;
+};
+export const DEFAULT_CLICK: ClickSettings = { sound: "beep", level: 0.7, pattern: [], subdivision: 1, countIn: 1 };
+
+/** A note left on the timeline, with replies. */
+export type Comment = {
+  id: string;
+  time: number;
+  /** Set for a range comment. */
+  end?: number;
+  /** Set when the note is about one track. */
+  track?: string;
+  author: string;
+  text: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  resolved?: boolean;
+  replies?: { id: string; author: string; text: string; at: number }[];
+};
+
+/** How timeline time is shown as SMPTE timecode. */
+export type Timecode = { fps: number; drop: boolean; /** Timecode of timeline zero, in seconds. */ start: number };
+
+/** An ADR (dialogue replacement) cue: a line to re-record against picture. */
+export type AdrCue = { id: string; start: number; end: number; character: string; line: string; note?: string; status: "todo" | "recorded" | "approved" };
+
+/** A named copy of the session kept inside the project. */
+export type Version = { id: string; name: string; at: number; note?: string; session: Session };
 
 /** A MIDI controller knob or fader bound to a mixer or effect control. */
 export type MidiMapping = {
@@ -236,9 +323,37 @@ export type Session = {
   references?: string[];
   /** Saved mix scenes: faders, pans, mutes, insert settings and send levels. */
   snapshots?: MixSnapshot[];
+  punch?: PunchRange;
+  click?: ClickSettings;
+  comments?: Comment[];
+  timecode?: Timecode;
+  adr?: AdrCue[];
+  /** Named versions, newest last. Their sessions never hold versions of their own. */
+  versions?: Version[];
+  groups?: ClipGroup[];
+  /** No tempo yet: the grid is in seconds until tempo guides are placed. */
+  freeTime?: boolean;
+  /** Bar-start times placed while in free time; they become the tempo map. */
+  tempoGuides?: number[];
+  /** Timeline regions that loop or choke what is under them, or mark restart points. */
+  regions?: Region[];
+  /** Other arrangements (scenes) of this project; they share its sources. */
+  scenes?: Scene[];
+  /** The name of the arrangement shown now, when the project has scenes. */
+  scene?: string;
 };
 
 export type SessionMeta = Partial<Record<"title" | "artist" | "album" | "albumArtist" | "year" | "genre" | "track" | "composer" | "comment" | "copyright" | "isrc", string>>;
+
+/**
+ * A timeline region. "loop" repeats the first `span` seconds of what is under it to its end,
+ * "choke" cuts each clip off where the next one on its track starts, "start" is a restart
+ * point that Return to start goes back to.
+ */
+export type Region = { id: string; kind: "loop" | "choke" | "start"; start: number; end: number; span?: number; name?: string };
+
+/** A stored arrangement. Its session holds no sources: those stay in the project's shared pool. */
+export type Scene = { id: string; name: string; session: Session };
 
 /** A tempo (and meter) change at the start of a bar. `bar` counts from 0, so bar 4 is the fifth bar. */
 export type TempoChange = { bar: number; tempo: number; meter: [number, number] };
@@ -411,12 +526,16 @@ export function usedSources(s: Session): Set<string> {
     for (const c of t.clips) if (!isMidi(c)) used.add(c.sourceId);
     for (const k of t.takes ?? []) for (const c of k.clips) used.add(c.sourceId);
     if (t.instrument?.sample) used.add(t.instrument.sample);
+    if (t.freeze) used.add(t.freeze.sourceId);
   }
   // Impulse responses loaded by convolver and cabinet inserts.
   for (const t of [s.master, ...s.tracks]) for (const e of t.inserts) if (e.ir) used.add(e.ir);
   for (const b of s.blocks?.fx ?? []) if (b.effect.ir) used.add(b.effect.ir);
   for (const r of s.references ?? []) used.add(r);
   if (s.video) used.add(s.video.sourceId);
+  // Named versions keep the audio they play, so restoring one never finds it missing.
+  for (const v of s.versions ?? []) for (const id of usedSources(v.session)) used.add(id);
+  for (const v of s.scenes ?? []) for (const id of usedSources({ ...v.session, sources: s.sources })) used.add(id);
   return includeOriginals(s.sources, used);
 }
 
