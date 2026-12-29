@@ -67,7 +67,9 @@ test("new inserts, sidechains, timed sends and effect blocks render in the mix",
     // A delayed send to a bus, and the same bus looping back into itself.
     const echo = async (feedback: boolean) => {
       const s = base();
-      s.tracks[0].clips = [clip("c", "kick", 0, 0.1)];
+      // One click, in a clip that is still playing when the echoes arrive: some browser versions
+      // stop a delay's output once the source feeding it has ended.
+      s.tracks[0].clips = [clip("c", "kick", 0, 0.45)];
       const bus = model.newTrack("bus", "Echo", 1, "bus");
       s.tracks.push(bus);
       s.tracks[0].sends = [{ id: "s", target: "bus", level: 1, pre: false, delay: 0.3 }];
