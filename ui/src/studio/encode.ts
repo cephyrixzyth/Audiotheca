@@ -19,12 +19,17 @@ export function quantize(x: number, bits: 16 | 24, dither?: () => number) {
   return Math.max(-max - 1, Math.min(max, Math.round(v)));
 }
 
-export function encodeWav(channels: Float32Array[], sampleRate: number, bits: BitDepth = 16, dither = false): Blob {
+/**
+ * WAV writer. More than two channels (or an explicit `channelMask`) writes
+ * WAVE_FORMAT_EXTENSIBLE so players know which speaker each channel feeds.
+ */
+export function encodeWav(channels: Float32Array[], sampleRate: number, bits: BitDepth = 16, dither = false, channelMask?: number): Blob {
   const n = channels[0]?.length ?? 0;
   const ch = channels.length;
   const bytes = bits / 8;
   const float = bits === 32;
-  const fmtSize = float ? 18 : 16;
+  const extensible = channelMask !== undefined || ch > 2;
+  const fmtSize = extensible ? 40 : float ? 18 : 16;
   const factSize = float ? 12 : 0;
   const header = 12 + 8 + fmtSize + factSize + 8;
   const buffer = new ArrayBuffer(header + n * ch * bytes);
@@ -37,19 +42,30 @@ export function encodeWav(channels: Float32Array[], sampleRate: number, bits: Bi
   tag(8, "WAVE");
   tag(12, "fmt ");
   view.setUint32(16, fmtSize, true);
-  view.setUint16(20, float ? 3 : 1, true);
+  view.setUint16(20, extensible ? 0xfffe : float ? 3 : 1, true);
   view.setUint16(22, ch, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * ch * bytes, true);
   view.setUint16(32, ch * bytes, true);
   view.setUint16(34, bits, true);
   let at = 36;
-  if (float) {
+  if (extensible) {
+    view.setUint16(36, 22, true);
+    view.setUint16(38, bits, true);
+    view.setUint32(40, channelMask ?? 0, true);
+    // KSDATAFORMAT_SUBTYPE_PCM or _IEEE_FLOAT: {0000000x-0000-0010-8000-00aa00389b71}
+    const guid = [float ? 3 : 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+    guid.forEach((b, i) => view.setUint8(44 + i, b));
+    at = 60;
+  } else if (float) {
     view.setUint16(36, 0, true);
-    tag(38, "fact");
-    view.setUint32(42, 4, true);
-    view.setUint32(46, n, true);
-    at = 50;
+    at = 38;
+  }
+  if (float) {
+    tag(at, "fact");
+    view.setUint32(at + 4, 4, true);
+    view.setUint32(at + 8, n, true);
+    at += 12;
   }
   tag(at, "data");
   view.setUint32(at + 4, n * ch * bytes, true);

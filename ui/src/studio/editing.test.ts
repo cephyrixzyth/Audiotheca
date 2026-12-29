@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { batchClips, renameFrom, soundRegions, stripClips, transientTimes, DEFAULT_STRIP } from "./clipBatch";
 import { deleteSection, duplicateSection, moveSection, sections } from "./sections";
 import { freezeKey, freezeState, playableSession, unfreeze } from "./freeze";
+import { expandBlocks } from "./blocks";
+import { defaultEffect } from "./effects";
 import { adrCsv, formatFrames, formatTimecode, markersEdl, parseTimecode } from "./timecode";
 import { cutSpans, cutsForWords, fillerIndexes, parseSubtitles, searchWords, sessionWords, toSrt, toVtt } from "./transcript";
 import { changeList, conformSession, mapCuts, readCut } from "./conform";
@@ -126,6 +128,21 @@ describe("freeze", () => {
     expect(freezeState(edited, edited.tracks[0])).toBe("stale");
     expect(playableSession(edited).tracks[0].clips[0].sourceId).toBe("a");
     expect(unfreeze(frozen, "t").tracks[0].freeze).toBeUndefined();
+  });
+  it("leaves the frozen track out of effect blocks it already has rendered in", () => {
+    const s = session([{ ...newClip("c", src("a"), 1), length: 2 }]);
+    s.sources.push(src("f", 3));
+    s.blocks = { fx: [{ id: "b", scope: "tracks", tracks: ["t"], start: 1, end: 2, effect: defaultEffect("filter", "e") }], automation: [{ id: "v", scope: "tracks", tracks: ["t"], start: 1, end: 2, param: "volume", points: [{ time: 1, value: 0.5 }] }], sends: [] };
+    const t = s.tracks[0];
+    const frozen: Session = { ...s, tracks: [{ ...t, freeze: { sourceId: "f", key: freezeKey(s, t), start: 1 } }] };
+    expect(freezeState(frozen, frozen.tracks[0])).toBe("frozen");
+    const played = expandBlocks(playableSession(frozen)).tracks[0];
+    expect(played.inserts).toEqual([]);
+    // Fader automation blocks still apply to the frozen audio.
+    expect(played.automation.some((l) => l.param === "volume")).toBe(true);
+    // Changing the block makes the freeze stale.
+    const moved: Session = { ...frozen, blocks: { ...frozen.blocks!, fx: [{ ...frozen.blocks!.fx[0], end: 3 }] } };
+    expect(freezeState(moved, moved.tracks[0])).toBe("stale");
   });
   it("survives a save and a source remap", () => {
     const s = session([{ ...newClip("c", src("a"), 1), length: 2 }]);

@@ -1,7 +1,13 @@
 import { normalizeLayout } from "./surfaceLayout";
 /** Checks a session read from a file or browser storage before the studio trusts it. */
-import { EFFECTS, clampParam, graphEffectId } from "./effects";
+import { EFFECTS, IR_TYPES, SIDECHAIN_TYPES, clampParam, graphEffectId } from "./effects";
 import { cleanGraph } from "./effectGraph";
+import { MAX_BLOCKS, blockParamRange, emptyBlocks } from "./blocks";
+import { MAX_SNAPSHOTS } from "./mixSnapshots";
+import type { MixSnapshot } from "./mixSnapshots";
+import { LFO_SHAPES, MAX_MODULATORS, MAX_MOD_TARGETS, MOD_KINDS, MOD_SYNCS } from "./modulators";
+import type { LfoShape, Modulator, ModulatorKind } from "./modulators";
+import type { BlockScope, TimelineBlocks } from "./blocks";
 import type { Effect, EffectType } from "./effects";
 import type {
   AutomationLane,
@@ -56,7 +62,152 @@ function effect(v: unknown): Effect {
   const params: Record<string, number> = {};
   for (const spec of EFFECTS[type].params)
     params[spec.key] = typeof raw[spec.key] === "number" ? clampParam(type, spec.key, raw[spec.key] as number) : spec.value;
-  return { id: str(e.id, 80), type, bypass: bool(e.bypass), params, ...(type === "graph" ? { graph: cleanGraph(e.graph, graphEffectId) } : {}) };
+  const regs = spans(e.regions);
+  return {
+    id: str(e.id, 80),
+    type,
+    bypass: bool(e.bypass),
+    params,
+    ...(typeof e.sidechain === "string" && SIDECHAIN_TYPES.has(type) ? { sidechain: str(e.sidechain, 80) } : {}),
+    ...(typeof e.ir === "string" && IR_TYPES.has(type) ? { ir: str(e.ir, 80) } : {}),
+    ...(regs.length ? { regions: regs } : {}),
+    ...(type === "graph" ? { graph: cleanGraph(e.graph, graphEffectId) } : {}),
+  };
+}
+
+/** Timeline spans, sorted, dropping empty or malformed ones. */
+function spans(v: unknown): { start: number; end: number }[] {
+  if (!Array.isArray(v)) return [];
+  return list(v, 256, "regions")
+    .map((x) => obj(x))
+    .map((r) => ({ start: num(r.start, 0, MAX_TIME), end: num(r.end, 0, MAX_TIME) }))
+    .filter((r) => r.end > r.start)
+    .sort((a, b) => a.start - b.start);
+}
+
+function scope(r: Record<string, unknown>, ids: Set<string>): BlockScope | null {
+  if (r.scope === "tracks") {
+    const tracks = (Array.isArray(r.tracks) ? r.tracks : []).filter((x): x is string => typeof x === "string" && ids.has(x));
+    return tracks.length ? { scope: "tracks", tracks } : null;
+  }
+  return typeof r.under === "string" && ids.has(r.under) ? { scope: "above", under: r.under } : null;
+}
+
+function modulators(v: unknown, tracks: Track[]): { modulators?: Modulator[] } {
+  if (!Array.isArray(v)) return {};
+  const strips = new Set([MASTER, ...tracks.map((t) => t.id)]);
+  const out = list(v, MAX_MODULATORS, "modulators").map((x): Modulator => {
+    const m = obj(x);
+    const kind = (Object.keys(MOD_KINDS) as ModulatorKind[]).includes(m.kind as ModulatorKind) ? (m.kind as ModulatorKind) : "lfo";
+    const shape = (Object.keys(LFO_SHAPES) as LfoShape[]).includes(m.shape as LfoShape) ? (m.shape as LfoShape) : "sine";
+    const targets = list(m.targets ?? [], MAX_MOD_TARGETS, "modulator targets").map((y) => {
+      const t = obj(y);
+      return { strip: str(t.strip, 80), param: str(t.param, 200), depth: num(t.depth ?? 0.5, -1, 1) };
+    }).filter((t) => strips.has(t.strip) && /^(volume|pan|send:.+|fx:[^:]+:[^:]+)$/.test(t.param));
+    return {
+      id: str(m.id, 80),
+      name: typeof m.name === "string" ? m.name.slice(0, 100) : MOD_KINDS[kind],
+      kind,
+      rate: num(m.rate ?? 1, 0.01, 40),
+      sync: (MOD_SYNCS as readonly number[]).includes(m.sync as number) ? (m.sync as number) : 0,
+      shape,
+      smooth: num(m.smooth ?? 0, 0, 1),
+      ...(typeof m.source === "string" && tracks.some((t) => t.id === m.source) ? { source: m.source } : {}),
+      attack: num(m.attack ?? 0.01, 0.001, 2),
+      release: num(m.release ?? 0.2, 0.005, 5),
+      value: num(m.value ?? 0, 0, 1),
+      bypass: bool(m.bypass),
+      targets,
+    };
+  });
+  return out.length ? { modulators: out } : {};
+}
+
+function snapshots(v: unknown): { snapshots?: MixSnapshot[] } {
+  if (!Array.isArray(v)) return {};
+  const out = list(v, MAX_SNAPSHOTS, "snapshots").map((x): MixSnapshot => {
+    const m = obj(x);
+    const raw = m.strips && typeof m.strips === "object" ? (m.strips as Record<string, unknown>) : {};
+    const strips: MixSnapshot["strips"] = {};
+    for (const [id, value] of Object.entries(raw).slice(0, 1000)) {
+      const st = obj(value);
+      strips[id.slice(0, 80)] = {
+        volume: num(st.volume ?? 1, 0, MAX_VOLUME),
+        ...(typeof st.pan === "number" ? { pan: num(st.pan, -1, 1) } : {}),
+        ...(typeof st.mute === "boolean" ? { mute: st.mute } : {}),
+        inserts: list(st.inserts ?? [], 16).map(effect).map(({ id: eid, type, bypass, params }) => ({ id: eid, type, bypass, params })),
+        sends: list(st.sends ?? [], 32).map((y) => {
+          const k = obj(y);
+          return { id: str(k.id, 80), level: num(k.level, 0, MAX_VOLUME), ...(k.mute === true ? { mute: true } : {}) };
+        }),
+      };
+    }
+    return { id: str(m.id, 80), name: typeof m.name === "string" ? m.name.slice(0, 100) : "Snapshot", strips };
+  });
+  return out.length ? { snapshots: out } : {};
+}
+
+function timelineBlocks(v: unknown, tracks: Track[]): { blocks?: TimelineBlocks } {
+  if (!v || typeof v !== "object") return {};
+  const b = obj(v);
+  const ids = new Set(tracks.map((t) => t.id));
+  const busses = new Set(tracks.filter((t) => t.kind === "bus").map((t) => t.id));
+  const out = emptyBlocks();
+  const head = (r: Record<string, unknown>) => {
+    const start = num(r.start, 0, MAX_TIME);
+    return { id: str(r.id, 80), ...(typeof r.name === "string" ? { name: r.name.slice(0, 100) } : {}), start, end: Math.max(start + 0.01, num(r.end, 0, MAX_TIME)) };
+  };
+  for (const x of list(b.fx ?? [], MAX_BLOCKS, "effect blocks")) {
+    const r = obj(x);
+    const sc = scope(r, ids);
+    if (!sc) continue;
+    const fx = effect(r.effect);
+    delete fx.regions;
+    const mixPoints = Array.isArray(r.mix) ? list(r.mix, 10000, "points").map((p) => {
+      const k = obj(p);
+      return { time: num(k.time, 0, MAX_TIME), value: num(k.value, 0, 1) };
+    }).sort((a, c) => a.time - c.time) : [];
+    out.fx.push({ ...head(r), ...sc, effect: fx, ...(mixPoints.length ? { mix: mixPoints } : {}) });
+  }
+  for (const x of list(b.automation ?? [], MAX_BLOCKS, "automation blocks")) {
+    const r = obj(x);
+    const sc = scope(r, ids);
+    const param = typeof r.param === "string" ? r.param : "";
+    const ok = ["volume", "pan", "mute"].includes(param) || /^fx:[a-z]+:[a-zA-Z0-9]+$/.test(param) && (param.split(":")[1] in EFFECTS);
+    if (!sc || !ok) continue;
+    const range = blockParamRange(param);
+    const points = list(r.points ?? [], 10000, "points").map((p) => {
+      const k = obj(p);
+      return { time: num(k.time, 0, MAX_TIME), value: num(k.value, range.min, range.max) };
+    }).sort((a, c) => a.time - c.time);
+    out.automation.push({ ...head(r), ...sc, param, points, ...(r.reverse === true ? { reverse: true } : {}) });
+  }
+  for (const x of list(b.sends ?? [], MAX_BLOCKS, "send blocks")) {
+    const r = obj(x);
+    const sc = scope(r, ids);
+    if (!sc || typeof r.target !== "string" || !busses.has(r.target)) continue;
+    out.sends.push({ ...head(r), ...sc, target: r.target, level: num(r.level ?? 1, 0, MAX_VOLUME), pre: bool(r.pre), offset: num(r.offset ?? 0, -2, 4) });
+  }
+  return out.fx.length || out.automation.length || out.sends.length ? { blocks: out } : {};
+}
+
+const META_KEYS = ["title", "artist", "album", "albumArtist", "year", "genre", "track", "composer", "comment", "copyright", "isrc"] as const;
+function meta(v: unknown): { meta?: Session["meta"] } {
+  if (!v || typeof v !== "object") return {};
+  const out: NonNullable<Session["meta"]> = {};
+  for (const k of META_KEYS) {
+    const x = (v as Record<string, unknown>)[k];
+    if (typeof x === "string" && x.trim()) out[k] = x.slice(0, 500);
+  }
+  return Object.keys(out).length ? { meta: out } : {};
+}
+
+function spatial(v: unknown): { spatial?: Track["spatial"] } {
+  if (!v || typeof v !== "object") return {};
+  const r = v as { role?: unknown; bed?: unknown };
+  if (r.role === "object") return { spatial: { role: "object" } };
+  if (r.role === "bed" && ["front", "center", "rear", "wide", "lfe"].includes(r.bed as string)) return { spatial: { role: "bed", bed: r.bed as "front" } };
+  return {};
 }
 
 function lanes(v: unknown): AutomationLane[] {
@@ -441,7 +592,17 @@ export function parseSession(raw: unknown, nested = false): Session {
     }
     const sends: Send[] = list(t.sends ?? [], 32).map((y) => {
       const s = obj(y);
-      return { id: str(s.id, 80), target: str(s.target, 80), level: num(s.level, 0, MAX_VOLUME), pre: bool(s.pre), mute: bool(s.mute) };
+      const regs = spans(s.regions);
+      return {
+        id: str(s.id, 80),
+        target: str(s.target, 80),
+        level: num(s.level, 0, MAX_VOLUME),
+        pre: bool(s.pre),
+        mute: bool(s.mute),
+        ...(regs.length ? { regions: regs } : {}),
+        ...(typeof s.delay === "number" && s.delay > 0 ? { delay: num(s.delay, 0, 4) } : {}),
+        ...(typeof s.reverse === "number" && s.reverse > 0 ? { reverse: num(s.reverse, 0.01, 2) } : {}),
+      };
     });
     return {
       id,
@@ -466,6 +627,7 @@ export function parseSession(raw: unknown, nested = false): Session {
       ...(kind !== "bus" && t.choke !== undefined ? { choke: num(t.choke, 0.001, 2) } : {}),
       ...(takes.length ? { takes, showTakes: bool(t.showTakes) } : {}),
       ...(typeof t.height === "number" && Number.isFinite(t.height) ? { height: Math.round(num(t.height, TRACK_ROW_MIN, TRACK_ROW_MAX)) } : {}),
+      ...spatial(t.spatial),
       ...(kind !== "bus" && t.freeze ? frozen(t.freeze) : {}),
       ...(typeof t.tempo === "number" && Number.isFinite(t.tempo) ? { tempo: num(t.tempo, 20, 300) } : {}),
     };
@@ -481,7 +643,8 @@ export function parseSession(raw: unknown, nested = false): Session {
   const busses = new Set(tracks.filter((t) => t.kind === "bus").map((t) => t.id));
   for (const t of tracks) {
     if (t.output !== MASTER && (!busses.has(t.output) || t.output === t.id)) t.output = MASTER;
-    t.sends = t.sends.filter((s) => busses.has(s.target) && s.target !== t.id);
+    // A send back into its own bus is only kept when it is delayed (a feedback loop).
+    t.sends = t.sends.filter((s) => busses.has(s.target) && (s.target !== t.id || !!s.delay));
   }
   const m = d.master ? obj(d.master) : {};
   const markers: Marker[] = list(d.markers ?? [], 1000, "markers").map((x) => {
@@ -605,6 +768,13 @@ export function parseSession(raw: unknown, nested = false): Session {
     ...(video ? { video } : {}),
     ...(midiMap.length ? { midiMap } : {}),
     ...(tempoMap.length ? { tempoMap: tempoMap.filter((c, i) => i === 0 || c.bar !== tempoMap[i - 1].bar) } : {}),
+    ...meta(d.meta),
+    ...timelineBlocks(d.blocks, tracks),
+    ...modulators(d.modulators, tracks),
+    ...snapshots(d.snapshots),
+    ...(Array.isArray(d.references) && d.references.some((r) => sources.some((x) => x.id === r))
+      ? { references: [...new Set(d.references.filter((r): r is string => typeof r === "string" && sources.some((x) => x.id === r)))].slice(0, 16) }
+      : {}),
     ...(d.mixerLayout && typeof d.mixerLayout === "object" ? { mixerLayout: normalizeLayout(d.mixerLayout, [...tracks.map((t) => t.id), MASTER]) } : {}),
     ...(punch ? { punch } : {}),
     ...(click ? { click } : {}),
@@ -626,19 +796,24 @@ export function remapSources(s: Session, fresh: () => string, shared?: Map<strin
   const map = shared ?? new Map<string, string>();
   for (const src of s.sources) if (!map.has(src.id)) map.set(src.id, src.voice ? src.id : fresh());
   const clip = (c: Clip) => (c.notes ? c : { ...c, sourceId: map.get(c.sourceId)! });
+  const fxIr = (e: Effect): Effect => (e.ir ? { ...e, ir: map.get(e.ir) ?? e.ir } : e);
   const remapped: Session = {
-      ...s,
-      sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}), ...(x.script ? { script: { ...x.script, from: map.get(x.script.from)! } } : {}), ...(x.plugins?.from !== undefined ? { plugins: { ...x.plugins, from: map.get(x.plugins.from)! } } : {}), ...(x.repair ? { repair: { ...x.repair, from: map.get(x.repair.from)! } } : {}) })),
-      tracks: s.tracks.map((t) => ({
-        ...t,
-        clips: t.clips.map(clip),
-        ...(t.instrument?.sample ? { instrument: { ...t.instrument, sample: map.get(t.instrument.sample) ?? t.instrument.sample } } : {}),
-        ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
-        ...(t.freeze ? { freeze: { ...t.freeze, sourceId: map.get(t.freeze.sourceId) ?? t.freeze.sourceId } } : {}),
-      })),
-      ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
-      ...(s.versions ? { versions: s.versions.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
-      ...(s.scenes ? { scenes: s.scenes.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
+    ...s,
+    sources: s.sources.map((x) => ({ ...x, id: map.get(x.id)!, ...(x.origin ? { origin: { ...x.origin, from: map.get(x.origin.from)! } } : {}), ...(x.script ? { script: { ...x.script, from: map.get(x.script.from)! } } : {}), ...(x.plugins?.from !== undefined ? { plugins: { ...x.plugins, from: map.get(x.plugins.from)! } } : {}), ...(x.repair ? { repair: { ...x.repair, from: map.get(x.repair.from)! } } : {}) })),
+    tracks: s.tracks.map((t) => ({
+      ...t,
+      inserts: t.inserts.map(fxIr),
+      clips: t.clips.map(clip),
+      ...(t.instrument?.sample ? { instrument: { ...t.instrument, sample: map.get(t.instrument.sample) ?? t.instrument.sample } } : {}),
+      ...(t.takes ? { takes: t.takes.map((k) => ({ ...k, clips: k.clips.map(clip) })) } : {}),
+      ...(t.freeze ? { freeze: { ...t.freeze, sourceId: map.get(t.freeze.sourceId) ?? t.freeze.sourceId } } : {}),
+    })),
+    master: { ...s.master, inserts: s.master.inserts.map(fxIr) },
+    ...(s.references ? { references: s.references.map((r) => map.get(r) ?? r) } : {}),
+    ...(s.blocks ? { blocks: { ...s.blocks, fx: s.blocks.fx.map((x) => ({ ...x, effect: fxIr(x.effect) })) } } : {}),
+    ...(s.video ? { video: { ...s.video, sourceId: map.get(s.video.sourceId)! } } : {}),
+    ...(s.versions ? { versions: s.versions.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
+    ...(s.scenes ? { scenes: s.scenes.map((v) => ({ ...v, session: remapSources(v.session, fresh, map).session })) } : {}),
   };
   // A freeze that was current stays current under the new source ids.
   remapped.tracks = remapped.tracks.map((t, i) => {
