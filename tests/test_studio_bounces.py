@@ -77,3 +77,58 @@ def test_requires_auth(studio_client):
     client, _library = studio_client
     client.headers.pop("Authorization", None)
     assert client.post("/api/studio/bounces", params={"name": "a.wav"}, content=b"x").status_code == 401
+
+
+def test_saves_lossy_bounces(studio_client):
+    client, library = studio_client
+    for name in ("mix.mp3", "mix.m4a", "mix.opus"):
+        assert client.post("/api/studio/bounces", params={"name": name}, content=b"x").status_code == 200
+    assert sorted(p.suffix for p in (library / "Studio Bounces").iterdir()) == [".m4a", ".mp3", ".opus"]
+
+
+def test_transcode_command_maps_tags():
+    from api.routers.studio import transcode_command
+
+    cmd = transcode_command("ffmpeg", "in.wav", "out.mp3", "mp3", 192, {"title": "Song", "albumArtist": "Band", "evil": "x"})
+    assert cmd[-1] == "out.mp3"
+    assert "title=Song" in cmd and "album_artist=Band" in cmd
+    assert not any(part.startswith("evil") for part in cmd)
+    assert cmd[cmd.index("-b:a") + 1] == "192k"
+
+
+def test_transcode_rejects_unknown_format(studio_client):
+    client, _library = studio_client
+    assert client.post("/api/studio/transcode", params={"format": "exe"}, content=b"x" * 100).status_code == 400
+
+
+def test_transcode_without_ffmpeg(studio_client, monkeypatch):
+    from audiotheca import convert
+
+    client, _library = studio_client
+    monkeypatch.setattr(convert, "_ffmpeg", lambda: None)
+    res = client.post("/api/studio/transcode", params={"format": "aac"}, content=b"x" * 100)
+    assert res.status_code == 501
+    assert client.get("/api/studio/transcode/status").json()["available"] is False
+
+
+def test_transcode_with_ffmpeg(studio_client, tmp_path):
+    import io
+    import shutil
+    import struct
+    import wave
+
+    from audiotheca import convert
+
+    if not convert._ffmpeg() or not shutil.which(convert._ffmpeg() or ""):
+        pytest.skip("ffmpeg not installed")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(b"".join(struct.pack("<hh", (i * 37) % 2000 - 1000, 0) for i in range(48000)))
+    client, _library = studio_client
+    res = client.post("/api/studio/transcode", params={"format": "mp3", "bitrate": 128, "tags": '{"title": "Test"}'}, content=buf.getvalue())
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"] == "audio/mpeg"
+    assert res.content[:3] == b"ID3" or res.content[0] == 0xFF
