@@ -16,6 +16,7 @@ import { ToastProvider, TooltipProvider } from "./ui";
 import { bootstrapTheme } from "./themes/themeEngine";
 import { applyLabelMode } from "./utils/labelMode";
 import { applyLookPrefs } from "./utils/lookPrefs";
+import { registerServiceWorker } from "./pwa";
 import "./index.css";
 import "./themes/workspaceThemes.css";
 import "./themes/gearSkins.css";
@@ -23,6 +24,7 @@ import "./themes/gearSkins.css";
 bootstrapTheme();
 applyLabelMode();
 applyLookPrefs();
+registerServiceWorker();
 
 function DesktopStartup() {
   const [ready, setReady] = useState(false);

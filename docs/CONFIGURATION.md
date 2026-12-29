@@ -23,6 +23,9 @@ Copy [.env.example](../.env.example) to `.env` for local overrides (load manuall
 | `AUDIOTHECA_INCOMING_DIRS` | *(empty)* | Comma-separated extra folders allowed as the import pipeline's incoming folder (it must otherwise sit under a library root) |
 | `AUDIOTHECA_EXTENSIONS` | `0` | Set to `1` to load Python extensions (see `EXTENSIONS.md`) |
 | `AUDIOTHECA_EXTENSIONS_DIR` | `<AUDIOTHECA_HOME>/extensions` | Folder extensions are loaded from |
+| `AUDIOTHECA_EXTENSIONS_INSTALL` | `0` | Set to `1` to allow installing extensions from online catalogs (built-in catalog entries only need `AUDIOTHECA_EXTENSIONS=1`) |
+| `AUDIOTHECA_LISTEN_DIR` | `<reports>/listen` | Listening index, podcasts, cover cache and speaker settings (see `LISTENING.md`) |
+| `AUDIOTHECA_SUBSONIC` | `0` | Set to `1` to turn on the Subsonic / OpenSubsonic player API at `/rest/` |
 
 Example:
 
@@ -84,6 +87,10 @@ Alternative allowlist file: `dedupe_reports/.library_roots.json` (see API securi
 | `AUDIOTHECA_NOCTIFLUX_OUTPUT` | Folder where Noctiflux writes results, as Audiotheca sees it |
 | `AUDIOTHECA_OSC_HOST` | Host for OSC out from Studio and DJ mode, for example the computer running Eidolarium (turns OSC out on; see [Studio](STUDIO.md#osc-out)) |
 | `AUDIOTHECA_OSC_PORT` | UDP port for OSC out (default 9000) |
+| `AUDIOTHECA_EVENT_LOG` | File for the built-in event log extension (default `<reports>/events.jsonl`) |
+| `AUDIOTHECA_WHISPER_DIR` | Where Whisper model files are cached (default `~/.cache/whisper`); `TORCH_HOME` and `HF_HOME` move the Demucs and Faster Whisper caches |
+
+Network ports used by the listening features, when turned on: UDP 1900 (DLNA discovery, LAN only), UDP 8000 (OSC in, LAN only, configurable), and outgoing TCP to a Snapcast server (1705 control, 4953 audio by default) and an MQTT broker (1883).
 
 ---
 

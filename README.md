@@ -468,6 +468,7 @@ For an offline, read-only project landing page with roadmap, quality, and docs s
 | **[Testing](docs/TESTING.md)** | External testers — setup, checklist, smoke tests |
 | **[User guide](docs/USER_GUIDE.md)** | Daily workflow, tabs, staged rollout |
 | **[Studio](docs/STUDIO.md)** | The built-in DAW: timeline, MIDI and piano roll, editing, comping, time and pitch, mixer, effects, automation, recording, video, bounce |
+| **[Listening](docs/LISTENING.md)** | The music player, player apps (Subsonic API), share links, podcasts, speakers and rooms, room correction, events and webhooks, control surfaces, AI models |
 | **[Install](docs/INSTALL.md)** | Requirements, 7-Zip, performance tuning |
 | **[Configuration](docs/CONFIGURATION.md)** | Environment variables, paths, scan options |
 | **[Feature guide](docs/FEATURE_GUIDE.md)** | Phases, archive peek, reports, API |

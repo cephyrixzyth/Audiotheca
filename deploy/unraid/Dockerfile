@@ -26,7 +26,7 @@ ARG ENGINE_VERSION=11.0.0
 ARG AUDIOTHECA_SOURCE_REVISION=unknown
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx p7zip-full curl tini clamav gettext-base gosu openssl libchromaprint-tools rclone \
+    && apt-get install -y --no-install-recommends nginx p7zip-full curl tini clamav gettext-base gosu openssl libchromaprint-tools rclone ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /etc/nginx/sites-enabled/default
 
