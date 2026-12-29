@@ -66,6 +66,69 @@ Each MIDI track plays one built-in instrument, set in the inspector: a two-oscil
 
 **Sampler and granular:** these two play audio from the session. Pick a **Sample** under the instrument preset, or select any audio clip and press **Play on a sampler**, which adds a MIDI track whose sampler starts where the clip does. The sampler plays the sample at each note's pitch against its **Root note**, from a **Start** point, optionally looped, with attack and release. The granular instrument builds a cloud of short overlapping grains from around a **Position** in the sample, with **Spray** (how far grains wander), **Grain size**, **Density**, **Pitch jitter** and **Stereo width**. Grains are seeded, so a bounce sounds the same every time. Switching between sample presets keeps the chosen sample.
 
+### Step sequencer
+
+Open **Step sequencer** (or the **Beats and sequencing** layout). Select a MIDI clip and press **Add a drum pattern** or **Add a melodic pattern**, or start a one-bar pattern clip at the playhead. Each row is one note; click a step to switch it on. The pattern loops over the clip, follows the tempo map, and plays alongside any notes already in the clip, so it stays editable.
+
+- **Steps are** sets the step length (1/4 to 1/32, with triplets), **Steps** the pattern length (up to 64), **Swing** pushes every second step late. **Starter beats** fills a drum pattern with four on the floor, backbeat, breakbeat, trap, boom bap, two-step, dembow or bossa.
+- Each step has a velocity, a **probability**, a **condition** (always, first pass, not first pass, if the previous step played or not, or pass A of every B), **ratchets** (up to 8 hits in the step, with a rising or falling velocity), a **nudge** off the grid, a **gate** length (longer than a step ties into the next ones) and a **pitch offset** for melodic lanes. Shift-click or right-click a step to edit it; pick a lane above the grid to see that setting as bars, and use the mouse wheel on a step to change it.
+- Click a row's name to set it up: its own number of steps (rows of different lengths make polymeters), name, shift left or right, Euclidean fill, random hits, or remove it. **M** and **S** mute and solo rows.
+- **Reroll chances** gives probability steps new dice; the same dice play every time, so a bounce matches what you heard. **To notes** writes the pattern into the clip as notes for the piano roll; **Turn the notes into steps** goes the other way.
+
+### MIDI effects
+
+A MIDI track's inspector has a chain of **MIDI effects** that change notes as they play, before the instrument. The clips keep what you wrote, the effects can be reordered, switched off or randomized, and bounces, **Export .mid** and instrument-plugin renders include them.
+
+- **Arpeggiator**: up, down, up and down, down and up, with repeated ends, as played, random, random walk, chord, converge, diverge, thumb and pinky; rate from 1/1 to 1/64 with dotted and triplet values; 1 to 4 octaves; gate, swing, steps before it restarts, accents and fixed velocity. It also runs live from a MIDI keyboard.
+- **Chord**: 27 chord shapes or diatonic triads, sevenths and ninths in a chosen key and scale, with inversion, spread, strum (up, down or alternating) and velocity fall.
+- **Scale lock**: 23 scales on any root; out-of-key notes move to the nearest, up or down, are removed, or the white keys play the scale.
+- **Follow chord track**: fits notes to the chord at each moment (chord tones, chord scale, root only for bass) or transposes them with each root.
+- **Groove**, **Humanize** (seeded), **Velocity** (scale, offset, compress, range), **Transpose** (with a note range), **Note echo** (beat-synced repeats with fade and pitch steps), **Random** (drop notes, pitch and octave jumps, seeded) and **Note length** (scale, fixed beats or legato).
+
+**Grooves:** the groove menu has swing at 54 to 75% for eighths and sixteenths, a triplet shuffle, laid-back and pushed feels and more. **Extract groove from the selected clip** measures the timing and accents of a MIDI clip, or of the hits in an audio clip, into a groove of your own that is saved with the project. Use a groove in a **Groove** MIDI effect, or **Apply to the clip's notes** to move them for good.
+
+### Chord track
+
+The **Chord track** panel holds chords along the timeline: add one at a bar, set its root, chord (27 qualities) and bass note, or **Write a progression** in any key (pop, doo-wop, ii–V–I, canon, Andalusian, 12-bar blues, neo soul and more). **Chords from the selected clip** names the chords a MIDI clip plays. **Make a part from the chords** adds a MIDI track playing block chords, a pad, stabs, an arpeggio or a bass line. Tracks with the **Follow chord track** effect move their notes to fit.
+
+### Randomize and mutate
+
+**Randomize** gives an instrument, an insert effect or a MIDI effect new random settings; **Mutate** nudges every setting a little. Levels and mix stay where they are, and each press is one undo step.
+
+### More instruments
+
+Five more built-in instruments sit beside the synth, sampler and granular:
+
+- **Wavetable**: morphs through a table of waveforms (nine built-in tables, or frames cut from a session sample) with a position that can sweep or follow an LFO, unison voices with detune, and stereo width.
+- **FM**: four operators in 9 routings (algorithms), each with its own ratio, level and envelope, and velocity to brightness.
+- **Duo FM**: two operators that modulate each other (cross-mod), with a noise mix and a stereo width control.
+- **Noise**: eight noise colors (white, pink, brown, blue, violet, velvet, crackle and sample-and-hold) through a key-tracked filter and an optional pitched resonator, for hats, wind, breaths and drones.
+- **Vocal**: a vocal tract with tongue height, tongue front and lip controls that bend the formants, so the vowel moves as you play.
+
+Every instrument shares the same parameter names for pitch, tone and envelope, so an automation lane or a MIDI mapping for pitch, cutoff or release keeps working when you change the instrument. The granular instrument has speed, size, pitch, transpose, smoothness and regularity controls, and the sampler has start, end and slices.
+
+### Per-note expression
+
+Each note can carry its own **bend** (up to ±48 semitones), **pressure** and **timbre** curves. In the piano roll, switch the lower lane from **Velocity** to one of them and draw the curve for the selected notes, or press a shape (scoop, fall, bend up a tone, vibrato, swell, fade, open, close). Bends show over the notes in the grid. Notes recorded from a per-note expressive (MPE) controller keep their bend, pressure and timbre (CC 74); a normal keyboard's pitch wheel bends ±2 semitones.
+
+### Score
+
+The **Score** panel shows the selected MIDI clip as a grand staff with its key (guessed, or chosen), a grid to read rhythms at, and split point between the staves. **Export MusicXML** opens in notation programs, **Export SVG** and **Print** save the page, and clicking a bar moves the playhead there.
+
+### Clip settings for MIDI
+
+MIDI clips have their own **Clip pan** and **Clip transpose** in the inspector, on top of the clip gain, so the same part can sit in two places or two keys. An automation lane's **Range** button sets the lowest and highest value the lane can reach; existing points are rescaled into the new range.
+
+**Play from the keyboard:** tick it on an audio clip in the inspector and a MIDI keyboard plays that clip's window like a sampler, pitched from middle C.
+
+### Texture field
+
+The **Texture field** panel (in the **Sound design** layout) is a square of sound nodes (tones, voices, grains from a session sample, and noise). Nearby nodes bend each other's pitch and level: the closer they are, the stronger. Drag nodes, click one to switch it off, **Freeze** stops them drifting, **Randomize** starts a new field from a new seed, and a key and scale keep the tones in tune. **Preview** plays it, **Add to timeline** renders it to a new track. The same seed renders the same field again.
+
+### Sample kits
+
+The **Sample kits** panel slices the selected audio clip at its hits (with a sensitivity), into equal parts, or on the beat grid, with slice points moved to zero crossings. **Split clip at slices** cuts the clip on the timeline, and **Slice sampler track** makes a MIDI track that plays one slice per key. Slices, or any project sounds, go into a kit of pads with names and loop points, and **Export kit** writes a ZIP in one of these layouts: an SFZ instrument, a Decent Sampler preset, a plain WAV folder, numbered drum folders, single-file sample chains, or the sample rate, bit depth and channel count that common hardware samplers load without converting.
+
 **MIDI keyboards:** press **Connect MIDI keyboard** in the Recording panel (Chrome, Edge, Firefox and the desktop app; Safari has no Web MIDI). Notes play on the armed MIDI track, or the selected one. Record onto an armed MIDI track with **● Record**; notes recorded while looping are merged into one clip.
 
 ## Editing
@@ -140,7 +203,7 @@ The comp is ordinary clips on the track, so you can keep editing it with every o
 
 ## Time
 
-The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. For a song that changes speed or meter, open **Tempo changes** under the timeline and press **Add change at the playhead**; each change starts at a bar line and has its own tempo and meter, and shows on the ruler as ♩ with the tempo and meter. Clips keep their place in time, while the grid, snapping, bar numbers, ruler, metronome and count-in follow the changes. Tempo-synced delays use the starting tempo. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
+The ruler shows Bars|Beats or Min:Sec. Set **Tempo** and **Meter** in the transport bar. For a song that changes speed or meter, open **Tempo changes** under the timeline and press **Add change at the playhead**; each change starts at a bar line and has its own tempo and meter, and shows on the ruler as ♩ with the tempo and meter. Clips keep their place in time, while the grid, snapping, bar numbers, ruler, metronome and count-in follow the changes. Tick **Ramp** on a change to glide from the previous tempo to it over the bars before it; step patterns, MIDI effects and MIDI clock out follow the ramp. Tempo-synced delays use the starting tempo. Click the ruler to move the playhead (←/→ when it has focus), Shift-drag it to set the loop range, **L** turns looping on, **M** adds a marker (click a marker to jump to it, double-click to rename, Alt-click to remove).
 
 ## Mixing
 
@@ -204,6 +267,7 @@ Add up to ten inserts per strip. Click an insert's name to edit it; ● bypasses
 | Phase disperser | Up to 64 all-pass stages: plucks, squelches and laser zaps from a frequency and a pinch |
 | Wavecycle bender | Splits the sound into single wavecycles at zero crossings and replays them at a new pitch, tilted, with a crossfade |
 | Spring reverb | One to three springs with tension, decay, chirp and tone |
+| Neural amp model | Plays a `.nam` capture of an amp, pedal or cabinet, with input and output gain, bass, middle and treble, level match and mix |
 
 Each effect has built-in presets; **Save preset** keeps your own in this browser.
 
@@ -222,6 +286,7 @@ Save a builder with **Save preset** or **Save as rack** to use it on other strip
 - **Impulse response** (convolution reverb, cabinet): pick a source in the project or **Load IR…** a file up to 30 seconds long. It is saved with the project.
 - **Runs only in these spans**: add one or more stretches of time; outside them the insert is bypassed.
 - **A / B**: switch between two sets of settings; **Copy to B** copies the current one. **‹ ›** step through the presets and **Search presets** finds one by name.
+- **Amp model** (neural amp model): pick a model in the project or **Load .nam…** a WaveNet or LSTM capture file. It is saved with the project. Studio says how heavy the model is to play live; a standard-size WaveNet takes a good share of one CPU core, so on a slower computer print the track or bake the block it is in. **Level match** brings the model to a steady level using the loudness stored in the file. Models are mono and are played at the session's sample rate: a model trained at another rate sounds slightly different. FiLM-conditioned, grouped and other newer layouts are refused with the reason.
 - EQ-type inserts (EQ, dynamic EQ, multiband, filter, de-esser) show a **live spectrum** of what comes out of them, with peak hold, while the session plays.
 
 **Effect racks** keep a whole insert chain. Press **Save as rack** under a strip's inserts and name it; the rack, with every effect's settings and bypass, then appears under **Effect racks** in every strip's **+ Insert…** list, marked ★. Choosing a rack adds its effects after the strip's own (up to ten inserts). A rack saved under an existing name replaces it, and **Remove a rack…** deletes one. Racks are kept in this browser. Built-in racks to start from: Vocal chain, Podcast voice, Lo-fi tape, Space echo, Master bus and Psychedelic guitar.
@@ -235,6 +300,8 @@ The **Timeline blocks** panel (in the Mixing layout, or from Layouts) places eff
 - **Send block**: sends audio from the covered tracks to a bus for its span. A positive **Receive offset** delays it (up to 4 s); a negative one means the receive comes before the send, so the audio arrives reversed, a window at a time. A bus that sends to itself with an offset is a feedback echo, and Amount sets how long the repeats last.
 
 Blocks are saved with the project and play in bounces and stems like any insert, lane or send.
+
+**Bake** renders an effect block to audio once, for each track it covers, so its effect stops using processing while the session plays. The baked audio is what the block adds to the track, through the end of its tail, so the result sounds the same as the live block, edges included. Change the block, the track's clips, inserts or instrument, another block over it, a modulator on it or the tempo and the bake goes out of date: the block runs live again until you press **Bake again**. **Unbake** drops the audio. A block whose effect listens to another track, a block over a bus, and a block overlapping another baked block on the same track can't be baked. Frozen tracks already hold the effect blocks over them.
 
 ### Modulators
 
@@ -337,6 +404,15 @@ Open **Sound designer** (folded under the timeline in the default layout, or the
 
 Each sound is the same every time for the same settings and take, so projects open the same everywhere. Sounds are peak-normalised to -3 dBFS.
 
+## Clip launcher and setlists
+
+The **Clip launcher** (in the **Live** layout) is a grid of slots, one column per track and one row per scene. Put the selected clip in a slot, then click a slot to start it on the next beat, half bar, bar, 2 bars or 4 bars (**Launch quantize**), or start a whole row with its scene button. Each slot has a launch mode (trigger, toggle, or gate while held), a loop switch, and a **follow action** after a number of bars: keep looping, stop, play again, the next or previous slot, the first or last, any slot, or any other slot. Stop buttons stop one track or everything. The launcher plays alongside the arrangement and is saved with the project.
+
+The **Setlist** panel keeps an ordered list of Studio projects for a show. Make, rename and delete setlists; add this project or a recent one; reorder songs; and give each one stage notes. **Next** and **Previous** load the songs in order, **Autoplay** starts a song when it loads, and **Advance at the end** loads the next song when the current one finishes. Setlists are kept in this browser.
+
+## Generate sounds
+
+The **Generate sounds** panel makes music or a sound effect from a written description, and re-voices the selected audio clip (**Voice conversion**). Audiotheca ships no generative model: both need an extension that you add (see [Extensions](EXTENSIONS.md)), so you choose the model and where it runs. Results are saved under `Generated` in the first library root and placed on a new track at the playhead. Without an extension, the panel says what to add.
 ## Clip tools
 
 The **Clip tools** panel works on the clips selected on the timeline.
@@ -678,7 +754,11 @@ The document, engine and commands are independent of the UI. Studio uses Web Aud
 
 ### Not yet included
 
-Neural amp model files, Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Pre-rendering ("baking") timeline blocks to save processing: blocks always run live. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+Dolby Atmos (ADM) masters and dialogue-gated loudness measurement. Neural amp models with FiLM conditioning, a conditioning network, grouped convolutions or a post-stack head. Plugins playing live while the session plays: plugins are rendered into clips (see [Plugins](#plugins-desktop-app)), so changing a plugin's setting means rendering again. Tempo changes are steps at bar lines (no gradual ramps), and tempo-synced delays follow the starting tempo.
+
+Tempo sync with other apps over a local network: that needs UDP multicast, which a browser cannot open. Studio sends MIDI clock and time code instead (see [Sync out](#sync-out-midi-clock-time-code-and-marker-notes)).
+
+The clip launcher does not yet record what it plays into the arrangement, and a track playing a launcher slot still plays its arrangement clips.
 
 ### Saved audio and server limits
 

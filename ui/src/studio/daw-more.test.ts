@@ -108,7 +108,8 @@ describe("MIDI clips", () => {
   });
 
   it("decodes keyboard messages and captures notes against the timeline", () => {
-    expect(decodeMessage([0x90, 60, 127])).toEqual({ on: true, pitch: 60, velocity: 1 });
+    expect(decodeMessage([0x90, 60, 127])).toEqual({ on: true, pitch: 60, velocity: 1, channel: 0 });
+    expect(decodeMessage([0x93, 60, 127])?.channel).toBe(3);
     expect(decodeMessage([0x90, 60, 0])?.on).toBe(false);
     expect(decodeMessage([0x80, 60, 40])?.on).toBe(false);
     expect(decodeMessage([0xb0, 7, 100])).toBeNull();
@@ -303,7 +304,7 @@ describe("master strip and portable files", () => {
     const next = mapStripAutomation(s, MASTER, (m) => ({ ...m, automationMode: "touch", automation: [{ id: "l", param: "volume", points: [{ time: 1, value: 0.5 }], show: true }] }));
     expect(next.master.automationMode).toBe("touch");
     expect(stripOf(next, MASTER)!.automation[0].points).toHaveLength(1);
-    expect(automatableParams(stripOf(next, MASTER)!, next, true).map((p) => p.param)).toEqual(["volume"]);
+    expect(automatableParams(stripOf(next, MASTER)!, next, true).map((p) => p.param)).toEqual(["volume", "shared:pitch", "shared:tone"]);
   });
 
   it("validates MIDI tracks, takes, stretched sources and the video", () => {
