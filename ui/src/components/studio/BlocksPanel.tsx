@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { EFFECTS, EFFECT_TYPES, PRESETS, clampParam, defaultEffect } from "../../studio/effects";
 import type { EffectType } from "../../studio/effects";
 import { blockParamRange, blockTracks, emptyBlocks } from "../../studio/blocks";
+import { bakeBlocked, bakeState, unbake } from "../../studio/bake";
 import type { AutomationBlock, BlockScope, FxBlock, SendBlock, TimelineBlocks } from "../../studio/blocks";
 import type { Session } from "../../studio/model";
 import type { StudioTapSource } from "../../studio/engine";
@@ -18,6 +19,8 @@ export type BlocksApi = {
   newId: () => string;
   tap?: (source: StudioTapSource, target: AudioNode) => () => void;
   audioContext?: BaseAudioContext;
+  /** Renders an effect block to audio that plays in its place. */
+  bake?: (blockId: string) => void;
 };
 
 type Kind = "fx" | "automation" | "sends";
@@ -110,8 +113,9 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
       <ul className="daw-block-list">
         {blocks.fx.map((b) => (
           <li key={b.id} className="daw-block" data-kind="fx">
-            <BlockHead api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)} title={b.name || EFFECTS[b.effect.type].label} remove={() => remove("fx", b.id)} />
+            <TimelineBlockTitle api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)} title={b.name || EFFECTS[b.effect.type].label} remove={() => remove("fx", b.id)} />
             <Trace api={api} source={lowest(s, b) ? { track: lowest(s, b)!, point: "fx", fx: b.id + "@" + lowest(s, b)! } : null} />
+            <BakeRow api={api} block={b} />
             {open === b.id && (
               <div className="daw-block-body">
                 <SpanScope api={api} block={b} onChange={(p, label) => patch("fx", b.id, p, label)} />
@@ -176,7 +180,7 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
           const range = blockParamRange(b.param);
           return (
             <li key={b.id} className="daw-block" data-kind="automation">
-              <BlockHead api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)} title={b.name || "Moves " + (options.find((o) => o.param === b.param)?.label ?? b.param)} remove={() => remove("automation", b.id)} />
+              <TimelineBlockTitle api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)} title={b.name || "Moves " + (options.find((o) => o.param === b.param)?.label ?? b.param)} remove={() => remove("automation", b.id)} />
               <Curve block={b} />
               {open === b.id && (
                 <div className="daw-block-body">
@@ -221,7 +225,7 @@ export function BlocksPanel({ api }: { api: BlocksApi }) {
         })}
         {blocks.sends.map((b) => (
           <li key={b.id} className="daw-block" data-kind="send">
-            <BlockHead api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)}
+            <TimelineBlockTitle api={api} block={b} open={open === b.id} toggle={() => setOpen(open === b.id ? "" : b.id)}
               title={b.name || `Send to ${tracks.find((t) => t.id === b.target)?.name ?? "bus"} ${b.offset > 0 ? `+${b.offset.toFixed(2)} s` : b.offset < 0 ? `${b.offset.toFixed(2)} s, reversed` : ""}`}
               remove={() => remove("sends", b.id)} />
             <Trace api={api} source={{ track: b.target, point: "post" }} />
@@ -286,7 +290,7 @@ function blockParams(s: Session, b: AutomationBlock) {
   return out;
 }
 
-function BlockHead({ api, block, open, toggle, title, remove }: { api: BlocksApi; block: AnyBlock; open: boolean; toggle: () => void; title: string; remove: () => void }) {
+function TimelineBlockTitle({ api, block, open, toggle, title, remove }: { api: BlocksApi; block: AnyBlock; open: boolean; toggle: () => void; title: string; remove: () => void }) {
   return (
     <div className="daw-block-head">
       <button type="button" className="daw-mini" aria-expanded={open} onClick={toggle}>
@@ -298,6 +302,26 @@ function BlockHead({ api, block, open, toggle, title, remove }: { api: BlocksApi
       <button type="button" className="daw-mini" aria-label={"Delete " + title} onClick={remove}>
         ×
       </button>
+    </div>
+  );
+}
+
+function BakeRow({ api, block }: { api: BlocksApi; block: FxBlock }) {
+  const s = api.session;
+  const state = bakeState(s, block);
+  const blocked = bakeBlocked(s, block);
+  if (!api.bake) return null;
+  return (
+    <div className="daw-fx-row daw-block-bake" data-state={state}>
+      <span>{state === "baked" ? "Baked: plays as audio" : state === "stale" ? "Bake out of date: running live" : "Running live"}</span>
+      <button type="button" className="daw-mini" disabled={!!blocked} title={blocked ?? "Render this block to audio so its effect stops using processing"} onClick={() => api.bake!(block.id)}>
+        {state === "none" ? "Bake" : "Bake again"}
+      </button>
+      {state !== "none" && (
+        <button type="button" className="daw-mini" onClick={() => api.change(unbake(s, block.id), "Unbake block")}>
+          Unbake
+        </button>
+      )}
     </div>
   );
 }

@@ -6,6 +6,8 @@
  */
 import type { Effect } from "./effects";
 import type { Target } from "./dsp";
+import { ampModelWeights, levelMatchGain } from "./nam";
+import type { AmpModel } from "./nam";
 
 const db = (v: number) => 10 ** (v / 20);
 
@@ -14,6 +16,8 @@ export type FxEnv = {
   buffer?: (id: string) => AudioBuffer | undefined;
   /** The Studio worklets are loaded on this context. */
   worklets?: boolean;
+  /** A neural amp model kept in the session. */
+  model?: (id: string) => AmpModel | undefined;
 };
 
 export type Kit = {
@@ -37,6 +41,7 @@ export const FORMANT_PROCESSOR = "audiotheca-studio-formant";
 export const REVERSE_PROCESSOR = "audiotheca-studio-reverse";
 export const FREEZE_PROCESSOR = "audiotheca-studio-freeze";
 export const CYCLE_PROCESSOR = "audiotheca-studio-cycles";
+export const NAM_PROCESSOR = "audiotheca-studio-nam";
 
 /** Formant frequencies (Hz), gains (dB) and widths for a, e, i, o, u (adult voice). */
 export const VOWELS: [number, number, number][][] = [
@@ -856,6 +861,55 @@ export function buildExtra(k: Kit, effect: Effect): Built | null {
           const p = node?.parameters.get(key === "pitch" ? "ratio" : key);
           if (!p) return [];
           return [{ param: p, value: key === "pitch" ? 2 ** (value / 12) : value }];
+        },
+      };
+    }
+    case "ampmodel": {
+      const m = k.mixer();
+      const model = effect.model ? k.env.model?.(effect.model) : undefined;
+      const drive = make(ctx.createGain());
+      const bass = make(new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 120 }));
+      const middle = make(new BiquadFilterNode(ctx, { type: "peaking", frequency: 750, Q: 0.7 }));
+      const treble = make(new BiquadFilterNode(ctx, { type: "highshelf", frequency: 3200 }));
+      const out = make(ctx.createGain());
+      let node: AudioWorkletNode | null = null;
+      if (model && k.env.worklets && typeof AudioWorkletNode !== "undefined") {
+        try {
+          node = make(
+            new AudioWorkletNode(ctx, NAM_PROCESSOR, {
+              numberOfInputs: 1,
+              numberOfOutputs: 1,
+              outputChannelCount: [2],
+              channelCount: 2,
+              channelCountMode: "explicit",
+              processorOptions: { architecture: model.architecture, config: model.config, weights: ampModelWeights(model) },
+            }),
+          );
+        } catch {
+          node = null;
+        }
+      }
+      // With no model loaded (or no worklets) the tone stack still works on the dry signal.
+      input.connect(drive);
+      if (node) drive.connect(node).connect(bass);
+      else drive.connect(bass);
+      bass.connect(middle).connect(treble).connect(out).connect(m.wet);
+      const match = model ? levelMatchGain(model) : 1;
+      let level = effect.params.level ? match : 1;
+      return {
+        targets: (key, value) => {
+          const mix = mixTargets(m, key, value);
+          if (mix) return mix;
+          if (key === "input") return [{ param: drive.gain, value: db(value) }];
+          if (key === "bass") return [{ param: bass.gain, value }];
+          if (key === "middle") return [{ param: middle.gain, value }];
+          if (key === "treble") return [{ param: treble.gain, value }];
+          if (key === "output") return [{ param: out.gain, value: db(value) * level }];
+          return [];
+        },
+        // Runs before the targets are set, so the output target picks up the new level match.
+        apply: (e) => {
+          level = e.params.level ? match : 1;
         },
       };
     }

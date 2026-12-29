@@ -44,6 +44,7 @@ export type EffectType =
   | "disperser"
   | "cyclebend"
   | "spring"
+  | "ampmodel"
   | "graph";
 
 export type Effect = {
@@ -59,6 +60,8 @@ export type Effect = {
   regions?: { start: number; end: number }[];
   /** The effect builder's lanes, modulators and macros (type "graph" only). */
   graph?: EffectGraph;
+  /** Neural amp model: the id of a model in the session's amp models (type "ampmodel" only). */
+  model?: string;
 };
 
 /** Effects that can listen to another track. */
@@ -66,7 +69,7 @@ export const SIDECHAIN_TYPES: ReadonlySet<EffectType> = new Set(["compressor", "
 /** Effects that can load an impulse response. */
 export const IR_TYPES: ReadonlySet<EffectType> = new Set(["convolver", "cabinet"]);
 /** Effects that run in an audio worklet (pitch and spectral processing). */
-export const WORKLET_TYPES: ReadonlySet<EffectType> = new Set(["pitch", "harmonizer", "widener", "formant", "reverser", "grainhold", "cyclebend"]);
+export const WORKLET_TYPES: ReadonlySet<EffectType> = new Set(["pitch", "harmonizer", "widener", "formant", "reverser", "grainhold", "cyclebend", "ampmodel"]);
 
 export type ParamSpec = {
   key: string;
@@ -496,6 +499,18 @@ export const EFFECTS: Record<EffectType, { label: string; params: ParamSpec[] }>
       { ...mix, value: 0.3 },
     ],
   },
+  ampmodel: {
+    label: "Neural amp model",
+    params: [
+      p("input", "Input", -24, 24, 0, 0.1, "dB"),
+      p("bass", "Bass", -12, 12, 0, 0.1, "dB"),
+      p("middle", "Middle", -12, 12, 0, 0.1, "dB"),
+      p("treble", "Treble", -12, 12, 0, 0.1, "dB"),
+      p("output", "Output", -24, 24, 0, 0.1, "dB"),
+      p("level", "Level match", 0, 1, 1, 1, "", { automatable: false, choices: ["Off", "On"] }),
+      { ...mix, value: 1 },
+    ],
+  },
   graph: {
     label: "Effect builder",
     params: [
@@ -739,6 +754,13 @@ export const PRESETS: Record<EffectType, { name: string; params: Record<string, 
     { name: "Guitar amp spring", params: { tension: 38, decay: 0.7, chirp: 2200, tone: 4500, springs: 2, mix: 0.3 } },
     { name: "Dub splash", params: { tension: 55, decay: 0.88, chirp: 1500, tone: 3500, springs: 3, mix: 0.45 } },
     { name: "Short tight tank", params: { tension: 22, decay: 0.5, chirp: 3200, tone: 6000, springs: 1, mix: 0.25 } },
+  ],
+  ampmodel: [
+    { name: "Straight in", params: { input: 0, bass: 0, middle: 0, treble: 0, output: 0, level: 1, mix: 1 } },
+    { name: "Pushed", params: { input: 9, bass: 1, middle: 2, treble: 1, output: -6, level: 1, mix: 1 } },
+    { name: "Dark and smooth", params: { input: 0, bass: 3, middle: -1, treble: -6, output: 0, level: 1, mix: 1 } },
+    { name: "Scooped", params: { input: 3, bass: 4, middle: -6, treble: 3, output: 0, level: 1, mix: 1 } },
+    { name: "Parallel grit", params: { input: 12, bass: 0, middle: 3, treble: 0, output: -9, level: 1, mix: 0.4 } },
   ],
   // Whole starting graphs are in graphPresets(); these only set the knobs.
   graph: [
