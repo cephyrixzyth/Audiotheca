@@ -223,7 +223,7 @@ External tester checklist: [Testing Guide](TESTING.md).
 
 ## Library health
 
-**System → Library health** reads files and never changes audio. It has four views.
+**Library → Library health** reads files and never changes audio. It has four views.
 
 - **Health checks** play every audio file from start to end (WAV, AIFF, FLAC, Ogg, Opus and MP3 with the bundled decoder; M4A/AAC/ALAC, WavPack and APE through ffmpeg, which the Docker images include; on other installs, install ffmpeg for these) and report:
   - *Damage*: the decoder stops or reports errors, the file is shorter than its header says, a FLAC file's audio no longer matches the MD5 stored in it, or the file holds no audio.
@@ -237,7 +237,7 @@ External tester checklist: [Testing Guide](TESTING.md).
 
 ## Library tools
 
-**System → Library tools** changes tags, names and files only after a preview, and every write can be undone from **Recent changes** in its view.
+**Library → Library tools** changes tags, names and files only after a preview, and every write can be undone from **Recent changes** in its view.
 
 - **Album lookup**: choose an album folder. Artist and album are read from its tags or name; a barcode, catalogue number or a fingerprint of one track (AcoustID) also work. Search MusicBrainz, Discogs or both, pick a release, and see each file matched to a track by number, then title and length. Choose the fields to write, whether to keep tags that already have a value, and whether to embed the cover from the Cover Art Archive or Discogs. Tags go into the files (FLAC, Ogg, Opus, MP3, M4A, WAV, AIFF), into a sidecar, or both. Discogs needs a personal access token (from your Discogs developer settings), set in the view or as `DISCOGS_TOKEN`. MusicBrainz is asked at most once a second.
 - **Tempo and key**: analyse one file or a folder. Loops get a tempo snapped to a whole number of bars; songs get a beat grid, chords per beat, sections (A, B, C…, repeats share a letter) and a description. One-shots get no tempo, and a key only when it is clear. Drums, bass and vocals are a spectral guess unless the song has separated stems or an extension answers. Batch runs write BPM and key tags only where they are empty. Results are cached, and the Library inspector shows them under **Key, chords and sections**.

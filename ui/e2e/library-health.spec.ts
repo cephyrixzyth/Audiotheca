@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("checks the library, reports loudness, previews volume tags and tracks checksums", async ({ page }) => {
-  await page.goto("/#/system/library-health");
+  await page.goto("/#/library/health");
   await expect(page.getByRole("heading", { name: "Health checks" })).toBeVisible();
   await page.getByRole("button", { name: "Check the library" }).click();
   await expect(page.getByText(/Finished: \d+ files? of \d+/)).toBeVisible({ timeout: 30_000 });

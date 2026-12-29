@@ -11,8 +11,8 @@ import type { TabId } from "../types";
 
 /** A page is titled with its name in the navigation, so the two always match. */
 export const pageTitle = (tab: TabId) => tabDef(tab).label;
-// The breadcrumb names the navigation item you are on; Review and System add the page inside them.
-const familyNames: Partial<Record<string, string>> = { review: "Review", system: "System" };
+// The breadcrumb names the navigation item you are on; Review, System and Library add the page inside them.
+const familyNames: Partial<Record<string, string>> = { review: "Review", system: "System", library: "Library" };
 
 interface Props { tab: TabId; scanActive: boolean; version: string; root: string; children: ReactNode }
 
@@ -87,7 +87,7 @@ export function WorkspaceFrame({ tab, scanActive, version, root, children }: Pro
     };
   }, [menu]);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [tab]);
-  const family = familyNames[primaryNavId(tab)];
+  const family = tab === "library" ? undefined : familyNames[primaryNavId(tab)];
   const rootName = root.split(/[/\\]/).filter(Boolean).pop();
   return <div className={"app-shell workspace-shell" + (menu ? " menu-open" : "") + (collapsed ? " rail-collapsed" : "") + (hidden ? " rail-hidden" : "")}>
     <a className="skip-link" href="#workspace-content" inert={menu} onClick={event => {event.preventDefault(); document.getElementById("workspace-content")?.focus();}}>Skip to content</a>

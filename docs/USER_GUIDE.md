@@ -118,19 +118,25 @@ Primary nav: **Dashboard** · **Scan** · **Review** ▾ · **Library** · **Sys
 | --- | --- |
 | **Investigation** | Filter buckets, bulk correct, group by prefix, export feedback; **Investigation lookup** (WEB-SPDR, TAG-GEN, NFO-PARSE) |
 | **Duplicates** | Pick keeper, reject bad groups, preview/stage deletes, manual dupes; **Acoustic near-dupes** (Chromaprint) and **Fuzzy pack dupes** (ssdeep/TLSH) as extra lanes |
-| **Restructure** | Preview routes; execute approved sections (live, confirmed) |
+| **Restructure** | Preview routes; move approved sections (live, confirmed) |
 | **Archives** | Archive peek verdicts; redundant archive size summary; **Diff** wizard |
 | **Scene renames** | Hash folder → product name proposals |
 | **Scan audit** | Full per-item identification audit |
-| **Skipped files** | Scan failures, coverage gaps, cache hits, coexistence, run compare, **rescan** |
+| **Skipped** | Scan failures, coverage gaps, cache hits, coexistence, run compare, **rescan** |
+
+### Library sub-tabs
+
+| Tab | What you do |
+| --- | --- |
+| **Library** | Browse, search, mark and audition files; compare folders |
+| **Library health** | Check every audio file for damage, clipping, DC offset, silence, phase problems, fake lossless and upsampled audio; folder loudness report (LUFS, LRA, true peak, DR); ReplayGain 2 / R128 volume tags with undo; scheduled checksum checks for files that change on their own (see [Feature guide](FEATURE_GUIDE.md#library-health)) |
+| **Library tools** | MusicBrainz/Discogs album lookup with covers, tempo/key/chords/sections analysis, rename from tags, CUE splitting, UCS editor, sample pack licences and usage, MIDI and preset libraries, ListenBrainz/Last.fm, plugin update checks, rclone offsite copies; every write has undo (see [Feature guide](FEATURE_GUIDE.md#library-tools)) |
 
 ### System sub-tabs
 
 | Tab | What you do |
 | --- | --- |
 | **Space recovery** | Coexistence summary, **underscore vendor whitelist**, disk reclaim links |
-| **Library health** | Check every audio file for damage, clipping, DC offset, silence, phase problems, fake lossless and upsampled audio; folder loudness report (LUFS, LRA, true peak, DR); ReplayGain 2 / R128 volume tags with undo; scheduled checksum checks for files that change on their own (see [Feature guide](FEATURE_GUIDE.md#library-health)) |
-| **Library tools** | MusicBrainz/Discogs album lookup with covers, tempo/key/chords/sections analysis, rename from tags, CUE splitting, UCS editor, sample pack licences and usage, MIDI and preset libraries, ListenBrainz/Last.fm, plugin update checks, rclone offsite copies; every write has undo (see [Feature guide](FEATURE_GUIDE.md#library-tools)) |
 | **Security** | Malware heuristics, PE capability hints, quarantine/shred, SHA-256 hash lookup, MEM-SCAN |
 | **Environment** | Dependency health, repairs, **theme studio**, install registry + **License reconcile**, mount watcher, **cloud/S3 telemetry**, **orchestration tools** (including SIG-CAP, DRV-COOLDWN, TAG-PROP dry-run, STRG-TIER), **91-code spec catalog**, virtual paths, preview session |
 | **Vendors** | Vendor gaps, bulk add keywords, KVR / vi-control harvest + research pipeline, unified export |
