@@ -171,6 +171,20 @@ export function CommandPalette() {
       run: () => openAtRoots(opener.current),
     });
     list.push({
+      id: "act-library-health",
+      label: "Check library health",
+      hint: "Library health",
+      keywords: "corrupt damaged clipping loudness lufs replaygain r128 fake lossless transcode upsampled checksum bit rot md5 dr",
+      run: () => goTab("library-health"),
+    });
+    list.push({
+      id: "act-library-tools",
+      label: "Tag, analyse and organise the library",
+      hint: "Library tools",
+      keywords: "musicbrainz discogs cover art tag lookup bpm tempo key camelot chords sections rename cue split ucs sample pack licence midi preset scrobble listenbrainz last.fm rclone offsite plugin update",
+      run: () => goTab("library-tools"),
+    });
+    list.push({
       id: "act-vendor-research",
       label: "Vendor research plan",
       hint: "Vendors",

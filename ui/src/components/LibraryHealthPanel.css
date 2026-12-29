@@ -1,0 +1,149 @@
+.library-health .health-view {
+  container-type: inline-size;
+  display: grid;
+  gap: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.health-controls {
+  display: grid;
+  gap: .6rem;
+}
+
+.health-folder-row,
+.health-actions,
+.health-chips,
+.health-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.health-folder-row .field-input {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.health-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-md);
+  padding: .5rem .75rem;
+}
+
+.health-checks legend {
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+
+.health-progress {
+  width: 100%;
+  height: .5rem;
+  accent-color: var(--accent);
+}
+
+.health-chips .chip {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: var(--ui-fs-sm);
+  padding: .15rem .65rem;
+  cursor: pointer;
+}
+
+.health-chips .chip.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.health-chips .chip-error { border-left: 3px solid var(--ui-label-red); }
+.health-chips .chip-warning { border-left: 3px solid var(--ui-label-orange); }
+
+.health-search {
+  margin-left: auto;
+  max-width: 16rem;
+}
+
+.health-stats {
+  gap: .4rem 1.25rem;
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+
+.health-stats strong {
+  color: var(--text);
+}
+
+.health-table td {
+  vertical-align: top;
+}
+
+.health-num,
+.health-table th {
+  white-space: nowrap;
+}
+
+.health-path {
+  max-width: 28rem;
+  word-break: break-all;
+}
+
+.health-findings {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.health-details {
+  margin: .35rem 0 0;
+  padding-left: 1rem;
+  font-size: var(--ui-fs-sm);
+  color: var(--text-muted);
+}
+
+.health-row.is-error td:first-child {
+  box-shadow: inset 3px 0 0 var(--ui-label-red);
+}
+
+.health-hot {
+  color: var(--ui-label-orange);
+}
+
+.health-roots {
+  grid-column: 1 / -1;
+}
+
+.th-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+@container (max-width: 44rem) {
+  .health-table thead {
+    display: none;
+  }
+
+  .health-table tr {
+    display: grid;
+    gap: .2rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .health-table td {
+    border: 0;
+    padding: 0;
+  }
+}
