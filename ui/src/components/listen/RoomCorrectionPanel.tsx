@@ -341,7 +341,7 @@ export function RoomCorrectionPanel() {
 
       <details>
         <summary>{t("Load or save an EQ file")}</summary>
-        <textarea rows={5} value={importText} placeholder={t("Preamp: -6.2 dB\nFilter 1: ON PK Fc 105 Hz Gain -2.1 dB Q 0.70")} onChange={(e) => setImportText(e.target.value)} />
+        <textarea rows={5} value={importText} placeholder={"Preamp: -6.2 dB\nFilter 1: ON PK Fc 105 Hz Gain -2.1 dB Q 0.70"} onChange={(e) => setImportText(e.target.value)} />
         <div className="listen-actions">
           <Button onClick={() => doImport(importText)} disabled={!importText.trim()}>{t("Read text")}</Button>
           <Button onClick={() => fileRef.current?.click()}>{t("Open file…")}</Button>
